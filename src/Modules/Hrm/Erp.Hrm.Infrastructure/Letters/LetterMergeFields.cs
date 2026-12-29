@@ -10,7 +10,7 @@ namespace Erp.Hrm.Infrastructure.Letters;
 
 /// <summary>
 /// The merge fields of letters (slice S1.24b Build item 5; FR-HRM-DOC-04): the standard ones, filled from the employment, person, assignment, company and the source
-/// event, and those other modules add through <see cref="ILetterFieldSource"/> (payroll's salary fields, S1.34 and S1.44). The values of a draft are frozen into the letter.
+/// event, and those of <see cref="ILetterFieldSource"/>s (the salary, G9; the final settlement, S1.43). The values of a draft are frozen into the letter.
 /// </summary>
 internal sealed class LetterMergeFields(HrmDbContext db, IOrgStructure org, IEnumerable<ILetterFieldSource> sources)
 {
@@ -18,7 +18,7 @@ internal sealed class LetterMergeFields(HrmDbContext db, IOrgStructure org, IEnu
     public IReadOnlyList<TemplateFieldDefinition> Fields { get; } = [.. LetterRules.StandardFields.Concat(sources.SelectMany(s => s.Fields)).GroupBy(f => f.Path, StringComparer.Ordinal).Select(g => g.First())];
 
     /// <summary>The values of the paths (flat by path); dates are ISO text, names follow the language.</summary>
-    public async Task<Dictionary<string, object?>> ValuesAsync(Employment employment, IReadOnlyCollection<string> paths, string language, DateOnly asOf, Guid? sourceEventId, CancellationToken cancellationToken)
+    public async Task<Dictionary<string, object?>> ValuesAsync(Employment employment, IReadOnlyCollection<string> paths, string language, DateOnly asOf, Guid? sourceEventId, CancellationToken cancellationToken, bool comingRaise = false)
     {
         ArgumentNullException.ThrowIfNull(employment);
         ArgumentNullException.ThrowIfNull(paths);
@@ -63,7 +63,7 @@ internal sealed class LetterMergeFields(HrmDbContext db, IOrgStructure org, IEnu
                 continue;
             }
 
-            foreach (var (path, value) in await source.ValuesAsync(employment.Id, wanted, asOf, cancellationToken).ConfigureAwait(false))
+            foreach (var (path, value) in await source.ValuesAsync(new LetterFieldRequest(employment.Id, wanted, asOf, language, sourceEventId, comingRaise), cancellationToken).ConfigureAwait(false))
             {
                 values[path] = value;
             }

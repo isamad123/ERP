@@ -121,6 +121,15 @@ public interface IWorkflowOutcomeHandler
     Task OnOutcomeAsync(WorkflowOutcome outcome, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What a module asks of whoever approves a step of its requests (additive, G9, R-3526): asked on every approval of every step, also of the bulk check, before anything is written. A refusal is a
+/// <see cref="WorkflowException"/>. Rejecting, sending back and asking are never stopped. An <see cref="IWorkflowOutcomeHandler"/> implements it beside its own work.
+/// </summary>
+public interface IWorkflowApprovalCheck
+{
+    Task CheckApprovalAsync(Guid documentId, Guid companyId, CancellationToken cancellationToken);
+}
+
 /// <summary>Approver kinds the organisation directory answers (slice S1.10 ruling Q4).</summary>
 public static class DirectoryKinds
 {

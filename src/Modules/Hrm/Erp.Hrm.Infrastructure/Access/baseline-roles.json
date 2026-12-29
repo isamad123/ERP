@@ -680,6 +680,7 @@
         "hrm.employee_letters.issue",
         "hrm.employee_letters.cancel",
         "hrm.letter_types.manage",
+        "doc.files.retention_review",
         "doc.generated_documents.create",
         "doc.generated_documents.send",
         "doc.generated_documents.sign",
@@ -1074,6 +1075,11 @@
       },
       "fields": [
         {
+          "resource": "hrm.employee_letters",
+          "field": "hr_letters",
+          "access": "hidden"
+        },
+        {
           "resource": "*",
           "field": "class:salary",
           "access": "read_only"
@@ -1217,6 +1223,7 @@
         "hrm.employee_letters.create",
         "hrm.employee_letters.update",
         "hrm.employee_letters.issue",
+        "hrm.employee_letters.cancel",
         "doc.generated_documents.create",
         "doc.generated_documents.send",
         "doc.generated_documents.sign",
@@ -1301,6 +1308,11 @@
         "wf.workflow_tasks": "own"
       },
       "fields": [
+        {
+          "resource": "hrm.employee_letters",
+          "field": "hr_letters",
+          "access": "hidden"
+        },
         {
           "resource": "*",
           "field": "class:salary",

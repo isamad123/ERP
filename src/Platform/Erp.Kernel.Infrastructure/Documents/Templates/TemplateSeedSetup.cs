@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Identity;
+using Erp.Kernel.Infrastructure.Notifications;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Documents.Templates;
@@ -12,7 +13,9 @@ public sealed record TemplateSeed(string Code, string Kind, string EntityType, s
 /// <summary>
 /// Template set-up of a customer database (slice S1.24b, CR-080 detail, ruling Q10), run by provisioning, by the migrator's <c>migrate</c> and when a licence adds
 /// modules, next to the other set-ups: every template of a module's <c>templates.json</c> exists for all companies with an active first version, keyed by code and
-/// language. A template that exists (shipped earlier, changed or retired by the customer, or the customer's own of that code) is never touched. Baseline data, not change-logged.
+/// language. A shipped template nobody changed gets the present text as its next version, so a repaired letter reaches every customer (G9, CR-235, R-3308): the earlier version stays, retired, since documents name the
+/// version they were made from. One the customer changed (a version of their own, a draft too), retired or made themselves is never touched; it is named while it lacks a field the shipped text prints.
+/// Baseline data, not change-logged.
 /// </summary>
 public static class TemplateSeedSetup
 {
@@ -28,8 +31,8 @@ public static class TemplateSeedSetup
             JsonNode.Parse(t["name"]!.ToJsonString())!.AsObject(), t["outputFormat"]!.GetValue<string>(), t["body"]!.GetValue<string>()))];
     }
 
-    /// <returns>The number of templates created.</returns>
-    public static async Task<int> EnsureAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, IReadOnlyList<string> manifestFolders, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <returns>What was written, and the changed templates that print less than the shipped ones.</returns>
+    public static async Task<Metadata.ShippedSetupResult> EnsureAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, IReadOnlyList<string> manifestFolders, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(manifestFolders);
@@ -49,12 +52,45 @@ public static class TemplateSeedSetup
         {
             await IdentityDb.ExecuteAsync(connection, tx, "select pg_advisory_xact_lock(hashtext('doc.template_setup'))", cancellationToken).ConfigureAwait(false);
             var system = BaselineSeed.SystemUserId;
-            var created = 0;
+            var (created, updated) = (0, 0);
+            var kept = new List<string>();
             foreach (var seed in seeds)
             {
-                var exists = await IdentityDb.ScalarAsync<long>(connection, tx, "select count(*) from doc.templates where lower(code) = lower($1) and language = $2 and company_id is null", cancellationToken, seed.Code, seed.Language).ConfigureAwait(false);
-                if (exists > 0)
+                var rows = await NotificationConsumer.ReadAsync(connection, tx, """
+                    select t.id, t.is_active, v.id, v.body, t.source <> 'pack' or t.created_by <> $3 or t.updated_by <> $3
+                        or exists (select 1 from doc.template_versions o where o.template_id = t.id and (o.created_by <> $3 or o.updated_by <> $3)),
+                        (select max(o.version) from doc.template_versions o where o.template_id = t.id)
+                    from doc.templates t left join doc.template_versions v on v.id = t.active_version_id
+                    where lower(t.code) = lower($1) and t.language = $2 and t.company_id is null
+                    """, r => (Id: r.GetGuid(0), Active: r.GetBoolean(1), Version: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2), Body: r.IsDBNull(3) ? null : r.GetString(3), Changed: r.GetBoolean(4), Last: r.IsDBNull(5) ? 0 : r.GetInt32(5)),
+                    cancellationToken, seed.Code, seed.Language, system).ConfigureAwait(false);
+                if (rows.Count > 0)
                 {
+                    var row = rows[0];
+                    if (!row.Active || row.Version is not { } inForce || row.Body == seed.Body)
+                    {
+                        continue;
+                    }
+
+                    if (row.Changed)
+                    {
+                        var prints = TemplateSandbox.Mentions(row.Body!);
+                        if (TemplateSandbox.Mentions(seed.Body).Where(m => m.Contains('.', StringComparison.Ordinal) && !prints.Contains(m)).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } lacks)
+                        {
+                            kept.Add($"{seed.Code} ({seed.Language}): {string.Join(", ", lacks)}");
+                        }
+
+                        continue;
+                    }
+
+                    var next = Guid.CreateVersion7(now);
+                    await IdentityDb.ExecuteAsync(connection, tx, "update doc.template_versions set status = 'retired', updated_at = $2, row_version = row_version + 1 where id = $1", cancellationToken, inForce, now).ConfigureAwait(false);
+                    await IdentityDb.ExecuteAsync(connection, tx, """
+                        insert into doc.template_versions (id, template_id, version, body, output_format, status, created_at, created_by, updated_at, updated_by, row_version)
+                        values ($1, $2, $3, $4, $5, 'active', $6, $7, $6, $7, 1)
+                        """, cancellationToken, next, row.Id, row.Last + 1, seed.Body, seed.OutputFormat, now, system).ConfigureAwait(false);
+                    await IdentityDb.ExecuteAsync(connection, tx, "update doc.templates set active_version_id = $2, updated_at = $3, row_version = row_version + 1 where id = $1", cancellationToken, row.Id, next, now).ConfigureAwait(false);
+                    updated++;
                     continue;
                 }
 
@@ -77,7 +113,7 @@ public static class TemplateSeedSetup
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return created;
+            return new Metadata.ShippedSetupResult(created, updated, kept);
         }
         finally
         {

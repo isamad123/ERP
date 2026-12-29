@@ -313,7 +313,7 @@ public sealed partial class TemplateService(
             throw new DocumentException(TemplateErrors.FormatNotSupported);
         }
 
-        var used = TemplateSandbox.UsedFields(version.Body, provider.Fields);
+        var used = Used(version.Body, provider.Fields, data);
         var usesSalary = used.Any(f => f.FieldClass == TemplateFieldClasses.Salary);
         if (usesSalary && !(asked
             ? await access.CoversCompanyAsync(TemplatePermissions.GenerateSalary, data.CompanyId, cancellationToken).ConfigureAwait(false)
@@ -412,7 +412,7 @@ public sealed partial class TemplateService(
             throw new DocumentException(TemplateErrors.NotFound, 404);
         }
 
-        var used = TemplateSandbox.UsedFields(version.Body, provider.Fields);
+        var used = Used(version.Body, provider.Fields, data);
         if (used.Any(f => f.FieldClass == TemplateFieldClasses.Salary) && !await permissions.HasPermissionAsync(TemplatePermissions.GenerateSalary, cancellationToken).ConfigureAwait(false))
         {
             throw new DocumentException(DocumentErrors.Forbidden, 403);
@@ -429,6 +429,18 @@ public sealed partial class TemplateService(
 
         var pdf = version.OutputFormat == TemplateFormats.Pdf ? await PdfAsync(rendered, limits.MaxPages, cancellationToken).ConfigureAwait(false) : null;
         return new TemplatePreview(rendered, pdf, [.. used.Select(f => f.Path)]);
+    }
+
+    /// <summary>The fields a document shows: those its template names, without the salary ones of a record that holds none, and with the salary of a record that does when the template names none of them (a whole object printed at once).</summary>
+    private static IReadOnlyList<TemplateFieldDefinition> Used(string body, IReadOnlyList<TemplateFieldDefinition> fields, TemplateData data)
+    {
+        var used = TemplateSandbox.UsedFields(body, fields);
+        return data.HoldsSalary switch
+        {
+            false => [.. used.Where(f => f.FieldClass != TemplateFieldClasses.Salary)],
+            true when used.All(f => f.FieldClass != TemplateFieldClasses.Salary) => [.. used, new TemplateFieldDefinition("salary", "text", TemplateFieldClasses.Salary)],
+            _ => used,
+        };
     }
 
     // ---- ITemplateDocuments (a module's view of the service: refusals are TemplateDocumentException, not the file mechanism's) ----
