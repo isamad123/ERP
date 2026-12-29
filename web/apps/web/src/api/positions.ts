@@ -3,6 +3,7 @@
 // budgets are made by the engine. The server checks every request again (permissions, data scope); the screens show its answers as
 // confirmed, never assumed (spec 13 STA-06). Exports are downloaded through the authenticated client, never through a link.
 import { problemOf, requestJson, send } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -91,14 +92,14 @@ async function download(response: Response, fallbackName: string): Promise<void>
 }
 
 export const positionsApi = {
-  list: (companyId: string, asOf: string | null, search: string | null = null) =>
-    requestJson<{ items: PositionRow[]; next: string | null }>('GET', `/api/hrm/positions${query({ companyId, asOf, search, limit: '200', sort: 'code' })}`),
+  list: async (companyId: string, asOf: string | null, search: string | null = null) =>
+    ({ items: await everyRow<PositionRow>(`/api/hrm/positions${query({ companyId, asOf, search, sort: 'code' })}`), next: null }),
   history: (companyId: string, code: string) => requestJson<{ items: PositionRow[] }>('GET', `/api/hrm/positions${query({ companyId, search: code, limit: '100' })}`),
   holders: (id: string, asOf: string | null) => requestJson<PositionHolders>('GET', `/api/hrm/positions/${id}/holders${query({ asOf })}`),
   create: (body: PositionWrite) => requestJson<PositionRow>('POST', '/api/hrm/positions', { body }),
   change: (id: string, body: PositionWrite) => requestJson<PositionRow>('POST', `/api/hrm/positions/${id}/changes`, { body }),
   close: (id: string, body: { effectiveDate: string; rowVersion: number }) => requestJson<PositionRow>('POST', `/api/hrm/positions/${id}/close`, { body }),
-  grades: (companyId: string) => requestJson<{ items: { id: string; code: string; nameI18n: Record<string, string>; rank: number }[] }>('GET', `/api/hrm/grades${query({ companyId, limit: '200', sort: 'code' })}`),
+  grades: async (companyId: string) => ({ items: await everyRow<{ id: string; code: string; nameI18n: Record<string, string>; rank: number }>(`/api/hrm/grades${query({ companyId, sort: 'code' })}`) }),
 };
 
 export const strengthApi = {

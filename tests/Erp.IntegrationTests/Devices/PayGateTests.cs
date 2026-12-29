@@ -23,6 +23,10 @@ public sealed partial class PayGateTests
             "/api/iam/me/mfa-devices", "/api/iam/me/sessions", "/api/iam/me/trusted-devices",
             "/api/ntf/push-tokens/", "/api/platform/me",
         ],
+        ["A colleague to give feedback to: name and number only, by the staff directory's rule (R-3270)."] =
+        [
+            "/api/hrm/feedback/colleagues",
+        ],
         ["The shell's texts, menu, settings and reference data; no person's record."] =
         [
             "/api/cfg/me/settings/{key}", "/api/cfg/saved-views/", "/api/cfg/saved-views/roles",

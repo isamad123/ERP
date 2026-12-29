@@ -6,18 +6,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { useDocumentTitle } from '@erp/engine';
 import { Plus, X } from 'lucide-react';
-import { Banner, Button, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, TextField, useToast } from '@erp/ui';
+import { Banner, Button, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, useToast, RecordPicker, type Option } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { policiesApi } from '../../api/policies';
 import { tasksApi, type AssigneeWrite, type AssignmentCheck, type TaskDetail } from '../../api/tasks';
 import { useShell } from '../../shell/context';
 import { useOrgNames } from './live-parts';
 import { People, TASKS_KEY, TaskStatusChip, useRefusal, useWhen } from './tasks-parts';
 import './tasks-messages';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 type Kind = AssigneeWrite['kind'];
-interface Row { kind: Kind; value: string }
+interface Row { kind: Kind; value: string; person: Option | null }
 const KINDS: Kind[] = ['employee', 'team', 'department'];
 
 function AssignForm({ task }: { task: TaskDetail }) {
@@ -30,17 +30,14 @@ function AssignForm({ task }: { task: TaskDetail }) {
   const { numbers } = useLocaleSettings();
   const queryClient = useQueryClient();
   const names = useOrgNames(task.companyId);
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', task.companyId], queryFn: () => policiesApi.employments(task.companyId), staleTime: 60_000 });
-  const [rows, setRows] = useState<Row[]>([{ kind: 'employee', value: '' }]);
+  const [rows, setRows] = useState<Row[]>([{ kind: 'employee', value: '', person: null }]);
   const [checked, setChecked] = useState<AssignmentCheck | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const resolve = (r: Row): AssigneeWrite | null => {
     if (r.kind === 'department') return r.value && r.value !== '' ? { kind: 'department', id: r.value } : null;
-    const found = (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === r.value.trim().toLowerCase());
-    return found ? { kind: r.kind, id: found.id } : null;
+    return r.person ? { kind: r.kind, id: r.person.id } : null;
   };
   const resolved = rows.map(resolve);
-  const unknown = rows.map((r, i) => r.kind !== 'department' && r.value.trim() !== '' && !people.isPending && resolved[i] === null);
   const ready = resolved.length > 0 && resolved.every((r) => r !== null);
   const writes = resolved.filter((r): r is AssigneeWrite => r !== null);
   const check = useMutation({
@@ -66,14 +63,14 @@ function AssignForm({ task }: { task: TaskDetail }) {
       <form className="erp-stack" aria-label={t('tf.assign.title')} onSubmit={(e) => e.preventDefault()}>
         {rows.map((r, i) => (
           <div key={i} className="erp-row erp-wrap">
-            <SelectField label={t('tf.assign.kind', { n: i + 1 })} value={r.kind} onChange={(v) => update(i, { kind: v as Kind, value: '' })} options={KINDS.map((k) => ({ id: k, label: t(`tf.assign.kind.${k}` as MessageKey) }))} />
+            <SelectField label={t('tf.assign.kind', { n: i + 1 })} value={r.kind} onChange={(v) => update(i, { kind: v as Kind, value: '', person: null })} options={KINDS.map((k) => ({ id: k, label: t(`tf.assign.kind.${k}` as MessageKey) }))} />
             {r.kind === 'department'
-              ? <SelectField label={t('tf.assign.department', { n: i + 1 })} value={r.value} onChange={(v) => update(i, { value: v })} placeholder={t('tf.assign.department.choose')} options={names.units} />
-              : <TextField label={t(r.kind === 'team' ? 'tf.assign.manager' : 'tf.assign.employee', { n: i + 1 })} isCode value={r.value} onChange={(v) => update(i, { value: v })} maxLength={40}
-                help={t(r.kind === 'team' ? 'tf.assign.manager.help' : 'tf.reassign.to.help')} error={unknown[i] ? t('tf.reassign.unknown') : null} />}
+              ? <RecordPicker label={t('tf.assign.department', { n: i + 1 })} value={r.value} onChange={(v) => update(i, { value: v })} placeholder={t('tf.assign.department.choose')} options={names.units} />
+              : <EmployeePicker key={`${i}-${r.kind}`} label={t(r.kind === 'team' ? 'tf.assign.manager' : 'tf.assign.employee', { n: i + 1 })} mode="employment" companyId={task.companyId}
+                help={t(r.kind === 'team' ? 'tf.assign.manager.help' : 'tf.reassign.to.help')} value={r.person} onChange={(o) => update(i, { person: o })} />}
             {rows.length > 1 && <IconButton label={t('tf.assign.remove', { n: i + 1 })} icon={<X size={16} aria-hidden="true" />} onPress={() => { setRows(rows.filter((_, j) => j !== i)); setChecked(null); }} />}
           </div>))}
-        <div><Button variant="secondary" icon={<Plus size={16} aria-hidden="true" />} onPress={() => setRows([...rows, { kind: 'employee', value: '' }])}>{t('tf.assign.add')}</Button></div>
+        <div><Button variant="secondary" icon={<Plus size={16} aria-hidden="true" />} onPress={() => setRows([...rows, { kind: 'employee', value: '', person: null }])}>{t('tf.assign.add')}</Button></div>
         <div className="erp-row erp-wrap">
           <Button variant="secondary" isPending={check.isPending} isDisabled={!writable || !ready} onPress={() => check.mutate()}>{t('tf.assign.check')}</Button>
           <Button variant="primary" isPending={assign.isPending} isDisabled={!writable || !ready || checked === null} onPress={() => assign.mutate()}>{t('tf.assign.send')}</Button>

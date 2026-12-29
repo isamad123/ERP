@@ -1,7 +1,7 @@
 // The "Certifications" tab (slice S1.50b; FR-HRM-LND-06): certificates with state badges, days left, the expiry date and the renewal course, filtered by state and unit.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, EmptyState, ErrorPanel, SelectField, Skeleton } from '@erp/ui';
+import { Button, EmptyState, ErrorPanel, SelectField, Skeleton, RecordPicker } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { trainingApi } from '../../api/training';
 import { isForbidden, useLearningRefusal } from './learning-parts';
@@ -25,7 +25,7 @@ export function CertificationsTab() {
     <div className="erp-stack">
       <div className="erp-lrn-fields">
         <SelectField label={t('trn.filter.state')} value={state} onChange={setState} options={CERT_FILTERS.map((s) => ({ id: s, label: s ? t(`trn.state.${s}` as MessageKey) : t('trn.filter.all') }))} />
-        <SelectField label={t('trn.filter.unit')} value={unitId} onChange={setUnitId} options={units} />
+        <RecordPicker label={t('trn.filter.unit')} emptyId="" value={unitId} onChange={setUnitId} options={units} />
       </div>
       {list.isPending && <Skeleton lines={6} />}
       {list.isError && <ErrorPanel title={t('trn.certs.error')} message={isForbidden(list.error) ? t('trn.denied.body') : refusal(list.error)} action={<Button onPress={() => { void list.refetch(); }}>{t('trn.retry')}</Button>} />}

@@ -1,5 +1,6 @@
 // Hand-written client of recruitment part a (slice S1.66a; FR-HRM-REC-01 to -04, FR-XM-32): requisitions with their vacancy check and approval, postings and their screening
 // questions, candidates and applications. Every rule (the check, the route, the knockout) is the server's; these screens only send and show.
+import { allNumbered } from './every-page';
 import { requestJson } from './client';
 
 const base = '/api/hrm/recruitment';
@@ -43,7 +44,7 @@ export interface ApplicationDetail extends ApplicationRow {
 
 export const recruitmentApi = {
   requisitions: (companyId: string, status: string | null, signal?: AbortSignal) =>
-    requestJson<Page<Requisition>>('GET', `${base}/requisitions?${q({ companyId, status, pageSize: 200 })}`, { ...(signal ? { signal } : {}) }),
+    allNumbered<Requisition, Page<Requisition>>((ask) => requestJson('GET', `${base}/requisitions?${q({ companyId, status, ...ask })}`, { ...(signal ? { signal } : {}) })),
   requisition: (id: string, signal?: AbortSignal) => requestJson<Requisition>('GET', `${base}/requisitions/${enc(id)}`, { ...(signal ? { signal } : {}) }),
   createRequisition: (body: RequisitionWrite) => requestJson<Requisition>('POST', `${base}/requisitions`, { body }),
   updateRequisition: (id: string, body: RequisitionWrite) => requestJson<Requisition>('PUT', `${base}/requisitions/${enc(id)}`, { body }),
@@ -52,7 +53,7 @@ export const recruitmentApi = {
   cancelRequisition: (id: string, rowVersion: number, reason: string) => requestJson<Requisition>('POST', `${base}/requisitions/${enc(id)}/cancel`, { body: { rowVersion, reason } }),
   closeRequisition: (id: string, rowVersion: number, reason: string) => requestJson<Requisition>('POST', `${base}/requisitions/${enc(id)}/close`, { body: { rowVersion, reason } }),
 
-  postings: (companyId: string, signal?: AbortSignal) => requestJson<Page<PostingRow>>('GET', `${base}/postings?${q({ companyId, pageSize: 200 })}`, { ...(signal ? { signal } : {}) }),
+  postings: (companyId: string, signal?: AbortSignal) => allNumbered<PostingRow, Page<PostingRow>>((ask) => requestJson('GET', `${base}/postings?${q({ companyId, ...ask })}`, { ...(signal ? { signal } : {}) })),
   posting: (id: string, signal?: AbortSignal) => requestJson<Posting>('GET', `${base}/postings/${enc(id)}`, { ...(signal ? { signal } : {}) }),
   createPosting: (body: { requisitionId: string; title?: string; description?: string; templateCode?: string; language?: string; closesAt?: string | null }) => requestJson<Posting>('POST', `${base}/postings`, { body }),
   updatePosting: (id: string, body: { title?: string; description?: string; language?: string; closesAt?: string | null; rowVersion: number }) => requestJson<Posting>('PUT', `${base}/postings/${enc(id)}`, { body }),
@@ -65,7 +66,7 @@ export const recruitmentApi = {
   candidate: (id: string, signal?: AbortSignal) => requestJson<Candidate>('GET', `${base}/candidates/${enc(id)}`, { ...(signal ? { signal } : {}) }),
   revealId: (id: string) => requestJson<{ kind: string | null; value: string | null }>('POST', `${base}/candidates/${enc(id)}/national-id/reveal`, { body: {} }),
   applications: (companyId: string, reviewNeeded: boolean, signal?: AbortSignal) =>
-    requestJson<Page<ApplicationRow>>('GET', `${base}/applications?${q({ companyId, reviewNeeded: reviewNeeded ? true : null, pageSize: 200 })}`, { ...(signal ? { signal } : {}) }),
+    allNumbered<ApplicationRow, Page<ApplicationRow>>((ask) => requestJson('GET', `${base}/applications?${q({ companyId, reviewNeeded: reviewNeeded ? true : null, ...ask })}`, { ...(signal ? { signal } : {}) })),
   application: (id: string, signal?: AbortSignal) => requestJson<ApplicationDetail>('GET', `${base}/applications/${enc(id)}`, { ...(signal ? { signal } : {}) }),
   review: (id: string, decision: 'keep' | 'reject', reason: string, rowVersion: number) => requestJson<ApplicationRow>('POST', `${base}/applications/${enc(id)}/review`, { body: { decision, reason, rowVersion } }),
 };

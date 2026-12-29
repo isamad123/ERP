@@ -11,6 +11,7 @@ import { ApiProblem } from '../../api/client';
 import type { LedgerEntry, LeaveDetails } from '../../api/leave';
 import { nameOf } from '../../api/workflow';
 import './leave-messages';
+import { everyPage } from '../../api/every-page';
 
 export type RequestStatus = LeaveDetails['status'];
 
@@ -59,7 +60,7 @@ export function useReasons(): (error: string | null, errors: Record<string, stri
 export function useLeaveTypes(companyId: string, activeOnly = false) {
   return useQuery({
     queryKey: ['hrm', 'leave', 'types', companyId, activeOnly],
-    queryFn: async () => (await leaveTypes.list({ companyId, limit: 200, ...(activeOnly ? { isActive: true } : {}) })).items,
+    queryFn: () => everyPage((page) => leaveTypes.list({ companyId, ...page, ...(activeOnly ? { isActive: true } : {}) })),
     enabled: !!companyId,
     staleTime: 60_000,
   });

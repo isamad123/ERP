@@ -17,7 +17,12 @@ export interface BatchSummary {
   validatedAt: string | null; downloadedAt: string | null; downloadedBy: string | null; fileId: string | null; fileChecksum: string | null;
   cancelledAt: string | null; cancelReason: string | null; rowVersion: number; totalAmount?: number | null;
 }
-export interface Coverage { runId: string; status: string; net?: number | null; active?: number | null; covered: boolean; lines: Record<string, number>; paid?: number | null; failed: number }
+export interface Coverage {
+  runId: string; status: string; net?: number | null; active?: number | null; covered: boolean; lines: Record<string, number>; paid?: number | null; failed: number;
+  /** The company's own accounts and the bank file layouts by name, for whoever may make the batches (gap part G2). */
+  companyAccounts?: CompanyAccountChoice[]; bankTemplates?: { id: string; code: string; language: string }[];
+}
+export interface CompanyAccountChoice { id: string; bankCode: string; bankName: Record<string, string> | null; accountTitle: string; currencyCode: string }
 export interface ValidationItem { code: string; lineNo: number | null; blocking: boolean }
 export interface ValidationResult { at?: string | null; batchId?: string; passed?: boolean; blocking: number; warnings: number; items: ValidationItem[] }
 export interface PaymentLine {

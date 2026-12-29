@@ -1,4 +1,7 @@
 {
+  "payx.make.template.default": "The account’s usual layout",
+  "payx.make.sameOrNone": "None (the bank account is used)",
+  "payx.make.account.none": "This company has no bank account yet. An administrator adds it on the company page.",
   "payx.title": "Payments",
   "payx.back.run": "Back to the run",
   "payx.back.batches": "Back to the payments of the run",
@@ -51,7 +54,7 @@
   "payx.make.title": "Make the payment batches of this run",
   "payx.make.intro": "One batch is made for each way of paying. Nothing is made when any employee has no usable payment instruction.",
   "payx.make.account": "Company bank account (needed for bank transfers)",
-  "payx.make.account.help": "The identifier of the company's bank account the salaries are paid from.",
+  "payx.make.account.help": "The company account the salaries are paid from.",
   "payx.make.wallet": "Company wallet account (optional)",
   "payx.make.template": "Bank file layout (optional)",
   "payx.make.walletTemplate": "Wallet file layout (optional)",

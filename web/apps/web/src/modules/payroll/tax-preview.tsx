@@ -2,15 +2,16 @@
 // it, worked out by the server from the run's stored snapshots. Nothing is saved: the run, its results and the tables stay as they are. A pack release that brings tax tables links here.
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, TextField } from '@erp/ui';
+import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, RecordPicker } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { taxApi, type PreviewAnswer } from '../../api/tax';
 import { useShell } from '../../shell/context';
-import { UUID } from './tax-model';
 import { isDenied, useDates, useMoneyIn, useTaxRefusal } from './tax-support';
 import { describe, useKindText, useTables } from './tax-tables';
 import './tax-messages';
+
+const NO_RULE = '__none';
 
 export function PreviewTab() {
   const { t, server } = useText();
@@ -27,13 +28,13 @@ export function PreviewTab() {
   const [rule, setRule] = useState('');
   const [only, setOnly] = useState<string[]>([]);
   const [shown, setShown] = useState(false);
-  const ruleBad = rule.trim() !== '' && !UUID.test(rule.trim());
-  const ids = [...versions, ...(rule.trim() && !ruleBad ? [rule.trim()] : [])];
+  const rules = useQuery({ queryKey: ['hrm', 'tax', 'preview-rules'], queryFn: ({ signal }) => taxApi.rules(signal), retry: false });
+  const ids = [...versions, ...(rule ? [rule] : [])];
   const preview = useMutation({
     mutationFn: (employmentIds: string[]) => taxApi.preview({ runId: runId ?? '', versionIds: ids, ...(employmentIds.length > 0 ? { employmentIds } : {}) }),
     onSuccess: () => setOnly([]),
   });
-  const ready = runId !== null && ids.length > 0 && !ruleBad;
+  const ready = runId !== null && ids.length > 0;
   const ask = (employmentIds: string[]) => { setShown(true); if (ready) preview.mutate(employmentIds); };
   return (
     <div className="erp-stack">
@@ -57,7 +58,9 @@ export function PreviewTab() {
                     isSelected={versions.includes(v.id)} onChange={(on) => setVersions((cur) => (on ? [...cur, v.id] : cur.filter((x) => x !== v.id)))} />
                 ))}
       </fieldset>
-      <TextField label={t('tax.preview.rule')} isCode maxLength={36} value={rule} onChange={setRule} help={t('tax.preview.rule.help')} error={ruleBad ? t('tax.preview.err.rule') : null} />
+      <RecordPicker emptyId={NO_RULE} label={t('tax.preview.rule')} help={t(rules.isError ? 'tax.preview.rule.failed' : 'tax.preview.rule.help')}
+        options={[{ id: NO_RULE, label: t('tax.preview.rule.none') }, ...(rules.data?.items ?? []).map((r) => ({ id: r.versionId, label: `${r.code} v${r.version} (${dates.day(r.validFrom)})`, detail: r.status }))]}
+        value={rule || NO_RULE} onChange={(v) => setRule(v === NO_RULE ? '' : v)} />
       {shown && ids.length === 0 && <p className="erp-field-error" role="alert">{t('tax.preview.err.versions')}</p>}
       <div><Button variant="primary" isPending={preview.isPending} onPress={() => ask([])}>{t('tax.preview.run.button')}</Button></div>
       {preview.isError && <Banner tone="danger">{refusal(preview.error, 'versionIds')}</Banner>}

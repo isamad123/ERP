@@ -2,7 +2,7 @@
 // reason (the server refuses a person's own requirement and says why in its words).
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, TextAreaField, useToast } from '@erp/ui';
+import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, TextAreaField, useToast, RecordPicker } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { trainingApi, type Requirement } from '../../api/training';
 import { useShell } from '../../shell/context';
@@ -36,8 +36,8 @@ export function RequiredTab() {
       <div className="erp-lrn-fields">
         <SelectField label={t('trn.filter.status')} value={status} onChange={setStatus}
           options={REQUIREMENT_FILTERS.map((s) => ({ id: s, label: s ? t(`trn.status.${s}` as MessageKey) : t('trn.filter.all') }))} />
-        <SelectField label={t('trn.filter.unit')} value={unitId} onChange={setUnitId} options={units} />
-        <SelectField label={t('trn.filter.course')} value={courseId} onChange={setCourseId} options={courses.options} />
+        <RecordPicker label={t('trn.filter.unit')} emptyId="" value={unitId} onChange={setUnitId} options={units} />
+        <RecordPicker label={t('trn.filter.course')} emptyId="" value={courseId} onChange={setCourseId} options={courses.options} />
       </div>
       {list.isPending && <Skeleton lines={6} />}
       {list.isError && <ErrorPanel title={t('trn.req.error')} message={isForbidden(list.error) ? t('trn.denied.body') : refusal(list.error)} action={<Button onPress={() => { void list.refetch(); }}>{t('trn.retry')}</Button>} />}

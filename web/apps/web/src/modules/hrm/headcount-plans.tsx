@@ -11,6 +11,7 @@ import { positionsApi } from '../../api/positions';
 import { useShell } from '../../shell/context';
 import { IsoDateField, nameOf, useCompanyOptions } from '../hr/employee-pickers';
 import { Frame, Loaded, useDay, useFieldErrors, useRefusal } from './talent-parts';
+import { everyPage } from '../../api/every-page';
 
 const BASE = '/planning/headcount';
 const KEY = ['hrm', 'talent', 'headcount'];
@@ -161,7 +162,7 @@ function useCompanyUnitName(unitId: string | null): string {
     queryKey: ['hrm', 'talent', 'unit', unitId], enabled: !!unitId, retry: false,
     queryFn: async () => {
       for (const company of me.companies) {
-        const unit = (await orgUnits.list({ companyId: company.id, limit: 200 })).items.find((u) => u.id === unitId);
+        const unit = (await everyPage((page) => orgUnits.list({ companyId: company.id, ...page }))).find((u) => u.id === unitId);
         if (unit) return nameOf(unit.nameI18n, locale === 'ur' ? 'ur' : 'en', unit.code);
       }
       return '';

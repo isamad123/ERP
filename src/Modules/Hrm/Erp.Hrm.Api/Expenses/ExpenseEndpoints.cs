@@ -1,4 +1,5 @@
 using Erp.Hrm.Api.People;
+using Erp.Hrm.Application.Choices;
 using Erp.Hrm.Application.Expenses;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts;
@@ -30,6 +31,8 @@ public static class ExpenseEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        Tag(app.MapGet("/api/hrm/expense-categories/choices", async (Guid companyId, IFormChoiceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ExpenseCategoryAsync(companyId, ct).ConfigureAwait(false))), "catalog", "hrm.expense_categories", "hrm.expense_categories.create");
         Tag(app.MapPost("/api/hrm/expense-claims", async (ExpenseClaimInput body, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", Claims, ExpensePermissions.Create);
         Tag(app.MapGet("/api/hrm/expense-claims/new-context", async (Guid? employmentId, IExpenseClaimService s, CancellationToken ct) =>

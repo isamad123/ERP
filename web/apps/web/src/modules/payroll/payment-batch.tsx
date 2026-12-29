@@ -7,6 +7,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, ErrorPanel, PageHeader, ScrollRegion, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
 import { formatDate, formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
+import { accountOptions } from './payment-accounts';
 import { paymentsApi, type BatchDetail, type BatchSummary, type DownloadAnswer, type ValidationResult } from '../../api/payments';
 import { useShell } from '../../shell/context';
 import { LinesPart, ReplyPart } from './payment-parts';
@@ -44,9 +45,12 @@ function Batch({ data, onMore }: { data: BatchDetail; onMore: () => void }) {
   const refusal = useRefusal();
   const codes = useCodeText();
   const when = useWhen();
+  // The company's account by name rather than its internal number (gap part G2); the same answer the run's payments page reads.
+  const coverage = useQuery({ queryKey: ['hrm', 'payments', batch.payRunId, 'coverage'], queryFn: ({ signal }) => paymentsApi.coverage(batch.payRunId, signal), retry: false });
+  const { locale, timeZone, numbers } = useLocaleSettings();
+  const account = accountOptions(coverage.data?.companyAccounts ?? [], locale).find((x) => x.id === batch.companyBankAccountId)?.label;
   const queryClient = useQueryClient();
   const { can, writable } = useShell();
-  const { locale, timeZone, numbers } = useLocaleSettings();
   const amount = useAmount(batch.currencyCode);
   const [checked, setChecked] = useState<ValidationResult | null>(null);
   const [downloaded, setDownloaded] = useState<DownloadAnswer | null>(null);
@@ -102,7 +106,7 @@ function Batch({ data, onMore }: { data: BatchDetail; onMore: () => void }) {
           <dt>{t('payx.batch.lines')}</dt><dd>{formatInteger(batch.lineCount, numbers)}</dd>
           <dt>{t('payx.batch.total')}</dt><dd>{amount(batch.totalAmount)}</dd>
           <dt>{t('payx.batch.date')}</dt><dd>{day(batch.valueDate)}</dd>
-          {batch.companyBankAccountId && <><dt>{t('payx.batch.account')}</dt><dd><bdi>{batch.companyBankAccountId}</bdi></dd></>}
+          {batch.companyBankAccountId && account && <><dt>{t('payx.batch.account')}</dt><dd><bdi>{account}</bdi></dd></>}
         </dl>
         <div className="erp-row erp-wrap">
           {mayCreate && <Button variant="secondary" isPending={validate.isPending} onPress={() => validate.mutate()}>{t('payx.validate')}</Button>}

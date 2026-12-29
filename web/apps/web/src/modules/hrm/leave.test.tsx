@@ -106,7 +106,7 @@ function rig(handler?: (method: string, url: string, body: Body) => Response | n
     if (url.endsWith('/leave-requests/preview')) return json(previews);
     if (url.includes('/api/hrm/my/leave-balances')) return json(MY_BALANCES);
     if (url.includes('/api/hrm/leave-requests?')) return json({ items: [], next: null });
-    if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e-7', employeeNo: 'E-7', status: 'active', companyId: COMPANY }], next: null });
+    if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e-7', employeeNo: 'E-7', status: 'active', companyId: COMPANY }], next: null });
     return json({});
   });
 }
@@ -228,8 +228,8 @@ describe('apply for leave', () => {
   it('GHR-09 HR applying for an employee names who acts for whom and sends the employment', async () => {
     rig();
     show(<LeaveScreen />, shell([...WIDE, 'hrm.employments.read']), '/apply');
-    await userEvent.click(await screen.findByRole('button', { name: /Employee/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'E-7' }));
+    await userEvent.type(await screen.findByRole('combobox', { name: /^Employee/ }), 'E-7');
+    await userEvent.click(await screen.findByRole('option', { name: 'E-7' }, { timeout: 3000 }));
     expect(await screen.findByText(/Applied by .*Mona Me.* for .*E-7/)).toBeTruthy();
     await pickType('Annual leave');
     await typeDate(/^From/, '12032026');

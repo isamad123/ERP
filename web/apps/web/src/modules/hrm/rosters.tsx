@@ -5,8 +5,8 @@
 import { useMemo, useState } from 'react';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { EngineProvider, FormPage, ListPage, useDocumentTitle, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
-import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, ScrollRegion } from '@erp/ui';
+import { EngineProvider, FormPage, ListPage, useDocumentTitle, recordEditor, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
+import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, ScrollRegion, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { rosterLines, rosters, shifts as shiftApi, type Roster, type RosterLine } from '@erp/generated/api/hrm';
@@ -14,12 +14,15 @@ import metadataJson from '@erp/generated/metadata/hrm.rosters.json';
 import schemaJson from '@erp/generated/validation/hrm.rosters.json';
 import { useAnswerWords, useChange } from '../../app/answer';
 import { ApiProblem, sendText } from '../../api/client';
-import { policiesApi } from '../../api/policies';
 import { holidayApi, rosterApi, type DayChange, type HijriDate, type HolidayRow } from '../../api/rosters';
 import { companyName, useShell } from '../../shell/context';
 import { ChangeDialog } from './rosters-change';
 import './rosters-messages';
 import './rosters.css';
+import { useUnitOptions } from '../hr/positions-parts';
+import { everyPage } from '../../api/every-page';
+import { EmployeePicker } from '../hr/employee-pickers';
+import { employeesApi } from '../../api/employees';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;
@@ -83,6 +86,14 @@ function RosterList() {
   );
 }
 
+const ROSTER_EDITORS = {
+  orgUnitId: recordEditor((values) => {
+    const company = typeof values.companyId === 'string' ? values.companyId : null;
+    const units = useUnitOptions(company);
+    return { options: units.options, isPending: units.isPending && company !== null, failed: units.isError };
+  }),
+};
+
 function RosterForm() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -92,7 +103,7 @@ function RosterForm() {
   const creatable = me.companies.filter((c) => can('hrm.rosters.create', c.id)).map((c) => ({ id: c.id, label: companyName(c, locale), detail: c.code }));
   const inHand = creatable.find((c) => c.id === activeCompany?.id);
   return (
-    <FormPage metadata={metadata} schema={schema} id={null} fields={['companyId', 'name', 'orgUnitId', 'periodStart', 'periodEnd']}
+    <FormPage metadata={metadata} schema={schema} id={null} fields={['companyId', 'name', 'orgUnitId', 'periodStart', 'periodEnd']} editors={ROSTER_EDITORS}
       defaults={{ companyId: inHand?.id ?? creatable[0]?.id ?? null } as FormValues} companies={creatable}
       canCreate={writable && creatable.length > 0} canUpdate={false} canDelete={false} canHistory={false}
       recordTitle={(row) => String(row.name ?? t('ros.form.title'))}
@@ -131,8 +142,10 @@ function RosterGrid() {
   });
   const r = roster.data;
   const companyId = r?.companyId ?? '';
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', companyId], queryFn: () => policiesApi.employments(companyId), enabled: !!companyId, staleTime: 60_000 });
-  const shiftList = useQuery({ queryKey: ['hrm', 'shifts-open', companyId], queryFn: () => shiftApi.list({ companyId, limit: 200 }), enabled: !!companyId, staleTime: 60_000 });
+  // The numbers of the people in this roster, asked by id: a first page of the company would name only some of them (gap part G2).
+  const lineIds = useMemo(() => [...new Set((lines.data ?? []).map((l) => l.employmentId))].sort(), [lines.data]);
+  const people = useQuery({ queryKey: ['hrm', 'policy-employments', companyId, lineIds], queryFn: async ({ signal }) => (await employeesApi.byIds(lineIds, signal)).items, enabled: lineIds.length > 0 && can('hrm.employments.read'), staleTime: 60_000 });
+  const shiftList = useQuery({ queryKey: ['hrm', 'shifts-open', companyId], queryFn: () => everyPage((page) => shiftApi.list({ companyId, ...page })), enabled: !!companyId, staleTime: 60_000 });
   const years = r ? [...new Set([Number(r.periodStart.slice(0, 4)), Number(r.periodEnd.slice(0, 4))])] : [];
   const holidays = useQuery({
     queryKey: ['hrm', 'roster-holidays', companyId, years.join(',')],
@@ -168,7 +181,7 @@ function RosterGrid() {
           <Button variant="primary" isDisabled={!writable || status !== 'draft' || !can('hrm.rosters.publish') || errors > 0} isPending={publish.isPending} onPress={() => publish.mutate()}>{t('ros.action.publish')}</Button>
         </div>
         {errors > 0 && status === 'draft' && <Banner tone="warning" title={t('ros.publish.blocked')}>{null}</Banner>}
-        <Grid roster={r} lines={lines.data ?? []} people={people.data ?? []} shifts={shiftList.data?.items ?? []} holidays={holidays.data ?? []} editable={editable}
+        <Grid roster={r} lines={lines.data ?? []} people={people.data ?? []} shifts={shiftList.data ?? []} holidays={holidays.data ?? []} editable={editable}
           onOpen={(employmentId, date) => setDialog({ employmentId, date })} />
         <section className="erp-section" aria-labelledby="ros-checks">
           <div className="erp-row">
@@ -179,10 +192,10 @@ function RosterGrid() {
         </section>
       </div>
       {dialog === 'change' && <ChangeDialog roster={r} hasDays={(lines.data?.length ?? 0) > 0} refresh={refresh} onClose={() => setDialog(null)} />}
-      {dialog === 'assign' && <AssignDialog roster={r} shifts={shiftList.data?.items ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
-      {dialog === 'fill' && <FillDialog roster={r} people={people.data ?? []} shifts={shiftList.data?.items ?? []} lines={lines.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
+      {dialog === 'assign' && <AssignDialog roster={r} shifts={shiftList.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
+      {dialog === 'fill' && <FillDialog roster={r} people={people.data ?? []} shifts={shiftList.data ?? []} lines={lines.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'copy' && <CopyDialog roster={r} onClose={() => setDialog(null)} onCopied={(copy) => { void navigate(`${ROSTERS_PATH}/${copy}`); }} />}
-      {typeof dialog === 'object' && dialog !== null && <FillDialog roster={r} people={people.data ?? []} shifts={shiftList.data?.items ?? []} lines={lines.data ?? []} single={dialog} onClose={() => setDialog(null)} onDone={refresh} />}
+      {typeof dialog === 'object' && dialog !== null && <FillDialog roster={r} people={people.data ?? []} shifts={shiftList.data ?? []} lines={lines.data ?? []} single={dialog} onClose={() => setDialog(null)} onDone={refresh} />}
     </div>
   );
 }
@@ -329,6 +342,7 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
   const employments = [...new Set(lines.map((l) => l.employmentId))].map((id) => ({ id, label: people.find((p) => p.id === id)?.employeeNo ?? id.slice(0, 8) }));
   const current = single ? lines.find((l) => l.employmentId === single.employmentId && l.workDate === single.date) : undefined;
   const [employment, setEmployment] = useState(single?.employmentId ?? '');
+  const [person, setPerson] = useState<Option | null>(null);
   const [from, setFrom] = useState<CalendarDate | null>(parseDate(single?.date ?? roster.periodStart));
   const [to, setTo] = useState<CalendarDate | null>(parseDate(single?.date ?? roster.periodEnd));
   const [dayType, setDayType] = useState<string>(current?.dayType ?? 'working');
@@ -351,7 +365,8 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
         <Button variant="primary" isPending={run.isPending} isDisabled={!employment || !from || !to || (dayType === 'working' && !shift) || (published && !reason.trim())} onPress={() => run.mutate()}>{t('ros.save')}</Button></>)}>
       {!single && <p>{t('ros.fill.help')}</p>}
       {a.problem && <Banner tone="danger" title={a.refusal(a.problem)}>{null}</Banner>}
-      <SelectField label={t('ros.field.employee')} isRequired isDisabled={!!single} options={employments} value={employment} onChange={setEmployment} />
+      {single ? <SelectField label={t('ros.field.employee')} isRequired isDisabled options={employments} value={employment} onChange={setEmployment} />
+        : <EmployeePicker label={t('ros.field.employee')} mode="employment" companyId={roster.companyId} isRequired value={person} onChange={(o) => { setPerson(o); setEmployment(o?.id ?? ''); }} />}
       <DateField label={t('ros.field.from')} isRequired isDisabled={!!single} value={from} onChange={(v) => setFrom(v ? parseDate(v.toString()) : null)} />
       <DateField label={t('ros.field.to')} isRequired isDisabled={!!single} value={to} onChange={(v) => setTo(v ? parseDate(v.toString()) : null)} />
       <SelectField label={t('ros.field.dayType')} isRequired options={DAY_TYPES.map((d) => ({ id: d, label: t(`ros.dayType.${d}` as MessageKey) }))} value={dayType} onChange={setDayType} />

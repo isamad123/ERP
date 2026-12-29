@@ -5,7 +5,7 @@ import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { bulkUpdateItems, bulkUpdates, type BulkUpdate } from '@erp/generated/api/hrm';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Status } from '@erp/ui';
+import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Status, RecordPicker } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, viaGenerated } from '../../api/employees';
@@ -15,6 +15,7 @@ import { BULK_PATH, EMPLOYEES_PATH, useDay, useRefusal } from './employees-commo
 import './employee-changes-messages';
 import '../kernel/approvals.css';
 import './employees.css';
+import { everyPage } from '../../api/every-page';
 
 const KEY = ['hrm', 'bulk-updates'];
 const CHIP: Record<string, Status> = {
@@ -42,14 +43,7 @@ export default function EmployeeBulkScreen() {
 
 /** Every bulk update of a pay group, newest first (the generated list is oldest first). */
 async function payGroupBatches(signal?: AbortSignal): Promise<BulkUpdate[]> {
-  const all: BulkUpdate[] = [];
-  let after: string | undefined;
-  do {
-    signal?.throwIfAborted();
-    const page = await viaGenerated(bulkUpdates.list({ limit: 200, ...(after ? { after } : {}) }));
-    all.push(...page.items);
-    after = page.next ?? undefined;
-  } while (after);
+  const all = await everyPage<BulkUpdate>((page) => { signal?.throwIfAborted(); return viaGenerated(bulkUpdates.list(page)); });
   return all.filter((b) => b.fieldCode === 'pay_group_id').reverse();
 }
 
@@ -100,7 +94,7 @@ function BulkStart() {
           <div className="erp-emp-grid">
             {companies.length > 1 && <SelectField label={t('emp.field.company')} options={companies.map((c) => ({ id: c.id, label: companyName(c, lang), detail: c.code }))} value={companyId} onChange={(v) => { setCompanyId(v); setGroup(''); setUnit(ALL); }} />}
             <SelectField label={t('emp.field.payGroup')} isRequired isDisabled={groups.isPending} options={groups.options} value={group || null} onChange={setGroup} error={need(!group)} {...(!groups.isPending && groups.options.length === 0 ? { help: t('emp.payGroup.noGroups') } : {})} />
-            <SelectField label={t('emp.col.unit')} isDisabled={units.isPending} options={[{ id: ALL, label: t('blk.unit.all') }, ...units.options]} value={unit} onChange={setUnit} help={t('blk.unit.help')} error={missing && nobody ? t('blk.nobody') : null} />
+            <RecordPicker emptyId={ALL} label={t('emp.col.unit')} isDisabled={units.isPending} options={[{ id: ALL, label: t('blk.unit.all') }, ...units.options]} value={unit} onChange={setUnit} help={t('blk.unit.help')} error={missing && nobody ? t('blk.nobody') : null} />
             <IsoDateField label={t('blk.from')} isRequired value={from} onChange={setFrom} error={need(!from)} />
             <TextField label={t('blk.reason')} value={reason} onChange={setReason} maxLength={500} />
           </div>

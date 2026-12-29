@@ -28,6 +28,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/check-ins"] = Own,
         ["POST /api/hrm/check-ins/{id:guid}/change"] = Own,
         ["POST /api/hrm/feedback"] = Own,
+        ["GET /api/hrm/feedback/colleagues"] = "names the caller's own company's colleagues only, for the feedback they give themselves (R-3270)",
         ["POST /api/hrm/letters/requests"] = Own,
         ["POST /api/hrm/letters/{id:guid}/acknowledge"] = Own,
         ["GET /api/hrm/policy-publications/mine"] = Own,

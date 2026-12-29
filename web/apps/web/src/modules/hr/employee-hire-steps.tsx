@@ -1,7 +1,7 @@
 // The six steps of the hire form (slice S1.21a Build item 2; FR-HRM-EMP-02, -04, -07): person (or an existing person for a rehire), identifiers, contacts and address, employment and first
 // assignment, bank account (optional), review. Each step shows the screen's own problems and the server's, next to the field.
 import { useQuery } from '@tanstack/react-query';
-import { Banner, CheckboxField, SelectField, TextField, type Option } from '@erp/ui';
+import { Banner, CheckboxField, SelectField, TextField, type Option, RecordPicker } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
@@ -114,8 +114,8 @@ function EmploymentStep({ form, set, error }: StepProps) {
       <IsoDateField label={t('emp.field.joiningDate')} isRequired value={form.joiningDate} onChange={(v) => set({ joiningDate: v })} error={error('joiningDate')} />
       {can('hrm.employments.number_override') && <TextField label={t('emp.field.employeeNo')} help={t('emp.field.employeeNo.help')} value={form.employeeNo} onChange={(v) => set({ employeeNo: v })} error={error('employeeNo')} isCode />}
       <CatalogueSelect label={t('emp.field.reason')} items={reasons} value={form.reasonCode} onChange={(v) => set({ reasonCode: v })} error={error('reasonCode')} />
-      <SelectField label={t('emp.field.orgUnit')} isRequired isDisabled={form.companyId === ''} options={units.options} value={form.orgUnitId} onChange={(v) => set({ orgUnitId: v })} error={error('orgUnitId')} />
-      <SelectField label={t('emp.field.branch')} isRequired isDisabled={form.companyId === ''} options={branches.options} value={form.branchId} onChange={(v) => set({ branchId: v })} error={error('branchId')} />
+      <RecordPicker label={t('emp.field.orgUnit')} isRequired isDisabled={form.companyId === ''} options={units.options} value={form.orgUnitId} onChange={(v) => set({ orgUnitId: v })} error={error('orgUnitId')} />
+      <RecordPicker label={t('emp.field.branch')} isRequired isDisabled={form.companyId === ''} options={branches.options} value={form.branchId} onChange={(v) => set({ branchId: v })} error={error('branchId')} />
       <TextField label={t('emp.field.title')} value={form.title} onChange={(v) => set({ title: v })} error={error('title')} maxLength={150} />
       <EmployeePicker label={t('emp.field.manager')} mode="employment" help={t('emp.field.manager.help')} value={form.managerId ? { id: form.managerId, label: form.managerLabel } : null}
         onChange={(o) => set({ managerId: o?.id ?? '', managerLabel: o?.label ?? '' })} error={error('managerEmploymentId')} />
@@ -134,7 +134,7 @@ function BankStep({ form, set, error }: StepProps) {
       {form.bankUse && (
         <div className="erp-emp-grid">
           <SelectField label={t('emp.field.paymentMode')} options={PAYMENT_MODES.map((m) => ({ id: m, label: t(`emp.payment.${m}` as MessageKey) }))} value={form.paymentMode} onChange={(v) => set({ paymentMode: v })} error={error('paymentMode')} />
-          {form.paymentMode === 'bank_transfer' && <SelectField label={t('emp.field.bank')} isRequired options={banks} value={form.bankId} onChange={(v) => set({ bankId: v })} error={error('bankId')} />}
+          {form.paymentMode === 'bank_transfer' && <RecordPicker label={t('emp.field.bank')} isRequired options={banks} value={form.bankId} onChange={(v) => set({ bankId: v })} error={error('bankId')} />}
           <TextField label={t('emp.field.accountTitle')} isRequired value={form.accountTitle} onChange={(v) => set({ accountTitle: v })} error={error('accountTitle')} />
           <TextField label={t('emp.field.iban')} value={form.iban} onChange={(v) => set({ iban: v })} error={error('iban')} isCode autoComplete="off" />
           <TextField label={t('emp.field.accountNumber')} value={form.accountNumber} onChange={(v) => set({ accountNumber: v })} error={error('accountNumber')} isCode autoComplete="off" />

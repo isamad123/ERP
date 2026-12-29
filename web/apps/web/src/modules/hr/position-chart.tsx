@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { ChevronDown, ChevronRight, Printer, ZoomIn, ZoomOut } from 'lucide-react';
-import { Banner, Button, DateField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, TextField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, TextField, useToast, RecordPicker } from '@erp/ui';
 import { useDocumentTitle } from '@erp/engine';
 import { formatDecimal, formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
@@ -96,8 +96,8 @@ export default function PositionChartScreen() {
       <div className="erp-row erp-pos-controls">
         {companies.length > 1 && <SelectField label={t('pos.company')} options={companies} value={companyId} onChange={(id) => { setCompanyId(id); setParam('unit', null); setParam('location', null); }} />}
         <DateField label={t('pos.asOf')} help={t('pos.asOf.help')} value={asOfDate} onChange={(d) => { if (d) setParam('asOf', d.toString()); }} />
-        <SelectField label={t('pos.unit')} options={[{ id: ANY, label: t('pos.all') }, ...units.options]} value={unitId ?? ANY} onChange={(id) => setParam('unit', id === ANY ? null : id)} />
-        <SelectField label={t('pos.location')} options={[{ id: ANY, label: t('pos.all') }, ...locations.options]} value={locationId ?? ANY} onChange={(id) => setParam('location', id === ANY ? null : id)} />
+        <RecordPicker emptyId={ANY} label={t('pos.unit')} options={[{ id: ANY, label: t('pos.all') }, ...units.options]} value={unitId ?? ANY} onChange={(id) => setParam('unit', id === ANY ? null : id)} />
+        <RecordPicker emptyId={ANY} label={t('pos.location')} options={[{ id: ANY, label: t('pos.all') }, ...locations.options]} value={locationId ?? ANY} onChange={(id) => setParam('location', id === ANY ? null : id)} />
         <TextField label={t('pos.chart.search')} value={search} onChange={setSearch} />
         <div className="erp-row" role="group" aria-label={t('pos.chart.zoom.level', { percent: formatInteger(zoom, numbers) })}>
           <IconButton variant="secondary" label={t('pos.chart.zoom.out')} icon={<ZoomOut size={16} aria-hidden="true" />} isDisabled={zoom <= 60} onPress={() => setZoom(nextZoom(zoom, -1))} />

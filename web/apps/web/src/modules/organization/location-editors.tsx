@@ -5,8 +5,9 @@ import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { branches as branchApi } from '@erp/generated/api/org';
 import type { FieldEditorProps } from '@erp/engine';
-import { CheckboxField, ComboBoxField, SelectField, TextField, type Option } from '@erp/ui';
+import { CheckboxField, ComboBoxField, TextField, type Option, RecordPicker } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
+import { everyPage } from '../../api/every-page';
 
 // ------------------------------------------------------------------------------------------------------------- address
 
@@ -40,9 +41,9 @@ export const addressEditor = (props: FieldEditorProps): ReactNode => <AddressFie
 function BranchSelect({ label, value, onChange, readOnly, error, help, values }: FieldEditorProps) {
   const { locale } = useLocaleSettings();
   const companyId = typeof values.companyId === 'string' ? values.companyId : null;
-  const list = useQuery({ queryKey: ['org', 'branches', companyId], queryFn: () => branchApi.list({ companyId: companyId ?? '', limit: 200, sort: 'code' }), enabled: companyId !== null, staleTime: 60_000 });
-  const options = useMemo<Option[]>(() => (list.data?.items ?? []).map((b) => ({ id: b.id, label: b.nameI18n[locale] ?? b.nameI18n.en ?? b.code, detail: b.code })), [list.data, locale]);
-  return <SelectField label={label} isRequired isDisabled={readOnly} options={options} value={typeof value === 'string' ? value : null} onChange={onChange} error={error} {...(help ? { help } : {})} />;
+  const list = useQuery({ queryKey: ['org', 'branches', companyId], queryFn: () => everyPage((page) => branchApi.list({ companyId: companyId ?? '', sort: 'code', ...page })), enabled: companyId !== null, staleTime: 60_000 });
+  const options = useMemo<Option[]>(() => (list.data ?? []).map((b) => ({ id: b.id, label: b.nameI18n[locale] ?? b.nameI18n.en ?? b.code, detail: b.code })), [list.data, locale]);
+  return <RecordPicker label={label} isRequired isDisabled={readOnly} options={options} value={typeof value === 'string' ? value : null} onChange={onChange} error={error} {...(help ? { help } : {})} />;
 }
 export const branchEditor = (props: FieldEditorProps): ReactNode => <BranchSelect {...props} />;
 

@@ -8,16 +8,16 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Camera, Paperclip, X } from 'lucide-react';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, TextAreaField, TextField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { leaveApi, type LeaveBody, type LeavePart, type LeavePreview } from '../../api/leave';
 import { PROOF_ACCEPT, PROOF_OWNER } from '../../api/attendance-requests';
-import { policiesApi } from '../../api/policies';
 import { useShell } from '../../shell/context';
 import { UploadProgress, useProofUploads } from './proof-files';
 import { DayList, TypeLabel, typeNameOf, useLeaveRefusal, useLeaveTypes, useQuantity, useReasons } from './leave-parts';
 import './leave.css';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 const SELF = '__self__';
 const PARTS: LeavePart[] = ['full', 'first_half', 'second_half'];
@@ -110,8 +110,7 @@ function ApplyForm() {
   const onBehalfAllowed = can('hrm.employments.read');
   const types = useLeaveTypes(company, true);
   const type = types.data?.find((x) => x.id === typeId);
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company && onBehalfAllowed, staleTime: 60_000 });
-  const chosenPerson = people.data?.find((p) => p.id === employment);
+  const [chosenPerson, setChosenPerson] = useState<Option | null>(null);
   const behalf = employment !== SELF;
 
   const hourly = type?.unit === 'hour';
@@ -199,7 +198,6 @@ function ApplyForm() {
 
   const companyOptions = me.companies.map((c) => ({ id: c.id, label: c.name[locale] ?? c.name.en ?? c.code }));
   const typeOptions = (types.data ?? []).map((x) => ({ id: x.id, label: typeNameOf(x, locale), detail: t(`leave.unit.label.${x.unit}` as MessageKey) }));
-  const personOptions = [{ id: SELF, label: t('leave.apply.forMyself') }, ...(people.data ?? []).map((p) => ({ id: p.id, label: p.employeeNo }))];
   const partOptions = PARTS.map((p) => ({ id: p, label: t(`leave.part.${p}` as MessageKey) }));
   const field = (name: string) => fieldProblems[name] ?? null;
   const reasonList = result && !result.allowed ? reasons(result.error, result.errors, result.details) : [];
@@ -215,11 +213,13 @@ function ApplyForm() {
         <form className="erp-leave-form" onSubmit={(e) => { e.preventDefault(); press(); }} aria-label={t('leave.apply.form')}>
           {problem && <Banner tone="danger" title={problem}>{null}</Banner>}
           {companyOptions.length > 1 && !changeId && !draftId && <SelectField label={t('leave.apply.company')} options={companyOptions} value={company} isDisabled={lockedForm}
-            onChange={(id) => { setCompany(id); setTypeId(''); setEmployment(SELF); }} />}
+            onChange={(id) => { setCompany(id); setTypeId(''); setEmployment(SELF); setChosenPerson(null); }} />}
           {onBehalfAllowed && !changeId && (
-            <SelectField label={t('leave.apply.employee')} help={t('leave.apply.employee.help')} options={personOptions} value={employment} isDisabled={lockedForm || draftId !== null} onChange={setEmployment} />)}
+            <EmployeePicker label={t('leave.apply.employee')} mode="employment" companyId={company} help={t('leave.apply.employee.help')} isDisabled={lockedForm || draftId !== null}
+              value={chosenPerson ?? (source.data?.onBehalf ? { id: source.data.employmentId, label: source.data.employeeNo ?? '' } : null)}
+              onChange={(o) => { setChosenPerson(o); setEmployment(o?.id ?? SELF); }} />)}
           {(behalf || source.data?.onBehalf) && (
-            <Banner tone="info" title={t('leave.apply.actingFor', { you: isolate(me.displayName), employee: isolate(chosenPerson?.employeeNo ?? source.data?.employeeNo ?? '') })}>{t('leave.apply.actingFor.body')}</Banner>)}
+            <Banner tone="info" title={t('leave.apply.actingFor', { you: isolate(me.displayName), employee: isolate(chosenPerson?.detail ?? chosenPerson?.label ?? source.data?.employeeNo ?? '') })}>{t('leave.apply.actingFor.body')}</Banner>)}
           <SelectField label={t('leave.apply.type')} isRequired options={typeOptions} value={typeId || null} error={field('leaveTypeId')}
             isDisabled={lockedForm || types.isPending} onChange={(id) => { setTypeId(id); setStartPart('full'); setEndPart('full'); }}
             help={types.isError ? t('leave.apply.type.loadError') : undefined} />

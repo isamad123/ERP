@@ -1,7 +1,7 @@
 // Form controls (spec 13 sections 7 and 9; slice S1.12a Build item 3): text, password (password managers and paste
 // allowed, FR-UX-SEC-07), text area, number, date, select, combobox with server lookup, checkbox, switch and one-time
 // code. Each has a visible label, help text, required marker and an error message tied to the control for screen readers.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button as AriaButton, Checkbox as AriaCheckbox, Radio, RadioGroup, ComboBox as AriaComboBox, FieldError,
   Input, Label, ListBox, ListBoxItem, Popover, Select as AriaSelect, SelectValue, Switch as AriaSwitch, Text,
@@ -138,11 +138,43 @@ export function SelectField({ label, help, error, options, value, onChange, plac
   );
 }
 
+/** Above this many choices a list is searched by typing; up to it, it is a plain list. */
+const RECORD_SEARCH_ABOVE = 20;
+
+/**
+ * The choice of one linked record from a whole list the page has read (gap part G2, FR-ADM-UXA-02): a plain list while it is short, a box that searches names and codes when it is long, so that
+ * a company with hundreds of departments can still choose any of them. It takes the same properties as a select.
+ */
+export function RecordPicker(props: FieldBase & { options: Option[]; value?: string | null; onChange?: (id: string) => void; placeholder?: string; emptyId?: string }) {
+  const { placeholder, emptyId, ...field } = props;
+  if (props.options.length <= RECORD_SEARCH_ABOVE) return <SelectField {...field} {...(placeholder ? { placeholder } : {})} />;
+  return <SearchingPicker {...field} emptyId={emptyId} />;
+}
+
+/** `emptyId` names the option that means "nothing chosen" ("All", "Not set"): a searching box stays empty for it, so that what is typed is not added to its name; its name is shown in grey. */
+function SearchingPicker({ options, value, onChange, emptyId, ...props }: FieldBase & { options: Option[]; value?: string | null; onChange?: (id: string) => void; emptyId?: string | undefined }) {
+  const nothing = options.find((o) => o.id === emptyId);
+  const chosen = value === emptyId ? null : options.find((o) => o.id === value) ?? null;
+  const all = useRef(options);
+  all.current = options;
+  // The list is read again when its records change, not merely because the page made a new array of them.
+  const signature = options.map((o) => `${o.id}:${o.label}`).join('|');
+  const search = useCallback(async (text: string): Promise<Option[]> => {
+    const needle = text.trim().toLocaleLowerCase();
+    // The box holds the chosen name until the person types something else: the list then starts from the top again.
+    const list = needle === '' || needle === chosen?.label.toLocaleLowerCase() ? all.current : all.current.filter((o) => `${o.label} ${o.detail ?? ''}`.toLocaleLowerCase().includes(needle));
+    return list.slice(0, 50);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new list of records (not merely a new array of them) is searched again
+  }, [signature, chosen?.label]);
+  return <ComboBoxField {...props} {...(nothing ? { placeholder: nothing.label } : {})} search={search} value={chosen} onChange={(o) => { if (o) onChange?.(o.id); }} />;
+}
+
 /**
  * A lookup that asks the server as the person types (debounced 250 ms; FR-UX-CMP-06): code or name in any language,
  * with a second line of context. `search` gets the text and an AbortSignal; an older answer never replaces a newer one.
  */
-export function ComboBoxField({ label, help, error, search, value, onChange, onUnchosen, ...props }: FieldBase & {
+export function ComboBoxField({ label, help, error, search, value, onChange, onUnchosen, placeholder, ...props }: FieldBase & {
+  placeholder?: string;
   search: (text: string, signal: AbortSignal) => Promise<Option[]>;
   value?: Option | null;
   onChange?: (option: Option | null) => void;
@@ -158,6 +190,15 @@ export function ComboBoxField({ label, help, error, search, value, onChange, onU
     typing.current = false;
     setText(next);
   };
+  // A choice put there by the page (a saved record whose name arrives after the field) is written into the box; typing is never overwritten.
+  const chosen = useRef(value?.id ?? null);
+  useEffect(() => {
+    const id = value?.id ?? null;
+    if (id === chosen.current) return;
+    chosen.current = id;
+    if (value) setText(value.label);
+    else if (value === null) setText('');
+  }, [value]);
   const [items, setItems] = useState<Option[]>(value ? [value] : []);
   const [loading, setLoading] = useState(false);
   const latest = useRef<AbortController | null>(null);
@@ -177,10 +218,15 @@ export function ComboBoxField({ label, help, error, search, value, onChange, onU
   return (
     <AriaComboBox {...props} className="erp-field" isInvalid={!!error} validationBehavior="aria" items={items} inputValue={text} onInputChange={change}
       allowsEmptyCollection selectedKey={value?.id ?? null}
-      onSelectionChange={(key: Key | null) => onChange?.(items.find((i) => i.id === key) ?? null)} disabledKeys={items.filter((o) => o.isDisabled).map((o) => o.id)}>
+      onSelectionChange={(key: Key | null) => {
+        chosen.current = key === null ? null : String(key);
+        const picked = items.find((i) => i.id === key) ?? null;
+        if (picked) setText(picked.label); // the box names what was chosen, not the letters typed to find it
+        onChange?.(picked);
+      }} disabledKeys={items.filter((o) => o.isDisabled).map((o) => o.id)}>
       <FieldLabel label={label} isRequired={props.isRequired} />
       <div className="erp-input-group">
-        <Input className="erp-input" onInput={() => { typing.current = true; }} />
+        <Input className="erp-input" {...(placeholder ? { placeholder } : {})} onInput={() => { typing.current = true; }} />
         <AriaButton className="erp-button erp-icon-button" data-variant="secondary" aria-label={t('ui.combobox.showOptions')}>
           <ChevronDown size={16} aria-hidden="true" />
         </AriaButton>

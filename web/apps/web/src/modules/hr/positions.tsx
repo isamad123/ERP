@@ -4,7 +4,7 @@
 // The server checks every request again (permissions, data scope, cycles, budgets); the screen shows what it answered.
 import { useMemo } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router';
-import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
+import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema, recordEditor } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { useToast } from '@erp/ui';
 import gradeMeta from '@erp/generated/metadata/hrm.grades.json';
@@ -18,6 +18,7 @@ import PositionForm from './position-form';
 import PositionToolsScreen from './positions-tools';
 import './positions-messages';
 import './positions.css';
+import { useGradeOptions, useUnitOptions } from './positions-parts';
 
 const api: EngineApi = { send: sendText };
 export const POSITIONS_PATH = '/hr/positions';
@@ -86,6 +87,12 @@ function Budgets() {
   );
 }
 
+const companyOf = (values: Record<string, unknown>) => (typeof values.companyId === 'string' ? values.companyId : null);
+const BUDGET_EDITORS = {
+  orgUnitId: recordEditor((values) => { const u = useUnitOptions(companyOf(values)); return { options: u.options, isPending: u.isPending && companyOf(values) !== null, failed: u.isError }; }),
+  gradeId: recordEditor((values) => { const g = useGradeOptions(companyOf(values)); return { options: g.options, isPending: g.isPending && companyOf(values) !== null }; }),
+};
+
 function BudgetForm() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -95,7 +102,7 @@ function BudgetForm() {
   const all = useCompanyOptions();
   return (
     <FormPage metadata={budgetMeta as TableMetadata} schema={budgetSchema as ValidationSchema} id={id ?? null} fields={['companyId', 'orgUnitId', 'gradeId', 'sanctionedCount', 'validFrom', 'validTo']}
-      defaults={{ companyId: creatable.find((c) => c.id === activeCompany?.id)?.id ?? creatable[0]?.id ?? null }} companies={id ? all : creatable}
+      defaults={{ companyId: creatable.find((c) => c.id === activeCompany?.id)?.id ?? creatable[0]?.id ?? null }} companies={id ? all : creatable} editors={BUDGET_EDITORS}
       canCreate={writable && creatable.length > 0} canUpdate={writable && can('hrm.headcount_budgets.update')} canDelete={writable && can('hrm.headcount_budgets.delete')} canHistory={can('aud.history.view')}
       recordTitle={(row) => String(row.sanctionedCount ?? '')}
       onSaved={(row, created, how) => { toast.success(String(row.sanctionedCount ?? '')); if (how === 'form') void navigate(created ? `${BUDGETS_PATH}/${row.id}` : BUDGETS_PATH, { replace: created }); }}

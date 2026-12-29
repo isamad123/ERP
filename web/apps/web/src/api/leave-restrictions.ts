@@ -2,6 +2,7 @@
 // data scope and the database rules again; refusals are server keys shown through `useText().server(key)`.
 import { requestJson } from './client';
 import type { Names } from './workflow';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -15,7 +16,7 @@ export interface RestrictionBody {
 
 export const leaveRestrictionsApi = {
   list: async (companyId: string, signal?: AbortSignal): Promise<RestrictionRow[]> =>
-    (await requestJson<{ items: RestrictionRow[] }>('GET', `/api/hrm/leave-restrictions?companyId=${enc(companyId)}&limit=200&sort=code`, { signal })).items,
+    everyRow<RestrictionRow>(`/api/hrm/leave-restrictions?companyId=${enc(companyId)}&sort=code`, signal),
   create: (body: RestrictionBody) => requestJson<RestrictionRow>('POST', '/api/hrm/leave-restrictions', { body }),
   /** Takes the restriction off the list; the row and its history stay in the database. */
   remove: (id: string, rowVersion: number) => requestJson<unknown>('DELETE', `/api/hrm/leave-restrictions/${enc(id)}?rowVersion=${rowVersion}`),

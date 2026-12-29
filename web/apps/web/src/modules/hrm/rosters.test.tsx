@@ -78,13 +78,13 @@ function gridServer(errors: string[]) {
     if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
     if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
     if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
-    if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
+    if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
     if (url.includes('/api/hrm/holidays')) return json({ companyId: COMPANY, calendarId: 'c1', year: 2026, hijriOffsetDays: 0, holidays: [HOLIDAY] });
     return json({}, 404);
   });
 }
 
-const GRID_PERMISSIONS = ['hrm.rosters.read', 'hrm.rosters.update', 'hrm.rosters.publish', 'hrm.rosters.create', 'hrm.holidays.read'];
+const GRID_PERMISSIONS = ['hrm.rosters.read', 'hrm.rosters.update', 'hrm.rosters.publish', 'hrm.rosters.create', 'hrm.holidays.read', 'hrm.employments.read'];
 
 function showGrid(permissions: string[]) {
   show(<Routes><Route path="/time/rosters/*" element={<RostersScreen />} /></Routes>, shell(permissions), '/time/rosters/r1');
@@ -121,7 +121,7 @@ describe('roster grid', () => {
 
   it('FR-HRM-ATT-07 disables every change for a person who may only read', async () => {
     gridServer([]);
-    showGrid(['hrm.rosters.read']);
+    showGrid(['hrm.rosters.read', 'hrm.employments.read']);
     const cell = await screen.findByRole('button', { name: /E-1, .*: DAY\./ });
     expect((cell as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Assign a shift' }) as HTMLButtonElement).disabled).toBe(true);
@@ -142,7 +142,7 @@ describe('optional holidays', () => {
     serve((method, url, body) => {
       if (url.includes('/optional-holidays') && method === 'PUT') return json({ ...CHOICES, optionalChosen: (body as { holidayIds: string[] }).holidayIds.length });
       if (url.includes('/holidays?year=')) return json(CHOICES);
-      if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
+      if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
       return json({}, 404);
     });
   }
@@ -150,8 +150,8 @@ describe('optional holidays', () => {
   it('FR-HRM-ATT-15 shows the Hijri date of each holiday, the limit and chosen count, and sends the choice', async () => {
     choicesServer();
     show(<OptionalHolidaysScreen />, shell(OPTIONAL));
-    await userEvent.click(await screen.findByRole('button', { name: /Employee/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'E-1' }));
+    await userEvent.type(await screen.findByRole('combobox', { name: /^Employee/ }), 'E-1');
+    await userEvent.click(await screen.findByRole('option', { name: 'E-1' }, { timeout: 3000 }));
     expect(await screen.findByText('12 Ramzan 1447 AH')).toBeTruthy();
     expect(screen.getByText('5 Dhul Hijjah 1447 AH')).toBeTruthy();
     expect(screen.getByText('0 of 1 chosen. Choices close 7 days before each holiday.')).toBeTruthy();
@@ -161,10 +161,10 @@ describe('optional holidays', () => {
   });
 
   it('FR-HRM-ATT-15 says nothing can be chosen while the company has set no yearly limit', async () => {
-    serve((_method, url) => (url.includes('/holidays?year=') ? json({ ...CHOICES, optionalLimit: 0 }) : url.includes('/api/hrm/employments') ? json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] }) : json({}, 404)));
+    serve((_method, url) => (url.includes('/holidays?year=') ? json({ ...CHOICES, optionalLimit: 0 }) : url.includes('/api/hrm/employee-list') ? json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] }) : json({}, 404)));
     show(<OptionalHolidaysScreen />, shell(OPTIONAL));
-    await userEvent.click(await screen.findByRole('button', { name: /Employee/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'E-1' }));
+    await userEvent.type(await screen.findByRole('combobox', { name: /^Employee/ }), 'E-1');
+    await userEvent.click(await screen.findByRole('option', { name: 'E-1' }, { timeout: 3000 }));
     expect(await screen.findByText('No optional holidays can be chosen until the company sets a yearly limit.')).toBeTruthy();
   });
 

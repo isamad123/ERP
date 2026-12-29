@@ -8,7 +8,7 @@
   "lled.cancel": "Cancel",
   "lled.company": "Company",
   "lled.employee": "Employee",
-  "lled.employee.help": "Type an employee number. You see only the people your access covers.",
+  "lled.employee.help": "Type a name or number. You see only the people your access covers.",
   "lled.pick": "Choose an employee",
   "lled.pick.body": "Pick a company and an employee number to see the leave ledger.",
   "lled.never": "Entries are never changed or deleted. To correct one, reverse it with a reason and post the right entry.",

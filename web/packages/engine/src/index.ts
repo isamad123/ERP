@@ -14,3 +14,4 @@ export * from './HistoryPanel';
 export * from './custom';
 export { default as ExportButton } from './ExportButton';
 export type { ExportButtonProps, ExportColumnChoice } from './ExportButton';
+export * from './record';

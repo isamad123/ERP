@@ -14,6 +14,7 @@ import { users } from '../../api/users';
 import { systemClock } from '../../session/clock';
 import { companyName, useShell } from '../../shell/context';
 import { PersonPicker, ReasonDialog } from './users-parts';
+import { everyPage } from '../../api/every-page';
 
 const api: EngineApi = { send: sendText };
 const delegationsKey = ['iam', 'delegations', 'admin'] as const;
@@ -34,8 +35,8 @@ function DelegationList() {
   const [revoking, setRevoking] = useState<DelegationRow | null>(null);
   const list = useQuery({ queryKey: delegationsKey, queryFn: access.delegations, refetchOnMount: 'always' });
   const canReadUsers = can('iam.users.read');
-  const people = useQuery({ queryKey: ['iam', 'delegations', 'names'], queryFn: ({ signal }) => users.list({ limit: 200 }, signal), enabled: canReadUsers, staleTime: 60_000 });
-  const names = useMemo(() => new Map((people.data?.items ?? []).map((p) => [p.id, p.displayName])), [people.data]);
+  const people = useQuery({ queryKey: ['iam', 'delegations', 'names'], queryFn: ({ signal }) => everyPage(({ limit, after }) => users.list({ limit, cursor: after }, signal)), enabled: canReadUsers, staleTime: 60_000 });
+  const names = useMemo(() => new Map((people.data ?? []).map((p) => [p.id, p.displayName])), [people.data]);
   const who = (id: string) => names.get(id) ?? '—';
   const lang = locale === 'ur' ? 'ur' : 'en';
   const canCreate = writable && can('iam.delegations.create');

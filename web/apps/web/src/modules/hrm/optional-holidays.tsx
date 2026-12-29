@@ -2,17 +2,17 @@
 // holidays of their calendar with Hijri dates; the optional ones can be chosen up to the company's yearly limit and until its cut-off. The
 // second tab answers what the employee works on a day and why (roster, weekly off, holiday, Ramzan or seasonal timing). Employee self-service
 // for choosing holidays belongs to S1.26 and calls the same service.
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { parseDate, type CalendarDate } from '@internationalized/date';
-import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, Tabs, TextField, useToast, ScrollRegion } from '@erp/ui';
+import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, Tabs, TextField, useToast, ScrollRegion, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, requestJson } from '../../api/client';
-import { policiesApi } from '../../api/policies';
 import { holidayApi, type ChoiceRow, type HijriDate } from '../../api/rosters';
 import { companyName, useShell } from '../../shell/context';
 import './rosters-messages';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 interface EffectiveAnswer {
   dayType: string; source: string; shiftCode: string | null; start: string | null; end: string | null; breakMinutes: number | null; baseStart: string | null; baseEnd: string | null;
@@ -25,24 +25,17 @@ export default function OptionalHolidaysScreen() {
   const { locale } = useLocaleSettings();
   useDocumentTitle(t('ros.optional.title'));
   const [company, setCompany] = useState<string>(activeCompany?.id ?? me.companies[0]?.id ?? '');
-  const [filter, setFilter] = useState('');
-  const [employee, setEmployee] = useState('');
+  const [chosen, setChosen] = useState<Option | null>(null);
   const [tab, setTab] = useState('holidays');
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company && can('hrm.holidays.read'), staleTime: 60_000 });
-  const found = useMemo(() => {
-    const needle = filter.trim().toLowerCase();
-    return (people.data ?? []).filter((e) => !needle || e.employeeNo.toLowerCase().includes(needle)).slice(0, 50).map((e) => ({ id: e.id, label: e.employeeNo }));
-  }, [people.data, filter]);
-  const chosen = (people.data ?? []).find((e) => e.id === employee);
+
   if (!can('hrm.holidays.read')) return <div className="erp-page"><PageHeader title={t('ros.optional.title')} /><EmptyState title={t('ros.optional.denied')} /></div>;
   const companies = me.companies.map((c) => ({ id: c.id, label: companyName(c, locale) }));
   return (
     <div className="erp-page">
       <PageHeader title={t('ros.optional.title')} description={t('ros.optional.description')} />
       <div className="erp-stack">
-        {companies.length > 1 && <SelectField label={t('ros.optional.company')} options={companies} value={company} onChange={(v) => { setCompany(v); setEmployee(''); setFilter(''); }} />}
-        <TextField label={t('ros.optional.employee')} help={t('ros.optional.employee.help')} value={filter} onChange={(v) => { setFilter(v); setEmployee(''); }} isCode />
-        <SelectField label={t('ros.field.employee')} options={found} value={employee} onChange={setEmployee} />
+        {companies.length > 1 && <SelectField label={t('ros.optional.company')} options={companies} value={company} onChange={(v) => { setCompany(v); setChosen(null); }} />}
+        <EmployeePicker label={t('ros.optional.employee')} mode="employment" companyId={company} help={t('ros.optional.employee.help')} value={chosen} onChange={setChosen} />
         {chosen && (
           <Tabs label={t('ros.optional.title')} selectedKey={tab} onSelectionChange={setTab} tabs={[
             { id: 'holidays', title: t('ros.optional.title'), content: <Holidays employmentId={chosen.id} /> },

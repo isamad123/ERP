@@ -2,6 +2,7 @@
 // through these endpoints, which check the rules again. Costs, hours, scores and attendance are exact decimals: read as strings (the digits the server wrote) and written as JSON numbers
 // from validated decimal strings, never through a floating-point number. Texts in answers are server keys.
 import { sendText } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -98,7 +99,7 @@ export const learningApi = {
   team: (signal?: AbortSignal) => get<TeamView>(`${base}/team?limit=100`, signal),
   addRecord: (body: RecordBody) => post<LearningRecord>('POST', `${base}/records`, body),
   correctRecord: (id: string, body: RecordBody) => post<LearningRecord>('POST', `${base}/records/${enc(id)}/correct`, body),
-  courses: async (signal?: AbortSignal) => (await get<{ items: CourseRow[] }>('/api/hrm/courses?limit=200&sort=code', signal)).items,
+  courses: (signal?: AbortSignal) => everyRow<CourseRow>('/api/hrm/courses?sort=code', signal, exactJson),
   course: (id: string, signal?: AbortSignal) => get<CourseRow>(`/api/hrm/courses/${enc(id)}`, signal),
   createCourse: (body: CourseBody) => post<CourseRow>('POST', '/api/hrm/courses', body),
   updateCourse: (id: string, body: CourseBody) => post<CourseRow>('PUT', `/api/hrm/courses/${enc(id)}`, body),

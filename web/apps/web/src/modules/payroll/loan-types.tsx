@@ -1,13 +1,16 @@
 // Loan types (slice S1.41 Build item 7; FR-HRM-LON-01): the list and form made by the engine from the generated metadata of hrm.loan_types. Reads are the generated list; creating and
 // changing go to the loan type service (the generated writes are closed), which checks that the policy is a loan policy of the company and the component a deduction. A type is switched off,
 // never deleted. The numbers (who may borrow, how much, interest, longest repayment) are not here: they are the loan policy's, and no number has a default.
+import { useMemo } from 'react';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
-import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
+import { useQuery } from '@tanstack/react-query';
+import { EngineProvider, FormPage, ListPage, nameIn, recordEditor, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { useToast } from '@erp/ui';
 import metadataJson from '@erp/generated/metadata/hrm.loan_types.json';
 import schemaJson from '@erp/generated/validation/hrm.loan_types.json';
 import { sendText } from '../../api/client';
+import { loansApi } from '../../api/loans';
 import { useShell } from '../../shell/context';
 import './loans-messages';
 
@@ -49,6 +52,17 @@ function TypeList() {
   );
 }
 
+/** The names to choose from, asked under the right of the form itself: neither shipped role that makes types reads both lists (gap part G2, R-2944). */
+function useTypeChoices(values: Record<string, unknown>, list: 'components' | 'policies') {
+  const { locale } = useLocaleSettings();
+  const company = typeof values.companyId === 'string' ? values.companyId : null;
+  const choices = useQuery({ queryKey: ['hrm', 'loan-type-choices', company], enabled: company !== null, staleTime: 60_000, queryFn: ({ signal }) => loansApi.typeChoices(company as string, signal) });
+  const options = useMemo(() => (choices.data?.[list] ?? []).map((x) => ({ id: x.id, label: nameIn(x.name, locale) || x.code, detail: x.code })), [choices.data, list, locale]);
+  return { options, isPending: company !== null && choices.isPending, failed: choices.isError };
+}
+
+const TYPE_EDITORS = { policyId: recordEditor((v) => useTypeChoices(v, 'policies')), deductionComponentId: recordEditor((v) => useTypeChoices(v, 'components')) };
+
 function TypeForm() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -64,7 +78,7 @@ function TypeForm() {
   return (
     <FormPage metadata={metadata} schema={schema} id={id ?? null}
       fields={['companyId', 'code', 'nameI18n', 'kind', 'policyId', 'deductionComponentId', 'isActive']}
-      defaults={defaults} companies={creating ? companies : all}
+      defaults={defaults} companies={creating ? companies : all} editors={TYPE_EDITORS}
       canCreate={writable && companies.length > 0} canUpdate={writable && can('hrm.loan_types.update')} canDelete={false}
       canHistory={can('aud.history.view')} recordTitle={title}
       help={{ kind: t('loan.types.help.kind'), policyId: t('loan.types.help.policy'), deductionComponentId: t('loan.types.help.component') }}

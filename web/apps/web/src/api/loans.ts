@@ -3,6 +3,7 @@
 // `useText().server(key)`. Amounts are salary-class data: an answer for a caller without that field class has no amount members, and a screen shows none. Money is written
 // into the request as the exact decimal the person typed, never through a float.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -76,9 +77,13 @@ export interface LoanFacts {
 export interface LoanMoveItem { loanId: string; loanNo: string; kind: string; state: string; hasGuarantor: boolean; movedToLoanId: string | null; movedToLoanNo: string | null }
 export interface LoanMove { fromEmploymentId: string; toEmploymentId: string; firstDay: string; items: LoanMoveItem[]; types: { id: string; code: string; kind: string }[]; moved?: number }
 
+export interface Named { id: string; code: string; name: Record<string, string> }
+
 export const loansApi = {
+  /** The pay parts and loan policies a type is made from, as names (gap part G2). */
+  typeChoices: (companyId: string, signal?: AbortSignal) => requestJson<{ components: Named[]; policies: Named[] }>('GET', `/api/hrm/loan-types/choices?companyId=${enc(companyId)}`, { signal }),
   types: (companyId: string, signal?: AbortSignal) =>
-    requestJson<{ items: LoanTypeRow[] }>('GET', `/api/hrm/loan-types?companyId=${enc(companyId)}&limit=200`, { signal }).then((r) => r.items.filter((x) => x.isActive)),
+    everyRow<LoanTypeRow>(`/api/hrm/loan-types?companyId=${enc(companyId)}`, signal).then((rows) => rows.filter((x) => x.isActive)),
   preview: (b: LoanRequestBody) => requestJson<LoanPreview>('POST', '/api/hrm/loans/preview', { rawBody: body(b) }),
   apply: (b: LoanRequestBody) => requestJson<LoanApplied>('POST', '/api/hrm/loans', { rawBody: body(b) }),
   detail: (id: string, signal?: AbortSignal) => requestJson<LoanDetail>('GET', `/api/hrm/loans/${id}/detail`, { signal }),

@@ -3,7 +3,7 @@
 // anything is sent a second time. After somebody else's change the fields the person did not touch take the new values, and the next save names the new version.
 import { useState } from 'react';
 import { parseDate } from '@internationalized/date';
-import { Banner, Button, DateField, Dialog, SelectField, TextField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, TextField, useToast, RecordPicker } from '@erp/ui';
 import type { Roster } from '@erp/generated/api/hrm';
 import { useText } from '@erp/i18n';
 import { ApiProblem, CANCELLED } from '../../api/client';
@@ -131,7 +131,7 @@ export function ChangeDialog({ roster, hasDays, refresh, onClose }: { roster: Ro
       {said && <Banner tone="danger">{said}</Banner>}
       <TextField label={t('ros.change.name')} isRequired isDisabled={locked} maxLength={200} value={form.name} onChange={set('name')} error={errors.name ?? null} />
       {fixed && <p className="erp-help">{t('ros.change.fixed')}</p>}
-      <SelectField label={t('ros.change.unit')} isRequired isDisabled={fixed || locked} options={options} value={form.orgUnitId} onChange={set('orgUnitId')} error={errors.orgUnitId ?? null} />
+      <RecordPicker label={t('ros.change.unit')} isRequired isDisabled={fixed || locked} options={options} value={form.orgUnitId} onChange={set('orgUnitId')} error={errors.orgUnitId ?? null} />
       {unitsFailed && <Banner tone="warning" action={<Button onPress={loadUnits}>{t('common.retry')}</Button>}>{t('ros.change.unitsMissing')}</Banner>}
       {day('periodStart', t('ros.change.first'))}
       {day('periodEnd', t('ros.change.last'))}

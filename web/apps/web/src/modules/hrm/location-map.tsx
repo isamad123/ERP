@@ -7,15 +7,15 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, TextField } from '@erp/ui';
+import { Banner, Button, DateField, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, type Option } from '@erp/ui';
 import { MapView, type MapMarker, type MapTexts } from '@erp/ui/map';
 import { useText, type MessageKey } from '@erp/i18n';
 import { locationApi, type MapAnswer, type MapPointRow, type MapSite, type Precision } from '../../api/location';
-import { policiesApi } from '../../api/policies';
 import { sitesApi } from '../../api/sites';
 import { useShell } from '../../shell/context';
 import { useCompanyChoice, useOrgNames } from './live-parts';
 import { EvidenceDrawer, ExceptionChip, LOCATION_KEY, PointPlace, PositionGate, PrecisionField, ResultChip, gateOf, isForbidden, siteLabel, useLocationFormat, useLocationRefusal, useMapTexts } from './location-parts';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 const ALL = 'all';
 
@@ -51,24 +51,22 @@ function MapPanel() {
   const [to, setTo] = useState<CalendarDate | null>(null);
   const [site, setSite] = useState(ALL);
   const [unit, setUnit] = useState(ALL);
-  const [employeeNo, setEmployeeNo] = useState('');
+  const [person, setPerson] = useState<Option | null>(null);
   const [precision, setPrecision] = useState<Precision | ''>('');
   const [purpose, setPurpose] = useState<string | undefined>(undefined);
   const [opened, setOpened] = useState<string | null>(null);
   const evidenceRight = can('hrm.location_evidence.read');
   const sites = useQuery({ queryKey: ['hrm', 'sites', 'list', company, ''], queryFn: ({ signal }) => sitesApi.list({ companyId: company }, signal), enabled: !!company && can('hrm.attendance_sites.read') });
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company && employeeNo.trim() !== '' && can('hrm.employments.read'), staleTime: 60_000 });
-  const wanted = employeeNo.trim().toLowerCase();
-  const employment = wanted === '' ? undefined : (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === wanted)?.id ?? null;
+  const employment = person?.id;
   const dates = mode === 'day' ? { date: day?.toString() } : from && to ? { from: from.toString(), to: to.toString() } : {};
   const filter = {
     companyId: company, ...dates, siteId: site === ALL ? undefined : site, unitId: unit === ALL ? undefined : unit,
-    employmentId: employment ?? undefined, precision: precision || undefined, purpose,
+    employmentId: employment, precision: precision || undefined, purpose,
   };
   const map = useQuery({
     queryKey: [...LOCATION_KEY, 'map', filter],
     queryFn: ({ signal }) => locationApi.map(filter, signal),
-    enabled: !!company && employment !== null,
+    enabled: !!company,
     gcTime: 0,
   });
   const gate = map.isError ? gateOf(map.error) : null;
@@ -81,7 +79,7 @@ function MapPanel() {
   return (
     <div className="erp-stack">
       <form className="erp-row erp-loc-controls" role="search" aria-label={t('loc.map.filters')} onSubmit={(e) => e.preventDefault()}>
-        {options.length > 1 && <SelectField label={t('loc.company')} options={options} value={company} onChange={(v) => { setCompany(v); setSite(ALL); setUnit(ALL); }} />}
+        {options.length > 1 && <SelectField label={t('loc.company')} options={options} value={company} onChange={(v) => { setCompany(v); setSite(ALL); setUnit(ALL); setPerson(null); }} />}
         <SelectField label={t('loc.map.period')} options={[{ id: 'day', label: t('loc.map.period.day') }, { id: 'range', label: t('loc.map.period.range') }]} value={mode} onChange={(v) => setMode(v === 'range' ? 'range' : 'day')} />
         {mode === 'day'
           ? <DateField label={t('loc.map.day')} help={t('loc.map.day.help')} value={day} onChange={(v) => setDay(toDay(v))} />
@@ -92,8 +90,7 @@ function MapPanel() {
         <SelectField label={t('loc.map.site')} options={[{ id: ALL, label: t('loc.all') }, ...siteOptions]} value={site} onChange={setSite} />
         <SelectField label={t('loc.map.unit')} options={[{ id: ALL, label: t('loc.all') }, ...names.units]} value={unit} onChange={setUnit} />
         {can('hrm.employments.read') && (
-          <TextField label={t('loc.map.person')} value={employeeNo} onChange={setEmployeeNo} isCode maxLength={40}
-            error={employment === null && !people.isPending ? t('loc.map.person.unknown') : null} help={t('loc.map.person.help')} />
+          <EmployeePicker label={t('loc.map.person')} mode="employment" companyId={company} help={t('loc.map.person.help')} value={person} onChange={setPerson} />
         )}
         {showsPrecision && (
           <PrecisionField value={precision || data?.precision || 'grid'} exact={data?.exact} onChange={(v) => { setPrecision(v); setPurpose(undefined); }} />

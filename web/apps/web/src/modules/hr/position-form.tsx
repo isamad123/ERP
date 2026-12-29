@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
-import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, type Option, ScrollRegion } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, type Option, ScrollRegion, RecordPicker } from '@erp/ui';
 import { useDocumentTitle } from '@erp/engine';
 import { formatDate, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, requestJson } from '../../api/client';
@@ -125,10 +125,10 @@ function Editor({ row, history }: { row: PositionRow | null; history: PositionRo
         {creating && companies.length > 1 && <SelectField label={t('pos.company')} options={companies} value={companyId} onChange={setCompanyId} />}
         {creating && <TextField label={t('pos.form.code')} help={t('pos.form.code.help')} value={code} onChange={setCode} isCode isRequired maxLength={40} />}
         <TextField label={t('pos.form.title')} value={title} onChange={setTitle} isRequired maxLength={200} isDisabled={!canWrite || closed} />
-        <SelectField label={t('pos.form.unit')} options={units.options} value={unit || null} onChange={setUnit} isRequired isDisabled={!canWrite || closed} />
-        <SelectField label={t('pos.form.grade')} options={[{ id: ANY, label: t('pos.form.none') }, ...grades.options]} value={grade} onChange={setGrade} isDisabled={!canWrite || closed} />
-        <SelectField label={t('pos.form.reportsTo')} options={reportOptions} value={reportsTo} onChange={setReportsTo} isDisabled={!canWrite || closed} />
-        <SelectField label={t('pos.form.location')} options={[{ id: ANY, label: t('pos.form.none') }, ...locations.options]} value={location} onChange={setLocation} isDisabled={!canWrite || closed} />
+        <RecordPicker label={t('pos.form.unit')} options={units.options} value={unit || null} onChange={setUnit} isRequired isDisabled={!canWrite || closed} />
+        <RecordPicker emptyId={ANY} label={t('pos.form.grade')} options={[{ id: ANY, label: t('pos.form.none') }, ...grades.options]} value={grade} onChange={setGrade} isDisabled={!canWrite || closed} />
+        <RecordPicker emptyId={ANY} label={t('pos.form.reportsTo')} options={reportOptions} value={reportsTo} onChange={setReportsTo} isDisabled={!canWrite || closed} />
+        <RecordPicker emptyId={ANY} label={t('pos.form.location')} options={[{ id: ANY, label: t('pos.form.none') }, ...locations.options]} value={location} onChange={setLocation} isDisabled={!canWrite || closed} />
         <NumberField label={t('pos.form.fte')} value={fte} minValue={0} onChange={(v) => setFte(Number.isFinite(v) ? v : 0)} isDisabled={!canWrite || closed} />
         <DateField label={t(creating ? 'pos.form.from' : 'pos.form.effective')} value={parsed} onChange={(d) => { if (d) setDate(d.toString()); }} isDisabled={!canWrite || closed} />
         {canWrite && !closed && (

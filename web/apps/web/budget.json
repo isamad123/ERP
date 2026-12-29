@@ -222,6 +222,7 @@
     },
     "shared-texts-and-metadata": {
       "match": [
+        "^apps/web/src/api/every-page\\.ts$",
         "^packages/i18n/(src/generated|labels)/",
         "^generated/"
       ],
