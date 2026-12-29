@@ -918,6 +918,47 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    /// <summary>X2 (R-3344): a block ends a request to trust the phone that waits; a request older than the last decision about the phone is refused, a later one is decided as always.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-28")]
+    [Fact]
+    public async Task X2_R3344_a_block_stands_against_every_earlier_request_to_trust_the_phone()
+    {
+        var restore = await SettingAsync("iam.device.trust_needs_second_person", "true");
+        var restoreNew = await SettingAsync("iam.device.new_device", "\"approval\"");
+        try
+        {
+            var (_, name) = await PersonAsync();
+            var device = DeviceOf((await MobileSignInAsync(name, NewInstall())).Text("accessToken")!);
+            var (maker, checker) = (await AdminAsync(), await AdminAsync());
+            async Task<Guid> AskAsync() => (await h.PostAsync(C, $"/api/iam/devices/{device}/trust", new { reason = "known phone" }, fx.Token(C, user: maker), Ct)).Json.GetProperty("requestId").GetGuid();
+            Task<Answer> ApproveAsync(Guid request) => h.PostAsync(C, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, fx.Token(C, user: checker), Ct);
+            Task<string> StateAsync() => ScalarAsync<string>("select trust_state from iam.devices where id = $1", device);
+
+            var early = await AskAsync();
+            h.Clock.Advance(TimeSpan.FromMinutes(1));
+            Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{device}/block", new { reason = "lost" }, fx.Token(C, user: checker), Ct)).Status);
+            Assert.Equal("expired", await ScalarAsync<string>("select status from iam.maker_checker_requests where id = $1", early));
+            Assert.NotEqual(HttpStatusCode.OK, (await ApproveAsync(early)).Status);
+
+            // The approval asks the times itself, whatever the state of the request.
+            await ExecAsync("update iam.maker_checker_requests set status = 'pending' where id = $1", early);
+            var refused = await ApproveAsync(early);
+            Assert.True(refused.Status is HttpStatusCode.Conflict or HttpStatusCode.BadRequest && refused.Text("title") == "errors.iam.device.request_outdated", refused.Status + refused.Body);
+            Assert.Equal("blocked", await StateAsync());
+            await ExecAsync("update iam.maker_checker_requests set status = 'expired' where id = $1", early);
+
+            h.Clock.Advance(TimeSpan.FromMinutes(1));
+            var approved = await ApproveAsync(await AskAsync());
+            Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+            Assert.Equal("trusted", await StateAsync());
+        }
+        finally
+        {
+            await restore();
+            await restoreNew();
+        }
+    }
+
     /// <summary>
     /// G22 (A22): a phone without a waiting request answers "none", not the empty id. Until then the page took every phone for one whose request waits, and nobody could
     /// approve a new phone or let a blocked one in again. The page is tested with this very answer.

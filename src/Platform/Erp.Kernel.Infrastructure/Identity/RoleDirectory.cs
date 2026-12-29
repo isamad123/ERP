@@ -20,6 +20,23 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
         order by ur.user_id
         """;
 
+    private static readonly string PermissionHoldersSql = $"""
+        select distinct a.user_id from (
+            select ur.user_id, ur.role_id, ur.company_id, ur.valid_from, ur.valid_to from iam.user_roles ur
+            union all
+            select m.user_id, gr.role_id, gr.company_id, gr.valid_from, gr.valid_to from iam.user_group_roles gr
+            join iam.user_groups g on g.id = gr.group_id and g.is_active and not g.is_deleted
+            join iam.user_group_members m on m.group_id = gr.group_id
+        ) a
+        join iam.roles r on r.id = a.role_id and r.is_active and not r.is_deleted
+        join iam.role_permissions rp on rp.role_id = r.id
+        join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = any($1)
+        join iam.users u on u.id = a.user_id
+        where u.status = 'active' and not u.is_deleted and not u.is_system and {AccountEnd.OpenSql("u", "$4")}
+          and a.valid_from <= $3 and (a.valid_to is null or a.valid_to > $3) and (a.company_id is null or a.company_id = $2)
+        order by a.user_id
+        """;
+
     private const string RolesSql = """
         select distinct ur.role_id, ur.company_id from iam.user_roles ur join iam.roles r on r.id = ur.role_id
         where ur.user_id = $1 and r.is_active and not r.is_deleted
@@ -32,6 +49,13 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
 
     public async Task<IReadOnlyList<Guid>> HoldersAsync(Guid roleId, Guid companyId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
         await ReadAsync(HoldersSql, r => r.GetGuid(0), transaction, cancellationToken, roleId, companyId, at, await TodayAsync(at, transaction, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Guid>> HoldersOfPermissionsAsync(IReadOnlyCollection<string> permissions, Guid companyId, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        return await ReadAsync(PermissionHoldersSql, r => r.GetGuid(0), null, cancellationToken, permissions.Distinct(StringComparer.Ordinal).ToArray(), companyId, at,
+            await TodayAsync(at, null, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+    }
 
     private async Task<DateOnly> TodayAsync(DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken)
     {

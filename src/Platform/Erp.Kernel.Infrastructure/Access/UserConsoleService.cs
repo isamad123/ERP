@@ -3,6 +3,8 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Access;
+using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 
@@ -11,13 +13,15 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// <summary>
 /// The administrator's views over users (slice S1.13a): the user list with roles, companies and second-factor state, the
 /// access data of one user, the small people lookup, and the two single-item revocations of the user record. Every value is
-/// a parameter. Reads need <c>iam.users.read</c>; the endpoints check it, and the lookup checks its own rule.
+/// a parameter. Reads need <c>iam.users.read</c>; the endpoints check it, and the lookup checks its own rule. Everybody sees the people of the companies their right covers
+/// (<see cref="PeopleReach"/>, R-3345); whoever gives roles also finds a person of another company, by the whole user name or e-mail address only, to give them a role for the own one.
 /// </summary>
-public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor) : IUserConsoleService
+public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller) : IUserConsoleService
 {
     private const int DefaultPage = 50;
     private const int MaxPage = 200;
     private const int LookupPage = 20;
+    private const string ReadUsers = "iam.users.read";
 
     public async Task<UserOverviewPage> OverviewAsync(UserOverviewQuery query, CancellationToken cancellationToken)
     {
@@ -26,6 +30,8 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
         var search = string.IsNullOrWhiteSpace(query.Search) ? null : "%" + EscapeLike(query.Search.Trim()) + "%";
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        var companies = await PeopleReach.CompaniesAsync(c, caller, [ReadUsers], cancellationToken).ConfigureAwait(false);
+        var whole = await WholeNameAsync(query.Search, cancellationToken).ConfigureAwait(false);
         await using var command = IdentityDb.Command(c, null, $"""
             with active_roles as (
                 select ur.user_id, ur.role_id, ur.company_id
@@ -40,9 +46,10 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
                              join iam.roles r on r.id = x.role_id), '[]'::jsonb) as roles,
                    coalesce((select array_agg(distinct a.company_id) filter (where a.company_id is not null) from active_roles a where a.user_id = u.id), array[]::uuid[]) as companies,
                    exists (select 1 from active_roles a where a.user_id = u.id and a.company_id is null) as all_companies,
-                   not {AccountEnd.OpenSql("u", "$9")} as access_ended
-            from iam.users u
+                   not {AccountEnd.OpenSql("u", "$9")} as access_ended, o.of_another_company
+            from iam.users u cross join lateral (select not (u.id = $10 or {PeopleReach.Sql("u", "$11", "$1")}) as of_another_company) o
             where not u.is_deleted and not u.is_system
+              and (not o.of_another_company or lower(u.username) = $12::text or lower(u.email) = $12::text)
               and ($2::text is null or meta.search_fold(u.username) ilike meta.search_fold($2) or meta.search_fold(u.email) ilike meta.search_fold($2) or meta.search_fold(u.display_name) ilike meta.search_fold($2))
               and ($3::text is null or u.status = $3)
               and ($4::uuid is null or exists (select 1 from active_roles a where a.user_id = u.id and a.role_id = $4))
@@ -52,7 +59,8 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
               and ($7::text is null or lower(u.username) > $7)
             order by lower(u.username)
             limit $8
-            """, today, search, query.Status, query.RoleId, query.CompanyId, query.HasMfa, string.IsNullOrEmpty(query.Cursor) ? null : query.Cursor.ToLowerInvariant(), limit + 1, await AccountEnd.TodayAsync(c, null, clock.UtcNow, cancellationToken).ConfigureAwait(false));
+            """, today, search, query.Status, query.RoleId, query.CompanyId, query.HasMfa, string.IsNullOrEmpty(query.Cursor) ? null : query.Cursor.ToLowerInvariant(), limit + 1, await AccountEnd.TodayAsync(c, null, clock.UtcNow, cancellationToken).ConfigureAwait(false),
+            actor.UserId, companies, whole);
         var items = new List<UserOverviewItem>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -65,6 +73,12 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
                     {
                         roles.Add(new RoleChip(element.GetProperty("id").GetGuid(), element.GetProperty("code").GetString()!, Names(element.GetProperty("name"))));
                     }
+                }
+
+                if (reader.GetBoolean(13))
+                {
+                    items.Add(new UserOverviewItem(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), null, null, null, false, [], [], false) { OfAnotherCompany = true });
+                    continue;
                 }
 
                 items.Add(new UserOverviewItem(
@@ -84,7 +98,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         var now = clock.UtcNow;
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        if (!await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from iam.users where id = $1 and not is_deleted)", cancellationToken, userId).ConfigureAwait(false))
+        if (!await PeopleReach.SeesAsync(c, null, caller, ReadUsers, userId, actor.UserId, today, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -212,30 +226,17 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
         var like = string.IsNullOrWhiteSpace(search) ? null : "%" + EscapeLike(search.Trim()) + "%";
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        // The caller's companies: those of their assignments in force (and their default company). An assignment for all
-        // companies, or an administrator without a company, opens the whole list.
-        await using var command = IdentityDb.Command(c, null, """
-            with mine as (
-                select ur.company_id from iam.user_roles ur
-                where ur.user_id = $1 and ur.valid_from <= $2 and (ur.valid_to is null or ur.valid_to >= $2)
-                union all
-                select gr.company_id from iam.user_group_members m join iam.user_group_roles gr on gr.group_id = m.group_id
-                where m.user_id = $1 and gr.valid_from <= $2 and (gr.valid_to is null or gr.valid_to >= $2)
-                union all
-                select default_company_id from iam.users where id = $1
-            )
+        await using var command = IdentityDb.Command(c, null, $"""
             select u.id, u.display_name, u.username
             from iam.users u
             where u.status = 'active' and not u.is_deleted and not u.is_system
-              and ($3::text is null or meta.search_fold(u.username) ilike meta.search_fold($3) or meta.search_fold(u.display_name) ilike meta.search_fold($3))
-              and (exists (select 1 from iam.user_roles a where a.user_id = $1 and a.company_id is null and a.valid_from <= $2 and (a.valid_to is null or a.valid_to >= $2))
-                   or u.id = $1
-                   or u.default_company_id in (select company_id from mine where company_id is not null)
-                   or exists (select 1 from iam.user_roles o where o.user_id = u.id and o.valid_from <= $2 and (o.valid_to is null or o.valid_to >= $2)
-                              and (o.company_id is null or o.company_id in (select company_id from mine where company_id is not null))))
+              and ((($3::text is null or meta.search_fold(u.username) ilike meta.search_fold($3) or meta.search_fold(u.display_name) ilike meta.search_fold($3))
+                    and (u.id = $1 or {PeopleReach.Sql("u", "$5", "$2")}))
+                   or lower(u.username) = $6::text or lower(u.email) = $6::text)
             order by lower(u.display_name), u.id
             limit $4
-            """, actor.UserId, today, like, LookupPage);
+            """, actor.UserId, today, like, LookupPage, await PeopleReach.CompaniesAsync(c, caller, IUserConsoleService.LookupPermissions, cancellationToken).ConfigureAwait(false),
+            await WholeNameAsync(search, cancellationToken).ConfigureAwait(false));
         var list = new List<PersonLookupItem>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -251,7 +252,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         var now = clock.UtcNow;
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        if (!await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.users where id = $1 and not is_deleted)", cancellationToken, userId).ConfigureAwait(false))
+        if (!await PeopleReach.SeesAsync(c, tx, caller, IdentityPermissions.RevokeSessions, userId, actor.UserId, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -270,7 +271,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         var now = clock.UtcNow;
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        if (!await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.users where id = $1 and not is_deleted)", cancellationToken, userId).ConfigureAwait(false))
+        if (!await PeopleReach.SeesAsync(c, tx, caller, IdentityPermissions.RevokeSessions, userId, actor.UserId, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -321,6 +322,10 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
 
         return names;
     }
+
+    /// <summary>The search text as a whole user name or address, for whoever gives roles; null for everybody else.</summary>
+    private async Task<string?> WholeNameAsync(string? search, CancellationToken cancellationToken) =>
+        search?.Trim() is { Length: > 0 } text && await caller.HoldsAsync(AccessControlPermissions.AssignRoles, cancellationToken).ConfigureAwait(false) ? text.ToLowerInvariant() : null;
 
     private static string EscapeLike(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 }

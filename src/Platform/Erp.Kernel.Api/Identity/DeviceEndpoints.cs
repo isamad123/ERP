@@ -132,10 +132,13 @@ public static class DeviceEndpoints
 /// <summary>
 /// The per-request check of device-bound sessions (slice S1.61a rules: revoked or blocked phones are refused on every request, not only at sign-in). A token
 /// that names a phone (claim <c>did</c>) passes only while its session is live and its own, the phone is neither revoked (401 with the wipe answer) nor
-/// blocked (403), its app is not below the lowest version (426) and the customer still holds the mobile licence (403). A browser's token passes while the last day of the account is not over (S1.94b).
+/// blocked (403), its app is not below the lowest version (426) and the customer still holds the mobile licence (403). A browser's token passes while its session is live, its account open and the last day of the account not over (S1.94b, X2).
 /// </summary>
 public static class DeviceSessionPipeline
 {
+    private static bool IsSignOut(HttpRequest request) =>
+        HttpMethods.IsPost(request.Method) && string.Equals(request.Path.Value, "/api/iam/auth/sign-out", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Call after <c>UseAuthentication</c> and the token's customer check.</summary>
     public static IApplicationBuilder UseErpDeviceSessions(this IApplicationBuilder app)
     {
@@ -145,10 +148,11 @@ public static class DeviceSessionPipeline
             var claim = context.User.FindFirstValue(MobileCodes.DeviceClaim);
             if (claim is null || context.User.Identity?.IsAuthenticated != true)
             {
-                // S1.94b: a browser's session of a person whose last day is over gets the answer of an ended session.
-                if (context.User.Identity?.IsAuthenticated == true && Guid.TryParse(context.User.FindFirstValue("sub"), out var person)
+                // S1.94b, X2 (R-3342): a browser whose session was ended, or whose person was locked, disabled or is past the last day, gets the answer of an ended session. Signing out still works.
+                if (context.User.Identity?.IsAuthenticated == true && !IsSignOut(context.Request) && Guid.TryParse(context.User.FindFirstValue("sub"), out var person)
                     && context.RequestServices.GetService(typeof(ITenantContext)) is ITenantContext { IsResolved: true }
-                    && await ((IAccountRequestChecker)context.RequestServices.GetService(typeof(IAccountRequestChecker))!).HasEndedAsync(person, context.RequestAborted).ConfigureAwait(false))
+                    && await ((IAccountRequestChecker)context.RequestServices.GetService(typeof(IAccountRequestChecker))!).HasEndedAsync(person,
+                        Guid.TryParse(context.User.FindFirstValue("sid"), out var own) ? own : null, context.RequestAborted).ConfigureAwait(false))
                 {
                     await Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: DeviceRefusals.SessionEnded).ExecuteAsync(context).ConfigureAwait(false);
                     return;
@@ -166,8 +170,7 @@ public static class DeviceSessionPipeline
 
             var services = context.RequestServices;
             var check = await ((IDeviceRequestChecker)services.GetService(typeof(IDeviceRequestChecker))!).CheckAsync(user, session, device, context.RequestAborted).ConfigureAwait(false);
-            if (check.Outcome == DeviceRequestOutcome.NotLicensed && HttpMethods.IsPost(context.Request.Method)
-                && string.Equals(context.Request.Path.Value, "/api/iam/auth/sign-out", StringComparison.OrdinalIgnoreCase))
+            if (check.Outcome == DeviceRequestOutcome.NotLicensed && IsSignOut(context.Request))
             {
                 await next(context).ConfigureAwait(false); // a phone can always sign out, also once the mobile licence has lapsed (review S1.61a L4)
                 return;

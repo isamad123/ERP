@@ -261,6 +261,13 @@ public sealed class DeviceTrustHandler(IServiceProvider services) : IHeldChangeH
             return new HeldChangeProblem(DeviceRefusals.NotAllowed);
         }
 
+        // X2 (R-3344): a decision about the phone made after the request stands; whoever wants the phone trusted asks again.
+        if (await IdentityDb.ScalarAsync<bool>(tx.Connection!, tx, "select exists (select 1 from iam.devices d join iam.maker_checker_requests r on r.id = $2 where d.id = $1 and d.trust_decided_at > r.created_at)",
+            cancellationToken, id, change.RequestId).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem(DeviceRefusals.RequestOutdated);
+        }
+
         return device.UserId == services.GetRequiredService<ICurrentActor>().UserId ? new HeldChangeProblem(DeviceRefusals.OwnDevice, Forbidden: true) : null;
     }
 
@@ -358,8 +365,8 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
     private async Task<(DeviceRequestCheck Check, DateOnly? Last)> ReadAsync(Guid userId, Guid sessionId, Guid deviceId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
-        await using var command = IdentityDb.Command(c, null, """
-            select s.revoked_at is null and s.expires_at > $4, d.trust_state, d.app_version, d.wipe_requested_at is not null and d.wipe_confirmed_at is null, s.step_up_at, u.access_valid_to
+        await using var command = IdentityDb.Command(c, null, $"""
+            select s.revoked_at is null and s.expires_at > $4 and not {AccountRequestChecker.ClosedSql("u")}, d.trust_state, d.app_version, d.wipe_requested_at is not null and d.wipe_confirmed_at is null, s.step_up_at, u.access_valid_to
             from iam.sessions s join iam.devices d on d.id = s.device_id join iam.users u on u.id = s.user_id
             where s.id = $1 and s.user_id = $2 and s.device_id = $3 and d.user_id = $2
             """, sessionId, userId, deviceId, now);

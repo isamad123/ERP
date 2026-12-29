@@ -12,9 +12,9 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// <summary>
 /// The access console's read views (slice S1.13b): a group with its members and roles, the permission change report (from
 /// the audit change log, field names only) and the role usage report (ruling Q8). Every value is a parameter; the endpoints
-/// check the permissions.
+/// check the permissions. People are named only when the caller's right covers a company of theirs (<see cref="PeopleReach"/>, R-3345).
 /// </summary>
-public sealed class AccessConsoleService(ITenantConnectionProvider tenant, IClock clock, ICallerAccess caller) : IAccessConsoleService
+public sealed class AccessConsoleService(ITenantConnectionProvider tenant, IClock clock, ICallerAccess caller, ICurrentActor actor) : IAccessConsoleService
 {
     private const int DefaultPage = 50;
     private const int MaxPage = 200;
@@ -43,12 +43,13 @@ public sealed class AccessConsoleService(ITenantConnectionProvider tenant, ICloc
             (code, name, active, version) = (reader.GetString(0), reader.GetString(1), reader.GetBoolean(2), reader.GetInt64(3));
         }
 
+        var groupCompanies = await PeopleReach.CompaniesAsync(c, caller, ["iam.user_groups.read"], cancellationToken).ConfigureAwait(false);
         var members = new List<GroupMemberLine>();
-        await using (var command = IdentityDb.Command(c, null, """
+        await using (var command = IdentityDb.Command(c, null, $"""
             select u.id, u.display_name, u.username from iam.user_group_members m join iam.users u on u.id = m.user_id
-            where m.group_id = $1 and not u.is_deleted and not u.is_system and u.status <> 'archived'
+            where m.group_id = $1 and not u.is_deleted and not u.is_system and u.status <> 'archived' and (u.id = $2 or {PeopleReach.Sql("u", "$3", "$4")})
             order by lower(u.display_name), lower(u.username), u.id
-            """, groupId))
+            """, groupId, actor.UserId, groupCompanies, today))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -175,12 +176,13 @@ public sealed class AccessConsoleService(ITenantConnectionProvider tenant, ICloc
         }
 
         var inactive = new List<InactiveUserLine>();
-        await using (var command = IdentityDb.Command(c, null, """
-            select id, display_name, username, status, last_login_at from iam.users
-            where status = 'active' and not is_deleted and not is_system and (last_login_at is null or last_login_at < $1)
-            order by last_login_at nulls first, lower(username)
+        var companies = await PeopleReach.CompaniesAsync(c, caller, ["iam.roles.read"], cancellationToken).ConfigureAwait(false);
+        await using (var command = IdentityDb.Command(c, null, $"""
+            select u.id, u.display_name, u.username, u.status, u.last_login_at from iam.users u
+            where u.status = 'active' and not u.is_deleted and not u.is_system and (u.last_login_at is null or u.last_login_at < $1) and (u.id = $3 or {PeopleReach.Sql("u", "$4", "$5")})
+            order by u.last_login_at nulls first, lower(u.username)
             limit $2
-            """, now.AddDays(-days), ReportCap))
+            """, now.AddDays(-days), ReportCap, actor.UserId, companies, today))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

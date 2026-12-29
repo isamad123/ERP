@@ -407,7 +407,7 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
     {
         await using var connection = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        if (await IdentityDb.GetAccountAsync(connection, tx, userId, cancellationToken).ConfigureAwait(false) is null)
+        if (!await Access.PeopleReach.SeesAsync(connection, tx, caller, Contracts.Identity.IdentityPermissions.ReadSessions, userId, actor.UserId, DateOnly.FromDateTime(clock.UtcNow.UtcDateTime), cancellationToken).ConfigureAwait(false))
         {
             return null;
         }

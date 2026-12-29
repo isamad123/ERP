@@ -214,7 +214,7 @@ public sealed partial class AccessAdministrationService
 
         // A held setting change (slice S1.09a): the approver must be allowed to make the change themselves, for the company
         // of a company-layer value or for all companies otherwise (ruling Q16).
-        if (change.Kind is AccessChange.ChangeSetting
+        if (change.Kind is AccessChange.ChangeSetting or AccessChange.SetSetting
             && !await caller.CoversCompanyAsync(Contracts.Settings.SettingsPermissions.Update, change.SettingLayer == "company" ? change.SettingScopeId : null, ct).ConfigureAwait(false))
         {
             return AccessResult.Forbidden(CompanyNotCovered);

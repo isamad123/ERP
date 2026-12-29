@@ -1,3 +1,7 @@
+using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Contracts.Workflow;
+
 namespace Erp.Kernel.Application.Access;
 
 /// <summary>A role as a chip in the user list: id, code and the names by language.</summary>
@@ -20,6 +24,12 @@ public sealed record UserOverviewItem(
 {
     /// <summary>The last day of the account is over (S1.94b): it no longer signs in, whatever its status says until the daily job has run.</summary>
     public bool AccessEnded { get; init; }
+
+    /// <summary>
+    /// A person of another company, found by the whole user name or address by somebody who gives roles (R-3345): only name, user name, address and status are answered, and the person can be given a
+    /// role for the caller's own company.
+    /// </summary>
+    public bool OfAnotherCompany { get; init; }
 }
 
 /// <summary>A page of the user list; <see cref="Next"/> is the cursor of the next page (null on the last).</summary>
@@ -74,12 +84,18 @@ public sealed record PersonLookupItem(Guid Id, string DisplayName, string Userna
 /// <summary>The administrator's views over users and the small people lookup (slice S1.13a).</summary>
 public interface IUserConsoleService
 {
+    /// <summary>The permissions whose screens need a person picker (ruling Q7): the administrator's and the approver's. The lookup answers the people of the companies one of them covers.</summary>
+    static readonly IReadOnlyList<string> LookupPermissions =
+    [
+        "iam.users.read", IdentityPermissions.ChangeStatus, WorkflowPermissions.TasksReassign, WorkflowPermissions.DelegationsCreate, AccessControlPermissions.AssignRoles,
+    ];
+
     Task<UserOverviewPage> OverviewAsync(UserOverviewQuery query, CancellationToken cancellationToken);
 
-    /// <summary>Null when the user does not exist.</summary>
+    /// <summary>Null when the user does not exist or belongs to a company the caller's right does not cover.</summary>
     Task<UserAccessView?> AccessAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>Active users of the caller's companies (all of them for a caller whose assignments cover every company), 20 at a time.</summary>
+    /// <summary>Active users of the companies the caller's right covers (<see cref="LookupPermissions"/>), 20 at a time.</summary>
     Task<IReadOnlyList<PersonLookupItem>> PeopleAsync(string? search, CancellationToken cancellationToken);
 
     /// <summary>Ends one session of a user (FR-KRN-IAM-04). False when the user does not exist; an unknown session counts as already ended.</summary>

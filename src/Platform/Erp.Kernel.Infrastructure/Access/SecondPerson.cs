@@ -13,6 +13,9 @@ internal static class SecondPerson
 {
     public const string Missing = "errors.maker_checker.nobody_else";
 
+    /// <summary>Who decides a held change of a setting of the whole customer may also change it.</summary>
+    public static readonly IReadOnlyList<string> OfSettings = [AccessControlPermissions.ApproveChanges, Contracts.Settings.SettingsPermissions.Update];
+
     /// <summary>The active people, other than the requester and <paramref name="gaining"/>, whose roles give every one of the permissions for all companies today (the reach of <see cref="AccessSnapshot.Covers"/>).</summary>
     public static async Task<IReadOnlyList<Guid>> OthersAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid requester, IReadOnlyCollection<string> permissions, IReadOnlyCollection<Guid> gaining, DateTimeOffset now, CancellationToken ct)
     {
@@ -46,7 +49,7 @@ internal static class SecondPerson
         return change.Kind switch
         {
             AccessChange.Assign or AccessChange.AssignGroup or AccessChange.EndAssignment or AccessChange.EndGroupRole => change.CompanyId is null ? [approve, AccessControlPermissions.AssignRoles] : null,
-            AccessChange.ChangeSetting => change.SettingLayer == "company" ? null : [approve, Contracts.Settings.SettingsPermissions.Update],
+            AccessChange.ChangeSetting or AccessChange.SetSetting => change.SettingLayer == "company" ? null : OfSettings,
             AccessChange.SaveBankAccount or AccessChange.DeleteBankAccount => null,
             AccessChange.ActivateWorkflowVersion => [approve, Contracts.Workflow.WorkflowPermissions.RoutesUpdate],
             AccessChange.SodRuleChange => [approve, SodPermissions.Manage],
