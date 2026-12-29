@@ -4,7 +4,7 @@ Fresh review, class B, high effort. Reviewed head `3475441a314e232e823facb7b3087
 Measured against `docs/slices/X1-attendance-rules.md`, R-3330 to R-3335 and the rules of S1.64 and S1.81.
 **Run** means reproduced with throwaway tests on the real API host, the real worker and PostgreSQL 16 with the shipped roles. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**The latest verdict is at the end of this page: DO NOT MERGE YET `f457bac50f698e90f80fca2a70a5143d29285ae1`.**
+**The latest verdict is at the end of this page: MERGE `77bc4339b893742a591e089c53481ac23876c795`.**
 
 **Verdict of the first round: DO NOT MERGE YET.** High 0, Medium 3, Low 6. R-3599 and R-3600 are to be repaired first. R-3601 lies outside this part and does not hold it up; it needs an owner.
 
@@ -71,3 +71,28 @@ Head `f457bac50f698e90f80fca2a70a5143d29285ae1`, `main` (`32c6e2ef`) joined. Loo
 | Tenant isolation of the addresses touched | 39 passed |
 
 **Not run:** the whole integration and isolation suites, web, browser and phone tests (the repairs change no page), the rest of the import centre (stopped before its end, no failure until then), the year simulation, the size and speed tests.
+
+# Second re-check
+
+Head `77bc4339b893742a591e089c53481ac23876c795`. Looked at: the repairs (`8c299b1a`) and what they touch. The rest of what the head joins from the coordinator's branch was not reviewed here.
+
+**Verdict: MERGE**, once the full CI run is green. High 0, Medium 0 open in X1.
+
+| No | State |
+|---|---|
+| **R-3599** | Repaired. Both cases of the first re-check hold, also with six further set-ups of my own on the real API host and worker. |
+| **R-3602** | Repaired. |
+| **R-3606** | The rest is recorded as R-3805 (Low, follow-up). A change that can touch nobody no longer reads the whole company (read; not measured). |
+| **R-3601** | Outside this part, needs an owner. |
+
+**Faults put in on purpose:** 6, one at a time. The tests noticed 4; for the other two a test is worth adding later (Low), details with the coordinator.
+
+| Check | Result |
+|---|---|
+| Build, generator, scope ledger, Urdu texts, shard list | no warnings, no drift, clean |
+| Unit / architecture tests | 3,075 / 102 passed |
+| Trails / location / organisation and positions | 40 / 61 / 51 passed |
+| Capture, alerts, worker login and registration, employments, import of employees | 57 passed |
+| Tenant isolation of trails and organisation units | 33 passed |
+
+**Not run:** the whole integration and isolation suites, web, browser and phone tests (the repairs change no page), the year simulation, the size and speed tests.
