@@ -36,7 +36,7 @@ def main():
             return error.code, json.loads(text) if text.startswith("{") else {"text": text}
 
     def must(what, answer, *statuses):
-        if answer[0] not in (statuses or (200, 201, 202)):
+        if answer[0] not in (statuses or (200, 201, 202, 204)):
             sys.exit(f"{what}: HTTP {answer[0]} {json.dumps(answer[1])[:600]}")
         print("  ok    " + what, flush=True)
         return answer[1]
@@ -54,7 +54,7 @@ def main():
         """Waits until the customer's pages are served or refused: without a session 401 or, while suspended, 403 (the sign-in page itself stays open). The hosts look again every 30 seconds."""
         for _ in range(60):
             try:
-                urllib.request.urlopen(urllib.request.Request(a.url + "/api/kernel/menu", headers={"Host": a.customer_host}), timeout=30).close()
+                urllib.request.urlopen(urllib.request.Request(a.url + "/api/org/companies", headers={"Host": a.customer_host}), timeout=30).close()
                 status = 200
             except urllib.error.HTTPError as error:
                 status = error.code
@@ -102,7 +102,7 @@ def main():
             time.sleep(2)
         if state.get("status") != "succeeded":
             sys.exit("the test copy: " + json.dumps(state)[:1500])
-        copy = next(c for c in rows(must_quiet(call("GET", "/api/platform/environments", provisioning))) if c["status"] == "active")
+        copy = next(c for c in rows(must_quiet(call("GET", "/api/platform/environments", provisioning))) if c["status"] == "ready" and c["envType"] == "uat")
         if not copy["maskedAt"]:
             sys.exit("the copy is not masked")
         print(f"  ok    the copy {copy['code']} is made and masked", flush=True)
