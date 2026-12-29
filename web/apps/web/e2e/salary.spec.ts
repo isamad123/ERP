@@ -146,6 +146,10 @@ test('FR-HRM-PAY-02 to PAY-07 FR-XM-32 from a component to a calculated run: set
   await pick(page, input, /Component/, BONUS);
   await field(page, 'Amount').fill('2500.25');
   await input.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/1 request for this period waits for approval by a payroll manager\. Yours: 1\./)).toBeVisible();
+  await approve(second.page, seed.name, [`${BONUS}: 2500.25`]);
+  await page.goto('/payroll/inputs');
+  await pick(page, page.getByRole('main'), /Pay group/, seed.group);
   await expect(page.getByRole('table')).toContainText('2,500.25');
   await expect(page.getByRole('table')).toContainText(seed.name);
 

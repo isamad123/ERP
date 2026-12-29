@@ -17,7 +17,7 @@ namespace Erp.Hrm.Infrastructure.Expenses;
 /// payment status <c>pending</c> until the pay run that pays it answers through <see cref="IExpensePaymentReturn"/> (S1.38). The generic provider of
 /// one-time inputs leaves this source to this provider.
 /// </summary>
-internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock) : IPayInputProvider
+internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock, IServiceProvider services) : IPayInputProvider
 {
     public const string ProviderCode = "expenses";
 
@@ -35,7 +35,8 @@ internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock) : IPay
         var ids = request.EmploymentIds.ToList();
         var period = db.Set<PayInput>().AsNoTracking().Where(i => i.SourceType == ExpenseEvents.PayInputSource && ids.Contains(i.EmploymentId) && i.PayPeriodId == request.PayPeriodId);
         var pending = PayInputRowsProvider.Takeable(period.Where(i => i.Status == "pending"), request.PayRunId, request.Full);
-        var rows = await pending.Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))
+        var cancelling = await PayInputsHeld.CancellingAsync(db, services, request.PayPeriodId, cancellationToken).ConfigureAwait(false);
+        var rows = await pending.Where(i => !cancelling.Contains(i.Id)).Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))
             .OrderBy(i => i.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         return [.. rows.Select(i => new PayInputItem(i.EmploymentId, ProviderCode, ExpenseEvents.PayInputSource, i.Id, ComponentId: i.ComponentId, Amount: i.Amount, Units: i.Units))];
     }

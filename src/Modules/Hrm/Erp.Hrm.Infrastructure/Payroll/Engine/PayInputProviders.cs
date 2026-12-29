@@ -258,8 +258,9 @@ internal sealed class AdjustmentInputProvider(IAttendanceAdjustments adjustments
 /// <para>S1.39b: an input reserved for one off-cycle run (<c>for_run_id</c>: a bonus run's batch, an advance run's payout) is taken by that run only; an employee paid
 /// only the run's own inputs takes nothing else, so a bonus run never takes the regular run's inputs; an employee paid the period in full (regular, final settlement,
 /// a correction of a reversed result) takes the period's inputs that are not reserved for another run.</para>
+/// <para>An input whose cancellation waits is left out until somebody decided (<see cref="PayInputsHeld.CancellingAsync"/>); the run is not locked before that.</para>
 /// </summary>
-internal sealed class PayInputRowsProvider(HrmDbContext db, IClock clock, ICurrentActor actor) : IPayInputProvider
+internal sealed class PayInputRowsProvider(HrmDbContext db, IClock clock, ICurrentActor actor, IServiceProvider services) : IPayInputProvider
 {
     public const string ProviderCode = "pay_inputs";
 
@@ -290,7 +291,8 @@ internal sealed class PayInputRowsProvider(HrmDbContext db, IClock clock, ICurre
             pending = pending.Concat(period.Where(i => i.Status == "pending" && i.ForRunId == null && final.Contains(i.EmploymentId)));
         }
 
-        var rows = await pending.Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))
+        var cancelling = await PayInputsHeld.CancellingAsync(db, services, request.PayPeriodId, cancellationToken).ConfigureAwait(false);
+        var rows = await pending.Where(i => !cancelling.Contains(i.Id)).Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))
             .OrderBy(i => i.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         return [.. rows.Select(i => new PayInputItem(i.EmploymentId, ProviderCode, i.SourceType, i.Id, ComponentId: i.ComponentId, Amount: i.Amount, Units: i.Units))];
     }

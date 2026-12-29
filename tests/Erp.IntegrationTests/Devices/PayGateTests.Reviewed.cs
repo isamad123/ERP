@@ -41,7 +41,7 @@ public sealed partial class PayGateTests
             "GET /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings/import", "POST /api/hrm/parallel-mappings/{id:guid}/end",
             "POST /api/hrm/parallel-runs/{id:guid}/accept", "POST /api/hrm/parallel-runs/{id:guid}/assign", "POST /api/hrm/parallel-runs/{id:guid}/import",
             "POST /api/hrm/parallel-runs/{id:guid}/signoff-request", "GET /api/hrm/pay-calendar", "POST /api/hrm/pay-groups/{id:guid}/periods/generate", "POST /api/hrm/pay-inputs",
-            "GET /api/hrm/pay-inputs/waiting", "POST /api/hrm/pay-inputs/{id:guid}/cancel", "PUT /api/hrm/pay-periods/{id:guid}", "GET /api/hrm/pay-periods/{id:guid}/readiness", "GET /api/hrm/pay-result-reversal-views",
+            "GET /api/hrm/pay-inputs/waiting", "POST /api/hrm/pay-inputs/waiting/{requestId:guid}/take-back", "POST /api/hrm/pay-inputs/{id:guid}/cancel", "PUT /api/hrm/pay-periods/{id:guid}", "GET /api/hrm/pay-periods/{id:guid}/readiness", "GET /api/hrm/pay-result-reversal-views",
             "POST /api/hrm/pay-results/{id:guid}/reverse", "POST /api/hrm/pay-runs", "POST /api/hrm/pay-runs/{id:guid}/calculate", "POST /api/hrm/pay-runs/{id:guid}/cancel",
             "POST /api/hrm/pay-runs/{id:guid}/cancel-calculation", "POST /api/hrm/pay-runs/{id:guid}/close", "GET /api/hrm/pay-runs/{id:guid}/flags",
             "POST /api/hrm/pay-runs/{id:guid}/flags/resolve", "POST /api/hrm/pay-runs/{id:guid}/holds", "POST /api/hrm/pay-runs/{id:guid}/lock", "POST /api/hrm/pay-runs/{id:guid}/payslips",

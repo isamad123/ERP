@@ -456,7 +456,9 @@
 - table: iam.maker_checker_requests
   purpose: Sensitive changes held for a second person
   traits: [std]
-  status: [pending, approved, rejected, expired]
+  status: [pending, approved, rejected, expired, withdrawn]
+  # S1.101 (part G1, CR-231): the person who asked takes a waiting change back themselves; decided_by stays empty.
+  enum_added_in: {S1.101: {status: [withdrawn]}}
   columns:
     - [action_type, code, req]
     - [subject_type, text, req]

@@ -1307,7 +1307,6 @@
   "fields.hrm.increment_cycles.eligibility_rule": "Eligibility rule",
   "fields.hrm.increment_cycles.exception_approved_at": "Exception approved at",
   "fields.hrm.increment_cycles.exception_approved_by": "Exception approved by",
-  "fields.hrm.increment_cycles.exception_reason": "Exception reason",
   "fields.hrm.increment_cycles.guidelines": "Guidelines",
   "fields.hrm.increment_cycles.id": "ID",
   "fields.hrm.increment_cycles.name": "Name",

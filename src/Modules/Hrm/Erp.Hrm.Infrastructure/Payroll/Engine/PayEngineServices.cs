@@ -46,6 +46,9 @@ public static class PayEngineServices
         services.TryAddScoped<IEarlySalaryService, EarlySalary.EarlySalaryService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, EarlySalary.EarlyReleaseInputProvider>());
         services.TryAddScoped<IPayInputService, PayInputService>();
+        // R-3415: one-time inputs and cancellations that wait for a payroll manager. In both hosts: the worker imports files, whose rows wait too.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, PayInputsHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, PayInputCancelHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportWriter, PayInputImportWriter>()); // S1.86: one-time inputs from a file (FR-HRM-PAY-07)
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportRowAccess, PayInputImportAccess>()); // and who reads its rows again (review S1.86 M2)
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)

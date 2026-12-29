@@ -153,7 +153,7 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
         var other = await ReportOrg.CreateAsync(_h, withPolicy: false);
         var (_, officer) = await org.HireAsync("employee");
-        var (_, owner) = await org.HireAsync("employee"); // no right for cases: takes one over as its owner
+        var (ownEmployment, owner) = await org.HireAsync("employee"); // no right for cases: takes one over as its owner
         var (left, _) = await org.HireAsync("employee");
         await GiveAsync(officer, "case_officer", org.Company);
         string People(Guid company, string search, bool team = false) => $"/api/hrm/case-people?companyId={company}&search={Uri.EscapeDataString(search)}&team={(team ? "true" : "false")}";
@@ -191,6 +191,12 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(owner, $"{Cases}/{id}/declaration", new { noConflict = true }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(owner, People(org.Company, number!), Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(owner, People(other.Company, number!), Ct)).Status);
+
+        // Whoever turns out to be a party of the case is its owner no more, here as everywhere (R-1192, R-3614).
+        Task RespondentAsync(Guid? who) => _h.ExecAsync($"alter table hrm.cases disable trigger user; update hrm.cases set respondent_employment_id = {(who is { } e ? $"'{e}'" : "null")} where id = '{id}'; alter table hrm.cases enable trigger user", Ct);
+        await RespondentAsync(ownEmployment);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(owner, People(org.Company, number!), Ct)).Status);
+        await RespondentAsync(null);
         var version = (await _h.GetAsync(owner, $"{Cases}/{id}", Ct)).Json.GetProperty("rowVersion").GetInt64();
         var withdrawn = await _h.PostAsync(owner, $"{Cases}/{id}/withdraw", new { reason = "Entered twice", rowVersion = version }, Ct);
         Assert.True(withdrawn.Status == HttpStatusCode.OK, withdrawn.Body);

@@ -13,8 +13,8 @@ namespace Erp.Kernel.Contracts.Access;
 /// <param name="Reason">The requester's reason, shown to the approver.</param>
 public sealed record HeldChangeRequest(string Kind, string SubjectType, Guid SubjectId, string Payload, string? Reason);
 
-/// <summary>A pending held change as the handler sees it when it is checked, described or applied.</summary>
-public sealed record HeldChange(Guid RequestId, string Kind, Guid RequestedBy, string Payload, string? Reason);
+/// <summary>A pending held change as the handler sees it when it is checked, described or applied; <paramref name="RequestedAt"/> is given by <see cref="IHeldChanges.ContentAsync"/> only (additive, G1).</summary>
+public sealed record HeldChange(Guid RequestId, string Kind, Guid RequestedBy, string Payload, string? Reason, DateTimeOffset? RequestedAt = null);
 
 /// <summary>A refusal of a held change: a localization key, and whether it is a permission refusal (403) rather than a rule (400).</summary>
 public sealed record HeldChangeProblem(string ErrorKey, bool Forbidden = false);
@@ -58,6 +58,24 @@ public interface IHeldChanges
     /// raises <c>iam.maker_checker_requested</c>. Returns the request id. A handler for the kind must be registered.
     /// </summary>
     Task<Guid> SubmitAsync(HeldChangeRequest request, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The changes of <paramref name="kind"/> still waiting on one record, oldest first, with what the module stored (additive, G1, CR-231): for the module's own rules, so that nothing that waits is
+    /// overlooked (a payroll run is not locked while an entry of its period waits). Never an answer to a person: what a request holds is shown only through its handler's description.
+    /// </summary>
+    Task<IReadOnlyList<HeldChange>> ContentAsync(string kind, Guid subjectId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces what a request holds, only inside the transaction that submitted it through this same service, so nobody can have looked at it yet (additive, G1, CR-231: the rows of an imported file
+    /// become one request to look through instead of one for each row). False, and nothing changed, for any other request.
+    /// </summary>
+    Task<bool> AmendAsync(Guid requestId, string payload, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes back a waiting change of one of <paramref name="kinds"/>; only the person who asked for it can, and only while nobody decided (additive, G1, CR-231). False when there is none such.
+    /// Raises <c>iam.maker_checker_withdrawn</c>. The caller has already checked the module's own permission.
+    /// </summary>
+    Task<bool> WithdrawAsync(IReadOnlyCollection<string> kinds, Guid requestId, CancellationToken cancellationToken);
 }
 
 /// <summary>

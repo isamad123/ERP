@@ -33,6 +33,15 @@ public sealed class AccessManifest
     public List<string> Announced { get; } = [];
 
     /// <summary>
+    /// Resources whose reach or field rules a shipped role gained together with those permissions: a customer's own version of the role without its own reach or rule there is named too, because a right
+    /// whose reach fits no row answers "none exist" (R-3615).
+    /// </summary>
+    public List<string> AnnouncedRules { get; } = [];
+
+    /// <summary>Switches a new right of a shipped role leans on: <c>migrate</c> names every company where one is off (R-3611).</summary>
+    public List<AnnouncedSwitch> AnnouncedSwitches { get; } = [];
+
+    /// <summary>
     /// Reads <c>permissions.g.json</c> (generated), <c>permissions.json</c> (a module's hand-written permissions: the actions of
     /// its purpose-built services, slice S1.20a, CR-076) and <c>baseline-roles.json</c> (hand-written data) of a folder.
     /// </summary>
@@ -57,6 +66,8 @@ public sealed class AccessManifest
             manifest.DataScopes.AddRange(file.DataScopes ?? []);
             manifest.Reserved.AddRange(file.Reserved ?? []);
             manifest.Announced.AddRange(file.Announced ?? []);
+            manifest.AnnouncedRules.AddRange(file.AnnouncedRules ?? []);
+            manifest.AnnouncedSwitches.AddRange(file.AnnouncedSwitches ?? []);
         }
 
         return manifest;
@@ -100,7 +111,23 @@ public sealed class AccessManifest
 
         [JsonPropertyName("announced")]
         public List<string>? Announced { get; init; }
+
+        [JsonPropertyName("announced_rules")]
+        public List<string>? AnnouncedRules { get; init; }
+
+        [JsonPropertyName("announced_switches")]
+        public List<AnnouncedSwitch>? AnnouncedSwitches { get; init; }
     }
+}
+
+/// <summary>An on/off setting (as shipped: on) and, for the operator, what is different now where it is off.</summary>
+public sealed class AnnouncedSwitch
+{
+    [JsonPropertyName("setting")]
+    public string Setting { get; init; } = string.Empty;
+
+    [JsonPropertyName("why")]
+    public string Why { get; init; } = string.Empty;
 }
 
 /// <summary>A shipped role (or an extension of another module's role when <see cref="Extends"/> is set).</summary>
@@ -183,6 +210,9 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
     /// </summary>
     public IReadOnlyList<string> RolesLackingAnnounced { get; init; } = [];
 
+    /// <summary>Where a switch a new right leans on is off (<see cref="AccessManifest.AnnouncedSwitches"/>), as "key is off for company A, B: why" lines (R-3611). Named by <c>migrate</c>, never changed here.</summary>
+    public IReadOnlyList<string> SwitchesOff { get; init; } = [];
+
     /// <summary>The customer has several companies and tenant administrators, but none of all companies: nobody there changes what the companies share (S1.94, R-2981). Named by <c>migrate</c>, never changed here.</summary>
     public bool NoAdministratorOfAllCompanies { get; init; }
 
@@ -230,6 +260,7 @@ public static class AccessSetup
             var (added, retired) = await RegisterAsync(connection, tx, permissions, now, cancellationToken).ConfigureAwait(false);
             await ScopesAsync(connection, tx, manifests.SelectMany(m => m.DataScopes), now, cancellationToken).ConfigureAwait(false);
             var (rolesAdded, grants, edited, revoked, holding, lacking) = await RolesAsync(connection, tx, manifests, permissions.Select(p => p.Code).ToList(), now, cancellationToken).ConfigureAwait(false);
+            var switchesOff = await SwitchesOffAsync(connection, tx, manifests.SelectMany(m => m.AnnouncedSwitches), cancellationToken).ConfigureAwait(false);
             var problems = await ProtectedRoleProblemsAsync(connection, tx, cancellationToken).ConfigureAwait(false);
             var nobodyForAll = await SecondCompanyRule.NobodyForAllAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
             var customerToday = await AccountEnd.TodayAsync(connection, tx, now, cancellationToken).ConfigureAwait(false);
@@ -249,7 +280,7 @@ public static class AccessSetup
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, RolesLackingAnnounced = lacking, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
+            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, RolesLackingAnnounced = lacking, SwitchesOff = switchesOff, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
         }
         finally
         {
@@ -313,6 +344,7 @@ public static class AccessSetup
         var holding = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
         var lacking = new List<string>();
         var announced = manifests.SelectMany(m => m.Announced).Distinct(StringComparer.Ordinal).ToArray();
+        var rules = manifests.SelectMany(m => m.AnnouncedRules).ToHashSet(StringComparer.Ordinal);
         var definitions = manifests.SelectMany(m => m.Roles).ToList();
         foreach (var group in definitions.GroupBy(r => r.Code, StringComparer.OrdinalIgnoreCase))
         {
@@ -344,7 +376,9 @@ public static class AccessSetup
             var excluded = group.SelectMany(r => r.Except ?? []).SelectMany(pattern => Matching(pattern, codes)).Distinct(StringComparer.Ordinal).ToArray();
             await HoldingExcludedAsync(c, tx, untouched ? roleId : null, main.Code, excluded, holding, ct).ConfigureAwait(false);
             var expected = group.SelectMany(r => r.Permissions).SelectMany(pattern => Matching(pattern, announced)).Except(excluded, StringComparer.Ordinal).ToArray();
-            lacking.AddRange(await LackingAsync(c, tx, untouched ? roleId : null, main.Code, expected, ct).ConfigureAwait(false));
+            var reach = group.SelectMany(r => r.Scopes ?? []).Where(s => rules.Contains(s.Key)).DistinctBy(s => s.Key).ToList();
+            var fieldRules = group.SelectMany(r => r.Fields ?? []).Where(f => rules.Contains(f.Resource)).DistinctBy(f => (f.Resource, f.Field)).ToList();
+            lacking.AddRange(await LackingAsync(c, tx, untouched ? roleId : null, main.Code, expected, reach, fieldRules, ct).ConfigureAwait(false));
             if (!untouched)
             {
                 edited.Add(main.Code); // the customer changed it: proposals for edited roles come with the pack loader (S1.23)
@@ -440,16 +474,54 @@ public static class AccessSetup
         await NameAsync(command, holding, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The customer's own versions of a shipped role (the edited role itself and the copies made of it) that lack a permission the shipped role gained (R-3261).</summary>
-    private static async Task<List<string>> LackingAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid? untouchedRole, string code, string[] expected, CancellationToken ct)
+    /// <summary>
+    /// The customer's own versions of a shipped role (the edited role itself and the copies made of it) that lack a permission the shipped role gained (R-3261), or the reach or field rule that came
+    /// with it (R-3615). A reach or rule the customer set for the resource themselves is theirs, whatever it says, and so is a general reach that is the same.
+    /// </summary>
+    private static async Task<List<string>> LackingAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, Guid? untouchedRole, string code, string[] expected, IReadOnlyList<KeyValuePair<string, string>> reach, IReadOnlyList<BaselineField> fields, CancellationToken ct)
     {
         await using var command = Command(c, tx, """
-            select r.code || ' lacks ' || string_agg(x.code, ', ' order by x.code) from iam.roles r cross join unnest($2::text[]) x(code)
-            where not r.is_deleted and r.is_active and (lower(r.code) = lower($1) or lower(r.baseline_code) = lower($1)) and r.id is distinct from $3::uuid
-              and not exists (select 1 from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = r.id and p.code = x.code)
-            group by r.code order by r.code
-            """, code, expected, untouchedRole);
+            with own as (
+                select r.id, r.code from iam.roles r
+                where not r.is_deleted and r.is_active and (lower(r.code) = lower($1) or lower(r.baseline_code) = lower($1)) and r.id is distinct from $3::uuid
+            ), lacks as (
+                select o.code, 1 as part, x.code as what from own o cross join unnest($2::text[]) x(code)
+                where not exists (select 1 from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = o.id and p.code = x.code)
+                union all
+                select o.code, 2, 'the reach "' || x.scope || '" on ' || x.resource from own o cross join unnest($4::text[], $5::text[]) x(resource, scope)
+                where not exists (select 1 from iam.role_data_scopes rs join iam.data_scopes s on s.id = rs.data_scope_id
+                                  where rs.role_id = o.id and (rs.resource_type = x.resource or (rs.resource_type = '*' and lower(s.code) = lower(x.scope))))
+                union all
+                select o.code, 3, 'the field rule ' || x.field || ' = ' || x.access || ' on ' || x.resource from own o cross join unnest($6::text[], $7::text[], $8::text[]) x(resource, field, access)
+                where not exists (select 1 from iam.field_policies f where f.role_id = o.id and f.field_key = x.field and (f.resource_type = x.resource or (f.resource_type = '*' and f.access = x.access)))
+            )
+            select code || ' lacks ' || string_agg(what, ', ' order by part, what) from lacks group by code order by code
+            """, code, expected, untouchedRole, reach.Select(r => r.Key).ToArray(), reach.Select(r => r.Value).ToArray(),
+            fields.Select(f => f.Resource).ToArray(), fields.Select(f => f.Field).ToArray(), fields.Select(f => f.Access).ToArray());
         return [.. await AccessDb.TextsAsync(command, ct).ConfigureAwait(false)];
+    }
+
+    /// <summary>The companies where an announced switch is off: the company's own value, else the customer's, else a pack's, else on as shipped (R-3611).</summary>
+    private static async Task<List<string>> SwitchesOffAsync(NpgsqlConnection c, NpgsqlTransaction tx, IEnumerable<AnnouncedSwitch> switches, CancellationToken ct)
+    {
+        var lines = new List<string>();
+        foreach (var one in switches)
+        {
+            await using var command = Command(c, tx, """
+                select o.code from org.companies o
+                where not o.is_deleted and (select v.value from cfg.setting_values v
+                    where v.setting_key = $1 and ((v.layer = 'company' and v.scope_id = o.id) or v.layer in ('tenant', 'pack'))
+                    order by case v.layer when 'company' then 1 when 'tenant' then 2 else 3 end limit 1) = 'false'::jsonb
+                order by o.code
+                """, one.Setting);
+            if (await AccessDb.TextsAsync(command, ct).ConfigureAwait(false) is { Count: > 0 } companies)
+            {
+                lines.Add($"{one.Setting} is off for company {string.Join(", ", companies)}: {one.Why}");
+            }
+        }
+
+        return lines;
     }
 
     /// <summary>Every role, whoever made it (by hand, from a role pack, as a copy), that holds a reserved permission and is not one of its shipped holders (review S1.81c M1).</summary>

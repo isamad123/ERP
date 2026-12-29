@@ -81,8 +81,11 @@ public interface IPayInputService
 
     Task<PeopleResult> CancelAsync(Guid inputId, CancellationToken cancellationToken);
 
-    /// <summary>How many entries of a pay period wait for a second person (R-3415): numbers only.</summary>
+    /// <summary>How many entries and cancellations of a pay period wait for a second person (R-3415), and the caller's own ones: never for whom or how much.</summary>
     Task<PeopleResult> WaitingAsync(Guid payPeriodId, CancellationToken cancellationToken);
+
+    /// <summary>Takes back an entry or a cancellation the caller asked for, while nobody has decided it.</summary>
+    Task<PeopleResult> TakeBackAsync(Guid requestId, CancellationToken cancellationToken);
 
     /// <summary>The named inputs a formula may use (the catalogue for formula authors; needs the read right on pay components).</summary>
     Task<PeopleResult> InputNamesAsync(CancellationToken cancellationToken);

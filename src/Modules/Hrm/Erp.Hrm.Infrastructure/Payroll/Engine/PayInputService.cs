@@ -24,8 +24,9 @@ namespace Erp.Hrm.Infrastructure.Payroll.Engine;
 /// none) and the cancellation of an input no run has used. An input names an employment, one of its pay periods (of the pay group the employment is
 /// in during it), a component that takes one-time amounts (or whose method is manual; never a statutory one) and an amount or units paid at the
 /// component's rate, in the pay group's currency. Amounts are salary-class data: entering one needs edit access to the class (GHR-06). Nobody enters
-/// inputs to their own pay (FR-XM-32). An amount entered by somebody who may not approve pay changes (the payroll officer) waits for a payroll manager while
-/// <c>hrm.pay.change_approval</c> is on (R-3415): the row is written only when that person approves, by the same checks (<see cref="PayInputsHandler"/>). A period whose run is locked takes no new input (corrections go to a later period, FR-XM-05).
+/// inputs to their own pay (FR-XM-32). While <c>hrm.pay.change_approval</c> is on every entry waits for a payroll manager other than the person who entered it, amounts and units alike,
+/// typed or from a file (R-3415): the row is written only when that person approves, by the same checks (<see cref="PayInputsHandler"/>). So does the cancellation of an input in force by somebody who
+/// may not approve pay (<see cref="PayInputCancelHandler"/>); the person who asked takes a waiting request back themselves. A period whose run is locked takes no new input (corrections go to a later period, FR-XM-05).
 /// </summary>
 internal sealed class PayInputService(
     HrmDbContext db,
@@ -43,7 +44,7 @@ internal sealed class PayInputService(
     /// <summary>A second person reads every amount before approving, so an entry that waits stays readable.</summary>
     public const int MaxHeld = 100;
     public const string TooManyHeld = "errors.hrm.pay.input.too_many_held";
-    public const string FileNeedsApprover = "errors.hrm.pay.input.file_needs_approver";
+    public const string CancelWaiting = "errors.hrm.pay.input.cancel_waiting";
     public const string AmountOrUnits = "errors.hrm.pay.input.amount_or_units";
     public const string AmountAndUnits = "errors.hrm.pay.input.amount_and_units";
     public const string TooLarge = "errors.hrm.pay.input.too_large";
@@ -66,6 +67,9 @@ internal sealed class PayInputService(
     private const decimal Limit = 1_000_000_000_000_000m;
 
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
+
+    /// <summary>The request the rows of a file are collected in, for each batch and period: a file is looked through like a page, not row by row.</summary>
+    private readonly Dictionary<(Guid Batch, Guid Period), (Guid Request, List<PayInputLine> Lines)> _file = [];
 
     private DbContextScopeSource Source => new(db);
 
@@ -95,13 +99,7 @@ internal sealed class PayInputService(
 
         if (await WaitsAsync(rows, cancellationToken).ConfigureAwait(false))
         {
-            if (importBatchId is not null)
-            {
-                // A file is not a way round the second person (R-3415): its amounts come from somebody who may approve pay themselves.
-                return PeopleResult.Fields(rows.Select((r, i) => (r, i)).Where(x => x.r.Amount is not null).ToDictionary(x => $"items[{x.i}].amount", _ => new[] { FileNeedsApprover }));
-            }
-
-            return await HoldAsync(items, cancellationToken).ConfigureAwait(false);
+            return importBatchId is { } batch ? await HoldFileAsync(items, batch, cancellationToken).ConfigureAwait(false) : await HoldAsync(items, cancellationToken).ConfigureAwait(false);
         }
 
         return await SaveAsync(rows, cancellationToken).ConfigureAwait(false) is { } refusal
@@ -125,15 +123,12 @@ internal sealed class PayInputService(
         }
     }
 
-    /// <summary>True when the rows hold an amount and the person who enters it may not approve pay changes of that company while the approval is on (R-3415).</summary>
+    /// <summary>Whether entries wait in a company of the rows (R-3415): whoever enters them, since nobody approves what they entered themselves (FR-XM-32).</summary>
     private async Task<bool> WaitsAsync(IReadOnlyList<PayInput> rows, CancellationToken ct)
     {
-        foreach (var row in rows.Where(r => r.Amount is not null).DistinctBy(r => r.EmploymentId))
+        foreach (var company in rows.Select(r => r.CompanyId).Distinct())
         {
-            var approval = await services.GetRequiredService<ISettings>().GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)row.CompanyId, ct).ConfigureAwait(false);
-            if (approval.Value.ValueKind != System.Text.Json.JsonValueKind.False
-                && !(await permissions.HasPermissionAsync(PayPermissions.ChangeApprove, ct).ConfigureAwait(false)
-                    && await scope.AllowsActionAsync(row, PayInputAccess.Scope, PayPermissions.ChangeApprove, Source, ct).ConfigureAwait(false)))
+            if (await ApprovalOnAsync(company, ct).ConfigureAwait(false))
             {
                 return true;
             }
@@ -141,6 +136,9 @@ internal sealed class PayInputService(
 
         return false;
     }
+
+    private async Task<bool> ApprovalOnAsync(Guid companyId, CancellationToken ct) =>
+        (await services.GetRequiredService<ISettings>().GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)companyId, ct).ConfigureAwait(false)).Value.ValueKind != System.Text.Json.JsonValueKind.False;
 
     /// <summary>Keeps the entry, sealed, for a second person: one request for each pay period, so the page of the period can say that something waits.</summary>
     private async Task<PeopleResult> HoldAsync(IReadOnlyList<PayInputLine> items, CancellationToken ct)
@@ -157,11 +155,54 @@ internal sealed class PayInputService(
         foreach (var period in items.GroupBy(i => i.PayPeriodId!.Value))
         {
             requests.Add(await held.SubmitAsync(
-                new HeldChangeRequest(PayHeldChanges.InputsKind, PayInputAccess.Scope.Resource, period.Key, PayHeldChanges.Seal(enc, new PayInputsRequest([.. period])), null), tx.GetDbTransaction(), ct).ConfigureAwait(false));
+                new HeldChangeRequest(PayHeldChanges.InputsKind, PayInputAccess.Scope.Resource, period.Key, PayHeldChanges.Seal(enc, new HeldPayInputs([.. period])), null), tx.GetDbTransaction(), ct).ConfigureAwait(false));
         }
 
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestIds = requests });
+    }
+
+    /// <summary>
+    /// Keeps the rows of a file in requests of at most <see cref="MaxHeld"/> lines for each period, on the import's own transaction: a row joins the request the same transaction made, so nobody has
+    /// looked at a request that still grows (<see cref="IHeldChanges.AmendAsync"/>).
+    /// </summary>
+    private async Task<PeopleResult> HoldFileAsync(IReadOnlyList<PayInputLine> items, Guid batch, CancellationToken ct)
+    {
+        var held = services.GetRequiredService<IHeldChanges>();
+        var enc = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false);
+        var tx = db.Database.CurrentTransaction?.GetDbTransaction() ?? throw new InvalidOperationException("The rows of a file are kept in the import's transaction.");
+        foreach (var item in items)
+        {
+            var key = (batch, item.PayPeriodId!.Value);
+            if (_file.TryGetValue(key, out var open) && open.Lines.Count < MaxHeld)
+            {
+                List<PayInputLine> grown = [.. open.Lines, item];
+                if (await held.AmendAsync(open.Request, PayHeldChanges.Seal(enc, new HeldPayInputs(grown, batch)), tx, ct).ConfigureAwait(false))
+                {
+                    _file[key] = (open.Request, grown);
+                    continue;
+                }
+            }
+
+            var request = await held.SubmitAsync(
+                new HeldChangeRequest(PayHeldChanges.InputsKind, PayInputAccess.Scope.Resource, key.Item2, PayHeldChanges.Seal(enc, new HeldPayInputs([item], batch)), null), tx, ct).ConfigureAwait(false);
+            _file[key] = (request, [item]);
+        }
+
+        return new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending" });
+    }
+
+    public async Task<PeopleResult> TakeBackAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(PayRunPermissions.InputsRead, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        // Only what the caller asked for themselves and nobody has decided: anything else reads as not there.
+        return await services.GetRequiredService<IHeldChanges>().WithdrawAsync([PayHeldChanges.InputsKind, PayHeldChanges.InputCancelKind], requestId, cancellationToken).ConfigureAwait(false)
+            ? new PeopleResult(PeopleOutcome.Done, Body: new { requestId, status = "withdrawn" })
+            : PeopleResult.NotFound;
     }
 
     public async Task<PeopleResult> WaitingAsync(Guid payPeriodId, CancellationToken cancellationToken)
@@ -172,13 +213,16 @@ internal sealed class PayInputService(
             return PeopleResult.Forbidden();
         }
 
-        if (period is null || !await scope.AllowsAsync(period, PayPeriodAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (period is null || !await scope.AllowsActionAsync(period, PayPeriodAccess.Scope, PayRunPermissions.InputsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
 
-        var waiting = await services.GetRequiredService<IHeldChanges>().PendingAsync(PayHeldChanges.InputsKind, payPeriodId, cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { requests = waiting.Count, mine = waiting.Count(w => w.Mine) }); // how many wait, never for whom or how much
+        // How many wait, never for whom or how much; the reader's own requests with their size, to take one back.
+        var waiting = await PayInputsHeld.OfPeriodAsync(db, services, payPeriodId, cancellationToken).ConfigureAwait(false);
+        var own = waiting.Where(w => w.RequestedBy == actor.UserId).OrderBy(w => w.RequestedAt)
+            .Select(w => new { requestId = w.RequestId, kind = w.CancelsInputId is null ? "entry" : "cancellation", requestedAt = w.RequestedAt, lines = w.CancelsInputId is null ? w.Items.Count : 1 }).ToList();
+        return new PeopleResult(PeopleOutcome.Done, Body: new { requests = waiting.Count, mine = own.Count, own, cancelling = waiting.Select(w => w.CancelsInputId).OfType<Guid>().ToList() });
     }
 
     /// <summary>
@@ -374,6 +418,23 @@ internal sealed class PayInputService(
                 return PeopleResult.Conflict(Consumed, new Dictionary<string, object?> { ["runId"] = row.ConsumedByRunId });
             case "cancelled":
                 return PeopleResult.Conflict(Cancelled);
+        }
+
+        // An input in force was approved, so somebody who may not approve pay does not undo it alone; whoever may, does.
+        if (await ApprovalOnAsync(row.CompanyId, cancellationToken).ConfigureAwait(false)
+            && !(await permissions.HasPermissionAsync(PayPermissions.ChangeApprove, cancellationToken).ConfigureAwait(false)
+                && await scope.AllowsActionAsync(row, PayInputAccess.Scope, PayPermissions.ChangeApprove, Source, cancellationToken).ConfigureAwait(false)))
+        {
+            if ((await PayInputsHeld.CancellingAsync(db, services, row.PayPeriodId, cancellationToken).ConfigureAwait(false)).Contains(row.Id))
+            {
+                return PeopleResult.Conflict(CancelWaiting);
+            }
+
+            var enc = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(cancellationToken).ConfigureAwait(false);
+            var request = await services.GetRequiredService<IHeldChanges>().SubmitAsync(
+                new HeldChangeRequest(PayHeldChanges.InputCancelKind, PayInputAccess.Scope.Resource, row.PayPeriodId, PayHeldChanges.Seal(enc, new HeldPayInputCancel(row.Id)), null), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestIds = new[] { request } });
         }
 
         row.Status = "cancelled";

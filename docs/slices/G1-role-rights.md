@@ -14,12 +14,14 @@ Not here: the right HR needs for the year-end preview of leave (session of the l
 5. **The page check for roles:** for every page, what it asks of the server against what each ready-made role that opens it holds; it fails in CI with the page, the role and the right; reviewed exceptions in `build/role-pages-reviewed.txt`.
 6. **Existing customers:** `migrate` gives the missing rights to roles nobody changed and names every edited or copied one that lacks them.
 
-7. **The payroll officer enters, a payroll manager approves (B89, R-3415).** Salaries: the officer may write the amounts; the change waits as every change of pay does. One-time amounts: what somebody without the right to approve pay enters is held as one sealed request per pay period (at most 100 amounts), judged amount by amount for the reader, and written in the name of who entered it once a payroll manager approves. A manager's own entry and units stay as they were; amounts in a file are taken only from somebody who may approve pay, so a file is no way round the second person.
+7. **The payroll officer enters, a payroll manager approves (B89, R-3415).** Salaries: the officer may write the amounts; the change waits as every change of pay does. One-time inputs wait in the same way, as sealed requests; how is described in `docs/runbooks/salary-setup.md`.
 8. **Whoever is asked closes a compliance task (B98):** the person it was given to, or a holder of the owner role; the proof file with it. The answer says `mayAct` and the page follows it.
 9. **Recruiter (A24, A25):** colleagues for a panel or a hiring manager by an answer of recruitment itself; the candidates' answers through a right that now exists (`hrm.application_answers.read`).
 10. **Reach (A29, A30):** loan types, expense categories and raise rounds are read by everybody who holds the right; a manager sees of a round neither the budget nor why more was allowed, and counts only the own team.
 11. **HR Admin reads phones (B119)** for the support page and changes none.
 12. **The test R-3463 recommends** (`BaselineReachTests`): every reading right of every ready-made role reaches some row, and no value is judged by a right nobody holds; each with a reviewed list.
+
+13. **Review round (2026-12-29, `docs/reviews/G1-review.md`):** R-3608 to R-3612 and R-3614 to R-3616 repaired as the review recommends, each with a test; R-3613 done; details with the coordinator.
 
 ## Rulings (recommendations, CR-083)
 - **R-3261 What the roles get.** Notices and their e-mail choices: every ready-made role, own rows only (not the account of a check-in screen). Files of lists: HR Admin and the two payroll roles, as the matrix of spec 06a section 28.1 says; not employees, managers, the recruiter or the approvers.

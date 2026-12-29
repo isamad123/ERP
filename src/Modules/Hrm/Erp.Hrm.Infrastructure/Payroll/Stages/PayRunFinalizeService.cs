@@ -39,7 +39,8 @@ internal sealed class PayRunFinalizeService(
     ILoanRecoveryPosting loans,
     Erp.Hrm.Contracts.Compensation.IProvidentFundPosting providentFund,
     PayRunStageService stages,
-    IEnumerable<IStatutoryCalculator> calculators) : IPayRunFinalizeService
+    IEnumerable<IStatutoryCalculator> calculators,
+    IServiceProvider services) : IPayRunFinalizeService
 {
     /// <summary>The module whose go-live milestone allows payroll finalization (S1.18 ruling Q4; the HR set-up manifest names the action).</summary>
     public const string GoLiveModule = "hrm";
@@ -68,6 +69,9 @@ internal sealed class PayRunFinalizeService(
 
     /// <summary>S1.39b (FR-XM-27): the period has a reversed result that no correction run has paid again yet; it closes once the correction run is closed.</summary>
     public const string ReversalUncorrected = "errors.hrm.pay.run.reversal_uncorrected";
+
+    /// <summary>R-3612: one-time inputs of the run's employees, or cancellations of them, wait for a payroll manager. The run stays approved: it is locked once they are decided.</summary>
+    public const string InputsWaiting = "errors.hrm.pay.run.inputs_waiting";
     public const string NotReopenable = "errors.hrm.pay.run.not_reopenable";
     public const string ReopenAfterPayment = "errors.hrm.pay.run.reopen_after_payment";
     public const string ReopenLoansRecovered = "errors.hrm.pay.run.reopen_loans_recovered";
@@ -151,6 +155,16 @@ internal sealed class PayRunFinalizeService(
             // Review S1.43 findings 4 and 5: the first reason in the server's words (not approved, run stale, a loan changed, the net changed), with every leaver concerned.
             var facts = new Dictionary<string, object?>(notReady[0].Facts) { ["employmentIds"] = notReady.Select(n => n.EmploymentId).Take(100).ToList() };
             return PeopleResult.Conflict(notReady[0].Key, facts);
+        }
+
+        // R-3612: an entry or a cancellation nobody has decided is in no result, and once the run is locked no run could pay it. Nothing of the run changes: it stays approved, and is locked when the
+        // payroll manager rejected what waits; what they approve sends it back below, like any input that came after the calculation.
+        var paid = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && e.Status != "excluded" && e.Status != "held").Select(e => e.EmploymentId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (await Engine.PayInputsHeld.OfRunAsync(db, services, run, paid, cancellationToken).ConfigureAwait(false) is { Count: > 0 } undecided)
+        {
+            var first = undecided.Take(100).ToList();
+            var waitFor = await db.Set<Employment>().AsNoTracking().Where(e => first.Contains(e.Id)).OrderBy(e => e.EmployeeNo).Select(e => e.EmployeeNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+            return PeopleResult.Conflict(InputsWaiting, new Dictionary<string, object?> { ["status"] = run.Status, ["employees"] = undecided.Count, ["employeeNumbers"] = waitFor });
         }
 
         // The results must be those the approvers saw (fingerprint of every result id and row version in the approved stage), and no blocking flag may have

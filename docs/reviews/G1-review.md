@@ -51,3 +51,15 @@ The page check was tried too: with one right taken from the recruiter and one fr
 - Page check: 233 pages, 18 roles, no finding; both self-tests passed.
 - Not run: the other integration areas (Attendance, Workflow, Settings, Entitlements and Mobile among them), the other browser files and the rest of the isolation suite. CI of this head was cancelled on purpose, so a full green run is still needed before a merge.
 - The branch merges with `main` without a conflict.
+
+## Dispositions (build session, 2026-12-29)
+| No | Repair | Test that fails without it |
+|---|---|---|
+| R-3608 | `api_withheld: [exception_reason]` in the data design: no generated list, record, field catalogue or export answers it | `ShippedRoleWorkTests.FR_HRM_LON_02_EXP_02_CMP_02_…` asks the page's and the generated addresses |
+| R-3609 | The right is asked for a requisition of the company that is nobody's own | `ShippedRoleWorkTests.FR_HRM_REC_01_…` (a line manager is refused, HR Admin and recruiter are not) |
+| R-3610, R-3616 | `validTo` null while it lies ahead, `reasonCode` null, both for the narrow right only | `MyPayTests.R3265_…` |
+| R-3611 | `migrate` prints `REVIEW setting hrm.pay.change_approval is off for company …`; release notes and upgrade runbook | `ShippedRoleWorkTests.R_3611_…` |
+| R-3612 | Warning `input_waiting`, readiness item `inputs_decided`, the lock refuses and leaves the run approved | `PayRunLockTests.R_3612_…` (two) |
+| R-3613 | done; details with the coordinator | |
+| R-3614 | One case for each fault, and the lists of named holders | `PayInputApprovalTests.R_3614_…`, `NamedPeopleRoleTests.FR_HRM_ERL_01_ERL_03_…`, `ShippedRoleWorkTests.FR_HRM_CPL_01_…`, `HrReportTests`, `BaselineWildcardTests` |
+| R-3615 | `migrate` also names a missing reach and a missing field rule of the announced resources | `ShippedRoleWorkTests.FR_HRM_ROL_01_ADM_ROL_03_an_upgrade_…` |

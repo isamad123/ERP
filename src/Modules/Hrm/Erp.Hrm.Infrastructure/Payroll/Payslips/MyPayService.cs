@@ -251,7 +251,8 @@ internal sealed class MyPayService(
 
     /// <summary>
     /// The revisions of the employment's pay (S1.34b) with their dates and reasons; the gross only under the salary class. Null without <c>hrm.pay.compensation.read</c> in scope or the narrower
-    /// <c>hrm.pay.salary_history.read_own</c> (R-3265), which leaves out a revision that has not begun: the person learns of it from the company, not from this list.
+    /// <c>hrm.pay.salary_history.read_own</c> (R-3265), which says nothing of a revision that has not begun, neither the revision nor the last day of the one before it (R-3610), and no reason of a revision
+    /// (R-3616): the person learns of these from the company, not from this list.
     /// </summary>
     private async Task<object?> SalaryHistoryAsync(Employment employment, Shown shown, CancellationToken ct)
     {
@@ -275,8 +276,8 @@ internal sealed class MyPayService(
         {
             var row = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
-                ["validFrom"] = a.ValidFrom, ["validTo"] = a.ValidTo, ["current"] = a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today), ["currencyCode"] = a.CurrencyCode,
-                ["reasonCode"] = reasons.GetValueOrDefault(a.EventId),
+                ["validFrom"] = a.ValidFrom, ["validTo"] = whole || a.ValidTo <= today ? a.ValidTo : null, ["current"] = a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today), ["currencyCode"] = a.CurrencyCode,
+                ["reasonCode"] = whole ? reasons.GetValueOrDefault(a.EventId) : null,
             };
             if (access[i].Of("gross_amount") >= FieldAccessLevel.ReadOnly && a.GrossAmount is { } gross)
             {
