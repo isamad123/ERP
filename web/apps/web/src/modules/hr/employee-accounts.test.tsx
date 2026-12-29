@@ -1,7 +1,7 @@
 // Slice G4 (FR-HRM-EMP-06, FR-HRM-EMP-18, GHR-02; R-3626, R-3628): HR's page about payment accounts, fed with a real answer of the server (tests/WebAnswers): shares, a second account, one that replaces the
 // first in one request, the answer to "somebody else has this account", and a full number that stays in its row only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -121,7 +121,7 @@ describe('FR-HRM-EMP-06 payment accounts on the employee page', () => {
     expect(await screen.findByText(IBAN)).toBeTruthy();
     expect(caches()).not.toContain(IBAN);
     expect(caches()).not.toContain(NUMBER);
-    vi.advanceTimersByTime(REAL.revealSeconds * 1000 + 500);
+    act(() => { vi.advanceTimersByTime(REAL.revealSeconds * 1000 + 500); });
     await waitFor(() => expect(screen.queryByText(IBAN)).toBeNull());
     expect(sent.filter((c) => c.url.endsWith('/reveal'))).toHaveLength(1);
   });
