@@ -35,6 +35,6 @@ for n in $(seq 1 180); do "${SSH[@]}" -o ConnectTimeout=5 true 2>/dev/null && br
 "${SSH[@]}" 'mkdir -p two/test'
 send() { "${SSH[@]}" "cat > 'two/$2'" < "$1"; }
 send "$ARCHIVE" "$(basename "$ARCHIVE")";
-for f in two-instances-test.sh platform_admin.py smtp_sink.py; do send "$HERE/$f" "test/$f"; done
+for f in two-instances-test.sh platform_admin.py secret_store.py smtp_sink.py; do send "$HERE/$f" "test/$f"; done
 if [ -n "$ONLY" ]; then "${SSH[@]}" "cd two && sudo bash -c '$ONLY'"
 else "${SSH[@]}" "cd two && sudo bash test/two-instances-test.sh --archive '$(basename "$ARCHIVE")'"; fi
