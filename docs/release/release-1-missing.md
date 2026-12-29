@@ -8,11 +8,11 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 466 |
+| Built, and an automated test names it | 470 |
 | Built, and checked by a test that does not name it (looked up by hand) | 57 |
 | Built, but no test checks it | 9 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 281 |
+| Partly built: something it asks for is missing or untested | 277 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 0 |
 | Not built | 2 |
@@ -71,7 +71,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (281)
+## Partly built (277)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -187,13 +187,12 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LVE-12 (must) | The Pakistan package brings no kinds of leave to start with. | build session (repair of the leave chapter, under way) | leave test cases D6 |
 | FR-HRM-LVE-15 (must) | The home page of a manager has no tile for who is away today. | build session (repair of the leave chapter, under way) | leave test cases D22 |
 | FR-HRM-LVE-16 (must) | When a file of a forbidden kind is refused, the page also says that the request was sent. The help text names other kinds of file than the setting allows. | build session (repair of the leave chapter, under way) | leave test cases D9, D15 |
-| FR-HRM-MOB-101 (must) | A file or photo cannot be added to an HR request or a helpdesk ticket, neither on the phone nor on the web. | build session | R-1665; 2026-12-22-S1.71a.md; read again 2026-12-28 |
 | FR-HRM-MOB-111 (must) | Nobody can make a job for the company's own people, on a page or on the server. "Internal jobs" is therefore always empty, on the web and on the phone. | build session | R-3461; line A27 |
 | FR-HRM-MOB-141 (must) | The phone's staff directory shows people with title, unit and work contacts, but not who reports to whom, no organisation chart and nothing about departments or offices. | build session | R-1665; 2026-12-22-S1.71a.md; read again 2026-12-28 |
 | FR-HRM-MOB-29 (must) | The program does not notice when one account signs in from two far-apart places within a short time. | build session | R-643; 2026-12-13-S1.61a.md; read again 2026-12-28 |
 | FR-HRM-MOB-30 (must) | The home screen has no card for company announcements and none for the state of one's HR requests. The payslip card does not work (see the separate line). | build session | R-2203; R-2747; read again 2026-12-28 |
 | FR-HRM-MOB-51 (must) | On the phone the reason for cancelling leave is called optional but is required. | build session (repair of the leave chapter, under way) | leave test cases D17 |
-| FR-HRM-MOB-62 (must) | An employee cannot ask for a change of their own bank account, neither on the phone nor on the web; HR or payroll must type it. A change of personal data that was sent back cannot be corrected and sent again, though the notice says so; the employee withdraws it and types it again. The notice leads to the list of approvals on the web and to the field tasks on the phone. | build session | R-372; R-1112; 2026-12-15-S1.68c.md; R-395; read again 2026-12-28; R-3410; line B118 |
+| FR-HRM-MOB-62 (must) | An employee cannot ask for a change of their own bank account, neither on the phone nor on the web; HR or payroll must type it. | build session | R-372; R-1112; 2026-12-15-S1.68c.md; R-395; read again 2026-12-28; R-3410 |
 | FR-HRM-MOB-80 (must) | With the Employee role as it ships, a person does not see their salary history on the phone; the page says it is not available. Everything else asked for is there. | build session | R-1211; read again 2026-12-28 |
 | FR-HRM-MOB-81 (must) | On a phone that is not approved the menu does not mark Payslips; the refusal comes after opening. | build session | R-3410; line C187 |
 | FR-HRM-MSEC-01 (must) | A company cannot tie the app to its own server certificate; the usual check of certificates works. | Release 1.3 | R-2313; 2026-12-14-S1.65b.md; read again 2026-12-28 |
@@ -271,11 +270,9 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-RPT-07 (must) | The report on the use of the phone app gives one figure for all companies together, not per company. | build session | R-1582; 2026-12-19-S1.69d.md; read again 2026-12-28 |
 | FR-HRM-RPT-08 (must) | Senior managers do not see who will be available next week, who works remotely today, or a comparison with a target. The executive dashboard on the phone has no rates, period, split, months or way into a department. | build session | R-1574; 2026-12-19-S1.69d.md; read again 2026-12-28; R-3472; line C231 |
 | FR-HRM-SSP-01 (must) | An employee cannot open the organisation chart; the staff directory shows no manager either. | build session | R-1665; read again 2026-12-28 |
-| FR-HRM-SSP-02 (must) | The manager's page shows no birthdays, although the product owner ruled that they be shown (day and month, own team and unit, can be switched off). | build session | R-378; R-397; read again 2026-12-28 |
 | FR-HRM-SSP-06 (must) | Home page set-up in one language only: "Save" does nothing and says nothing. Days in the wrong order in the team calendar and the dashboard bring only "The request could not be completed". | build session | R-3410; line C186 |
-| FR-HRM-SSP-08 (must) | A person cannot switch on Hijri dates beside the ordinary dates on their own pages (they show only for holidays). Arabic is not offered. | build session | R-379; CR-084; read again 2026-12-28 |
 | FR-HRM-SSP-10 (must) | On the phone a company can switch off only the role workspaces and the directory; the other self-service functions can be switched off for the web only. | build session | R-396; read again 2026-12-28 |
-| FR-HRM-SSP-12 (must) | A change of personal data that was sent back cannot be corrected and sent again, though the notice says so; the employee withdraws it and types it again. The notice leads to the list of approvals on the web and to the field tasks on the phone. Weak checks of one's own requests: a telephone number "abc" is accepted, "Other request" can be sent without any text, and two opposite requests for the marital status can wait at the same time. Unclear words: HR's list of requests names only the employee number, a payslip is called "period 5" instead of its month, "Requests made for the team" also lists the team's own, and the dashboard calls five people "Fewer than 5". | build session | R-3410; line B118; R-3410; line C184; R-3410; line C185 |
+| FR-HRM-SSP-12 (must) | Weak checks of one's own requests: a telephone number "abc" is accepted, "Other request" can be sent without any text, and two opposite requests for the marital status can wait at the same time. Unclear words: HR's list of requests names only the employee number, a payslip is called "period 5" instead of its month, "Requests made for the team" also lists the team's own, and the dashboard calls five people "Fewer than 5". | build session | R-3410; R-3410; line C184; R-3410; line C185 |
 | FR-HRM-TFA-13 (must) | The people who get a task are told at once; the reviewer is told only when the work is handed in. | build session | R-1050; R-1004; read again 2026-12-28 |
 | FR-HRM-TFA-37 (must) | Which moments of the work take a position is set per kind of task only; the page for one task has no choice of its own, and the four moments are fixed. | build session | R-996; read again 2026-12-28 |
 | FR-HRM-TFA-54 (must) | No ready-made role holds the right to the two maps for senior management (attendance and field tasks), and no administrator can give it. Both cannot be used. | build session | R-3472; line B171 |
@@ -287,7 +284,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-WSP-02 (must) | The live attendance page and "My team" call people on a flexible shift late from the start of the shift, although only the core hours count. The result of the day is right, so the two contradict each other. | build session | R-3410; line A20 |
 | FR-HRM-WSP-05 (must) | An approver is told once of a new request and hears of it again only when it is passed on as overdue; there is no reminder in between. | build session | FR-KRN-WFL-06; R-1991; CR-083; read again 2026-12-28 |
 | FR-HRM-WSP-09 (must) | The team page of a manager does not show the team's field tasks or which are overdue. The manager finds them on the separate Tasks page. | build session | R-903; R-1137; 2026-12-14-S1.69ab.md; read again 2026-12-28 |
-| FR-HRM-WSP-20 (must) | An employee cannot attach a proof to a change of address, family or marital status. The HR list therefore always says "proof missing" for these, and HR has nothing to check before approving. | build session | R-900; read again 2026-12-28 |
 | FR-HRM-WSP-27 (must) | All the figures are there, but a company cannot choose which of them the dashboard shows or in which order. There is no choice of a department or region for the whole page either. | build session | R-1391; read again 2026-12-28 |
 | FR-HRM-WSP-29 (must) | A report over too long a period is refused with "at most 92 days" where three years are allowed; the payroll reports list the runs only by number, without the month; regions and grades stand as codes on the executive dashboard. | build session | R-3472; line B177 |
 | FR-HRM-WSP-30 (must) | No ready-made role holds the right to the two maps for senior management (attendance and field tasks), and no administrator can give it. Both cannot be used. | build session | R-3472; line B171 |
