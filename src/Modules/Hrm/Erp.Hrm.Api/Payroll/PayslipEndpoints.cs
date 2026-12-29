@@ -54,6 +54,8 @@ public static class PayslipEndpoints
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Reports, PayslipPermissions.ReportsRead);
         Tag(app.MapGet("/api/hrm/payroll-reports/{code}", async (string code, [FromQuery] Guid runId, [FromQuery] int? limit, [FromQuery] int? offset, IPayrollReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RunAsync(code, runId, limit ?? 200, offset ?? 0, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Reports, PayslipPermissions.ReportsRead);
+        Tag(app.MapGet("/api/hrm/pay/exceptions", async ([FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? cursor, [FromQuery] int? limit, IPayExceptionService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ReadAsync(from, to, cursor, limit ?? 50, ct).ConfigureAwait(false))), "query", Reports, PayslipPermissions.ReportsRead);
         return app;
     }
 

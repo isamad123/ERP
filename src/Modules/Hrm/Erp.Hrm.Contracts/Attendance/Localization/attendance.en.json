@@ -174,6 +174,7 @@
   "errors.hrm.attendance.penalty.not_waivable": "Only a penalty in force can be waived.",
   "errors.hrm.attendance.penalty.waiver_pending": "A waiver of this penalty is already waiting for a decision.",
   "errors.hrm.attendance.penalty.leave_year_closed": "The leave year of the deducted leave is closed, so the penalty cannot be waived; ask HR for an adjustment.",
+  "errors.hrm.attendance.penalty.period_out_of_range": "Ask for a period of at most one year; the last day cannot be before the first.",
   "permissions.hrm.overtime_entries.submit": "Claim worked overtime or ask for overtime before the day",
   "permissions.hrm.attendance_penalties.waive": "Ask for a lateness penalty to be waived",
   "errors.hrm.attendance.overtime.allow_too_many": "You may set at least 1 minute and never more than was asked or worked.",

@@ -50,6 +50,12 @@ public interface IAttendanceConsequenceService
     Task<PeopleResult> RequestOvertimeAsync(OvertimeRequestInput request, CancellationToken cancellationToken);
 
     Task<PeopleResult> RequestWaiverAsync(Guid penaltyId, PenaltyWaiverInput request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What corrections and waivers left of a person's deductions of closed months (G7, R-3760, R-3761): the minutes left of each one they touched, and whether a waiver waits. The deduction's own
+    /// row does not change any more, so a list of them says "in force" without this.
+    /// </summary>
+    Task<PeopleResult> PenaltiesLeftAsync(Guid employmentId, DateOnly? first, DateOnly? last, CancellationToken cancellationToken);
 }
 
 /// <summary>The checks of an overtime request and a reason (pure; error keys as field errors).</summary>
@@ -59,6 +65,11 @@ public static class AttendanceConsequenceRules
     public const string NotBeforeToday = "errors.hrm.attendance.overtime.not_before_today";
     public const string MinutesOutOfRange = "errors.hrm.attendance.overtime.minutes_out_of_range";
     public const string ReasonTooLong = "errors.hrm.attendance.overtime.reason_too_long";
+
+    /// <summary>What is left of the deductions is read for at most one year at a time (G7).</summary>
+    public const string PeriodOutOfRange = "errors.hrm.attendance.penalty.period_out_of_range";
+
+    public const int MostDaysLeft = 366;
 
     /// <summary>The most minutes one request asks for (a day; any cap is the customer's policy).</summary>
     public const int MostMinutes = 1440;

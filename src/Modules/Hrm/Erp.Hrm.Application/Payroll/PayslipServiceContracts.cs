@@ -41,3 +41,16 @@ public interface IPayrollReportService
     /// <summary>One report of one run: rows by the caller's data scope, totals, and whether amounts are hidden by field security.</summary>
     Task<PeopleResult> RunAsync(string code, Guid runId, int limit, int offset, CancellationToken cancellationToken);
 }
+
+/// <summary>Numbers of the exception report of payroll that are no rule of the company.</summary>
+public static class PayExceptionRules
+{
+    /// <summary>How many days the report goes back when nobody names a period.</summary>
+    public const int DefaultDays = 31;
+}
+
+/// <summary>The overridden payroll rules of a period, in the caller's scope (G7, B77, R-3766; FR-XM-32).</summary>
+public interface IPayExceptionService
+{
+    Task<PeopleResult> ReadAsync(DateTimeOffset? since, DateTimeOffset? until, string? cursor, int limit, CancellationToken cancellationToken);
+}

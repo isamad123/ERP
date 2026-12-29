@@ -7,7 +7,11 @@ import { requestJson } from './client';
 const enc = encodeURIComponent;
 
 export type LockState = 'open' | 'lock_requested' | 'locked' | 'reopen_requested';
-export type AdjustmentKind = 'attendance' | 'leave_cancellation' | 'overtime';
+/** The last one is made by the waiver of a deduction of a closed month (G7, R-3761); the form does not offer it. */
+export type AdjustmentKind = 'attendance' | 'leave_cancellation' | 'overtime' | 'penalty_waiver';
+
+/** A deduction for lateness the correction takes back or lowers (R-3760); `possible` is false for leave of a closed leave year. */
+export interface GivenBack { penaltyId: string; workDate: string; kind: 'late' | 'early'; action: 'leave' | 'pay_deduction' | 'warning'; minutes: number; minutesLeft: number; leaveTypeCode: string | null; leaveQuantity: number | null; possible: boolean }
 export type AdjustmentStatus = 'submitted' | 'approved' | 'rejected' | 'withdrawn' | 'applied';
 export const DAY_RESULTS = ['present', 'absent', 'late', 'half_day', 'on_leave', 'holiday', 'weekly_off', 'on_duty', 'incomplete'] as const;
 export type DayResult = (typeof DAY_RESULTS)[number];
@@ -70,6 +74,7 @@ export interface Impact {
   leave: { requestNo: string; leaveTypeCode: string; unit: string; givenBack: number; balanceBefore: number; balanceAfter: number; yearClosed: boolean; entryDate: string | null } | null;
   overtime: { id: string; workDate: string; status: string; minutes: number; approvedMinutes: number | null }[];
   penalties: { id: string; workDate: string; kind: string; action: string; status: string }[];
+  givenBack: GivenBack[];
   payPeriods: { payPeriodId: string; startDate: string; endDate: string; payStatus: string; role: 'locked' | 'target' }[];
   modules: string[];
 }
@@ -91,6 +96,7 @@ export interface AdjustmentDetail extends AdjustmentRow {
   targetPayPeriod: { id: string; startDate: string; endDate: string } | null;
   originalPayPeriod: { id: string; startDate: string; endDate: string } | null;
   days: { date: string; old: DaySummary; new: DaySummary | null }[];
+  givenBack: GivenBack[];
   history: { status: AdjustmentStatus; at: string; comment?: string | null }[];
 }
 

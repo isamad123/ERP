@@ -22,7 +22,7 @@ namespace Erp.IntegrationTests.PaySetup;
 /// approval threshold is salary-class data) and the permission and data-scope rules of every endpoint.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Groups = "/api/hrm/pay-groups";
     private const string Employments = "/api/hrm/employments";

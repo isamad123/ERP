@@ -3227,6 +3227,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim" => ($"/api/hrm/attendance/overtime-entries/{m.Overtime}/claim", Json(new { reason = "Probe claim" })),
             "POST /api/hrm/attendance/overtime-entries/{id:guid}/allow" => ($"/api/hrm/attendance/overtime-entries/{ProbeCard(m.Employment, "overtime")}/allow", Json(new { minutes = 30 })), // G10
             "POST /api/hrm/attendance/overtime-requests" => ("/api/hrm/attendance/overtime-requests", Json(new { employmentId = m.Employment, workDate = "2030-03-05", minutes = 60, reason = "Probe overtime" })),
+            "GET /api/hrm/employments/{id:guid}/attendance-penalties/left" => ($"/api/hrm/employments/{m.Employment}/attendance-penalties/left?from=2024-06-01&to=2024-06-30", null),
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver" => ($"/api/hrm/attendance/penalties/{m.Penalty}/waiver", Json(new { reason = "Probe waiver" })),
             // S1.31: the lock console on A's July pay period (open, past its cut-off) and August period (locked by a calculated run), an adjustment of an
             // August day and A's waiting adjustment (both written directly in the material, standing in for payroll's calculation).

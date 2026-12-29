@@ -52,6 +52,7 @@ public static class PayServices
         services.AddScoped<IPayslipService, Payslips.PayslipService>();
         services.AddScoped<IMyPayService, Payslips.MyPayService>(); // S1.68d: the phone's own pay summary
         services.AddScoped<IPayrollReportService>(sp => sp.GetRequiredService<Payslips.PayrollReportService>());
+        services.AddScoped<IPayExceptionService, Exceptions.PayExceptionService>(); // G7 (B77, R-3766)
 
         // S1.38b: lock and finalize, the reopen request and its second person, close; the HR go-live milestone that the lock needs (S1.18 ruling Q4).
         services.AddSingleton(new Erp.Kernel.Contracts.Setup.SetupManifestSource(SetupManifest));

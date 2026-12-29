@@ -1,5 +1,6 @@
 // Late arrival and early leaving deductions of a month, with why, and asking for a waiver (slice S1.89a; FR-HRM-ATT-13). Approving a waiver stays in the
-// approvals inbox; `/time/penalties/{id}` is the link an approval carries. The server decides who may ask and refuses a locked day.
+// approvals inbox; `/time/penalties/{id}` is the link an approval carries. The server decides who may ask. In a closed month the waiver becomes an adjustment, and what was given
+// back since is asked for beside the list, because the deduction's own row no longer changes (G7, R-3760, R-3761).
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router';
@@ -56,6 +57,11 @@ function Rows({ rows, mine }: { rows: AttendancePenalty[]; mine: MyRequest[] }) 
   const toast = useToast();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
+  const days = rows.map((r) => r.workDate).sort();
+  const since = useQuery({
+    queryKey: [...KEY, 'penalties-left', rows[0]?.employmentId, days[0], days.at(-1)],
+    queryFn: ({ signal }) => attendanceDaysApi.penaltiesLeft(rows[0]!.employmentId, days[0]!, days.at(-1)!, signal), enabled: rows.length > 0, retry: false,
+  });
   const [waive, setWaive] = useState<AttendancePenalty | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const done = async (message: string) => { toast.success(message); await queryClient.invalidateQueries({ queryKey: KEY }); };
@@ -81,7 +87,10 @@ function Rows({ rows, mine }: { rows: AttendancePenalty[]; mine: MyRequest[] }) 
         <tbody>{rows.map((r) => {
           const state = mine.find((m) => m.id === r.workflowInstanceId)?.status;
           const waiting = r.status === 'applied' && (state === 'running' || state === 'returned');
-          const note = r.status !== 'applied' || !r.workflowInstanceId ? null
+          const left = since.data?.items.find((x) => x.penaltyId === r.id)?.minutesLeft;
+          const asked = !!since.data?.waiting.some((x) => x.workDate === r.workDate && x.kind === r.kind);
+          const note = left === 0 ? t('atd.pen.back') : asked ? t('atd.pen.waiting') : left !== undefined ? t('atd.pen.lowered', { minutes: left })
+            : since.isError ? t('atd.pen.leftUnknown') : r.status !== 'applied' || !r.workflowInstanceId ? null
             : state === 'returned' ? t('atd.state.returned') : state === 'running' ? t('atd.pen.waiting') : state === 'rejected' ? t('atd.pen.refused') : t('atd.pen.asked');
           return (
             <Fragment key={r.id}>
@@ -94,7 +103,7 @@ function Rows({ rows, mine }: { rows: AttendancePenalty[]; mine: MyRequest[] }) 
                 <td><StatusChip status={TONE[r.status]} label={t(`atd.pen.status.${r.status}` as MessageKey)} />{note && <div>{note}</div>}</td>
                 <td>
                   <Button variant="quiet" aria-expanded={open === r.id} aria-label={t('atd.why.of', { day: day(r.workDate) })} onPress={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? t('atd.why.hide') : t('atd.why.show')}</Button>
-                  {can('hrm.attendance_penalties.waive') && r.status === 'applied' && state !== 'running'
+                  {can('hrm.attendance_penalties.waive') && r.status === 'applied' && state !== 'running' && left !== 0 && !asked
                     && <Button variant="quiet" isDisabled={!writable} onPress={() => { setProblem(null); setWaive(r); }}>{state === 'returned' ? t('atd.again') : t('atd.pen.waive')}</Button>}
                   {waiting && <Button variant="quiet" isDisabled={!writable || withdraw.isPending} onPress={() => withdraw.mutate(r.workflowInstanceId as string)}>{t('atd.withdraw')}</Button>}
                 </td>

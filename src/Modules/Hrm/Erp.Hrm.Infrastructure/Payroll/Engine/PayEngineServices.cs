@@ -34,6 +34,7 @@ public static class PayEngineServices
         services.AddSingleton(LatenessInputProvider.Names);
         services.AddSingleton(AdjustmentInputProvider.Names);
         services.TryAddScoped<IPayRunService, PayRunService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Audit.IExceptionDescriber, Exceptions.PayExceptionDescriber>()); // G7 (R-3766): payroll's words in the exception report (the page and its file)
         // S1.39b: off-cycle runs (the S1.43 hook), approved advances into an advance run.
         services.TryAddScoped<OffCycle.OffCycleRunCreator>();
         services.TryAddScoped<IOffCycleRuns>(sp => sp.GetRequiredService<OffCycle.OffCycleRunCreator>());
