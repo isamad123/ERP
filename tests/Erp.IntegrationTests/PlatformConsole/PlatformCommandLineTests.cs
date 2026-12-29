@@ -75,6 +75,35 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(await h.AuditOfAsync(support.Id, ct), a => a is ("platform.cli", "refused", _, _));
     }
 
+    /// <summary>CR-229 (R-3216): before it, nothing wrote the password the hosts read through <c>Mail:Smtp:PasswordRef</c>, so a relay that needs a login could not be set up.</summary>
+    [Fact]
+    public async Task FR_KRN_NTF_07_R3216_the_relays_password_goes_into_the_secret_store_where_the_hosts_read_it_and_is_never_printed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string Password = "relay-test-only-Aa1";
+        var saved = (Mail: Environment.GetEnvironmentVariable("ERP_MAIL_PASSWORD"), Actor: Environment.GetEnvironmentVariable("ERP_PLATFORM_ACTOR"));
+        try
+        {
+            Environment.SetEnvironmentVariable("ERP_PLATFORM_ACTOR", (await h.PersonAsync(PlatformRoles.PlatformAdmin, ct)).Email);
+            Environment.SetEnvironmentVariable("ERP_MAIL_PASSWORD", null);
+            var (missing, missingErrors) = await RunAsync(ct, "mail", "relay-password");
+            Assert.Equal(2, missing);
+            Assert.Contains("ERP_MAIL_PASSWORD", missingErrors, StringComparison.Ordinal);
+
+            Environment.SetEnvironmentVariable("ERP_MAIL_PASSWORD", Password);
+            var (exit, errors) = await RunAsync(ct, "mail", "relay-password");
+            Assert.True(exit == 0, errors);
+            Assert.DoesNotContain(Password, errors, StringComparison.Ordinal);
+            using var store = Erp.Kernel.Infrastructure.ControlPlane.Secrets.EncryptedFileSecretStore.FromSettings(fx.SecretsFile, fx.SecretsKeyBase64);
+            Assert.Equal(Password, await store.GetAsync(Erp.Kernel.Infrastructure.Notifications.Email.MailSetup.RelayPasswordReference, ct));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ERP_MAIL_PASSWORD", saved.Mail);
+            Environment.SetEnvironmentVariable("ERP_PLATFORM_ACTOR", saved.Actor);
+        }
+    }
+
     [Fact]
     public async Task S153b_R_541_a_tenant_command_names_the_customer_with_code_and_takes_the_authenticator_code_from_otp()
     {

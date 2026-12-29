@@ -7,8 +7,8 @@
 # With --release-public-key the vendor's signature of SHA256SUMS (SHA256SUMS.sig beside the archive) is checked with openssl before anything is unpacked.
 #
 # The PostgreSQL server must be new (the install creates its logins and the control-plane database). The test plays the vendor (an entitlement key and
-# a signed entitlement made for the test) and the first platform admin (activation with a test authenticator), provisions one customer through the
-# command line, runs the smoke suite against it, waits for the worker to run the customer's first scheduled jobs, checks the worker reported a narrow
+# a signed entitlement made for the test) and the two platform admins (activation with a test authenticator), provisions one customer through the
+# command line, runs the smoke suite against it, works with it on the console (console_steps.py), waits for the worker to run the customer's first scheduled jobs, checks the worker reported a narrow
 # control-plane login, runs the install a second time after a hand change to the worker's login (review R-578 L1 and L2), and stops the hosts.
 set -euo pipefail
 
@@ -73,11 +73,19 @@ sed -e "s|^ERP_PG_HOST=.*|ERP_PG_HOST=$PGH|" -e "s|^ERP_PG_PORT=.*|ERP_PG_PORT=$
     -e "s|^ERP_SMTP_HOST=.*|ERP_SMTP_HOST=127.0.0.1|" -e "s|^ERP_SMTP_PORT=.*|ERP_SMTP_PORT=$SMTP_PORT|" -e "s|^ERP_SMTP_SECURITY=.*|ERP_SMTP_SECURITY=none|" \
     -e "s|^ERP_MAIL_FROM=.*|ERP_MAIL_FROM=no-reply@install.test|" \
     -e "s|^ERP_PLATFORM_ADMIN_NAME=.*|ERP_PLATFORM_ADMIN_NAME=\"Test O'Neil\"|" \
+    -e "s|^ERP_PLATFORM_ADMIN2_EMAIL=.*|ERP_PLATFORM_ADMIN2_EMAIL=admin2@install.test|" -e "s|^ERP_PLATFORM_ADMIN2_NAME=.*|ERP_PLATFORM_ADMIN2_NAME=\"Test Second\"|" \
     "$RELEASE/deploy/profiles/$PROFILE.env.example" > "$ENV"
 chmod 600 "$ENV"
 
 log "4. install"
 "$HERE/trusted-proxies-test.sh"
+# Two platform administrators or none of it (G31, R-3471): with one alone nothing could ever be approved. Refused before the first step.
+for second in "" "Admin@install.test"; do
+  sed "s|^ERP_PLATFORM_ADMIN2_EMAIL=.*|ERP_PLATFORM_ADMIN2_EMAIL=$second|" "$ENV" > "$WORK/one-admin.env"; chmod 600 "$WORK/one-admin.env"
+  if "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$WORK/one-admin.env" --generate-keys yes --start no > "$WORK/one-admin.log" 2>&1; then echo "install.sh took one administrator only" >&2; exit 9; fi
+  grep -q "platform administrator.*nothing was changed" "$WORK/one-admin.log" && ! grep -q "^== " "$WORK/one-admin.log" || { cat "$WORK/one-admin.log" >&2; exit 9; }
+done
+echo "  ok    refused before the first step: no second administrator, and the same person twice"
 "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --generate-keys yes --start yes
 [ "$(. "$STATE/api.env"; printf '%s' "$Network__TrustedProxies")" = "127.0.0.1,::1" ] || { echo "api.env does not trust the proxy on this machine" >&2; exit 3; }
 echo "  ok    api.env trusts the proxy on this machine"
@@ -94,11 +102,16 @@ done
 echo "  ok    the running hosts hold no password of the database administrator or the control-plane owner"
 set -a; . "$STATE/migrator.env"; set +a
 
-log "5. the first platform admin activates (password and authenticator)"
-LINK="$("${M[@]}" platform admin-link --email admin@install.test --host "$CONSOLE" | grep -o 'token=[^ ]*' | cut -d= -f2)"
-TOKEN="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "$LINK")"
-# --token=<value>: a token may begin with a hyphen, which would read as an option (S1.76d, R-2402).
-python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token="$TOKEN" --password "Install-Test-2026!" --state "$WORK/admin.json"
+log "5. the two platform admins activate, each with their own link (password and authenticator)"
+activate_admin() { # name, password
+  local link token
+  link="$("${M[@]}" platform admin-link --email "$1@install.test" --host "$CONSOLE" | grep -o 'token=[^ ]*' | cut -d= -f2)"
+  token="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "$link")"
+  # --token=<value>: a token may begin with a hyphen, which would read as an option (S1.76d, R-2402).
+  python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token="$token" --password "$2" --state "$WORK/$1.json"
+}
+activate_admin admin "Install-Test-2026!"
+activate_admin admin2 "Install-Test2-2026!"
 
 log "6. the admin invites a provisioning person (the admin's role may not create customers); the link arrives by e-mail"
 python3 "$HERE/platform_admin.py" invite --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --state "$WORK/admin.json" --email prov@install.test --role provisioning
@@ -123,6 +136,10 @@ for _ in $(seq 1 45); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $CUSTOMER_HOST" "http://127.0.0.1:$API_PORT/api/kernel/branding")" = 200 ] && break; sleep 1
 done
 "$RELEASE/deploy/smoke.sh" --url "http://127.0.0.1:$API_PORT" --console "$CONSOLE" --customer "$CUSTOMER_HOST"
+
+log "   the console's work on the installed system (G31): a second person approves, a licence changes, the customer is suspended and resumed, a test copy is made twice"
+python3 "$HERE/console_steps.py" --url "http://127.0.0.1:$API_PORT" --console "$CONSOLE" --customer-host "$CUSTOMER_HOST" --code acme --mails "$WORK/mails" --work "$WORK" \
+  --migrator "$RELEASE/migrator/Erp.Host.Migrator.dll" --key-id ent-test-1 --private-key "$KEYS/ent-private.pem"
 
 log "9. the worker runs the customer's scheduled jobs"
 export PGPASSWORD="$PGPW"
