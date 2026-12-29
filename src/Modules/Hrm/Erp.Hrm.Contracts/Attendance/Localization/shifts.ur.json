@@ -16,8 +16,6 @@
   "errors.hrm.roster.name_required": "روسٹر کو نام دیں۔",
   "errors.hrm.roster.not_draft": "یہ روسٹر شائع ہو چکا ہے۔ اس کے دن وجہ کے ساتھ تبدیل کریں۔",
   "errors.hrm.roster.nothing_to_publish": "روسٹر میں ابھی کوئی دن نہیں۔",
-  "errors.hrm.roster.own_days": "آپ اپنے دن خود طے نہیں کر سکتے۔ انہیں کوئی اور درج کرتا ہے۔",
-  "errors.hrm.roster.own_publish": "اس روسٹر میں آپ کے اپنے دن ہیں، اس لیے اسے کوئی اور شائع کرتا ہے۔",
   "errors.hrm.roster.outside_period": "یہ دن روسٹر کی مدت سے باہر ہے۔",
   "errors.hrm.roster.people_unknown": "ان میں سے کچھ ملازمتیں نہیں ملیں یا آپ کی رسائی سے باہر ہیں۔",
   "errors.hrm.roster.period_order": "آخری دن پہلے دن سے پہلے نہیں ہو سکتا۔",

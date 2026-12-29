@@ -1,7 +1,7 @@
 # X1 Attendance and location rules (CR-247, Release 1)
 Rulings R-3330 to R-3339. **Class B** (rights, positions): a fresh Opus review before the merge. Model: Opus, high effort. Key of the generated files: `S1.121b` (X1).
 Status: APPROVED by the standing ruling (CR-083).
-Requirements (all Release 1): FR-HRM-ATT-01, FR-HRM-ATT-07, FR-HRM-ATT-35, FR-HRM-ATT-36, FR-HRM-ATT-37, FR-HRM-ATT-39, FR-HRM-PRV-05, FR-HRM-PRV-06, FR-ADM-SEC-03, FR-XM-32.
+Requirements (all Release 1): FR-HRM-ATT-01, FR-HRM-ATT-35, FR-HRM-ATT-36, FR-HRM-ATT-37, FR-HRM-ATT-39, FR-HRM-PRV-05, FR-HRM-PRV-06, FR-ADM-SEC-03.
 Builds on S1.27a (capture), S1.28a (rosters), S1.64b and c (location rules, notices, purposes), S1.74a1 and S1.98 (alert rules), S1.81a and b (field journeys, work-time trails).
 
 ## Build
@@ -12,7 +12,6 @@ Builds on S1.27a (capture), S1.28a (rosters), S1.64b and c (location rules, noti
 4. **Location notice after a change.** The page of the notices and the HR workspace say when the purpose register or the time positions are kept changed after the notice in force was published; publishing a new notice asks everybody again and ends the reminder.
 5. **The second person of a field journey or trail assignment** is asked by everybody the same person has assigned and that still runs, not by one assignment alone. When a unit or a rule made by one person alone comes to name more people than that person may assign, those who were counted stay,
    the others wait, and a new approval is asked for by itself.
-6. **Nobody plans or records their own time.** Entering punches for others, and making, changing and publishing roster days, leaves out the person's own employments, recognised by the person (FR-XM-32; line managers alike, R-3418).
 
 ### Data (expand only)
 `iam.security_alert_rules.kind` gains `evidence_access`; index of `aud.access_log` by type and time; `hrm.field_journeys.growth_asked_at`, `hrm.trail_assignments.growth_asked_at`, `hrm.location_purposes.changed_at`. The member tables of the two assignments also keep who was counted
@@ -27,10 +26,9 @@ when one person alone made a unit or rule version. No new address, no new permis
 - **R-3334 Who counts for the second person:** everybody named by the assignments the same person made, started or planned, approved ones too; a person named twice counts once. The assignment being changed counts as it will be.
 - **R-3335 Growth.** Only versions made without a second person are limited: whoever approves a unit or a rule reads that it goes on taking people in (R-1995, R-2151). Within the number, newcomers are covered as before. The request is made by the system once per version, from the next possible day; neither the maker of the assignment nor anybody it covers decides it. Refused or lapsed, the
   others go on waiting, the list says how many, and saving the assignment asks again.
-- **R-3336 Own time.** Named oneself: refused. In a group or a copied roster: left out, and the answer says so. A roster that holds days of one's own is published by somebody else. A kiosk or web punch is not an entry for others and stays.
 
 ## Acceptance
 Each rule with a test that names its FR; the pages in English and Urdu, both directions, keyboard, 360 pixels, axe. Isolation suite, permission and gate lists unchanged in number.
 
 ## Not in this slice
-The personal PIN of the shared screen (G21, R-3401); the roster pages (G25) and the attendance pages and reports (G10) but for the sentences above; the phone app (its check-in follows the rules since S1.64b).
+One's own punches and roster days (R-3239, built with the leave repairs, CR-230). The personal PIN of the shared screen (G21, R-3401); the roster pages (G25) and the attendance pages and reports (G10) but for the sentences above; the phone app (its check-in follows the rules since S1.64b).

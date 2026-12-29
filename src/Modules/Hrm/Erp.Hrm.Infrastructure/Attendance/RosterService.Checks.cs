@@ -86,12 +86,6 @@ internal sealed partial class RosterService
             return PeopleResult.Invalid(NothingToPublish);
         }
 
-        if ((await OwnAsync(lines.Select(l => l.EmploymentId).ToHashSet(), cancellationToken).ConfigureAwait(false)).Count > 0)
-        {
-            db.ChangeTracker.Clear();
-            return PeopleResult.Forbidden(OwnPublish);
-        }
-
         var checks = await RunChecksAsync(roster, cancellationToken).ConfigureAwait(false);
         if (checks.Any(c => c.Severity == RosterChecks.Error))
         {

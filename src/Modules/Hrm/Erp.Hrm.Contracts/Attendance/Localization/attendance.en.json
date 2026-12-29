@@ -15,7 +15,6 @@
   "errors.hrm.attendance.network_not_allowed": "Punching from this network is not allowed. Use a company network or ask HR.",
   "errors.hrm.attendance.web_punch_off": "Your company does not take check-ins in the browser. Use the phone app, the QR code at the gate or the shared screen.",
   "errors.hrm.attendance.kiosk_paused": "Too many wrong numbers were typed here. This screen takes none for a few minutes. Use the phone app or the QR code at the gate, or ask HR.",
-  "errors.hrm.attendance.own_entry": "You cannot enter a punch for yourself. Ask for a correction of your attendance instead; somebody else decides it.",
   "errors.hrm.attendance.no_employment": "Your user is not linked to a current employment, so you cannot punch. Ask HR to link it.",
   "errors.hrm.attendance.process_future": "Days after today cannot be processed.",
   "errors.hrm.attendance.process_range_order": "The last day cannot be before the first day.",

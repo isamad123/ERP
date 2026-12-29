@@ -3,7 +3,7 @@
 // within the limit the server reports; the effective shift shows the server's reasons; a person without the permission sees "denied".
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CHECKS from '../../../../../../tests/WebAnswers/roster-checks.json';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -118,28 +118,6 @@ describe('roster grid', () => {
     await userEvent.click(cell);
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it('FR-HRM-ATT-07 CR-247 says that one\'s own days were left out of an assignment, and shows the refusal of one\'s own day at the person', async () => {
-    gridServer([]);
-    const reads = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (url, init) => {
-      if (init?.method === 'POST' && String(url).endsWith('/assign')) return json({ people: 3, created: 9, kept: 0, ownLeftOut: 1 });
-      if (init?.method === 'PUT' && String(url).endsWith('/days')) return json({ title: 'errors.validation', status: 400, errors: { 'changes[0].employmentId': ['errors.hrm.roster.own_days'] } }, 400);
-      return reads(url, init);
-    });
-    showGrid(GRID_PERMISSIONS);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /E-1, .*: DAY\./ }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
-    expect((await screen.findAllByText('You cannot plan your own days. Somebody else enters them.')).length).toBeGreaterThan(0);
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
-    await user.click(screen.getByRole('button', { name: 'Assign a shift' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: /^Shift|Shift$/ }));
-    await user.click(await screen.findByRole('option', { name: /DAY/ }));
-    await user.click(within(dialog).getAllByRole('button').at(-1)!);
-    expect(await screen.findByText(/3 people, 9 days added, 0 kept\. Your own days were left out/)).toBeTruthy();
   });
 
   it.each([['en', 'Also in the roster:'], ['ur', 'اس روسٹر میں بھی:']] as const)('G22 FR-HRM-ATT-07 opens with the real answer of the checks and says in words what was found (%s)', async (language, also) => {

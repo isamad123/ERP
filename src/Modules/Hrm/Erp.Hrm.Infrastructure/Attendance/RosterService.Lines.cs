@@ -81,7 +81,7 @@ internal sealed partial class RosterService
         var existing = (await db.Set<RosterLine>().Where(l => l.RosterId == roster.Id && l.WorkDate >= from && l.WorkDate <= to && people.Employments.Select(e => e.Id).Contains(l.EmploymentId))
             .ToListAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(l => (l.EmploymentId, l.WorkDate));
         var now = clock.UtcNow;
-        var counts = new Counts { OwnLeftOut = people.OwnLeftOut };
+        var counts = new Counts();
         foreach (var employment in people.Employments)
         {
             var policy = request.WeeklyOff == false ? null : await policies.ReadAsync(employment.Id, from, to, cancellationToken).ConfigureAwait(false);
@@ -186,15 +186,8 @@ internal sealed partial class RosterService
 
         var pending = new List<RosterLine>();
         var counts = new Counts();
-        var own = await OwnAsync(ids, cancellationToken).ConfigureAwait(false);
         foreach (var person in lines.GroupBy(l => l.EmploymentId))
         {
-            if (own.Contains(person.Key))
-            {
-                counts.OwnLeftOut++;
-                continue;
-            }
-
             if (!employments.TryGetValue(person.Key, out var employment) || !CurrentStatuses.Contains(employment.Status))
             {
                 counts.Skipped++;
@@ -265,7 +258,6 @@ internal sealed partial class RosterService
         body["lines"] = counts.Created;
         body["skipped"] = counts.Skipped;
         body["shiftNotInForce"] = counts.ShiftNotInForce;
-        body["ownLeftOut"] = counts.OwnLeftOut;
         return new PeopleResult(PeopleOutcome.Created, Body: body);
     }
 
@@ -316,7 +308,6 @@ internal sealed partial class RosterService
 
         var ids = changes.Where(c => c.EmploymentId is not null).Select(c => c.EmploymentId!.Value).Distinct().ToList();
         var allowed = await ScopedEmploymentsAsync(roster.CompanyId, ids, cancellationToken).ConfigureAwait(false);
-        var own = await OwnAsync(ids, cancellationToken).ConfigureAwait(false);
         var existing = (await db.Set<RosterLine>().Where(l => l.RosterId == roster.Id && ids.Contains(l.EmploymentId)).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToDictionary(l => (l.EmploymentId, l.WorkDate));
         var versions = new Dictionary<Guid, ShiftVersions?>();
@@ -333,12 +324,6 @@ internal sealed partial class RosterService
             if (c.EmploymentId is not { } employmentId || !allowed.TryGetValue(employmentId, out var employment))
             {
                 errors[Field("employmentId")] = [PeopleUnknown];
-                continue;
-            }
-
-            if (own.Contains(employmentId))
-            {
-                errors[Field("employmentId")] = [Own];
                 continue;
             }
 
@@ -524,9 +509,6 @@ internal sealed partial class RosterService
         public int OutsideEmployment { get; set; }
 
         public int ShiftNotInForce { get; set; }
-
-        /// <summary>Employments of the caller a group or a copied roster held and that were left out (R-3336).</summary>
-        public int OwnLeftOut { get; set; }
     }
 
     private async Task<PeopleResult> SaveSummaryAsync(Counts counts, int people, CancellationToken ct)
@@ -555,7 +537,6 @@ internal sealed partial class RosterService
             removed = counts.Removed,
             outsideEmployment = counts.OutsideEmployment,
             shiftNotInForce = counts.ShiftNotInForce,
-            ownLeftOut = counts.OwnLeftOut,
         });
     }
 
@@ -584,7 +565,7 @@ internal sealed partial class RosterService
         return await query.ToDictionaryAsync(e => e.Id, ct).ConfigureAwait(false);
     }
 
-    private sealed record People(IReadOnlyList<Employment> Employments, PeopleResult? Error, int OwnLeftOut = 0);
+    private sealed record People(IReadOnlyList<Employment> Employments, PeopleResult? Error);
 
     /// <summary>
     /// Resolves the people of an assignment (ruling Q1): the named employments plus, when a group is given, the current employments of the
@@ -601,11 +582,6 @@ internal sealed partial class RosterService
             if (found.Count != named.Distinct().Count())
             {
                 return new People([], PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentIds"] = [PeopleUnknown] }));
-            }
-
-            if ((await OwnAsync(found.Keys, ct).ConfigureAwait(false)).Count > 0)
-            {
-                return new People([], PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentIds"] = [Own] }));
             }
 
             foreach (var e in found.Values)
@@ -647,12 +623,6 @@ internal sealed partial class RosterService
             }
         }
 
-        var own = await OwnAsync(result.Keys, ct).ConfigureAwait(false);
-        foreach (var id in own)
-        {
-            result.Remove(id);
-        }
-
-        return new People([.. result.Values.Where(e => e.JoiningDate <= to && (e.SeparationDate is null || e.SeparationDate >= from)).OrderBy(e => e.EmployeeNo, StringComparer.Ordinal)], null, own.Count);
+        return new People([.. result.Values.Where(e => e.JoiningDate <= to && (e.SeparationDate is null || e.SeparationDate >= from)).OrderBy(e => e.EmployeeNo, StringComparer.Ordinal)], null);
     }
 }

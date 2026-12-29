@@ -28,8 +28,8 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 /// station's signed-in user for the employee whose badge or PIN number is mapped in <c>hrm.device_user_maps</c> for all devices of the company
 /// (R-155: the number alone identifies the person; there is no second secret). Selfie and geo-fence checks are release 1.1 (CR-088 Q2).
 /// Every punch goes through <see cref="IAttendanceEventStore"/>; the event time of web, QR and kiosk punches is the server's clock.
-/// X1 (CR-247, R-3330, R-3331, R-3336): a check-in in the browser follows the person's location rules while the company takes positions, and a company may switch it off (<c>hrm.att.web_punch_enabled</c>);
-/// a shared screen stops after too many wrong numbers (<see cref="KioskGuard"/>); nobody enters punches for themselves, whichever of their employments it is.
+/// X1 (CR-247, R-3330, R-3331): a check-in in the browser follows the person's location rules while the company takes positions, and a company may switch it off (<c>hrm.att.web_punch_enabled</c>);
+/// a shared screen stops after too many wrong numbers (<see cref="KioskGuard"/>).
 /// </summary>
 internal sealed class AttendanceCaptureService(
     HrmDbContext db,
@@ -62,7 +62,6 @@ internal sealed class AttendanceCaptureService(
     public const string SourceNotAllowed = "errors.hrm.attendance.source_not_allowed";
     public const string WebPunchOff = "errors.hrm.attendance.web_punch_off";
     public const string KioskPaused = "errors.hrm.attendance.kiosk_paused";
-    public const string OwnEntry = "errors.hrm.attendance.own_entry";
     public const int MaxBatch = 500;
 
     private const string QrPurpose = "hrm.attendance.qr";
@@ -371,7 +370,6 @@ internal sealed class AttendanceCaptureService(
             }
         }
 
-        var own = await Access.OwnRows.OfPerson(db, actor.UserId).Where(e => ids.Contains(e.Id)).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var inputs = new List<AttendanceEventInput>();
         var early = new Dictionary<int, AttendanceEventOutcome>();
         for (var i = 0; i < items.Count; i++)
@@ -381,10 +379,6 @@ internal sealed class AttendanceCaptureService(
             if (item.EmploymentId is not { } employmentId || !allowed.Contains(employmentId))
             {
                 early[i] = new(key, AttendanceEventOutcome.Refused, null, false, AttendanceEventStore.EmploymentUnknown);
-            }
-            else if (own.Contains(employmentId))
-            {
-                early[i] = new(key, AttendanceEventOutcome.Refused, null, false, OwnEntry); // FR-XM-32, R-3336: a correction of one's own is a request (S1.30a)
             }
             else if (item.Source is not (AttendanceSources.HrEntry or AttendanceSources.Import))
             {

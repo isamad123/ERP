@@ -46,7 +46,6 @@
   "ros.day.title": "Change one day",
   "ros.copy.title": "Copy this roster forward",
   "ros.copy.done": "A new draft roster was made.",
-  "ros.ownLeftOut": "Your own days were left out: somebody else enters them.",
   "ros.change.open": "Change the roster",
   "ros.change.title": "Change this draft",
   "ros.change.name": "Name",

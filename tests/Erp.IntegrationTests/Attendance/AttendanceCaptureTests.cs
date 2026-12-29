@@ -450,27 +450,6 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((3, 9), (answers.Count(a => a.Status == HttpStatusCode.NotFound), answers.Count(a => a.Status == HttpStatusCode.TooManyRequests)));
     }
 
-    [Trait("Requirement", "FR-XM-32")]
-    [Fact]
-    public async Task FR_XM_32_nobody_enters_punches_for_themselves_whichever_of_their_employments_it_is()
-    {
-        var (company, place, hr) = await CompanyAsync();
-        var (_, colleague) = await EmployeeAsync(company, place, hr);
-        var (user, first) = await EmployeeAsync(company, place, hr);
-        await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.attendance_events.create", "hrm.employments.read"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
-        // A second employment of the same person, in another company, which no sign-in is linked to.
-        var elsewhere = await _h.CompanyAsync(Ct);
-        var (_, second) = await EmployeeAsync(elsewhere, await _h.PlaceAsync(elsewhere, Ct), hr);
-        await _h.ExecAsync("update hrm.employments set user_ref = null, is_primary = false, person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, second, first);
-
-        object Entry(Guid employment) => new { employmentId = employment, eventAt = _h.Clock.UtcNow.AddHours(-1), direction = "in", source = "hr_entry", idempotencyKey = Key() };
-        var answer = await _h.PostAsync(user, $"{Base}/events", new { events = new[] { Entry(first), Entry(second), Entry(colleague) } }, Ct);
-        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
-        var results = answer.Json.GetProperty("results").EnumerateArray().Select(r => (r.GetProperty("status").GetString(), r.GetProperty("error").GetString())).ToList();
-        Assert.Equal([("refused", "errors.hrm.attendance.own_entry"), ("refused", "errors.hrm.attendance.own_entry"), ("stored", null)], results);
-        Assert.Equal((0L, 0L, 1L), (await CountAsync(first), await CountAsync(second), await CountAsync(colleague)));
-    }
-
     // ------------------------------------------------------------------ QR (ATT-01, Q5)
 
     private async Task<(Guid Location, string Code)> QrAsync(Guid company, Guid viewer, Guid? location = null)
