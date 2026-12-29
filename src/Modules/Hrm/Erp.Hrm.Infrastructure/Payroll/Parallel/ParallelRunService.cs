@@ -54,6 +54,7 @@ internal sealed partial class ParallelRunService(
     public const string NotAcceptable = "errors.hrm.parallel.not_acceptable";
     public const string ReasonRequired = "errors.hrm.parallel.reason_required";
     public const string NotSignable = "errors.hrm.parallel.not_signable";
+    public const string Unexplained = "errors.hrm.parallel.unexplained";
     public const string OwnComparison = "errors.hrm.parallel.own_comparison";
     public const string Concurrency = "errors.data.concurrency_conflict";
 

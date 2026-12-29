@@ -53605,6 +53605,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "confirmations",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -53682,7 +53692,8 @@
         "ix_payment_batches_company_id_file_id"
       ],
       "triggers": [
-        "tg_payment_batches_guard"
+        "tg_payment_batches_guard",
+        "tg_payment_batches_confirmed"
       ],
       "append_only_updatable": [],
       "has_api": true,

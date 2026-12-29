@@ -129,6 +129,8 @@ internal sealed class PaymentBatchTemplateData(HrmDbContext db, IFieldEncryptorP
         new("lines[].account_title", "text", TemplateFieldClasses.Personal),
         new("lines[].account_number", "text", TemplateFieldClasses.Personal),
         new("lines[].iban", "text", TemplateFieldClasses.Personal),
+        new("lines[].iban_if_any", "text", TemplateFieldClasses.Personal), // G23 (R-3630): one of the two is enough for a layout that prints these
+        new("lines[].account_number_if_any", "text", TemplateFieldClasses.Personal),
         new("lines[].bank_code", "text", TemplateFieldClasses.General),
         new("lines[].bank_name", "text", TemplateFieldClasses.General),
         new("lines[].employee_no", "text", TemplateFieldClasses.General),
@@ -195,12 +197,17 @@ internal sealed class PaymentBatchTemplateData(HrmDbContext db, IFieldEncryptorP
                 ["account_title"] = company?.AccountTitle, ["bank_code"] = company?.BankCode,
                 ["account_number"] = Plain(companyNumber, "org.company_bank_accounts.account_number"), ["iban"] = Plain(companyIban, "org.company_bank_accounts.iban"),
             },
-            ["lines"] = rows.Select(x => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
+            ["lines"] = rows.Select(x =>
             {
-                ["no"] = x.Line.LineNo, ["reference"] = x.Line.PaymentReference, ["amount"] = x.Line.Amount, ["amount_minor"] = (long)Math.Round(x.Line.Amount * factor, MidpointRounding.AwayFromZero),
-                ["account_title"] = x.Line.AccountTitle, ["account_number"] = Plain(x.Line.AccountNumber, PaymentBatchService.NumberPurpose), ["iban"] = Plain(x.Line.Iban, PaymentBatchService.IbanPurpose),
-                ["bank_code"] = x.Line.BankId is { } b && banks.TryGetValue(b, out var bank) ? bank.Code : null, ["bank_name"] = x.Line.BankId is { } b2 && banks.TryGetValue(b2, out var bank2) ? bank2.Name : null,
-                ["employee_no"] = x.EmployeeNo, ["mode"] = x.Line.PaymentMode,
+                var number = Plain(x.Line.AccountNumber, PaymentBatchService.NumberPurpose);
+                var iban = Plain(x.Line.Iban, PaymentBatchService.IbanPurpose);
+                return (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["no"] = x.Line.LineNo, ["reference"] = x.Line.PaymentReference, ["amount"] = x.Line.Amount, ["amount_minor"] = (long)Math.Round(x.Line.Amount * factor, MidpointRounding.AwayFromZero),
+                    ["account_title"] = x.Line.AccountTitle, ["account_number"] = number, ["iban"] = iban, ["account_number_if_any"] = number, ["iban_if_any"] = iban,
+                    ["bank_code"] = x.Line.BankId is { } b && banks.TryGetValue(b, out var bank) ? bank.Code : null, ["bank_name"] = x.Line.BankId is { } b2 && banks.TryGetValue(b2, out var bank2) ? bank2.Name : null,
+                    ["employee_no"] = x.EmployeeNo, ["mode"] = x.Line.PaymentMode,
+                };
             }).ToList(),
         };
         return new TemplateData(batch.CompanyId, values);

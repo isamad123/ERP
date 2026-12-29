@@ -32,6 +32,11 @@ internal sealed partial class ParallelRunService
         var rows = await db.Set<ParallelRunDifference>().AsNoTracking().Where(d => d.ParallelRunId == run.Id && d.CompareNo == run.CompareNo)
             .Select(d => new { d.EmploymentId, d.EmployeeKey, d.Class, d.Accepted, d.IsNet, d.Difference, d.AcceptedBy }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var head = ParallelRules.Summarize([.. rows.Select(r => ((Guid?)r.EmploymentId, (string?)r.EmployeeKey, r.Class, r.Accepted, r.IsNet, r.Difference))]);
+        if (!ParallelRules.MaySignOff(head))
+        {
+            return PeopleResult.Conflict(Unexplained, new Dictionary<string, object?> { ["count"] = head.Unexplained });
+        }
+
         var subjects = new List<Guid> { actor.UserId };
         subjects.AddRange(new[] { run.ImportedBy, run.ComparedBy }.Where(g => g is not null).Select(g => g!.Value));
         subjects.AddRange(rows.Where(r => r.AcceptedBy is not null).Select(r => r.AcceptedBy!.Value));
@@ -47,6 +52,7 @@ internal sealed partial class ParallelRunService
             ["period_end"] = JsonSerializer.SerializeToElement(run.PeriodEnd?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty),
             ["employees"] = JsonSerializer.SerializeToElement(head.Employees),
             ["matching_percent"] = JsonSerializer.SerializeToElement(head.MatchingFraction is { } f ? decimal.Round(f * 100m, 2) : 0m),
+            ["accepted"] = JsonSerializer.SerializeToElement(head.Accepted),
             ["unexplained"] = JsonSerializer.SerializeToElement(head.Unexplained),
             ["compare_no"] = JsonSerializer.SerializeToElement(run.CompareNo),
         };

@@ -160,6 +160,7 @@ public sealed partial class ParallelUnitTests
             (a, "A", ParallelClasses.Match, false, true, 0m),
             (b, "B", ParallelClasses.Rounding, false, false, 0.5m),
             (c, "C", ParallelClasses.AmountDifference, true, false, 20m),
+            (c, "C", ParallelClasses.AmountDifference, true, true, 9_900.60m),
             (d, "D", ParallelClasses.AmountDifference, false, false, 30m),
             (d, "D", ParallelClasses.AmountDifference, false, true, 30m),
             (null, "GHOST", ParallelClasses.UnmatchedEmployee, false, false, null),
@@ -167,12 +168,34 @@ public sealed partial class ParallelUnitTests
         var s = ParallelRules.Summarize(rows);
         Assert.Equal(5, s.Employees);
         Assert.Equal(1, s.Matching);
-        Assert.Equal(2, s.WithinTolerance);   // B (rounding) and C (accepted)
+        Assert.Equal(1, s.WithinTolerance);   // B (rounding)
+        Assert.Equal(1, s.Accepted);          // C: a figure of its own, never "within tolerance" (G23, R-3637)
+        Assert.Equal(2, s.AcceptedRows);
+        Assert.Equal(9_900.60m, s.AcceptedNetDifference);
         Assert.Equal(2, s.Differing);         // D and the ghost
-        Assert.Equal(0.6m, s.MatchingFraction); // (1 + 2) / 5
-        Assert.Equal(30m, s.TotalNetDifference); // only the net rows with both sides: 0 + 30
+        Assert.Equal(0.4m, s.MatchingFraction); // (1 + 1) / 5
+        Assert.Equal(9_930.60m, s.TotalNetDifference); // only the net rows with both sides: 0 + 9,900.60 + 30
         Assert.Equal(3, s.Unexplained);       // D twice and the ghost
-        Assert.Equal(3, s.ByClass[ParallelClasses.AmountDifference]);
+        Assert.Equal(4, s.ByClass[ParallelClasses.AmountDifference]);
+        Assert.False(ParallelRules.MaySignOff(s));
+    }
+
+    [Fact]
+    public void G23_B95_FR_HRM_PAY_35_one_accepted_difference_of_9900_60_is_not_a_hundred_percent_and_one_unaccepted_row_of_the_same_person_still_counts_as_differing()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var s = ParallelRules.Summarize([(a, "A", ParallelClasses.Match, false, true, 0m), (b, "B", ParallelClasses.AmountDifference, true, true, 9_900.60m)]);
+        Assert.Equal((1, 0, 1, 0), (s.Matching, s.WithinTolerance, s.Accepted, s.Differing));
+        Assert.Equal(0.5m, s.MatchingFraction);
+        Assert.True(ParallelRules.MaySignOff(s)); // everything is explained: the sign-off may be asked for, on an honest figure
+
+        var open = ParallelRules.Summarize([(b, "B", ParallelClasses.AmountDifference, true, true, 9_900.60m), (b, "B", ParallelClasses.OnlyLegacy, false, false, null)]);
+        Assert.Equal((0, 1), (open.Accepted, open.Differing));
+        Assert.False(ParallelRules.MaySignOff(open));
+
+        // An acceptance without a net row (a component, or somebody the other system does not have) has no net amount: unknown, never zero.
+        Assert.Null(ParallelRules.Summarize([(null, "GHOST", ParallelClasses.UnmatchedEmployee, true, false, null)]).AcceptedNetDifference);
     }
 
     [Fact]

@@ -62,8 +62,8 @@ EXPECTED = {
     "job.definitions": changes("the new release's background jobs", "t.code", ()),
     "ntf.templates": changes("the new release's messages", "t.event_code || ' ' || t.channel || ' ' || t.language || ' ' || t.version", ()),
     "ntf.subscriptions": changes("the new release's messages", "t.id::text", ()),
-    "doc.templates": changes("the new release's document layouts", "t.id::text", (), "t.source = 'tenant'"),
-    "doc.template_versions": adds("the new release's document layouts"),
+    "doc.templates": changes("the new release's document layouts; a shipped layout nobody changed uses its repaired text, the example bank file for one (G23, R-3631)", "t.id::text", ("active_version_id",), "t.source = 'tenant'"),
+    "doc.template_versions": changes("the new release's document layouts; the text a repaired one replaces stays, retired (G23, R-3631)", "t.id::text", ("status",), "exists (select 1 from doc.templates d where d.id = t.template_id and d.source = 'tenant')"),
 }
 
 # Shipped rows a release takes away on purpose: pattern of "<table> <key>" and the reason.

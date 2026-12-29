@@ -137,7 +137,7 @@ public sealed class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(failed.Status == HttpStatusCode.OK, failed.Body);
         Assert.Equal("approved|failed", await _h.ScalarAsync<string>("select status || '|' || payment_status from hrm.expense_claims where id = $1", Ct, a1));
         Assert.Equal("approved|failed", await _h.ScalarAsync<string>("select status || '|' || payment_status from hrm.expense_claims where id = $1", Ct, a2));
-        var reissued = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/reissue", new { }, Ct);
+        var reissued = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/reissue", new { sameAccountReason = "The account was opened again" }, Ct); // the same account needs a reason (G23)
         Assert.True(reissued.Status == HttpStatusCode.OK, reissued.Body);
         var repayment = reissued.Json.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid();
         Assert.True((await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{repayment}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());

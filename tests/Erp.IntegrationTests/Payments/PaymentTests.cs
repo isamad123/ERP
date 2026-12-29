@@ -239,7 +239,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var (method, path) in new[]
         {
             ("POST", $"/api/hrm/pay-runs/{run}/payment-batches"), ("POST", $"/api/hrm/payment-batches/{batch}/validate"), ("POST", $"/api/hrm/payment-batches/{batch}/download"),
-            ("POST", $"/api/hrm/payment-batches/{batch}/cancel"), ("POST", $"/api/hrm/payment-batches/{batch}/status-import"), ("POST", $"/api/hrm/payment-batches/{batch}/reissue"),
+            ("POST", $"/api/hrm/payment-batches/{batch}/cancel"), ("POST", $"/api/hrm/payment-batches/{batch}/status-import"), ("POST", $"/api/hrm/payment-batches/{batch}/reissue"), ("POST", $"/api/hrm/payment-batches/{batch}/confirm"),
             ("POST", $"/api/hrm/payment-lines/{line}/mark"), ("GET", $"/api/hrm/payment-lines/{line}/reveal"),
         })
         {
@@ -299,7 +299,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         // Paying again makes a new line in a new repayment batch; the failed line only becomes reissued and keeps its amount.
         var failedLine = await _h.ScalarAsync<Guid>("select id from hrm.payment_lines where batch_id = $1 and payment_reference = $2", Ct, batch, refs[3]);
         var amount = await _h.ScalarAsync<decimal>("select amount from hrm.payment_lines where id = $1", Ct, failedLine);
-        var reissued = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/reissue", new { }, Ct);
+        var reissued = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/reissue", new { sameAccountReason = "The account was opened again" }, Ct); // the same account needs a reason (G23, PaymentAgainTests)
         Assert.True(reissued.Status == HttpStatusCode.OK, reissued.Body);
         var next = reissued.Json.GetProperty("items").EnumerateArray().Single();
         Assert.Equal("repayment", next.GetProperty("kind").GetString());

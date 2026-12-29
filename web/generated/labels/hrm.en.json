@@ -1928,6 +1928,7 @@
   "fields.hrm.payment_batches.cancelled_at": "Cancelled at",
   "fields.hrm.payment_batches.company_bank_account_id": "Company bank account",
   "fields.hrm.payment_batches.company_id": "Company",
+  "fields.hrm.payment_batches.confirmations": "Confirmations",
   "fields.hrm.payment_batches.created_at": "Created at",
   "fields.hrm.payment_batches.created_by": "Created by",
   "fields.hrm.payment_batches.currency_code": "Currency code",

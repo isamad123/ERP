@@ -17,6 +17,12 @@ public interface IRoleDirectory
     /// <summary>The active roles the user holds at the moment, each with the company it is for (null: every company).</summary>
     Task<IReadOnlyList<RoleAssignment>> AssignmentsOfAsync(Guid userId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Whether an active person other than <paramref name="exceptUserId"/> holds the permission for the company at the moment, by a role of their own or of a group (G23, R-3636, additive): for a
+    /// step nobody does alone where there is a second person who can.
+    /// </summary>
+    Task<bool> AnybodyElseHoldsAsync(string permission, Guid companyId, Guid exceptUserId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken);
+
     /// <summary>The active roles with these codes, with their names, for a module whose own rules name roles (S1.81b, R-1949, additive); a code that is not in use is left out.</summary>
     Task<IReadOnlyList<RoleInfo>> FindAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken);
 }

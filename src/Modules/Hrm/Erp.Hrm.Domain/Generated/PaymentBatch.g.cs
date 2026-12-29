@@ -72,6 +72,9 @@ public sealed partial class PaymentBatch : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>cancel_reason</summary>
     public string? CancelReason { get; set; }
 
+    /// <summary>confirmations: payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635)</summary>
+    public global::System.Text.Json.JsonDocument? Confirmations { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

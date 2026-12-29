@@ -275,6 +275,7 @@ public sealed partial class PrivacyTests
         ["hrm.job_postings.custom"] = CustomFields, ["org.org_units.custom"] = CustomFields,
         ["hrm.privacy_requests.plan"] = "categories, counts and reasons of an erasure; no value of the person", ["hrm.privacy_requests.outcome"] = "categories, counts and reasons of an erasure; no value of the person",
         ["hrm.final_settlement_items.title"] = "the label of an open item (a loan, an asset, a task)",
+        ["hrm.payment_batches.confirmations"] = "who confirmed payments as made, when, with which reference and why (G23); no amount, no account and nobody paid",
         ["hrm.service_requests.details"] = "what the person asks HR for; no copy of a classed field",
         ["hrm.person_qualifications.details"] = "degree, institute and year; qualifications have no class (GHR-02)",
         ["hrm.learning_records.feedback"] = "the person's opinion of a course", ["hrm.session_enrollments.feedback"] = "the person's opinion of a course",

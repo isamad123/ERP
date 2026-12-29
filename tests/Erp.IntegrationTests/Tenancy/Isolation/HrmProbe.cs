@@ -651,6 +651,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         ["POST /api/hrm/payment-batches/{id:guid}/download"] = "batch",
         ["POST /api/hrm/payment-batches/{id:guid}/cancel"] = "batch",
         ["POST /api/hrm/payment-batches/{id:guid}/status-import"] = "downloaded",
+        ["POST /api/hrm/payment-batches/{id:guid}/confirm"] = "downloaded",
         ["POST /api/hrm/payment-batches/{id:guid}/reissue"] = "failed",
         ["GET /api/hrm/payment-lines/{id:guid}/reveal"] = "batch",
         ["POST /api/hrm/payment-lines/{id:guid}/mark"] = "cheque",
@@ -1035,8 +1036,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await Run("update hrm.parallel_runs set status = 'compared', compare_no = 1, compared_by = $2, compared_at = now(), summary = '{}'::jsonb where id = $1", run, by);
             await Run("""
                 insert into hrm.parallel_run_differences (id, company_id, parallel_run_id, compare_no, employment_id, employee_key, component_code, legacy_amount, our_amount, difference, currency_code, class, hints, created_at, created_by, updated_at, updated_by, row_version)
-                select $1, company_id, id, 1, $3, 'PROBE-1', 'PROBE', 10, 20, 10, currency_code, 'amount_difference', '[]'::jsonb, now(), $2, now(), $2, 1 from hrm.parallel_runs where id = $4
-                """, difference, by, a.Unlinked, run);
+                select $1, company_id, id, 1, $3, 'PROBE-1', 'PROBE', 10, 20, 10, currency_code, $5, '[]'::jsonb, now(), $2, now(), $2, 1 from hrm.parallel_runs where id = $4
+                """, difference, by, a.Unlinked, run, pattern.EndsWith("/signoff-request", StringComparison.Ordinal) ? "within_tolerance" : "amount_difference"); // a sign-off waits for every unexplained difference (G23)
         }
 
         var root = $"/api/hrm/parallel-runs/{run}";
@@ -2262,8 +2263,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
         return stage switch
         {
+            "downloaded" when pattern.EndsWith("/confirm", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/confirm", Json(new { valueDate = Iso(await MadeByAnotherAsync(batch, ct)), reference = "Probe statement", reason = "probe" }), markers),
             "downloaded" => ($"/api/hrm/payment-batches/{batch}/status-import", Json(new { content = $"reference,status\n{reference},paid\n" }), markers),
-            "failed" => ($"/api/hrm/payment-batches/{batch}/reissue", Json(new { }), markers),
+            "failed" => ($"/api/hrm/payment-batches/{batch}/reissue", Json(new { sameAccountReason = "probe" }), markers),
             "cheque" => ($"/api/hrm/payment-lines/{line}/mark", Json(new { status = "issued", reference = "CHQ-1" }), markers),
             _ when pattern.EndsWith("/validate", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/validate", null, markers),
             _ when pattern.EndsWith("/download", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/download", null, markers),
@@ -2271,6 +2273,17 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             _ when pattern.EndsWith("/reveal", StringComparison.Ordinal) => ($"/api/hrm/payment-lines/{line}/reveal", null, markers),
             _ => ($"/api/hrm/payment-batches/{batch}/detail", null, markers),
         };
+    }
+
+    /// <summary>G23: the batch as if somebody else had made it (whoever made a batch does not confirm its payments), and the day its file was downloaded, which is the value date.</summary>
+    private async Task<DateOnly> MadeByAnotherAsync(Guid batch, CancellationToken ct)
+    {
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        await using var command = new NpgsqlCommand("""
+            update hrm.payment_batches b set created_by = $2 from org.companies o where b.id = $1 and o.id = b.company_id
+            returning (b.downloaded_at at time zone coalesce(o.time_zone, 'Asia/Karachi'))::date
+            """, c) { Parameters = { new() { Value = batch }, new() { Value = BaselineSeed.SystemUserId } } };
+        return (DateOnly)(await command.ExecuteScalarAsync(ct))!;
     }
 
     private static string ProbeIban()
@@ -3269,6 +3282,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/payment-batches/{id:guid}/download" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/download", null),
             "POST /api/hrm/payment-batches/{id:guid}/cancel" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/cancel", Json(new { reason = "probe" })),
             "POST /api/hrm/payment-batches/{id:guid}/status-import" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/status-import", Json(new { content = "reference,status\n" })),
+            "POST /api/hrm/payment-batches/{id:guid}/confirm" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/confirm", Json(new { valueDate = "2027-01-01", reference = "Probe statement", reason = "probe" })),
             "POST /api/hrm/payment-batches/{id:guid}/reissue" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/reissue", Json(new { })),
             "POST /api/hrm/payment-lines/{id:guid}/mark" => ($"/api/hrm/payment-lines/{Guid.NewGuid()}/mark", Json(new { status = "issued" })),
             "GET /api/hrm/payment-lines/{id:guid}/reveal" => ($"/api/hrm/payment-lines/{Guid.NewGuid()}/reveal", null),
