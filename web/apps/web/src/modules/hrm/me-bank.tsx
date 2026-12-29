@@ -45,8 +45,10 @@ export function MyBankAccounts({ employmentId }: { employmentId: string | undefi
     <Account key={a.id} account={a} bank={bankOf(a.bankId)} seconds={data?.revealSeconds ?? 0} alone={accounts.length === 1}
       {...(ask && writable && !a.validTo ? { onChange: () => setOpen({ kind: 'edit', target: a }), ...(a.splitKind === 'remainder' ? {} : { onStop: () => setOpen({ kind: 'stop', target: a }) }) } : {})} />
   );
+  // The open form works on the account as it was read last (R-3714).
+  const target = open?.target ? accounts.find((a) => a.id === open.target?.id) ?? open.target : null;
   const form = data && {
-    own: true, accounts, firstDay: data.firstDay, banks: names.filter((b) => b.isActive || b.id === open?.target?.bankId), reread: () => list.refetch(), onClose: () => setOpen(null),
+    own: true, accounts, firstDay: data.firstDay, banks: names.filter((b) => b.isActive || b.id === target?.bankId), reread: () => list.refetch(), onClose: () => setOpen(null),
     send: (request: { changes: Record<string, unknown>[]; reason?: string }) => meApi.requestBankChange({ ...request, ...(employmentId ? { employmentId } : {}) }),
   };
   return (
@@ -63,8 +65,8 @@ export function MyBankAccounts({ employmentId }: { employmentId: string | undefi
         {ask && <div><Button variant="secondary" isDisabled={!writable} onPress={() => setOpen({ kind: 'edit', target: null })}>{t('bnk.own.add')}</Button></div>}
         {!data.mayAsk && <p className="erp-help">{t('me.bank.change')}</p>}
       </>)}
-      {form && open?.kind === 'edit' && <AccountDialog {...form} target={open.target} />}
-      {form && open?.kind === 'stop' && <StopDialog {...form} target={open.target} />}
+      {form && open?.kind === 'edit' && <AccountDialog {...form} target={target} />}
+      {form && open?.kind === 'stop' && target && <StopDialog {...form} target={target} />}
     </section>
   );
 }

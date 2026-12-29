@@ -66,6 +66,7 @@ public sealed class PaymentRulesUnitTests
         Assert.Contains(PaymentChecks.DuplicateLine, PaymentChecks.Lines([Line(1, result: result, account: account), Line(2, result: result, account: account)], needs, 200m).Select(f => f.Code));
         Assert.Contains(PaymentChecks.DuplicateReference, PaymentChecks.Lines([Line(1, reference: "R"), Line(2, reference: "R")], needs, 200m).Select(f => f.Code));
         Assert.Contains(PaymentChecks.TotalMismatch, PaymentChecks.Lines([Line(1)], needs, 99m).Select(f => f.Code));
+        Assert.Equal([new PaymentFinding(PaymentChecks.AccountEnded, 1, false)], PaymentChecks.Lines([Line(1) with { AccountEnded = true }], needs, 100m)); // G4, R-3717: only a warning
         Assert.Equal(PaymentChecks.RunTotalMismatch, PaymentChecks.RunTotal(1_000m, 900m)?.Code);
         Assert.Null(PaymentChecks.RunTotal(1_000m, 1_000m));
     }

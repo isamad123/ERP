@@ -75,12 +75,13 @@ public sealed partial class AccessAdministrationService
                 return problem.Forbidden ? AccessResult.Forbidden(problem.ErrorKey) : AccessResult.Invalid(problem.ErrorKey);
             }
 
+            var told = await handler.ToldAsync(change, tx, cancellationToken).ConfigureAwait(false);
             await IdentityDb.ExecuteAsync(c, tx, """
                 update iam.maker_checker_requests set status = $5, decided_by = $2, decided_at = $3, reason = coalesce($4, reason), updated_at = $3, updated_by = $2,
                     row_version = row_version + 1 where id = $1
                 """, cancellationToken, requestId, by, now, reason, approve ? "approved" : "rejected").ConfigureAwait(false);
             await AccessDb.RaiseAsync(c, tx, approve ? AccessEvents.ChangeApproved : AccessEvents.ChangeRejected, "iam.maker_checker_request", requestId, by, now,
-                new { action = request.ActionType, requested_by = request.RequestedBy, reason }, cancellationToken).ConfigureAwait(false);
+                new { action = request.ActionType, requested_by = request.RequestedBy, told, told_as = told == request.RequestedBy ? "requester" : "subject", reason }, cancellationToken).ConfigureAwait(false);
             return AccessResult.Done(requestId);
         }, cancellationToken);
 
@@ -169,31 +170,31 @@ internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnum
         return id;
     }
 
-    public async Task<HeldChangeRecord?> LatestAsync(string kind, Guid subjectId, CancellationToken cancellationToken, System.Data.Common.DbTransaction? transaction = null)
+    public async Task<HeldChangeRecord?> LatestAsync(string kind, Guid subjectId, CancellationToken cancellationToken, System.Data.Common.DbTransaction? transaction = null, Guid? requestedBy = null)
     {
         if (transaction is NpgsqlTransaction { Connection: { } shared } tx)
         {
-            return await ReadLatestAsync(shared, tx, kind, subjectId, cancellationToken).ConfigureAwait(false);
+            return await ReadLatestAsync(shared, tx, kind, subjectId, requestedBy, cancellationToken).ConfigureAwait(false);
         }
 
         await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await ReadLatestAsync(c, null, kind, subjectId, cancellationToken).ConfigureAwait(false);
+        return await ReadLatestAsync(c, null, kind, subjectId, requestedBy, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<HeldChangeRecord?> ReadLatestAsync(NpgsqlConnection c, NpgsqlTransaction? tx, string kind, Guid subjectId, CancellationToken cancellationToken)
+    private async Task<HeldChangeRecord?> ReadLatestAsync(NpgsqlConnection c, NpgsqlTransaction? tx, string kind, Guid subjectId, Guid? requestedBy, CancellationToken cancellationToken)
     {
         var days = await AccessDb.SettingIntAsync(c, tx, IdentitySettings.MakerCheckerExpiryDays, 7, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         return (await Notifications.NotificationConsumer.ReadAsync(c, tx, """
             select id, requested_by, status, created_at, decided_at, reason, payload::text from iam.maker_checker_requests
-            where action_type = $1 and subject_id = $2 order by created_at desc, (status = 'pending') desc, id desc limit 1
+            where action_type = $1 and subject_id = $2 and ($3::uuid is null or requested_by = $3) order by created_at desc, (status = 'pending') desc, id desc limit 1
             """, r =>
             {
                 var expires = r.GetFieldValue<DateTimeOffset>(3).AddDays(days);
                 var status = r.GetString(2);
                 return new HeldChangeRecord(r.GetGuid(0), r.GetGuid(1), status == "pending" && expires <= now ? "expired" : status, r.GetFieldValue<DateTimeOffset>(3), expires,
                     r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6));
-            }, cancellationToken, kind, subjectId).ConfigureAwait(false)).FirstOrDefault();
+            }, cancellationToken, kind, subjectId, requestedBy).ConfigureAwait(false)).FirstOrDefault();
     }
 
     public async Task<bool> WithdrawAsync(string kind, Guid subjectId, Guid requestId, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)

@@ -9,6 +9,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,6 +24,9 @@ namespace Erp.Hrm.Infrastructure.Employments;
 internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, IFieldAccess fields) : IHeldChangeHandler
 {
     public const string OwnAccount = "errors.hrm.bank_account.own_account";
+
+    /// <summary>The sign-in that asked is no longer the employee's, or was ended (R-3711).</summary>
+    public const string SignInEnded = "errors.hrm.bank_account.own_sign_in_ended";
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
@@ -81,14 +85,26 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
             return new HeldChangeProblem(EmploymentService.NotCurrent);
         }
 
-        // Nobody approves a change of their own pay accounts (FR-XM-32, as for employment changes: the employee never approves).
-        if (employment.UserRef is { } user && user == actor.UserId)
+        // Nobody decides a change of their own pay accounts (FR-XM-32), of whichever of their employments (R-3712).
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return new HeldChangeProblem(OwnAccount, Forbidden: true);
         }
 
+        // What a sign-in asked for in the employee's name stands only while it is theirs and may be used (R-3711): HR refuses it, and the person asks again.
+        if (Own && (employment.UserRef != change.RequestedBy || !await services.GetRequiredService<IUserDirectory>().IsActiveAsync(change.RequestedBy, transaction, cancellationToken).ConfigureAwait(false)))
+        {
+            return new HeldChangeProblem(SignInEnded);
+        }
+
         var tracked = await db.Set<EmployeeBankAccount>().Where(a => a.EmploymentId == plan.EmploymentId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var (after, stale) = BankAccountPlanner.Simulate(tracked, plan.Ops);
+        var (ops, over) = await OpsAsync(tracked, plan, cancellationToken).ConfigureAwait(false);
+        if (over is not null)
+        {
+            return new HeldChangeProblem(over);
+        }
+
+        var (after, stale) = BankAccountPlanner.Simulate(tracked, ops);
         if (stale is not null)
         {
             return new HeldChangeProblem(stale);
@@ -102,7 +118,7 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
         // The ghost-employee check again, under the blind-index locks: a person who got the same account after the request (for
         // example through another request approved first) voids it; the requester must ask again and answer the warning (review S1.20d
         // finding 1).
-        var indexes = BankAccountPlanner.NewIndexes(tracked, plan.Ops);
+        var indexes = BankAccountPlanner.NewIndexes(tracked, ops);
         if (apply)
         {
             await BankAccountPlanner.LockIndexesAsync(db, indexes, cancellationToken).ConfigureAwait(false);
@@ -119,12 +135,12 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
         {
             // The inbox's dry run: the full apply against the database rules, undone at once (review S1.20d finding 3).
             await transaction.SaveAsync("bank_check", cancellationToken).ConfigureAwait(false);
-            var trial = await BankAccountPlanner.ApplyAsync(db, plan.CompanyId, plan.EmploymentId, tracked, plan.Ops, now, actor.UserId, cancellationToken).ConfigureAwait(false);
+            var trial = await BankAccountPlanner.ApplyAsync(db, plan.CompanyId, plan.EmploymentId, tracked, ops, now, actor.UserId, cancellationToken).ConfigureAwait(false);
             await transaction.RollbackAsync("bank_check", cancellationToken).ConfigureAwait(false);
             return trial is null ? null : new HeldChangeProblem(trial);
         }
 
-        if (await BankAccountPlanner.ApplyAsync(db, plan.CompanyId, plan.EmploymentId, tracked, plan.Ops, now, actor.UserId, cancellationToken).ConfigureAwait(false) is { } refused)
+        if (await BankAccountPlanner.ApplyAsync(db, plan.CompanyId, plan.EmploymentId, tracked, ops, now, actor.UserId, cancellationToken).ConfigureAwait(false) is { } refused)
         {
             return new HeldChangeProblem(refused);
         }
@@ -135,6 +151,32 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return null;
     }
+
+    /// <summary>What the change does if it is approved now: for the person's own request never a day before today (R-3715).</summary>
+    private async Task<(IReadOnlyList<BankOp> Ops, string? Problem)> OpsAsync(IReadOnlyList<EmployeeBankAccount> current, BankPlan plan, CancellationToken ct) => Own
+        ? BankAccountPlanner.StartingOn(current, plan.Ops, await services.GetRequiredService<EmploymentApplier>().TodayAsync(plan.CompanyId, clock.UtcNow, ct).ConfigureAwait(false), clock.UtcNow)
+        : (plan.Ops, null);
+
+    /// <summary>Whoever the change is about refuses it no more than they approve it (FR-XM-32, R-3712).</summary>
+    public async Task<HeldChangeProblem?> CheckRejectAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
+        return await EmploymentAsync(db, change, cancellationToken).ConfigureAwait(false) is { } employment && await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false)
+            ? new HeldChangeProblem(OwnAccount, Forbidden: true)
+            : null;
+    }
+
+    /// <summary>The employee hears of the answer on the sign-in they have now, also when an earlier one asked (R-3711).</summary>
+    public async Task<Guid> ToldAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
+        return (Own ? (await EmploymentAsync(db, change, cancellationToken).ConfigureAwait(false))?.UserRef : null) ?? change.RequestedBy;
+    }
+
+    private static async Task<Employment?> EmploymentAsync(HrmDbContext db, HeldChange change, CancellationToken ct) => BankPlan.Read(change.Payload) is { } plan
+        ? await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == plan.EmploymentId, ct).ConfigureAwait(false)
+        : null;
 
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
@@ -148,7 +190,7 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
         var who = await (from e in db.Set<Employment>().AsNoTracking()
                          join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                          where e.Id == plan.EmploymentId
-                         select new { e.EmployeeNo, Person = p }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+                         select new { e.EmployeeNo, Person = p, Employment = e }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var subject = who is null ? null : new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["en"] = $"{who.EmployeeNo} {PersonService.DisplayName(who.Person)}",
@@ -161,7 +203,12 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
             .ResolveAsync([probe], readable, cancellationToken).ConfigureAwait(false))[0];
         var shown = new SortedSet<string>(StringComparer.Ordinal);
         var details = new List<HeldChangeDetail>();
-        foreach (var op in plan.Ops)
+        // One's own request in one's own words, whatever other rights one holds: what was asked, and nothing about anybody else (R-3621, R-3710).
+        var asker = Own && change.RequestedBy == actor.UserId;
+        var about = asker || (Own && who is not null && await OwnEmployment.IsAsync(db, who.Employment, actor.UserId, cancellationToken).ConfigureAwait(false));
+        var current = await db.Set<EmployeeBankAccount>().AsNoTracking().Where(a => a.EmploymentId == plan.EmploymentId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var ops = asker ? plan.Ops : (await OpsAsync(current, plan, cancellationToken).ConfigureAwait(false)).Ops;
+        foreach (var op in ops)
         {
             details.Add(new HeldChangeDetail("changes.detail.operation", "key", Text: op.Action switch
             {
@@ -181,7 +228,7 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
                 }
             }
 
-            if (PersonNames.Part(access, "account_title", op.AccountTitle, shown) is { } title)
+            if ((asker ? op.AccountTitle : PersonNames.Part(access, "account_title", op.AccountTitle, shown)) is { } title)
             {
                 details.Add(new HeldChangeDetail("changes.detail.accountTitle", "text", Text: title));
             }
@@ -207,9 +254,22 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
             }
         }
 
+        if (Own && !asker)
+        {
+            if (!ops.SequenceEqual(plan.Ops))
+            {
+                details.Add(new HeldChangeDetail("hrm.bank_account.detail.day", "key", Text: "hrm.bank_account.day.moved")); // a day asked for has passed (R-3715)
+            }
+
+            if (current.Count > 0)
+            {
+                details.Add(new HeldChangeDetail("hrm.bank_account.detail.older_pay", "key", Text: "hrm.bank_account.older_pay")); // pay that is late (R-3717)
+            }
+        }
+
         // The ghost-employee warning the requester answered: the other person (named only when the approver may read them) and the
         // answer, so the approver decides knowing it (review S1.20d finding 1).
-        var matched = Own ? await SameAccountAsync(db, plan, cancellationToken).ConfigureAwait(false) : plan.Matched ?? [];
+        var matched = about ? [] : Own ? await SameAccountAsync(db, plan, current, cancellationToken).ConfigureAwait(false) : plan.Matched ?? [];
         if (matched.Count > 0)
         {
             var source = new DbContextScopeSource(db);
@@ -231,10 +291,9 @@ internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFil
     }
 
     /// <summary>The other persons who have an account of this change today.</summary>
-    private static async Task<IReadOnlyList<Guid>> SameAccountAsync(HrmDbContext db, BankPlan plan, CancellationToken ct)
+    private static async Task<IReadOnlyList<Guid>> SameAccountAsync(HrmDbContext db, BankPlan plan, IReadOnlyList<EmployeeBankAccount> current, CancellationToken ct)
     {
         var person = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == plan.EmploymentId).Select(e => e.PersonId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        var current = await db.Set<EmployeeBankAccount>().AsNoTracking().Where(a => a.EmploymentId == plan.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
         return await BankAccountPlanner.OtherPersonsAsync(db, person, BankAccountPlanner.NewIndexes(current, plan.Ops), ct).ConfigureAwait(false);
     }
 

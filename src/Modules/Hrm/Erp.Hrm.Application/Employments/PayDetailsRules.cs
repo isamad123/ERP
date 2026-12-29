@@ -119,17 +119,22 @@ public static class OwnBankChanges
     public const string NoRemoval = "errors.hrm.bank_account.own_no_removal";
     public const string FromToday = "errors.hrm.bank_account.own_from_today";
 
+    /// <summary>The account already stops on an earlier day (R-3713).</summary>
+    public const string EndsEarlier = "errors.hrm.bank_account.own_ends_earlier";
+
     /// <param name="input">The change asked for.</param>
     /// <param name="today">Today in the company.</param>
-    public static OwnChangeProblem? Check(BankAccountChangeInput input, DateOnly today)
+    /// <param name="standing">The day the account stops as it stands (null: open, or a new account): what is over stays over, and a stop is never moved to a later day (R-3713).</param>
+    public static OwnChangeProblem? Check(BankAccountChangeInput input, DateOnly today, DateOnly? standing = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         return input.Action switch
         {
             "remove" => new OwnChangeProblem("action", NoRemoval),
             "add" when input.ValidFrom < today => new OwnChangeProblem("validFrom", FromToday),
-            "end" when input.ValidTo < today => new OwnChangeProblem("validTo", FromToday),
-            "change" when input.EffectiveFrom < today => new OwnChangeProblem("effectiveFrom", FromToday),
+            "end" when input.ValidTo < today || standing <= today => new OwnChangeProblem("validTo", FromToday),
+            "end" when input.ValidTo > standing => new OwnChangeProblem("validTo", EndsEarlier),
+            "change" when input.EffectiveFrom < today || standing <= today => new OwnChangeProblem("effectiveFrom", FromToday),
             _ => null,
         };
     }

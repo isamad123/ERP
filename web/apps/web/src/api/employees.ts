@@ -55,8 +55,8 @@ export interface EmploymentAsOf { id: string; companyId: string; personId: strin
 export interface BankAccountRow {
   id: string; paymentMode: string; bankId?: string | null; accountTitle?: string | null; accountNumber?: string | null; iban?: string | null; splitKind?: string; splitValue?: number | null; priority?: number; validFrom?: string; validTo?: string | null; rowVersion: number;
 }
-/** `firstDay` is the first day a new account may start (today in the company, or the joining date); `byEmployee` marks the person's own request (G4). */
-export interface BankList { items: BankAccountRow[]; pending: { requestId: string; requestedAt: string; mine: boolean; byEmployee: boolean }[]; firstDay: string; revealSeconds: number }
+/** `firstDay` is the first day a new account may start (today in the company, or the joining date); `byEmployee` marks the person's own request (G4); `own`: they are the reader's own accounts, which they do not change here (R-3712). */
+export interface BankList { items: BankAccountRow[]; pending: { requestId: string; requestedAt: string; mine: boolean; byEmployee: boolean }[]; own: boolean; firstDay: string; revealSeconds: number }
 export interface StatutoryRow { id: string; scheme: string; isApplicable: boolean; exemptionReason?: string | null; registrationNo?: string | null; validFrom?: string; validTo?: string | null; rowVersion: number }
 
 // Part b (slice S1.21b): timeline, changes, transfers, rehire, duplicates, user link.

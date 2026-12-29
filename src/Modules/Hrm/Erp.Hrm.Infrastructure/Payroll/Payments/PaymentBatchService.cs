@@ -38,7 +38,8 @@ internal sealed class PaymentBatchService(
     IAttachmentUploader uploader,
     ITemplateDocuments templates,
     PaymentFiles files,
-    IPayRunStages runStages) : IPaymentBatchService
+    IPayRunStages runStages,
+    EmploymentApplier applier) : IPaymentBatchService
 {
     public const string RunNotPayable = "errors.hrm.payment.run_not_payable";
     public const string AlreadyBatched = "errors.hrm.payment.already_batched";
@@ -505,7 +506,12 @@ internal sealed class PaymentBatchService(
             }
         }
 
-        var facts = rows.Select(l => new PaymentLineFacts(l.LineNo ?? 0, l.ResultId, l.Amount, l.PaymentMode ?? batch.PaymentMode, l.BankId, Plain(l.Iban, IbanPurpose), Plain(l.AccountNumber, NumberPurpose), l.PaymentReference, l.BankAccountId)).ToList();
+        // An account that stopped since the batch was made, or before a late batch was (R-3717).
+        var today = await applier.TodayAsync(batch.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var paidTo = rows.Where(l => l.BankAccountId is not null).Select(l => l.BankAccountId!.Value).Distinct().ToList();
+        var ended = await db.Set<EmployeeBankAccount>().AsNoTracking().Where(a => paidTo.Contains(a.Id) && a.ValidTo <= today).Select(a => a.Id).ToHashSetAsync(ct).ConfigureAwait(false);
+        var facts = rows.Select(l => new PaymentLineFacts(l.LineNo ?? 0, l.ResultId, l.Amount, l.PaymentMode ?? batch.PaymentMode, l.BankId, Plain(l.Iban, IbanPurpose), Plain(l.AccountNumber, NumberPurpose), l.PaymentReference, l.BankAccountId,
+            l.BankAccountId is { } account && ended.Contains(account))).ToList();
         var needs = PaymentTemplateNeeds.None;
         if (batch.PaymentMode is "bank_transfer" or "mobile_wallet")
         {

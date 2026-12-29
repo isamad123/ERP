@@ -75,5 +75,12 @@ public sealed class PayDetailsUnitTests
             Assert.Null(OwnBankChanges.Check(new BankAccountChangeInput { Action = "end", ValidTo = day }, today));
             Assert.Null(OwnBankChanges.Check(new BankAccountChangeInput { Action = "change", EffectiveFrom = day }, today));
         }
+
+        // R-3713: an account whose last day is over stays as it is, and a last day only moves earlier.
+        var end = new BankAccountChangeInput { Action = "end", ValidTo = today.AddDays(5) };
+        Assert.Equal(new OwnChangeProblem("validTo", OwnBankChanges.FromToday), OwnBankChanges.Check(end, today, today));
+        Assert.Equal(new OwnChangeProblem("effectiveFrom", OwnBankChanges.FromToday), OwnBankChanges.Check(new BankAccountChangeInput { Action = "change" }, today, today.AddDays(-3)));
+        Assert.Equal(new OwnChangeProblem("validTo", OwnBankChanges.EndsEarlier), OwnBankChanges.Check(end, today, today.AddDays(4)));
+        Assert.Null(OwnBankChanges.Check(end, today, today.AddDays(5)));
     }
 }

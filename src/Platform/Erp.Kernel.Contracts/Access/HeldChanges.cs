@@ -66,8 +66,8 @@ public interface IHeldChanges
     /// </summary>
     Task<Guid> SubmitAsync(HeldChangeRequest request, DbTransaction transaction, CancellationToken cancellationToken);
 
-    /// <summary>The last change of <paramref name="kind"/> asked for about one record, or null (G4). The caller has already checked that the signed-in person may know of it. With a transaction it is read in it, so a caller that holds the record's lock sees the request made just before.</summary>
-    Task<HeldChangeRecord?> LatestAsync(string kind, Guid subjectId, CancellationToken cancellationToken, DbTransaction? transaction = null);
+    /// <summary>The last change of <paramref name="kind"/> asked for about one record, or null (G4). The caller has already checked that the signed-in person may know of it. With a transaction it is read in it, so a caller that holds the record's lock sees the request made just before. <paramref name="requestedBy"/> narrows it to what one sign-in asked for (R-3711).</summary>
+    Task<HeldChangeRecord?> LatestAsync(string kind, Guid subjectId, CancellationToken cancellationToken, DbTransaction? transaction = null, Guid? requestedBy = null);
 
     /// <summary>
     /// Takes back a waiting change in the caller's open transaction (G4) and raises <c>iam.maker_checker_withdrawn</c>. False, and nothing is written, unless it is of <paramref name="kind"/> about
@@ -105,6 +105,12 @@ public interface IHeldChangeHandler
     /// about the decider themselves, who then decides neither way (additive, review S1.81 L3, R-1997). Runs in the rejection's transaction.
     /// </summary>
     Task<HeldChangeProblem?> CheckRejectAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult<HeldChangeProblem?>(null);
+
+    /// <summary>
+    /// Who is told of the answer: whoever asked (the default), or the person the change is about when the sign-in that asked is no longer theirs (additive, R-3711). The event of the decision carries it as
+    /// <c>told</c>, with <c>told_as</c> <c>requester</c> or <c>subject</c>.
+    /// </summary>
+    Task<Guid> ToldAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult((change ?? throw new ArgumentNullException(nameof(change))).RequestedBy);
 
     /// <summary>The change in plain words for the approvals inbox.</summary>
     Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken);

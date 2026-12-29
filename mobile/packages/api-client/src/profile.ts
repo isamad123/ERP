@@ -201,15 +201,21 @@ const withBank = (f: BankForm) => f.paymentMode === 'bank_transfer' || f.payment
 const exact = (typed: string): string => typed.trim().replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0)).replace(/٫/g, '.');
 const isShare = (kind: string, typed: string) => (kind !== 'percent' && kind !== 'amount') || (/^\d{1,15}(\.\d{1,4})?$/.test(exact(typed)) && Number(exact(typed)) > 0);
 
+const others = (f: BankForm, target: BankAccount | null, bank: OwnBank) =>
+  (f.share === 'remainder' && target?.share !== 'remainder' ? [...bank.accounts, ...bank.upcoming].filter((a) => a.share === 'remainder' && a.id !== target?.id && (!a.validTo || a.validTo > exact(f.from))) : []);
+
 /** The account that takes the rest of the pay on that day and has to make room, when this one shall take it. */
-export const restNow = (f: BankForm, target: BankAccount | null, bank: OwnBank): BankAccount | null =>
-  (f.share === 'remainder' && target?.share !== 'remainder' ? [...bank.accounts, ...bank.upcoming].find((a) => a.share === 'remainder' && a.id !== target?.id && (!a.validTo || a.validTo > f.from)) : undefined) ?? null;
+export const restNow = (f: BankForm, target: BankAccount | null, bank: OwnBank): BankAccount | null => others(f, target, bank).find((a) => (a.validFrom ?? '') <= exact(f.from)) ?? null;
+
+/** The account that takes the rest from a later day (R-3716): a new one gets it until then, one that stands cannot. The server lists what starts later by its day. */
+export const restPlanned = (f: BankForm, target: BankAccount | null, bank: OwnBank): BankAccount | null => others(f, target, bank).find((a) => (a.validFrom ?? '') > exact(f.from)) ?? null;
 
 /** What is missing before the request can be sent, by the name of the entry. */
 export function bankGaps(f: BankForm, target: BankAccount | null, bank: OwnBank): string[] {
   const gaps: string[] = [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(exact(f.from))) gaps.push('from');
   if (f.share === 'none') return gaps;
+  if (target && restPlanned(f, target, bank)) gaps.push('share');
   if (withBank(f)) {
     if (!f.bankId) gaps.push('bank');
     if (!f.title.trim()) gaps.push('title');
@@ -235,10 +241,11 @@ export function bankChanges(f: BankForm, target: BankAccount | null, bank: OwnBa
     };
   };
   const now = restNow(f, target, bank);
+  const until = target ? null : restPlanned(f, target, bank)?.validFrom;
   // Nothing was paid yet by an account that starts that very day: it takes the new details itself.
   if (!target && now && f.other === 'none' && now.validFrom === from) return [{ action: 'change', ...at(now), effectiveFrom: from, ...details(now) }];
   return [
-    target ? { action: 'change', ...at(target), effectiveFrom: from, ...details(target), ...share(f.share, f.value) } : { action: 'add', validFrom: from, ...details(null), ...share(f.share, f.value) },
+    target ? { action: 'change', ...at(target), effectiveFrom: from, ...details(target), ...share(f.share, f.value) } : { action: 'add', validFrom: from, ...(until ? { validTo: until } : {}), ...details(null), ...share(f.share, f.value) },
     ...(now ? [f.other === 'none' ? { action: 'end', ...at(now), validTo: from } : { action: 'change', ...at(now), effectiveFrom: from, ...share(f.other, f.otherValue) }] : []),
   ];
 }

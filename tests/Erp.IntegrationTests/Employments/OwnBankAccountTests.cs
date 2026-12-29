@@ -18,7 +18,7 @@ namespace Erp.IntegrationTests.Employments;
 /// else with the same account; taken back while it waits; answered in the person's page and by a notice.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class OwnBankAccountTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class OwnBankAccountTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Mine = "/api/hrm/me/bank-accounts";
     private const string Ask = Mine + "/requests";

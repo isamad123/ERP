@@ -2,7 +2,7 @@
 // person asked for last, and the form to ask for a change, which always waits for a second person. What is typed lives in the open form only: it is not kept without a connection, not in a draft, not in a log.
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { bankChanges, bankGaps, restNow } from '@erp/mobile-api-client';
+import { bankChanges, bankGaps, restNow, restPlanned } from '@erp/mobile-api-client';
 import type { BankAccount, BankForm, OwnBank } from '@erp/mobile-api-client';
 import { formatDay } from '@erp/mobile-i18n';
 import type { MessageKey } from '@erp/mobile-i18n';
@@ -55,7 +55,7 @@ export function BankScreen({ controller, onNotice }: { controller: ProfileContro
   if (!state || state.kind !== 'server') return <LoadState state={state} onRetry={reload} />;
   const bank = state.value;
   const r = bank.request;
-  if (form) return <AskForm controller={controller} bank={bank} target={form.target} onClose={(sent) => { setForm(null); if (sent) { onNotice(t('pf.ask.sent')); reload(); } }} />;
+  if (form) return <AskForm controller={controller} bank={bank} target={form.target} onClose={(sent) => { setForm(null); if (sent) onNotice(t('pf.ask.sent')); reload(); }} />;
   const ask = bank.mayAsk && r?.status !== 'pending';
   const card = (a: BankAccount) => <AccountCard key={a.id} controller={controller} account={a} seconds={seconds} {...(ask && !a.validTo ? { onChange: () => setForm({ target: a }) } : {})} />;
   const withdraw = async (id: string) => { if (await taking.run(() => controller.withdrawBank(id))) onNotice(t('pf.withdrawn')); reload(); };
@@ -131,6 +131,7 @@ function AskForm({ controller, bank, target, onClose }: { controller: ProfileCon
   const bankNames = (banks?.kind === 'server' ? banks.value : []).map((b) => ({ id: b.id, label: nameOf(b.name, language, b.id) }));
   const found = bankNames.filter((b) => b.id === f.bankId || (find.trim().length > 1 && b.label.toLowerCase().includes(find.trim().toLowerCase()))).slice(0, 8);
   const now = restNow(f, target, bank);
+  const planned = restPlanned(f, target, bank);
   const stops = f.share === 'none';
   const submit = async (proof?: Proof) => {
     const missing = bankGaps(f, target, bank)[0] ?? null;
@@ -144,6 +145,7 @@ function AskForm({ controller, bank, target, onClose }: { controller: ProfileCon
       {f.share === 'percent' || f.share === 'amount' ? line('value', 'pf.ask.value') : null}
       {now ? choices(t('pf.ask.other', { account: now.iban ?? now.accountNumber ?? now.accountTitle ?? '' }), f.other, shares(['none', 'percent', 'amount']), (other) => set({ other })) : null}
       {now && f.other !== 'none' ? line('otherValue', 'pf.ask.value') : null}
+      {planned?.validFrom ? <Body>{t(target ? 'pf.ask.planned' : 'pf.ask.until', { account: planned.iban ?? planned.accountNumber ?? planned.accountTitle ?? '', date: formatDay(language, planned.validFrom) })}</Body> : null}
       {stops ? null : choices(t('pf.ask.mode'), f.paymentMode, MODES.map((id) => ({ id, label: textFor(t, `pf.bank.mode.${id}`, 'pf.bank.mode.other') })), (paymentMode) => set({ paymentMode }))}
       {!stops && (f.paymentMode === 'bank_transfer' || f.paymentMode === 'mobile_wallet') ? <>
         <TextInput accessibilityLabel={t('pf.ask.bank')} placeholder={t('pf.ask.bank')} value={find} onChangeText={setFind} autoCorrect={false} style={[...inputStyle, gap === 'bank' ? styles.bad : null]} maxLength={60} />

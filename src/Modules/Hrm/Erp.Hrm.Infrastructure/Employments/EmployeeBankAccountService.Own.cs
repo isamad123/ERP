@@ -24,6 +24,7 @@ internal sealed partial class EmployeeBankAccountService
     public const string OwnWaiting = "errors.hrm.bank_account.own_waiting";
     public const string OwnNotWaiting = "errors.hrm.bank_account.own_not_waiting";
     public const string OwnNoneLeft = "errors.hrm.bank_account.own_none_left";
+    public const string OwnChange = "errors.hrm.bank_account.own_change";
 
     /// <summary>How long the answer to a request stays on the person's page.</summary>
     private const int AnswerShownDays = 30;
@@ -51,7 +52,7 @@ internal sealed partial class EmployeeBankAccountService
             firstDay = await FirstDayAsync(employment, cancellationToken).ConfigureAwait(false),
             mayAsk = await permissions.HasPermissionAsync(SelfServicePermissions.ChangeCreate, cancellationToken).ConfigureAwait(false)
                 && await MayAskAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false),
-            request = await LastRequestAsync(employment.Id, cancellationToken).ConfigureAwait(false),
+            request = await LastRequestAsync(employment, cancellationToken).ConfigureAwait(false),
         });
     }
 
@@ -81,15 +82,20 @@ internal sealed partial class EmployeeBankAccountService
     private async Task<bool> MayAskAsync(Guid companyId, CancellationToken ct) =>
         (await settings.GetAsync(HrmSettingKeys.HrmSspBankAccountRequests, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False;
 
-    /// <summary>The person's last request about their accounts, while it waits and for a month after it was answered: what was asked, with the last characters of a number only, and why it was refused.</summary>
-    private async Task<object?> LastRequestAsync(Guid employmentId, CancellationToken ct)
+    /// <summary>
+    /// The person's last request about their accounts, asked from the sign-in they use now (R-3711), while it waits and for a month after it was answered: what was asked, with the last characters of a number
+    /// only, and why it was refused. One approved after the day it asked for shows the day it started (R-3715).
+    /// </summary>
+    private async Task<object?> LastRequestAsync(Employment employment, CancellationToken ct)
     {
-        if (await held.LatestAsync(BankAccountPlanner.OwnKind, employmentId, ct).ConfigureAwait(false) is not { } r || r.RequestedBy != actor.UserId
+        if (await held.LatestAsync(BankAccountPlanner.OwnKind, employment.Id, ct, requestedBy: actor.UserId).ConfigureAwait(false) is not { } r
             || (r.Status != "pending" && (r.DecidedAt ?? r.ExpiresAt).AddDays(AnswerShownDays) < clock.UtcNow))
         {
             return null;
         }
 
+        DateOnly? started = r is { Status: "approved", DecidedAt: { } decided } ? await applier.TodayAsync(employment.CompanyId, decided, ct).ConfigureAwait(false) : null;
+        DateOnly? Began(DateOnly? asked) => asked < started ? started : asked;
         return new
         {
             id = r.RequestId,
@@ -108,8 +114,8 @@ internal sealed partial class EmployeeBankAccountService
                 last4 = o.IbanLast4 ?? o.AccountNumberLast4,
                 splitKind = o.SplitKind,
                 splitValue = o.SplitValue,
-                from = o.From,
-                validTo = o.ValidTo,
+                from = Began(o.From),
+                validTo = o.Action == "end" ? Began(o.ValidTo) : o.ValidTo,
             }),
         };
     }
@@ -152,7 +158,7 @@ internal sealed partial class EmployeeBankAccountService
         var me = actor.UserId;
         foreach (var employment in await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == me).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (await held.LatestAsync(BankAccountPlanner.OwnKind, employment, cancellationToken).ConfigureAwait(false) is not { } last || last.RequestId != requestId || last.RequestedBy != me)
+            if (await held.LatestAsync(BankAccountPlanner.OwnKind, employment, cancellationToken, requestedBy: me).ConfigureAwait(false) is not { } last || last.RequestId != requestId)
             {
                 continue;
             }

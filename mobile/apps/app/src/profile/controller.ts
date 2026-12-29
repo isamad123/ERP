@@ -147,7 +147,8 @@ export class ProfileController {
         return { kind: 'done', value: await call(api) };
       } catch (error) {
         if (error instanceof OfflineError) return { kind: 'offline' };
-        const code = fieldReason(error) ?? refusalCode(error);
+        const sent = fieldReason(error) ?? refusalCode(error);
+        const code = sent === 'errors.data.concurrency_conflict' ? 'errors.hrm.bank_account.stale' : sent; // somebody else changed the accounts meanwhile (R-3714)
         return code === 'errors.iam.step_up.required' ? { kind: 'needs_proof' } : { kind: 'refused', code };
       }
     } finally {

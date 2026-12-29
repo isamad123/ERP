@@ -30,6 +30,9 @@ export default function BankPanel({ employmentId, canWrite, canChange }: { emplo
   const data = lost(list) ? undefined : list.data;
   const pending = data?.pending ?? [];
   const asked = pending.filter((p) => p.byEmployee).length;
+  // Nobody changes their own accounts here (R-3712); the open form works on the account as it was read last (R-3714).
+  const [mayAdd, mayChange] = [canWrite && !data?.own, canChange && !data?.own];
+  const target = open?.target ? data?.items.find((a) => a.id === open.target?.id) ?? open.target : null;
   const form = data && {
     accounts: data.items, firstDay: data.firstDay, banks, send: (request: Parameters<typeof employeesApi.changeBank>[1]) => employeesApi.changeBank(employmentId, request),
     reread: () => queryClient.invalidateQueries({ queryKey: key }), onClose: () => setOpen(null),
@@ -38,8 +41,9 @@ export default function BankPanel({ employmentId, canWrite, canChange }: { emplo
     <div className="erp-stack">
       <div className="erp-row erp-wrap">
         <h2 className="erp-emp-h3">{t('emp.tab.bank')}</h2>
-        {canWrite && <Button variant="secondary" isDisabled={!writable || !data} onPress={() => setOpen({ kind: 'edit', target: null })}>{t('emp.section.add')}</Button>}
+        {mayAdd && <Button variant="secondary" isDisabled={!writable || !data} onPress={() => setOpen({ kind: 'edit', target: null })}>{t('emp.section.add')}</Button>}
       </div>
+      {data?.own && (canWrite || canChange) && <Banner tone="info">{t('bnk.own.hr')}</Banner>}
       {data && <StaleNote query={list} />}
       {pending.length > 0 && (
         <Banner tone="warning" title={t('emp.bank.pending', { count: pending.length })}>
@@ -57,13 +61,13 @@ export default function BankPanel({ employmentId, canWrite, canChange }: { emplo
             </tr></thead>
             <tbody>{data.items.map((a) => (
               <Row key={a.id} account={a} alone={data.items.filter((x) => !x.validTo).length === 1} bank={banks.find((b) => b.id === a.bankId)?.label ?? ''} seconds={data.revealSeconds}
-                onChange={canChange && !a.validTo ? () => setOpen({ kind: 'edit', target: a }) : undefined} onStop={canChange && !a.validTo ? () => setOpen({ kind: 'stop', target: a }) : undefined} />
+                onChange={mayChange && !a.validTo ? () => setOpen({ kind: 'edit', target: a }) : undefined} onStop={mayChange && !a.validTo ? () => setOpen({ kind: 'stop', target: a }) : undefined} />
             ))}</tbody>
           </table>
         </ScrollRegion>
       ))}
-      {form && open?.kind === 'edit' && <AccountDialog {...form} target={open.target} />}
-      {form && open?.kind === 'stop' && <StopDialog {...form} target={open.target} />}
+      {form && open?.kind === 'edit' && <AccountDialog {...form} target={target} />}
+      {form && open?.kind === 'stop' && target && <StopDialog {...form} target={target} />}
     </div>
   );
 }

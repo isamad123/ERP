@@ -63,7 +63,8 @@ internal static class ChecklistActions
             case ChecklistActionKinds.BankDetails:
                 // The person's own request counts once it waits for its second person, as a document counts once it is handed in (G4, R-3625).
                 return await db.Set<EmployeeBankAccount>().AsNoTracking().AnyAsync(b => b.EmploymentId == employmentId && (b.ValidTo == null || b.ValidTo >= today), ct).ConfigureAwait(false)
-                    || await held.LatestAsync(BankAccountPlanner.OwnKind, employmentId, ct).ConfigureAwait(false) is { Status: "pending" };
+                    || (await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } user
+                        && await held.LatestAsync(BankAccountPlanner.OwnKind, employmentId, ct, requestedBy: user).ConfigureAwait(false) is { Status: "pending" });
             default: // form, survey
                 var responses = await IsOffboardingItemAsync(db, itemId, ct).ConfigureAwait(false)
                     ? OwnResponses(db, employmentId, ChecklistStatuses.Offboarding)

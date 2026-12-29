@@ -112,6 +112,7 @@
   "payx.code.duplicate_line": "The same person and account appear twice.",
   "payx.code.duplicate_reference": "A payment reference is used twice.",
   "payx.code.shared_account": "The same account is used by more than one person.",
+  "payx.code.account_ended": "This account has ended since. The pay still goes there, because it was the account on the payment date. Ask the employee whether the account still takes payments before you download the file.",
   "payx.code.total_mismatch": "The lines do not add up to the batch total.",
   "payx.code.run_total_mismatch": "The batches do not add up to the net pay of the run.",
   "payx.code.run_not_finalized": "The pay run is not locked.",

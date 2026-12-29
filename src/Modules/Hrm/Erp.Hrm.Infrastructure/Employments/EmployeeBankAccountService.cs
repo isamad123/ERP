@@ -106,6 +106,7 @@ internal sealed partial class EmployeeBankAccountService(
         {
             items,
             pending = waiting,
+            own = await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false), // the page then offers no change (R-3712)
             firstDay = await FirstDayAsync(employment, cancellationToken).ConfigureAwait(false),
             revealSeconds = await RevealSecondsAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false),
         });
@@ -290,6 +291,12 @@ internal sealed partial class EmployeeBankAccountService(
             return PeopleResult.Forbidden();
         }
 
+        // Nobody changes their own pay accounts with HR's rights, whether or not a second person is asked for (FR-XM-32, R-3712): they ask on their own page, and somebody else decides.
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnChange);
+        }
+
         return await RunAsync(employment, inputs, reason, request.Duplicates, own: false, cancellationToken).ConfigureAwait(false);
     }
 
@@ -357,9 +364,9 @@ internal sealed partial class EmployeeBankAccountService(
         {
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.employments where id = {employmentId} for update", cancellationToken).ConfigureAwait(false);
-            if (own && await held.LatestAsync(BankAccountPlanner.OwnKind, employmentId, cancellationToken, tx.GetDbTransaction()).ConfigureAwait(false) is { Status: "pending" })
+            if (own && await held.LatestAsync(BankAccountPlanner.OwnKind, employmentId, cancellationToken, tx.GetDbTransaction(), actor.UserId).ConfigureAwait(false) is { Status: "pending" })
             {
-                return await RollbackAsync(tx, PeopleResult.Conflict(OwnWaiting), cancellationToken).ConfigureAwait(false); // one at a time (R-3622), decided under the lock
+                return await RollbackAsync(tx, PeopleResult.Conflict(OwnWaiting), cancellationToken).ConfigureAwait(false); // one at a time (R-3622), decided under the lock; what another sign-in asked for does not stand in the way (R-3711)
             }
 
             var current = await db.Set<EmployeeBankAccount>().Where(a => a.EmploymentId == employmentId).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -496,7 +503,7 @@ internal sealed partial class EmployeeBankAccountService(
                 }
             }
 
-            if (own && OwnBankChanges.Check(input, today) is { } mayNot)
+            if (own && OwnBankChanges.Check(input, today, row?.ValidTo) is { } mayNot)
             {
                 Fail(i, mayNot.Field, mayNot.ErrorKey);
                 continue;

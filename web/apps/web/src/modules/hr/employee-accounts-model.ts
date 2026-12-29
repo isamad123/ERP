@@ -32,15 +32,25 @@ export const emptyForm = (firstDay: string, target: Account | null): AccountForm
 
 const onDay = (accounts: readonly Account[], from: string, target: Account | null) => accounts.filter((a) => a.id !== target?.id && (!a.validTo || a.validTo > from));
 
-/** The account that takes the rest today and has to make room, when this one shall take it. */
-export const restNow = (f: AccountForm, target: Account | null, accounts: readonly Account[]): Account | null =>
-  (f.share === 'remainder' && target?.splitKind !== 'remainder' ? onDay(accounts, f.from, target).find((a) => a.splitKind === 'remainder') : undefined) ?? null;
+const others = (f: AccountForm, target: Account | null, accounts: readonly Account[]) =>
+  (f.share === 'remainder' && target?.splitKind !== 'remainder' ? onDay(accounts, f.from, target).filter((a) => a.splitKind === 'remainder') : []);
+
+/** The account that takes the rest on that day and has to make room, when this one shall take it. */
+export const restNow = (f: AccountForm, target: Account | null, accounts: readonly Account[]): Account | null => others(f, target, accounts).find((a) => (a.validFrom ?? '') <= f.from) ?? null;
+
+/** The account that takes the rest from a later day (R-3716): a new one gets it until then, one that stands cannot. */
+export const restPlanned = (f: AccountForm, target: Account | null, accounts: readonly Account[]): Account | null => (f.from === '' ? null
+  : others(f, target, accounts).filter((a) => (a.validFrom ?? '') > f.from).sort((a, b) => (a.validFrom! < b.validFrom! ? -1 : 1))[0] ?? null);
+
+/** The form as it is sent: what was not touched is what stands now, never what stood when the form was opened (R-3087, R-3714). */
+export const standing = (typed: AccountForm, was: AccountForm, now: AccountForm): AccountForm =>
+  Object.fromEntries((Object.keys(typed) as (keyof AccountForm)[]).map((k) => [k, typed[k] === was[k] ? now[k] : typed[k]])) as unknown as AccountForm;
 
 /** The accounts one of which has to take the rest, when this one gives it up. */
 export const restNext = (f: AccountForm, target: Account | null, accounts: readonly Account[]): Account[] =>
   (target?.splitKind === 'remainder' && f.share !== 'remainder' ? onDay(accounts, f.from, target).filter((a) => a.splitKind !== 'remainder') : []);
 
-export type Problem = 'required' | 'number' | 'percent';
+export type Problem = 'required' | 'number' | 'percent' | 'planned';
 const shareProblem = (kind: string, value: string): Problem | null => {
   if (kind !== 'percent' && kind !== 'amount') return null;
   if (value.trim() === '') return 'required';
@@ -61,6 +71,7 @@ export function problemsOf(f: AccountForm, target: Account | null, accounts: rea
   }
   if (f.order.trim() !== '' && wholeNumber(f.order) === null) found.order = 'number';
   if (f.from === '') found.from = 'required';
+  if (target && restPlanned(f, target, accounts)) found.share = 'planned';
   if (restNow(f, target, accounts)) found.otherValue = shareProblem(f.other, f.otherValue);
   if (restNext(f, target, accounts).length > 0 && f.rest === '') found.rest = 'required';
   return Object.fromEntries(Object.entries(found).filter(([, p]) => p));
@@ -85,9 +96,10 @@ export function changesOf(f: AccountForm, target: Account | null, accounts: read
   const now = restNow(f, target, accounts);
   // The account to replace has not started before that day: nothing was paid by it, so it takes the new details itself.
   if (!target && now && f.other === 'end' && now.validFrom === f.from) return [move(now, { ...details(f, now), ...order(f) })];
+  const planned = target ? null : restPlanned(f, target, accounts);
   const changes: Change[] = [target
     ? move(target, { ...details(f, target), ...share(f.share, f.value), ...order(f) })
-    : { action: 'add', validFrom: f.from, ...details(f, null), ...share(f.share, f.value), ...order(f) }];
+    : { action: 'add', validFrom: f.from, ...(planned ? { validTo: planned.validFrom } : {}), ...details(f, null), ...share(f.share, f.value), ...order(f) }];
   if (now) changes.push(f.other === 'end' ? { action: 'end', id: now.id, rowVersion: now.rowVersion, validTo: f.from } : move(now, share(f.other, f.otherValue)));
   const next = restNext(f, target, accounts).find((a) => a.id === f.rest);
   if (next) changes.push(move(next, share('remainder', '')));

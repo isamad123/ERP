@@ -376,7 +376,6 @@
   "fields.iam.maker_checker_requests.decided_at": "Decided at",
   "fields.iam.maker_checker_requests.decided_by": "Decided by",
   "fields.iam.maker_checker_requests.id": "ID",
-  "fields.iam.maker_checker_requests.payload": "Payload",
   "fields.iam.maker_checker_requests.reason": "Reason",
   "fields.iam.maker_checker_requests.requested_by": "Requested by",
   "fields.iam.maker_checker_requests.row_version": "Row version",
