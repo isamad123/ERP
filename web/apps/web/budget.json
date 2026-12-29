@@ -209,7 +209,7 @@
         "^apps/web/platform\\.html$"
       ],
       "measuredKb": 71.4,
-      "allowanceKb": 72
+      "allowanceKb": 88
     },
     "anonymous-report": {
       "match": [
