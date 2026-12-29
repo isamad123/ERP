@@ -449,7 +449,14 @@ public sealed partial class TemplateService(
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is Guid id ? id : null;
     }
 
-    async Task<IReadOnlyList<string>?> ITemplateDocuments.UsedFieldsAsync(Guid templateId, CancellationToken cancellationToken)
+    Task<IReadOnlyList<string>?> ITemplateDocuments.UsedFieldsAsync(Guid templateId, CancellationToken cancellationToken) =>
+        ReadLayoutAsync<string>(templateId, (body, fields) => [.. TemplateSandbox.UsedFields(body, fields).Select(f => f.Path)], cancellationToken);
+
+    Task<IReadOnlyList<TemplateFieldLimit>?> ITemplateDocuments.FieldLimitsAsync(Guid templateId, CancellationToken cancellationToken) =>
+        ReadLayoutAsync(templateId, TemplateLayout.Limits, cancellationToken);
+
+    /// <summary>Reads the text of the active version for a module's check; null when there is none.</summary>
+    private async Task<IReadOnlyList<T>?> ReadLayoutAsync<T>(Guid templateId, Func<string, IReadOnlyList<TemplateFieldDefinition>, IReadOnlyList<T>> read, CancellationToken cancellationToken)
     {
         return await Wrapped(async () =>
         {
@@ -458,12 +465,11 @@ public sealed partial class TemplateService(
             var template = await FindTemplateAsync(c, templateId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(TemplateErrors.NotFound, 404);
             if (!template.IsActive || template.ActiveVersionId is not { } versionId || template.Kind == TemplateKinds.Part)
             {
-                return (IReadOnlyList<string>?)null;
+                return null;
             }
 
             var version = (await FindVersionAsync(c, null, versionId, cancellationToken).ConfigureAwait(false))!;
-            var fields = FindProvider(template.EntityType)?.Fields ?? [];
-            return [.. TemplateSandbox.UsedFields(version.Body, fields).Select(f => f.Path)];
+            return (IReadOnlyList<T>?)read(version.Body, FindProvider(template.EntityType)?.Fields ?? []);
         }).ConfigureAwait(false);
     }
 

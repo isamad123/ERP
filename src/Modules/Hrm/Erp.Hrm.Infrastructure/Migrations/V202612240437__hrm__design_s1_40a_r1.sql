@@ -5,6 +5,8 @@
 -- Data design changes of slice S1.40a-r1 (expand only; earlier migrations are frozen)
 
 alter table hrm.payment_batches add column if not exists confirmations jsonb;
+drop index if exists hrm.uq_payment_lines_result_id_bank_account_id;
+create unique index if not exists uq_payment_lines_result_id_bank_account_id on hrm.payment_lines (result_id, bank_account_id) nulls not distinct where (status not in ('failed','reissued') and batch_status <> 'cancelled' and split_note is distinct from 'reissued');
 
 comment on table hrm.payment_batches is 'Requirements: PAY-23, PAY-24. Source: hrm-pay.yaml.';
 comment on column hrm.payment_batches.pay_run_id is 'fk hrm.pay_runs; null for a batch that releases held salaries';
@@ -18,4 +20,23 @@ comment on column hrm.payment_batches.validated_at is 'when the last validation 
 comment on column hrm.payment_batches.validation is 'the findings of the last validation: code, line number and count, never an amount or an account (S1.40a)';
 comment on column hrm.payment_batches.downloaded_at is 'first download of the file (S1.40a, FR-HRM-PAY-23)';
 comment on column hrm.payment_batches.downloaded_by is 'who downloaded the file first (S1.40a)';
-comment on column hrm.payment_batches.confirmations is 'payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635)';
+comment on column hrm.payment_batches.confirmations is 'payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635); an entry with source reply is about a file of the bank: {at, by, source, checksum, lines, alone}';
+comment on table hrm.payment_lines is 'Requirements: PAY-23, PAY-25. Rule (implemented in S1.40a): deferred: sum of active lines per result equals pay_results.net Source: hrm-pay.yaml.';
+comment on column hrm.payment_lines.batch_id is 'fk hrm.payment_batches';
+comment on column hrm.payment_lines.batch_status is 'copy of batch status for the partial unique key';
+comment on column hrm.payment_lines.result_id is 'fk hrm.pay_results';
+comment on column hrm.payment_lines.source_run_id is 'fk hrm.pay_runs; run of the result being paid (differs from batch run for released holds)';
+comment on column hrm.payment_lines.bank_account_id is 'fk hrm.employee_bank_accounts';
+comment on column hrm.payment_lines.iban_hmac is 'snapshot';
+comment on column hrm.payment_lines.iban is 'snapshot';
+comment on column hrm.payment_lines.account_number is 'snapshot';
+comment on column hrm.payment_lines.account_title is 'snapshot';
+comment on column hrm.payment_lines.bank_id is 'fk ref.banks; snapshot at generation';
+comment on column hrm.payment_lines.reissued_in_line_id is 'fk hrm.payment_lines';
+comment on column hrm.payment_lines.line_no is 'position in the batch, from 1; the payment reference is the batch number and this (S1.40a)';
+comment on column hrm.payment_lines.payment_reference is 'the reference the bank file carries and the reply file returns, unique in the company (S1.40a, FR-HRM-PAY-25)';
+comment on column hrm.payment_lines.payment_mode is 'snapshot of the instruction''s mode (S1.40a)';
+comment on column hrm.payment_lines.status_at is 'when the status last changed (paid, failed, issued) (S1.40a)';
+comment on column hrm.payment_lines.status_by is 'who set it: the user who imported the reply or marked it, (S1.40a)';
+comment on column hrm.payment_lines.value_date is 'date the bank paid, from the reply (S1.40a)';
+comment on column hrm.payment_lines.split_note is 'how the amount came from the split: percent, amount, remainder or capped (S1.40a)';

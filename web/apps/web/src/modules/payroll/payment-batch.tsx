@@ -10,7 +10,7 @@ import { ApiProblem } from '../../api/client';
 import { accountOptions } from './payment-accounts';
 import { paymentsApi, type BatchDetail, type BatchSummary, type DownloadAnswer, type ValidationResult } from '../../api/payments';
 import { useShell } from '../../shell/context';
-import { ConfirmPart, PayAgain } from './payment-again';
+import { ConfirmPart, PayAgain, RepliesAlone } from './payment-again';
 import { LinesPart, ReplyPart } from './payment-parts';
 import { BATCH_CHIP, FILE_MODES, isDenied, runPaymentsPath, useAmount, useCodeText, useRefusal, useWhen } from './payments-support';
 import './payments-messages';
@@ -118,7 +118,8 @@ function Batch({ data, onMore }: { data: BatchDetail; onMore: () => void }) {
       </section>
       {validation && <ValidationPart result={validation} />}
       <LinesPart data={data} onChanged={refresh} onMore={onMore} />
-      <ReplyPart batch={batch} onChanged={refresh} />
+      <ReplyPart batch={batch} answer={data.confirm?.answer} onChanged={refresh} />
+      <RepliesAlone data={data} />
       <ConfirmPart data={data} onChanged={refresh} />
       <PayAgain data={data} onChanged={refresh} />
       {cancelling && <CancelDialog batch={batch} onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); toast.success(t('payx.cancel.done')); await refresh(); }} />}

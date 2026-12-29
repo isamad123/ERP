@@ -54,6 +54,7 @@ internal sealed class PaymentStatusService(
     public const string ReferenceRequired = "errors.hrm.payment.reference_required";
     public const string UnknownLines = "errors.hrm.payment.unknown_lines";
     public const string SameAccount = "errors.hrm.payment.same_account";
+    public const string ReplyByMaker = "errors.hrm.payment.reply_by_maker";
     private const int MaxReference = 100;
     private const int MaxReason = 500;
     public const int MaxReplyBytes = 5 * 1024 * 1024;
@@ -96,6 +97,12 @@ internal sealed class PaymentStatusService(
         if (batch.Status is not ("downloaded" or "partially_paid"))
         {
             return PeopleResult.Conflict(BatchNotOpen, new Dictionary<string, object?> { ["status"] = batch.Status });
+        }
+
+        var answer = await PaymentBatchService.ConfirmAnswerAsync(roles, batch, user, now, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false); // review point R-3796
+        if (answer == PaymentConfirmations.SomebodyElse)
+        {
+            return PeopleResult.Conflict(ReplyByMaker);
         }
 
         var lines = await db.Set<PaymentLine>().Where(l => l.BatchId == batchId).ToDictionaryAsync(l => l.PaymentReference!, StringComparer.Ordinal, cancellationToken).ConfigureAwait(false);
@@ -174,11 +181,33 @@ internal sealed class PaymentStatusService(
             files.Revoke(batchId);
         }
 
+        var alone = answer == PaymentConfirmations.Alone && paid + failed > 0;
+        if (alone)
+        {
+            Keep(batch, new { at = now, by = user, source = PaymentConfirmations.Reply, checksum, lines = paid + failed, alone }, now, user);
+        }
+
         db.Add(PaymentBatchService.Event(PaymentEvents.ReplyImported, batch, new { batchId, batchNo = batch.BatchNo, checksum, rows = rows.Count, paid, failed, unknown = unknown.Count, by = user }, now, user));
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (alone)
+        {
+            await audit.RecordAsync("hrm.payment_batch.confirmed", "hrm.payment_batch", batchId, new
+            {
+                kind = "override", permission = PaymentPermissions.StatusImport, batch_no = batch.BatchNo, pay_run_id = batch.PayRunId, made_by = batch.CreatedBy, source = PaymentConfirmations.Reply, checksum, paid, failed,
+            }, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+        }
+
         var runPaid = await AfterChangeAsync(batch, now, user, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { batchId, checksum, rows = rows.Count, paid, failed, unchanged, unknown, rejected, batchStatus = batch.Status, runPaid });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { batchId, checksum, rows = rows.Count, paid, failed, unchanged, unknown, rejected, batchStatus = batch.Status, runPaid, alone });
+    }
+
+    /// <summary>Adds an entry to what is kept with the batch about who answered for its payments.</summary>
+    private static void Keep(PaymentBatch batch, object entry, DateTimeOffset now, Guid user)
+    {
+        List<object> kept = [.. batch.Confirmations?.RootElement.EnumerateArray().Select(e => (object)e) ?? [], entry];
+        batch.Confirmations = JsonSerializer.SerializeToDocument(kept, JsonSerializerOptions.Web);
+        EmploymentApplier.Bump(batch, now, user);
     }
 
     // ================================================================== cheque and cash by hand (Q4)
@@ -310,10 +339,7 @@ internal sealed class PaymentStatusService(
         }
 
         var alone = answer == PaymentConfirmations.Alone;
-        var kept = batch.Confirmations?.RootElement.EnumerateArray().Select(e => (object)e).ToList() ?? [];
-        kept.Add(new { at = now, by = user, valueDate = request.ValueDate, reference, reason, lines = confirmed.Count, alone });
-        batch.Confirmations = JsonSerializer.SerializeToDocument(kept, JsonSerializerOptions.Web);
-        EmploymentApplier.Bump(batch, now, user);
+        Keep(batch, new { at = now, by = user, valueDate = request.ValueDate, reference, reason, lines = confirmed.Count, alone }, now, user);
         db.Add(PaymentBatchService.Event(PaymentEvents.BatchConfirmed, batch, new { batchId, batchNo = batch.BatchNo, payRunId = batch.PayRunId, lines = confirmed.Count, alone, by = user }, now, user));
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await audit.RecordAsync("hrm.payment_batch.confirmed", "hrm.payment_batch", batchId, new
@@ -440,17 +466,14 @@ internal sealed class PaymentStatusService(
 
         var plan = new List<(PaymentLine Old, PayResult Result, EmployeeBankAccount Account)>();
         var same = new List<PaymentLine>();
+        var without = new List<PaymentLine>();
         foreach (var line in failed)
         {
             var account = accounts[refused[line.Id].Id];
             if (account is null)
             {
-                if (request.OnlyCorrected == true)
-                {
-                    continue;
-                }
-
-                return PeopleResult.Conflict(NoCurrentAccount, new Dictionary<string, object?> { ["lineId"] = line.Id });
+                without.Add(line); // it goes on waiting until there is one
+                continue;
             }
 
             if (PaymentsOwed.SameAccount(refused[line.Id], account, enc))
@@ -465,15 +488,17 @@ internal sealed class PaymentStatusService(
             plan.Add((line, results[line.ResultId], account));
         }
 
-        // The bank refused this very account: it is not asked again without somebody saying why the account is right after all (G23, R-3633).
-        if (plan.Count == 0 || (same.Count > 0 && request.OnlyCorrected != true && string.IsNullOrEmpty(sameReason)))
+        // The bank refused this very account: it is not asked again without somebody saying why the account is right after all (G23, R-3633). Nobody without an account is left out in silence either: the
+        // people are named, and the corrected ones can go first (review G23 R-3799).
+        if (plan.Count == 0 || (request.OnlyCorrected != true && (without.Count > 0 || (same.Count > 0 && string.IsNullOrEmpty(sameReason)))))
         {
-            var people = same.Select(l => results[l.ResultId].EmploymentId).ToList();
+            var named = without.Count > 0 && (request.OnlyCorrected != true || same.Count == 0) ? without : same;
+            var people = named.Select(l => results[l.ResultId].EmploymentId).ToList();
             var numbers = await db.Set<Employment>().AsNoTracking().Where(e => people.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
-            return PeopleResult.Conflict(same.Count == 0 ? NoCurrentAccount : SameAccount, new Dictionary<string, object?>
+            return PeopleResult.Conflict(named == without ? NoCurrentAccount : SameAccount, new Dictionary<string, object?>
             {
-                ["count"] = same.Count, ["others"] = plan.Count(p => !same.Contains(p.Old)),
-                ["lines"] = same.Select(l => new { lineNo = l.LineNo, employeeNo = numbers.GetValueOrDefault(results[l.ResultId].EmploymentId) }).ToList(),
+                ["count"] = named.Count, ["others"] = plan.Count(p => !same.Contains(p.Old)),
+                ["lines"] = named.Select(l => new { lineNo = l.LineNo, employeeNo = numbers.GetValueOrDefault(results[l.ResultId].EmploymentId) }).ToList(),
             });
         }
 
@@ -523,7 +548,7 @@ internal sealed class PaymentStatusService(
             foreach (var p in group)
             {
                 n++;
-                var fresh = PaymentBatchService.NewLine(batch, n, p.Result, p.Account, p.Old.Amount, "reissued", enc, now, user);
+                var fresh = PaymentBatchService.NewLine(batch, n, p.Result, p.Account, p.Old.Amount, PaymentSplitRules.PaidAgain, enc, now, user);
                 newLines.Add((p.Old, fresh));
             }
         }

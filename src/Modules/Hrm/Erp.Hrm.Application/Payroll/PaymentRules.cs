@@ -1,4 +1,5 @@
 using System.Globalization;
+using Erp.BuildingBlocks.Domain.Texts;
 using Erp.Hrm.Application.Employments;
 
 namespace Erp.Hrm.Application.Payroll;
@@ -26,6 +27,9 @@ public static class PaymentSplitRules
     public const string NoInstruction = "no_instruction";
     public const string NoPayableNet = "no_payable_net";
     public const string NoRemainderAccount = "no_remainder_account";
+
+    /// <summary>The note of a line that pays a refused one again.</summary>
+    public const string PaidAgain = "reissued";
 
     public static SplitPlan Plan(decimal net, int decimals, IReadOnlyCollection<SplitAccount> accounts)
     {
@@ -109,6 +113,16 @@ public static class PaymentChecks
     public const string RunNotFinalized = "run_not_finalized";
     public const string TemplateMissing = "template_missing";
     public const string AccountMissingCompany = "company_account_missing";
+
+    /// <summary>A name or a number of the line does not fit into the file's layout (review point R-3795).</summary>
+    public const string TextUnfit = "text_unfit";
+
+    /// <summary>The same for the company's own account.</summary>
+    public const string CompanyTextUnfit = "company_text_unfit";
+
+    /// <summary>Whether a printed value fits where the layout prints it: one line, none of the signs that divide the fields there, not wider than its column.</summary>
+    public static bool Fits(string? value, string signs, int? width) =>
+        string.IsNullOrEmpty(value) || (OneLineText.Holds(value) && value.AsSpan().IndexOfAny(signs) < 0 && (width is null || value.Length <= width));
 
     public static IReadOnlyList<PaymentFinding> Lines(IReadOnlyList<PaymentLineFacts> lines, PaymentTemplateNeeds needs, decimal batchTotal)
     {
@@ -223,7 +237,7 @@ public static class PaymentTargets
     private static string Squeezed(string? text) => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
 
-/// <summary>Payments confirmed as made without a file of the bank (G23, R-3635, R-3636; FR-HRM-PAY-25, FR-XM-32).</summary>
+/// <summary>Who may say that the bank made the payments of a batch, with or without a file of the bank (G23, R-3635, R-3636, review point R-3796; FR-HRM-PAY-25, FR-XM-32).</summary>
 public static class PaymentConfirmations
 {
     /// <summary>The caller may confirm.</summary>
@@ -237,6 +251,9 @@ public static class PaymentConfirmations
 
     /// <summary>The answers a page can get, for its texts.</summary>
     public static IReadOnlyList<string> All { get; } = [Yes, Alone, SomebodyElse];
+
+    /// <summary>The source of a kept entry that came from a file of the bank; an entry without a source says that the bank sent none.</summary>
+    public const string Reply = "reply";
 
     public static string Decide(Guid maker, Guid caller, bool anybodyElse) => maker != caller ? Yes : anybodyElse ? SomebodyElse : Alone;
 

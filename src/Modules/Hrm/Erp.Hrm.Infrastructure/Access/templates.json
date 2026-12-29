@@ -373,7 +373,7 @@
    },
    "outputFormat": "csv",
    "replaces": ["c42f6de5d8cfebc2b808011602939aeb450dbaa0e2f3810309356758b25856f9"],
-   "body": "reference,employee_no,account_title,iban,account_number,amount,currency\n{{ for line in lines }}{{ line.reference }},{{ line.employee_no }},{{ line.account_title }},{{ line.iban_if_any }},{{ line.account_number_if_any }},{{ line.amount | math.format \"0.00\" }},{{ batch.currency }}\n{{ end }}"
+   "body": "reference,employee_no,account_title,iban,account_number,amount,currency\n{{ for line in lines }}{{ line.reference }},{{ line.employee_no }},{{ line.account_title | csv }},{{ line.iban_if_any }},{{ line.account_number_if_any }},{{ line.amount | math.format \"0.00\" }},{{ batch.currency }}\n{{ end }}"
   },
   {
    "code": "payslip",

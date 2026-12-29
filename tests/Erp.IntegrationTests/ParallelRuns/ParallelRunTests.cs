@@ -108,6 +108,9 @@ public sealed class ParallelRunTests(TenancyFixture fx) : IAsyncLifetime
         async Task AcceptAsync(bool accepted, params Guid[] ids) =>
             Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Importer, $"{ParallelRig.Runs}/{id}/accept", new { differenceIds = ids, reason = "legacy error", accepted }, Ct)).Status);
 
+        // R-3802: whoever may not see salaries gets the counts and no amount, for the accepted ones too.
+        var blind = await r.PersonAsync(ParallelRig.ManageRights, "none");
+
         // Three differences without an explanation: no request is made, and the answer says how many.
         var early = await _h.PostAsync(r.Reviewer, $"{ParallelRig.Runs}/{id}/signoff-request", null, Ct);
         Assert.Equal(HttpStatusCode.Conflict, early.Status);
@@ -121,6 +124,9 @@ public sealed class ParallelRunTests(TenancyFixture fx) : IAsyncLifetime
         var head = (await ReportAsync(r.Importer)).GetProperty("head");
         Assert.Equal((1, 0, 1, 1), (head.GetProperty("matching").GetInt32(), head.GetProperty("withinTolerance").GetInt32(), head.GetProperty("accepted").GetInt32(), head.GetProperty("differing").GetInt32()));
         Assert.Equal((2, -500m, 0.3333m), (head.GetProperty("acceptedRows").GetInt32(), head.GetProperty("acceptedNetDifference").GetDecimal(), head.GetProperty("matchingFraction").GetDecimal()));
+        var counts = (await ReportAsync(blind)).GetProperty("head");
+        Assert.Equal(2, counts.GetProperty("acceptedRows").GetInt32());
+        Assert.False(counts.TryGetProperty("acceptedNetDifference", out var hidden) && hidden.ValueKind != JsonValueKind.Null, counts.ToString());
         Assert.Equal(1, (await _h.PostAsync(r.Reviewer, $"{ParallelRig.Runs}/{id}/signoff-request", null, Ct)).Json.GetProperty("count").GetInt32());
 
         // Everything is explained: the request goes out and tells the approver the honest share and the number accepted.
@@ -136,8 +142,29 @@ public sealed class ParallelRunTests(TenancyFixture fx) : IAsyncLifetime
         await AcceptAsync(false, ghost);
         var refused = await _h.PostAsync(r.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct);
         Assert.False(refused.Status == HttpStatusCode.OK, refused.Body);
-        Assert.Contains("errors.hrm.parallel.unexplained", refused.Body, StringComparison.Ordinal);
+        Assert.Contains("errors.hrm.parallel.unexplained_now", refused.Body, StringComparison.Ordinal); // a text without a number: the approvals page shows none (review R-3800)
         Assert.Equal("compared", await _h.ScalarAsync<string>("select status from hrm.parallel_runs where id = $1", Ct, id));
+        await AcceptAsync(true, ghost);
+
+        // R-3804: an acceptance is taken back while the approval is being given: it waits for whoever holds the comparison.
+        await using (var approval = await _h.OwnerAsync(null, Ct))
+        {
+            await using var tx = await approval.BeginTransactionAsync(Ct);
+            await using (var hold = new Npgsql.NpgsqlCommand("select pg_backend_pid() from hrm.parallel_runs where id = $1 for update", approval, tx) { Parameters = { new() { Value = id } } })
+            {
+                var holder = (int)(await hold.ExecuteScalarAsync(Ct))!;
+                var back = _h.PostAsync(r.Importer, $"{ParallelRig.Runs}/{id}/accept", new { differenceIds = new[] { ghost }, accepted = false }, Ct);
+                for (var i = 0; await _h.ScalarAsync<long>("select count(*) from pg_stat_activity where $1 = any(pg_blocking_pids(pid))", Ct, holder) == 0; i++)
+                {
+                    Assert.True(i < 200 && !back.IsCompleted, "taking an acceptance back does not wait for the approval");
+                    await Task.Delay(50, Ct);
+                }
+
+                await tx.RollbackAsync(Ct);
+                Assert.Equal(HttpStatusCode.OK, (await back).Status);
+            }
+        }
+
         await AcceptAsync(true, ghost);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct)).Status);
         Assert.Equal("1|2|3|0.3333", await _h.ScalarAsync<string>("select (summary #>> '{head,matching}') || '|' || (summary #>> '{head,accepted}') || '|' || (summary #>> '{head,acceptedRows}') || '|' || (summary #>> '{head,matchingFraction}') from hrm.parallel_runs where id = $1", Ct, id));

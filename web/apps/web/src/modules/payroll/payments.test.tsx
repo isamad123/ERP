@@ -14,6 +14,8 @@ import PaymentBatchPage from './payment-batch';
 import FailedPaymentsPage from './payments-failed';
 import REAL_BATCH from '../../../../../../tests/WebAnswers/payment-batch.json';
 import REAL_FAILED from '../../../../../../tests/WebAnswers/payment-failed.json';
+import REPLY_ALONE from '../../../../../../tests/WebAnswers/payment-batch-reply-alone.json';
+import NO_ACCOUNT from '../../../../../../tests/WebAnswers/payment-no-account.json';
 import SAME_ACCOUNT from '../../../../../../tests/WebAnswers/payment-same-account.json';
 
 const problem = (status: number, title: string, extra: Record<string, unknown> = {}) => new Response(JSON.stringify({ title, status, ...extra }), { status, headers: { 'Content-Type': 'application/problem+json' } });
@@ -309,6 +311,36 @@ describe('G23 what a batch still needs from a person', () => {
     expect(reissues().at(-1)).toEqual({ onlyCorrected: true });
   });
 
+  it('G23_R_3799 names whoever has no account at all and still offers to pay the corrected ones, from a real answer of the server', async () => {
+    let answers = 0;
+    batchPage({ ...DETAIL({ status: 'partially_paid' }, [LINE({ status: 'failed' })]), payAgain: 2 }, ALL, (method, url) => (method === 'POST' && url.endsWith('/reissue')
+      ? (answers++ === 0 ? new Response(JSON.stringify(NO_ACCOUNT), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }) : json({ items: [BATCH({ id: 'b9', batchNo: 'PB-0009' })], reissued: [] })) : undefined));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay failed lines again' }));
+    expect(await screen.findByText(/There is no payment account in force to pay to/)).toBeTruthy();
+    expect(screen.getByText('Line 2: employee EMP-00002')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pay again to the same account' })).toBeNull(); // no reason helps where there is no account
+    expect(screen.queryByRole('textbox', { name: 'Why the account is right after all' })).toBeNull();
+    await userEvent.click(button('Pay only the corrected ones (1)'));
+    await screen.findByRole('link', { name: 'Open the new batch PB-0009' });
+    expect(posts().filter((c) => c.url.endsWith('/reissue')).at(-1)?.body).toEqual({ onlyCorrected: true });
+  });
+
+  it('G23_R_3796 says who loads the reply, and shows one that was loaded alone, from a real answer of the server', async () => {
+    batchPage({ ...DETAIL({ status: 'downloaded' }), confirm: { answer: 'somebody_else', waiting: 1 } });
+    expect(await screen.findByText(/Somebody else loads the bank's reply/)).toBeTruthy();
+    expect(screen.queryByLabelText('Bank reply file')).toBeNull();
+    cleanup();
+    batchPage({ ...DETAIL({ status: 'downloaded' }), confirm: { answer: 'alone', waiting: 1 } });
+    expect(await screen.findByText(/nobody else may load the bank's reply/)).toBeTruthy();
+    expect(screen.getByLabelText('Bank reply file')).toBeTruthy();
+    cleanup();
+    batchPage(REPLY_ALONE);
+    const kept = await screen.findByRole('region', { name: "Bank's reply loaded by the person who made the batch" });
+    expect(within(kept).getByText(new RegExp(`${REPLY_ALONE.confirmations[0]!.byName}\\. Payments answered: 2\\.`))).toBeTruthy();
+    expect(within(kept).getByText('Done by one person alone.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Paid without a file from the bank' })).toBeNull();
+  });
+
   it('G23_B93 a repayment can be cancelled, and what a cancelled one was to pay is paid again from it', async () => {
     batchPage(DETAIL({ kind: 'repayment' }), ALL, (method, url) => (method === 'POST' && url.endsWith('/cancel') ? json({ cancelled: [] }) : undefined));
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel the batch' }));
@@ -357,7 +389,7 @@ describe('G23 what a batch still needs from a person', () => {
     cleanup();
     batchPage({ ...REAL_BATCH, confirmations: [{ ...REAL_BATCH.confirmations[0]!, alone: true }], confirm: { answer: 'alone', waiting: 3 } });
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm the payments' }));
-    expect(screen.getByText(/recorded as done by one person alone/)).toBeTruthy();
+    expect(within(screen.getByRole('dialog')).getByText(/recorded as done by one person alone/)).toBeTruthy();
     expect(screen.getByText('Done by one person alone.')).toBeTruthy();
     cleanup();
     batchPage({ ...REAL_BATCH, confirmations: [], confirm: null });

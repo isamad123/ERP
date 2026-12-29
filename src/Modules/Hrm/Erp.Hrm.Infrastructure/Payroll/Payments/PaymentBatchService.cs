@@ -38,6 +38,7 @@ internal sealed class PaymentBatchService(
     IAttachmentUploader uploader,
     ITemplateDocuments templates,
     PaymentFiles files,
+    PaymentBatchTemplateData fileData,
     IPayRunStages runStages,
     Erp.Kernel.Contracts.Identity.IRoleDirectory roles,
     Erp.Kernel.Contracts.Identity.IUserDirectory users) : IPaymentBatchService
@@ -435,9 +436,9 @@ internal sealed class PaymentBatchService(
         return waiting == 0 ? null : new { answer = await ConfirmAnswerAsync(roles, batch, actor.UserId, clock.UtcNow, null, ct).ConfigureAwait(false), waiting };
     }
 
-    /// <summary>One of <see cref="PaymentConfirmations.All"/>: whoever made the batch confirms its payments only when no other active person holds the right for the company (R-3636).</summary>
+    /// <summary>One of <see cref="PaymentConfirmations.All"/>: whoever made the batch answers for its payments, with or without a file of the bank, only when no other active person can (R-3636, review point R-3796).</summary>
     internal static async Task<string> ConfirmAnswerAsync(Erp.Kernel.Contracts.Identity.IRoleDirectory roles, PaymentBatch batch, Guid caller, DateTimeOffset now, System.Data.Common.DbTransaction? tx, CancellationToken ct) =>
-        PaymentConfirmations.Decide(batch.CreatedBy, caller, batch.CreatedBy == caller && await roles.AnybodyElseHoldsAsync(PaymentPermissions.StatusImport, batch.CompanyId, caller, now, tx, ct).ConfigureAwait(false));
+        PaymentConfirmations.Decide(batch.CreatedBy, caller, batch.CreatedBy == caller && await roles.AnybodyElseHoldsAsync(PaymentPermissions.StatusImport, PaymentBatchAccess.Scope.Resource, batch.CompanyId, caller, now, tx, ct).ConfigureAwait(false));
 
     /// <summary>What was confirmed without a file of the bank, with the name of who did.</summary>
     private async Task<IReadOnlyList<Dictionary<string, object?>>> ConfirmationsAsync(PaymentBatch batch, CancellationToken ct)
@@ -508,22 +509,23 @@ internal sealed class PaymentBatchService(
 
     public async Task<PeopleResult> ValidateAsync(Guid batchId, CancellationToken cancellationToken)
     {
-        var (probe, refusal) = await BatchAsync(batchId, PaymentPermissions.BatchesCreate, cancellationToken).ConfigureAwait(false);
+        var (_, refusal) = await BatchAsync(batchId, PaymentPermissions.BatchesCreate, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
         }
 
-        if (probe!.Status is "cancelled" or "paid" || probe.DownloadedAt is not null)
+        var now = clock.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.payment_batches where id = {batchId} for update", cancellationToken).ConfigureAwait(false); // cancelled or downloaded meanwhile (review G23 R-3803)
+        var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
+        if (batch.Status is "cancelled" or "paid" || batch.DownloadedAt is not null)
         {
-            return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = probe.Status }); // the findings a file was made under are kept
+            return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = batch.Status }); // the findings a file was made under are kept
         }
 
-        var now = clock.UtcNow;
-        var found = await FindingsAsync(probe, cancellationToken).ConfigureAwait(false);
+        var found = await FindingsAsync(batch, cancellationToken).ConfigureAwait(false);
         var blocking = found.Count(f => f.Blocking);
-        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
         batch.Validation = JsonSerializer.SerializeToDocument(new
         {
             at = now, blocking, warnings = found.Count - blocking,
@@ -570,7 +572,8 @@ internal sealed class PaymentBatchService(
             }
         }
 
-        var facts = rows.Select(l => new PaymentLineFacts(l.LineNo ?? 0, l.ResultId, l.Amount, l.PaymentMode ?? batch.PaymentMode, l.BankId, Plain(l.Iban, IbanPurpose), Plain(l.AccountNumber, NumberPurpose), l.PaymentReference, l.BankAccountId)).ToList();
+        var facts = rows.Select(l => new PaymentLineFacts(l.LineNo ?? 0, l.ResultId, l.Amount, l.PaymentMode ?? batch.PaymentMode, l.BankId, Plain(l.Iban, IbanPurpose), Plain(l.AccountNumber, NumberPurpose), l.PaymentReference,
+            l.SplitNote == PaymentSplitRules.PaidAgain ? null : l.BankAccountId)).ToList(); // a refused part of a split salary may go to the account that takes the rest (review G23 R-3798)
         var needs = PaymentTemplateNeeds.None;
         if (batch.PaymentMode is "bank_transfer" or "mobile_wallet")
         {
@@ -581,16 +584,18 @@ internal sealed class PaymentBatchService(
             else
             {
                 IReadOnlyList<string>? used;
+                IReadOnlyList<TemplateFieldLimit>? limits = null;
                 try
                 {
                     used = await templates.UsedFieldsAsync(template, ct).ConfigureAwait(false);
+                    limits = await templates.FieldLimitsAsync(template, ct).ConfigureAwait(false);
                 }
                 catch (TemplateDocumentException)
                 {
                     used = null; // the caller may not read templates: the batch cannot be checked against its layout, so it is not ready
                 }
 
-                if (used is null)
+                if (used is null || limits is null)
                 {
                     found.Add(new PaymentFinding(PaymentChecks.TemplateMissing, null, true));
                 }
@@ -612,6 +617,11 @@ internal sealed class PaymentBatchService(
                             found.Add(new PaymentFinding(PaymentChecks.AccountMissingCompany, null, true));
                         }
                     }
+
+                    // What people typed must fit where the layout prints it (review point R-3795).
+                    var fit = limits.ToDictionary(l => l.Path, StringComparer.Ordinal);
+                    found.AddRange((await fileData.TypedTextsAsync(batch.Id, [.. fit.Keys], ct).ConfigureAwait(false)).Where(x => !PaymentChecks.Fits(x.Value, fit[x.Path].Characters, fit[x.Path].MaxLength))
+                        .Select(x => x.LineNo).Distinct().Order().Select(no => new PaymentFinding(no is null ? PaymentChecks.CompanyTextUnfit : PaymentChecks.TextUnfit, no, true)));
                 }
             }
         }

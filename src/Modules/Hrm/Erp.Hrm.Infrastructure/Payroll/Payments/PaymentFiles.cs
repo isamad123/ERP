@@ -144,6 +144,33 @@ internal sealed class PaymentBatchTemplateData(HrmDbContext db, IFieldEncryptorP
             return null; // the bank file is made only by the payment service's download, which validates, records who and when and applies the data scope (review S1.40a M2)
         }
 
+        return await ReadAsync(ownerId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The names and numbers of a batch the layout prints that people typed, as the file would hold them (review point R-3795): for the check of the batch only, never answered or logged.</summary>
+    internal async Task<IReadOnlyList<(string Path, int? LineNo, string? Value)>> TypedTextsAsync(Guid batchId, IReadOnlyCollection<string> printed, CancellationToken ct)
+    {
+        var values = (await ReadAsync(batchId, ct).ConfigureAwait(false))?.Values;
+        var typed = printed.Where(p => Array.Exists(Typed, t => p.EndsWith(t, StringComparison.Ordinal))).ToList();
+        if (values is null || typed.Count == 0)
+        {
+            return [];
+        }
+
+        var company = (Dictionary<string, object?>)values["company"]!;
+        var lines = ((List<object?>)values["lines"]!).Cast<Dictionary<string, object?>>().ToList();
+        return
+        [
+            .. typed.Where(p => p.StartsWith("company.", StringComparison.Ordinal)).Select(p => (p, (int?)null, company[p["company.".Length..]] as string)),
+            .. typed.Where(p => p.StartsWith("lines[].", StringComparison.Ordinal)).SelectMany(p => lines.Select(l => (p, (int?)l["no"], l[p["lines[].".Length..]] as string))),
+        ];
+    }
+
+    /// <summary>The fields whose text somebody types; the references, amounts and dates are the system's own.</summary>
+    private static readonly string[] Typed = [".account_title", ".account_number", ".account_number_if_any", ".iban", ".iban_if_any", ".bank_code", ".bank_name", ".employee_no"];
+
+    private async Task<TemplateData?> ReadAsync(Guid ownerId, CancellationToken cancellationToken)
+    {
         var batch = await db.Set<PaymentBatch>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == ownerId, cancellationToken).ConfigureAwait(false);
         if (batch is null)
         {

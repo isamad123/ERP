@@ -17,7 +17,7 @@ namespace Erp.IntegrationTests.Payments;
 /// </summary>
 [Collection(TenancyGroup.Name)]
 [Trait("Requirement", "FR-HRM-PAY-25")]
-public sealed class PaymentAgainTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PaymentAgainTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Api = "/api/hrm/payment-batches/";
 
@@ -384,7 +384,7 @@ public sealed class PaymentAgainTests(TenancyFixture fx) : IAsyncLifetime
     private async Task<JsonElement> ReplyAsync(PaymentRig p, Guid batch, params (int Line, string Status)[] rows)
     {
         var references = await _h.ScalarAsync<string[]>("select array_agg(payment_reference order by line_no) from hrm.payment_lines where batch_id = $1", Ct, batch);
-        var answer = await _h.PostAsync(p.Officer, Api + batch + "/status-import",
+        var answer = await _h.PostAsync(p.Colleague, Api + batch + "/status-import",
             new { content = "reference,status,bank_reference,reason,date\n" + string.Concat(rows.Select(r => $"{references[r.Line - 1]},{r.Status},,{(r.Status == "failed" ? "Account closed" : string.Empty)},\n")) }, Ct);
         Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
         return answer.Json;

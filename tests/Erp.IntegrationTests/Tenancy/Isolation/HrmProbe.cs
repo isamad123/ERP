@@ -2243,10 +2243,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         }
 
         markers.AddRange([batch.ToString(), line.ToString(), reference]);
+        var downloadedOn = default(DateOnly);
         if (stage is "downloaded" or "failed")
         {
             var downloaded = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/payment-batches/{batch}/download", null, hints: false, ct);
             Assert.True(downloaded.Status == HttpStatusCode.OK, downloaded.Body);
+            downloadedOn = await MadeByAnotherAsync(batch, ct);
         }
 
         if (stage == "failed")
@@ -2263,7 +2265,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
         return stage switch
         {
-            "downloaded" when pattern.EndsWith("/confirm", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/confirm", Json(new { valueDate = Iso(await MadeByAnotherAsync(batch, ct)), reference = "Probe statement", reason = "probe" }), markers),
+            "downloaded" when pattern.EndsWith("/confirm", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/confirm", Json(new { valueDate = Iso(downloadedOn), reference = "Probe statement", reason = "probe" }), markers),
             "downloaded" => ($"/api/hrm/payment-batches/{batch}/status-import", Json(new { content = $"reference,status\n{reference},paid\n" }), markers),
             "failed" => ($"/api/hrm/payment-batches/{batch}/reissue", Json(new { sameAccountReason = "probe" }), markers),
             "cheque" => ($"/api/hrm/payment-lines/{line}/mark", Json(new { status = "issued", reference = "CHQ-1" }), markers),
@@ -2275,7 +2277,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         };
     }
 
-    /// <summary>G23: the batch as if somebody else had made it (whoever made a batch does not confirm its payments), and the day its file was downloaded, which is the value date.</summary>
+    /// <summary>G23: the batch as if somebody else had made it (whoever made a batch does not answer for its payments), and the day its file was downloaded, which is the value date.</summary>
     private async Task<DateOnly> MadeByAnotherAsync(Guid batch, CancellationToken ct)
     {
         await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);

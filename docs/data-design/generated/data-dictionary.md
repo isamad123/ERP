@@ -8277,7 +8277,7 @@ Requirements: PAY-23, PAY-24. Source: hrm-pay.yaml.
 | downloaded_by | uuid | yes |  | who downloaded the file first (S1.40a) |
 | cancelled_at | timestamp with time zone | yes |  |  |
 | cancel_reason | text | yes |  |  |
-| confirmations | jsonb | yes |  | payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635) |
+| confirmations | jsonb | yes |  | payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635); an entry with source reply is about a file of the bank: {at, by, source, checksum, lines, alone} |
 
 Constraints:
 
@@ -8367,7 +8367,7 @@ Indexes:
 - `ix_payment_lines_company_id_source_run_id` CREATE INDEX ix_payment_lines_company_id_source_run_id ON hrm.payment_lines USING btree (company_id, source_run_id)
 - `ix_payment_lines_result_id` CREATE INDEX ix_payment_lines_result_id ON hrm.payment_lines USING btree (result_id)
 - `uq_payment_lines_company_id_payment_reference` CREATE UNIQUE INDEX uq_payment_lines_company_id_payment_reference ON hrm.payment_lines USING btree (company_id, payment_reference) NULLS NOT DISTINCT WHERE (payment_reference IS NOT NULL)
-- `uq_payment_lines_result_id_bank_account_id` CREATE UNIQUE INDEX uq_payment_lines_result_id_bank_account_id ON hrm.payment_lines USING btree (result_id, bank_account_id) NULLS NOT DISTINCT WHERE ((status <> ALL (ARRAY['failed'::text, 'reissued'::text])) AND (batch_status <> 'cancelled'::text))
+- `uq_payment_lines_result_id_bank_account_id` CREATE UNIQUE INDEX uq_payment_lines_result_id_bank_account_id ON hrm.payment_lines USING btree (result_id, bank_account_id) NULLS NOT DISTINCT WHERE ((status <> ALL (ARRAY['failed'::text, 'reissued'::text])) AND (batch_status <> 'cancelled'::text) AND (split_note IS DISTINCT FROM 'reissued'::text))
 
 Triggers:
 

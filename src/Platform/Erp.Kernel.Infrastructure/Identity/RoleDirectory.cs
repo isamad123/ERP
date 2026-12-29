@@ -33,7 +33,12 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
                 where gr.valid_from <= $4 and (gr.valid_to is null or gr.valid_to > $4) and (gr.company_id is null or gr.company_id = $2)
             ) h join iam.roles r on r.id = h.role_id and r.is_active and not r.is_deleted
             join iam.role_permissions rp on rp.role_id = r.id
-            join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = $1)
+            join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = $1
+            join lateral (
+                select s.kind, s.definition from iam.role_data_scopes rs join iam.data_scopes s on s.id = rs.data_scope_id and s.is_active
+                where rs.role_id = r.id and rs.resource_type in ($6, '*') order by rs.resource_type = '*' limit 1
+            ) reach on not jsonb_path_exists(reach.definition, '$.conditions[*]')
+                and (reach.kind = 'all' or (reach.kind = 'companies' and reach.definition -> 'company_ids' ? $2::text)))
         limit 1
         """;
 
@@ -50,9 +55,9 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
     public async Task<IReadOnlyList<Guid>> HoldersAsync(Guid roleId, Guid companyId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
         await ReadAsync(HoldersSql, r => r.GetGuid(0), transaction, cancellationToken, roleId, companyId, at, await TodayAsync(at, transaction, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
-    public async Task<bool> AnybodyElseHoldsAsync(string permission, Guid companyId, Guid exceptUserId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
+    public async Task<bool> AnybodyElseHoldsAsync(string permission, string resource, Guid companyId, Guid exceptUserId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
         (await ReadAsync(AnybodyElseSql, r => r.GetGuid(0), transaction, cancellationToken, permission, companyId, exceptUserId, DateOnly.FromDateTime(at.UtcDateTime),
-            await TodayAsync(at, transaction, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false)).Count > 0;
+            await TodayAsync(at, transaction, cancellationToken).ConfigureAwait(false), resource).ConfigureAwait(false)).Count > 0;
 
     private async Task<DateOnly> TodayAsync(DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken)
     {

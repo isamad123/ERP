@@ -47,7 +47,7 @@ internal sealed class ParallelSignoffHandler(IServiceProvider services, IClock c
         var head = ParallelRules.Summarize([.. rows.Select(r => ((Guid?)r.EmploymentId, (string?)r.EmployeeKey, r.Class, r.Accepted, r.IsNet, r.Difference))]);
         if (!ParallelRules.MaySignOff(head))
         {
-            throw new WorkflowException(ParallelRunService.Unexplained, [head.Unexplained.ToString(System.Globalization.CultureInfo.InvariantCulture)]); // an acceptance was taken back, or it was compared again, while the request waited (R-3638)
+            throw new WorkflowException(ParallelRunService.UnexplainedNow, [head.Unexplained.ToString(System.Globalization.CultureInfo.InvariantCulture)]); // an acceptance was taken back, or it was compared again, while the request waited (R-3638)
         }
 
         var now = clock.UtcNow;

@@ -585,7 +585,7 @@
     - [downloaded_by, uuid, opt, "who downloaded the file first (S1.40a)"]
     - [cancelled_at, ts, opt]
     - [cancel_reason, text, opt]
-    - [confirmations, json, opt, "payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635)"]
+    - [confirmations, json, opt, "payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635); an entry with source reply is about a file of the bank: {at, by, source, checksum, lines, alone}"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.40a (CR-094 S1.40a detail a): generated writes closed, the payment batch service writes; the amounts are salary data.
@@ -633,6 +633,8 @@
   added_in: {S1.40: [line_no, payment_reference, payment_mode, status_at, status_by, value_date, split_note]}
   enum_added_in: {S1.40: {status: [issued]}}
   uniques_added_in: {S1.40: [[company_id, payment_reference, "where payment_reference is not null"]]}
+  # G23 (review R-3798): a refused part of a split salary may be paid again to the account that takes the rest, beside that account's own part; the total stays bound to the net (deferred check).
+  uniques_replaced_in: {S1.40a-r1: [[result_id, bank_account_id, "where status not in ('failed','reissued') and batch_status <> 'cancelled' and split_note is distinct from 'reissued'"]]}
   api_actions: [read]
   field_view: [iban, account_number]
   reqs: [PAY-23, PAY-25]

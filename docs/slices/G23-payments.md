@@ -53,5 +53,12 @@ Builds on: S1.40a (payment batches, bank files, the bank's reply), S1.62a (the c
 - Two payroll people: the maker is refused, the other one confirms, the run is paid and its period can be closed. One payroll person alone: it works and stands in the security log.
 - The comparison of the gap list (one accepted difference of 9,900.60) says one accepted, and not 100 percent. The sign-off waits for the last unexplained difference.
 
+## After the review (R-3795 to R-3804)
+- Review points R-3795 and R-3796 are repaired.
+- A layout may print the company's own account beside "one of the two" (R-3797).
+- A refused part of a split salary goes to the account that takes the rest once its own was closed (R-3798): the unique key of `hrm.payment_lines` counts a payment made again apart (`uniques_replaced_in`, the same unmerged migration).
+- Somebody without an account is named and does not hold up the corrected ones (R-3799); the approver's text has no number (R-3800); a second person must reach the whole company (R-3801); six cases more are tested (R-3802); two locks (R-3803, R-3804).
+- A layout may write a value as one field of a comma separated file: `{{ line.account_title | csv }}`; the shipped example does.
+
 ## Not in this part
 Marking a refusal without a file; a proof file with a confirmation (the reference names it); the payment of released held salaries (S1.62b); warnings on the employees' accounts (G4).

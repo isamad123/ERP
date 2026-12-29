@@ -10029,7 +10029,7 @@ functions:
           for each row execute function hrm.tg_reference_checks_rules();
 
   # G23 (CR-251, R-3635, R-3636; FR-HRM-PAY-25, FR-XM-05, FR-XM-32): payments confirmed as made without a file of the bank. The list of a batch is only added to; every entry says who, when, the
-  # value date, the reference, the reason and how many lines; one by the person who made the batch says that it was done alone. Refused with constraint ck_payment_batch_confirmations.
+  # value date, the reference, the reason and how many lines (or, for a file of the bank, its checksum); one by the person who made the batch says that it was done alone. Refused with constraint ck_payment_batch_confirmations.
   - slice: S1.40a-r1
     name: hrm.tg_payment_batches_confirmed
     purpose: "The confirmations of a payment batch are only added to, each is complete, and one by the maker of the batch says that it was done alone; refused with constraint ck_payment_batch_confirmations (FR-HRM-PAY-25, FR-XM-05, FR-XM-32)."
@@ -10059,9 +10059,11 @@ functions:
                       raise exception 'payment batch %: a confirmation never changes (FR-XM-05)', new.id
                           using errcode = '23514', constraint = 'ck_payment_batch_confirmations';
                   end if;
-              elsif coalesce(v_entry ->> 'at', '') = '' or coalesce(v_entry ->> 'by', '') = '' or coalesce(v_entry ->> 'valueDate', '') = ''
-                    or btrim(coalesce(v_entry ->> 'reference', '')) = '' or btrim(coalesce(v_entry ->> 'reason', '')) = '' or coalesce((v_entry ->> 'lines')::integer, 0) < 1 then
-                  raise exception 'payment batch %: a confirmation says who, when, the date, the reference, the reason and how many lines', new.id
+              elsif coalesce(v_entry ->> 'at', '') = '' or coalesce(v_entry ->> 'by', '') = '' or coalesce((v_entry ->> 'lines')::integer, 0) < 1
+                    or (coalesce(v_entry ->> 'source', '') = 'reply' and coalesce(v_entry ->> 'checksum', '') = '')
+                    or (coalesce(v_entry ->> 'source', '') <> 'reply'
+                        and (coalesce(v_entry ->> 'valueDate', '') = '' or btrim(coalesce(v_entry ->> 'reference', '')) = '' or btrim(coalesce(v_entry ->> 'reason', '')) = '')) then
+                  raise exception 'payment batch %: a confirmation says who, when, how many lines, and the date, the reference and the reason or the file of the bank', new.id
                       using errcode = '23514', constraint = 'ck_payment_batch_confirmations';
               elsif (v_entry ->> 'by')::uuid = new.created_by and coalesce((v_entry ->> 'alone')::boolean, false) is not true then
                   raise exception 'payment batch %: whoever made the batch confirms its payments only when nobody else can (FR-XM-32)', new.id

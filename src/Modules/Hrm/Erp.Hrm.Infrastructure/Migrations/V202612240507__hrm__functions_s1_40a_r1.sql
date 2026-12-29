@@ -28,9 +28,11 @@ begin
                 raise exception 'payment batch %: a confirmation never changes (FR-XM-05)', new.id
                     using errcode = '23514', constraint = 'ck_payment_batch_confirmations';
             end if;
-        elsif coalesce(v_entry ->> 'at', '') = '' or coalesce(v_entry ->> 'by', '') = '' or coalesce(v_entry ->> 'valueDate', '') = ''
-              or btrim(coalesce(v_entry ->> 'reference', '')) = '' or btrim(coalesce(v_entry ->> 'reason', '')) = '' or coalesce((v_entry ->> 'lines')::integer, 0) < 1 then
-            raise exception 'payment batch %: a confirmation says who, when, the date, the reference, the reason and how many lines', new.id
+        elsif coalesce(v_entry ->> 'at', '') = '' or coalesce(v_entry ->> 'by', '') = '' or coalesce((v_entry ->> 'lines')::integer, 0) < 1
+              or (coalesce(v_entry ->> 'source', '') = 'reply' and coalesce(v_entry ->> 'checksum', '') = '')
+              or (coalesce(v_entry ->> 'source', '') <> 'reply'
+                  and (coalesce(v_entry ->> 'valueDate', '') = '' or btrim(coalesce(v_entry ->> 'reference', '')) = '' or btrim(coalesce(v_entry ->> 'reason', '')) = '')) then
+            raise exception 'payment batch %: a confirmation says who, when, how many lines, and the date, the reference and the reason or the file of the bank', new.id
                 using errcode = '23514', constraint = 'ck_payment_batch_confirmations';
         elsif (v_entry ->> 'by')::uuid = new.created_by and coalesce((v_entry ->> 'alone')::boolean, false) is not true then
             raise exception 'payment batch %: whoever made the batch confirms its payments only when nobody else can (FR-XM-32)', new.id

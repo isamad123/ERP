@@ -148,7 +148,7 @@ const readText = (file: File): Promise<string> => new Promise((resolve, reject) 
 });
 const words = (text: string) => text.split(',').map((w) => w.trim()).filter(Boolean);
 
-export function ReplyPart({ batch, onChanged }: { batch: BatchSummary; onChanged: () => Promise<unknown> }) {
+export function ReplyPart({ batch, answer, onChanged }: { batch: BatchSummary; answer: NonNullable<BatchDetail['confirm']>['answer'] | undefined; onChanged: () => Promise<unknown> }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const refusal = useRefusal();
@@ -190,9 +190,11 @@ export function ReplyPart({ batch, onChanged }: { batch: BatchSummary; onChanged
     <section aria-label={t('payx.reply.title')} className="erp-stack">
       <h2 className="erp-h3">{t('payx.reply.title')}</h2>
       {problem && <Banner tone="danger">{problem}</Banner>}
-      {open && (
+      {open && answer === 'somebody_else' && <p>{t('payx.reply.somebodyElse')}</p>}
+      {open && answer !== 'somebody_else' && (
         <div className="erp-stack">
           <p>{t('payx.reply.intro')}</p>
+          {answer === 'alone' && <Banner tone="warning">{t('payx.reply.alone')}</Banner>}
           <div className="erp-stack">
             <label htmlFor={fileId}><strong>{t('payx.reply.file')}</strong></label>
             <input id={fileId} type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" onChange={(e) => { void choose(e); }} />

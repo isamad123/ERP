@@ -30,17 +30,17 @@ export interface PaymentLine {
   accountTitle: string | null; bankId: string | null; accountNumber: string | null; iban: string | null; bankReference: string | null; failureReason: string | null;
   reissuedInReference: string | null; valueDate: string | null; statusAt: string | null; splitNote: string | null; amount?: number | null;
 }
-/** Payments said to be made without a file of the bank (G23): who said it, when, and what they know it from. */
-export interface Confirmation { at: string; by: string; byName: string | null; valueDate: string; reference: string; reason: string; lines: number; alone: boolean }
+/** Payments said to be made without a file of the bank (G23): who said it, when, and what they know it from. One with the source `reply` is a file of the bank loaded by the person who made the batch. */
+export type Confirmation = { at: string; by: string; byName: string | null; lines: number; alone: boolean } & ({ source?: undefined; valueDate: string; reference: string; reason: string } | { source: 'reply'; checksum: string });
 export interface BatchDetail {
   batch: BatchSummary; validation: ValidationResult | null; lines: PaymentLine[]; total: number;
   /** Payments of this batch that wait to be paid again. */
   payAgain: number;
-  /** Whether the person may say that the bank made the waiting payments; null when there is nothing to say or no right to. */
+  /** Whether the person may say, with or without a file of the bank, that it made the waiting payments; null when there is nothing to say or no right to. */
   confirm: { answer: 'yes' | 'alone' | 'somebody_else'; waiting: number } | null;
   confirmations: Confirmation[];
 }
-/** What the server says when a refused payment would go to the account the bank refused. */
+/** What the server says when a refused payment would go to the account the bank refused, or to none: the people, and how many others can be paid now. */
 export interface SameAccount { count: number; others: number; lines: { lineNo: number; employeeNo: string | null }[] }
 export interface DownloadAnswer { batchId: string; fileId: string; checksum: string; downloadedAt: string; downloadedBy: string; first: boolean }
 export interface ReplyMapping {

@@ -21,12 +21,13 @@ export function PayAgain({ data, onChanged }: Part) {
   const { can, writable } = useShell();
   const { numbers } = useLocaleSettings();
   const toast = useToast();
-  const [same, setSame] = useState<SameAccount | null>(null);
+  const [same, setSame] = useState<(SameAccount & { none: boolean }) | null>(null);
   const [reason, setReason] = useState('');
   const [made, setMade] = useState<BatchSummary[]>([]);
   const words = useAnswerWords(t('payx.error.generic'));
   const change = useChange((e) => {
-    setSame(e instanceof ApiProblem && e.key === 'errors.hrm.payment.same_account' ? (e.extensions as unknown as SameAccount) : null);
+    const none = e instanceof ApiProblem && e.key === 'errors.hrm.payment.no_current_account';
+    setSame(e instanceof ApiProblem && (none || e.key === 'errors.hrm.payment.same_account') && Array.isArray(e.extensions.lines) ? { ...(e.extensions as unknown as SameAccount), none } : null);
     return words(e);
   }, onChanged);
   const send = (body: { sameAccountReason?: string; onlyCorrected?: boolean }) => change.run(() => paymentsApi.reissue(data.batch.id, body), async (answer) => {
@@ -55,10 +56,10 @@ export function PayAgain({ data, onChanged }: Part) {
       )}
       {may && same && (
         <>
-          <TextAreaField label={t('payx.again.reason')} value={reason} onChange={setReason} maxLength={500} />
+          {!same.none && <TextAreaField label={t('payx.again.reason')} value={reason} onChange={setReason} maxLength={500} />}
           <div className="erp-row erp-wrap">
             {same.others > 0 && <Button variant="primary" isPending={change.busy} onPress={() => { void send({ onlyCorrected: true }); }}>{t('payx.again.corrected', { count: formatInteger(same.others, numbers) })}</Button>}
-            <Button variant="secondary" isPending={change.busy} isDisabled={reason.trim() === ''} onPress={() => { void send({ sameAccountReason: reason.trim() }); }}>{t('payx.again.same')}</Button>
+            {!same.none && <Button variant="secondary" isPending={change.busy} isDisabled={reason.trim() === ''} onPress={() => { void send({ sameAccountReason: reason.trim() }); }}>{t('payx.again.same')}</Button>}
             <Button variant="secondary" isDisabled={change.busy} onPress={() => { setSame(null); change.clear(); }}>{t('payx.cancel')}</Button>
           </div>
         </>
@@ -76,14 +77,15 @@ export function ConfirmPart({ data, onChanged }: Part) {
   const when = useWhen();
   const [open, setOpen] = useState(false);
   const confirm = writable ? data.confirm : null;
-  if (!confirm && data.confirmations.length === 0) return null;
   const count = (n: number) => formatInteger(n, numbers);
+  const said = data.confirmations.filter((c) => c.source !== 'reply');
+  if (!confirm && said.length === 0) return null;
   return (
     <section aria-label={t('payx.confirm.title')} className="erp-stack">
       <h2 className="erp-h3">{t('payx.confirm.title')}</h2>
-      {data.confirmations.length > 0 && (
+      {said.length > 0 && (
         <ul className="erp-stack">
-          {data.confirmations.map((c) => (
+          {said.map((c) => (
             <li key={c.at}>
               {t('payx.confirm.entry', { when: when(c.at), who: c.byName ?? '', count: count(c.lines), date: formatDate(`${c.valueDate}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers), reference: c.reference })}
               {' '}<span dir="auto">{c.reason}</span>{c.alone && <> <strong>{t('payx.confirm.alone')}</strong></>}
@@ -98,6 +100,23 @@ export function ConfirmPart({ data, onChanged }: Part) {
         </>
       ))}
       {open && confirm && <ConfirmDialog batch={data.batch} waiting={confirm.waiting} alone={confirm.answer === 'alone'} onChanged={onChanged} onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+/** Files of the bank loaded by the person who made the batch, because nobody else could: kept as done alone (FR-XM-32). */
+export function RepliesAlone({ data }: { data: BatchDetail }) {
+  const { t } = useText();
+  const { numbers } = useLocaleSettings();
+  const when = useWhen();
+  const replies = data.confirmations.filter((c) => c.source === 'reply');
+  if (replies.length === 0) return null;
+  return (
+    <section aria-label={t('payx.confirm.replyTitle')} className="erp-stack">
+      <h2 className="erp-h3">{t('payx.confirm.replyTitle')}</h2>
+      <ul className="erp-stack">
+        {replies.map((c) => <li key={c.at}>{t('payx.confirm.replyEntry', { when: when(c.at), who: c.byName ?? '', count: formatInteger(c.lines, numbers) })} <strong>{t('payx.confirm.alone')}</strong></li>)}
+      </ul>
     </section>
   );
 }

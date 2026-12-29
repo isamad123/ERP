@@ -483,7 +483,7 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
                     reply.Append(System.Globalization.CultureInfo.InvariantCulture, $"{reference},paid,BK-{++n},,{Iso(y.Pay.Today)}\n");
                 }
 
-                var imported = await y.PostAsync(y.Officer, $"/api/hrm/payment-batches/{batch}/status-import", new { content = reply.ToString(), fileName = "reply.csv" }, Ct);
+                var imported = await y.PostAsync(y.Marker, $"/api/hrm/payment-batches/{batch}/status-import", new { content = reply.ToString(), fileName = "reply.csv" }, Ct);
                 Assert.True(imported.Status == HttpStatusCode.OK && imported.Json.GetProperty("failed").GetInt32() == 0, imported.Body);
                 continue;
             }

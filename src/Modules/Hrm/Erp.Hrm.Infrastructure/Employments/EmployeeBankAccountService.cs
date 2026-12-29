@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Texts;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Employments;
@@ -45,6 +46,7 @@ internal sealed class EmployeeBankAccountService(
     public const string UnknownAction = "errors.hrm.bank_account.unknown_action";
     public const string Repeated = "errors.hrm.bank_account.repeated";
     public const string NumberFormat = "errors.hrm.bank_account.number_format";
+    public const string TitleText = "errors.hrm.bank_account.title_text";
     public const string NotForMode = "errors.hrm.bank_account.not_for_mode";
     public const string NumberOrIban = "errors.hrm.bank_account.number_or_iban";
     public const string SplitValue = "errors.hrm.bank_account.split_value";
@@ -591,6 +593,10 @@ internal sealed class EmployeeBankAccountService(
             if (title is { Length: > TitleLength })
             {
                 Fail(i, "accountTitle", PersonService.TooLong);
+            }
+            else if (input.AccountTitle is not null && !OneLineText.Holds(title))
+            {
+                Fail(i, "accountTitle", TitleText);
             }
 
             // The account number: typed (normalized for the index), kept, or cleared.

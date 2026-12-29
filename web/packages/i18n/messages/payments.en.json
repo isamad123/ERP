@@ -251,5 +251,11 @@
   "payx.confirm.send": "Confirm as paid",
   "payx.confirm.done": "Payments confirmed as paid: {count}",
   "payx.confirm.entry": "{when}: {who}. Payments confirmed: {count}. Paid on {date}, reference {reference}.",
-  "payx.confirm.alone": "Done by one person alone."
+  "payx.confirm.alone": "Done by one person alone.",
+  "payx.code.text_unfit": "A name or number of this line does not fit into the bank file: it holds a sign the file uses itself, or it is too long. HR corrects the account; then cancel the batch and make it again.",
+  "payx.code.company_text_unfit": "The title or number of the company's own account does not fit into the bank file. An administrator corrects it on the company page.",
+  "payx.reply.somebodyElse": "Somebody else loads the bank's reply: you made this batch, and there is another person who may.",
+  "payx.reply.alone": "You made this batch and nobody else may load the bank's reply, so this is recorded as done by one person alone.",
+  "payx.confirm.replyTitle": "Bank's reply loaded by the person who made the batch",
+  "payx.confirm.replyEntry": "{when}: {who}. Payments answered: {count}."
 }
