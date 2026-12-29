@@ -67,7 +67,7 @@ public sealed class ClosedPagesTests(TenancyFixture fx) : ClosedPagesRig(fx, "cp
         }
 
         // A restructure that moves the budget of one post to the other, and a staffing request for the first post.
-        var plan = await _h.PostAsync(_plain, "/api/hrm/restructures", new { companyId = company, name = "TEST", effectiveDate = Iso(_h.Today), reasonCode = "business_need" }, Ct);
+        var plan = await _h.PostAsync(_plain, "/api/hrm/restructures", new { companyId = company, name = "TEST", effectiveDate = Iso(_h.Today.AddDays(1)), reasonCode = "business_need" }, Ct);
         Assert.True(plan.Status == HttpStatusCode.Created, plan.Body);
         var restructure = plan.Json.GetProperty("id").GetGuid();
         var steps = await _h.PutAsync(_plain, $"/api/hrm/restructures/{restructure}/steps", new { steps = new[] { new { kind = "merge", plan = new { from = "CP-2", into = "CP-1", addBudget = true } } } }, Ct);

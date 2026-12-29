@@ -30,7 +30,7 @@ public sealed class ClosedVersionTests(TenancyFixture fx) : ClosedPagesRig(fx, "
         Saved(await _h.PostAsync(_plain, "/api/hrm/positions", new { companyId = company, positionCode = "CV-2", title = "Other", orgUnitId = place.OrgUnit, budgetedFte = 1m, validFrom = Iso(_h.Today.AddDays(-300)) }, Ct));
         var job = await _h.PostAsync(_plain, "/api/hrm/jobs", new { companyId = company, jobCode = "CVJ", title = "Headjob", validFrom = Iso(_h.Today.AddDays(-300)) }, Ct);
         Saved(job);
-        var draft = await _h.PostAsync(_plain, "/api/hrm/restructures", new { companyId = company, name = "TEST", effectiveDate = Iso(_h.Today), reasonCode = "business_need" }, Ct);
+        var draft = await _h.PostAsync(_plain, "/api/hrm/restructures", new { companyId = company, name = "TEST", effectiveDate = Iso(_h.Today.AddDays(1)), reasonCode = "business_need" }, Ct);
         Saved(draft);
         var steps = $"/api/hrm/restructures/{draft.Json.GetProperty("id").GetGuid()}/steps";
         object Merge(bool addBudget) => new { steps = new[] { new { kind = "merge", plan = new { from = "CV-2", into = "CV-1", addBudget } } } };
