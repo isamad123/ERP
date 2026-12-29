@@ -51,3 +51,38 @@ Solution build (0 warnings); unit 2,886; architecture 99; integration: leave 72,
 - A final settlement and the monthly amount set aside in the case of R-3430: read only. Both cut the entries at a day in the same way (`LeaveValuationRules.cs:97`, `LeaveLiabilityCalculator.cs:36`), so a leaver would be paid the days too; worth a case.
 - The phone on a device; the other isolation shards, the right-to-left sweep and the other browser scenarios: left to CI, whose run of this head was cancelled. **A green CI run is needed before the merge.**
 - Whether the Urdu reads naturally (R-062).
+
+---
+
+# Re-check of the second round (2026-12-29)
+
+Head `8c5147cf9d6e48e271924afdb1f3ec63da18d7d0`, same reviewer. **Verdict: merge**, once CI is green on the head that is merged. High 0, Medium 0 open in this head; R-3433 waits on purpose for #501 and has grown (below).
+
+| No. | Now | Checked how |
+|---|---|---|
+| R-3430 (High) | Repaired | The reversal stands on the day of the leave it takes back, and every reader that adds entries up to a day was followed: balances, own leave, preview, move between companies, expiry, year end, final settlement, amount set aside. The builder's case passes with new and with older entries. Own case: leave moved to before the expiry of part of the days, approved, expiry run: 11, 10 and 10 days on the three days asked, 10 in the ledger. |
+| R-3431 (Medium) | Repaired | Preview, saving and sending refuse; the closed leave year is refused the same way (read). |
+| R-3432 (Medium) | Repaired | Read, and the new case run. Details with the coordinator. |
+| R-3433 (Medium) | Open on purpose | See "Where #501 and #506 meet now". |
+| R-3434 (Low) | Repaired | New case run. |
+| R-3435 (Low) | Repaired | Refused at the address and again in the job; new case run. |
+| R-3436 (Low) | Repaired | New case run. |
+| R-3437 (Low) | Built as ruled | Own case with half days and 90 days of notice: a day made shorter needs none, a half day made whole does, a new request does. |
+| R-3438 (Low) | Repaired | Web and phone show what comes back. |
+| R-3460 / R-3240 (new) | Holds | Own case: HR who is also the line manager cannot approve the cancellation they asked for, a second HR person can; HR's own leave that has begun waits too; the ledger refuses to reverse such leave by hand. Nothing comes back before the decision. |
+| R-3239 (new) | Holds | Punches and roster days of one's own are refused, a group leaves the planner out and says so, also in a copy and at publishing. No other way in was found (read). |
+
+Nit: in `docs/registers/contracts.md` the note on R-3239 was put into the middle of the permission name `hrm.shifts.create|update` (line of the shift and roster API).
+
+## Where #501 and #506 meet now
+
+At the first review Git joined the two without a conflict. With #501 at `9e71fde8` it no longer does: `workflow.json` (leave request and cancellation), `WorkflowContracts.cs`, `WorkflowCatalog.cs` and `WorkflowEngine.cs`. Both changed how the title of a request is made, so this is a decision about the code and not only about lines. Whichever is merged second carries R-3433, and **the joined head needs a short look before it is merged**. The points to carry over are with the coordinator.
+
+## What was run
+
+- Build of the solution: 0 warnings, 0 errors. Unit 2,887, architecture 99, all passed.
+- Integration on PostgreSQL 16: leave 81; settlements, rosters and employments 111; compensation 34; leave contract, pay gate and baseline masking 27; year simulation 98; tenant isolation of the leave, roster, punch and user-link addresses 48: all passed. Own cases 3, all passed (not kept).
+- Attendance: 97 passed, **1 failed, not because of this change**: `AttendanceConsequenceTests.review_3_FR_HRM_ATT_12_…` plans overtime for today + 2 and today + 3. On 29 December these are 31 December and 1 January, two months, so the monthly cap is not reached. This pull request changes neither the test nor the overtime code, and `claude/new-year-dates` does not change the test either. It fails for every branch on the 29th and 30th.
+- Web: types, lint, 2,304 tests. Browser: `leave-screens`, `leave-admin`. Phone: types, lint, 769 tests, size budget. (In a first run two phone tests failed while the machine was overloaded, one of them seen to be a time limit; the whole suite passed when repeated alone.) Text gate: 0 failures.
+
+Not checked: that the new cases fail on the code before the repair (the builder reports 7 failing); a phone; the other isolation shards and browser scenarios; how natural the new Urdu texts read. The CI run of this head was cancelled.
