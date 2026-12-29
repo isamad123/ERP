@@ -114,7 +114,7 @@ public sealed class LetterUnitTests
         Assert.All(ur.Values, v => Assert.Matches(@"\p{IsArabic}", v));
         Assert.All(LetterPermissions.HandWritten, c => Assert.True(en.ContainsKey("permissions." + c), c));
         foreach (var key in new[] { LetterErrors.TypeUnknown, LetterErrors.NoTemplate, LetterErrors.WrongStatus, LetterErrors.NeedsApproval, LetterErrors.ReasonRequired, LetterErrors.RenderFailed,
-            LetterErrors.SalaryRight, LetterErrors.NoSalary, LetterErrors.SalaryNotPrinted, LetterErrors.OwnLetter, LetterErrors.SalaryChanged, LetterErrors.ApproverSalaryRight, LetterErrors.TextRequired, LetterErrors.TextTooLong, LetterErrors.TextNotPrinted, LetterErrors.FileGone })
+            LetterErrors.SalaryRight, LetterErrors.NoSalary, LetterErrors.SalaryNotPrinted, LetterErrors.OwnLetter, LetterErrors.SettlementAccepted, LetterErrors.SalaryChanged, LetterErrors.ApproverSalaryRight, LetterErrors.TextRequired, LetterErrors.TextTooLong, LetterErrors.TextNotPrinted, LetterErrors.FileGone })
         {
             Assert.True(en.ContainsKey(key), key);
         }
@@ -138,9 +138,9 @@ public sealed class LetterUnitTests
             Part(night, "Night", 5, "per_hour", 500m), // a rate is not an amount of the period
             Part(odd, "Share of bonus", 6, "percent_of", percent: 10m, of: [basic, bonus]),
             Part(hand, "By hand", 7, "manual"),
-        ]);
-        Assert.Equal([("Basic", 100_000.50m), ("House rent", 45_000.225m)], stated.Parts);
-        Assert.Equal(145_000.725m, stated.Gross);
+        ], 2, MidpointRounding.AwayFromZero);
+        Assert.Equal([("Basic", 100_000.50m), ("House rent", 45_000.23m)], stated.Parts);
+        Assert.Equal(145_000.73m, stated.Gross);
         Assert.Equal(["Bonus", "Night", "Share of bonus", "By hand"], stated.Variable);
     }
 
@@ -148,11 +148,11 @@ public sealed class LetterUnitTests
     public void FR_HRM_DOC_04_G9_A13_a_circle_a_statutory_part_and_an_arrangement_without_amounts_give_no_salary()
     {
         var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
-        var circle = SalaryLetterRules.Of([Part(a, "A", 1, "percent_of", percent: 10m, of: [b]), Part(b, "B", 2, "percent_of", percent: 10m, of: [a])]);
+        var circle = SalaryLetterRules.Of([Part(a, "A", 1, "percent_of", percent: 10m, of: [b]), Part(b, "B", 2, "percent_of", percent: 10m, of: [a])], 2, MidpointRounding.AwayFromZero);
         Assert.Null(circle.Gross);
         Assert.Empty(circle.Variable); // the engine takes a base that comes later as nothing
-        Assert.Null(SalaryLetterRules.Of([Part(a, "A", 1, "fixed", 5m, statutory: true)]).Gross);
-        Assert.Null(SalaryLetterRules.Of([]).Gross);
+        Assert.Null(SalaryLetterRules.Of([Part(a, "A", 1, "fixed", 5m, statutory: true)], 2, MidpointRounding.AwayFromZero).Gross);
+        Assert.Null(SalaryLetterRules.Of([], 2, MidpointRounding.AwayFromZero).Gross);
     }
 
     /// <summary>R-3519: the letter against the payroll engine itself, for the same arrangement over a whole period.</summary>
@@ -172,13 +172,39 @@ public sealed class LetterUnitTests
             Part(hand, "HAND", 8, "manual"),
             Part(share, "SHARE", 9, "percent_of", percent: 33.33m, of: [basic, hand, Guid.NewGuid()]), // an amount entered by hand and a part that is not there count as nothing
         ];
+        var paid = Paid(parts, 2, PayRounding.HalfAwayFromZero);
+        var stated = SalaryLetterRules.Of(parts, 2, MidpointRounding.AwayFromZero);
+        Assert.Equal(178_830m, stated.Gross); // by hand: 100,000 + 45,000 + 500 + 33,330
+        Assert.Equal(paid.Gross, stated.Gross);
+        Assert.Equal(paid.Lines.Where(l => l.Kind == "earning" && l.Amount != 0m).Select(l => (l.Code, l.Amount)), stated.Parts.Select(p => (p.Name, p.Amount)));
+        Assert.Equal(["HAND"], stated.Variable);
+    }
+
+    /// <summary>R-3519: the total is what is printed under it and what is paid, to the smallest coin of the currency.</summary>
+    [Theory]
+    [InlineData(2, PayRounding.HalfAwayFromZero, "166668.44")] // 100,001.10 and twice 33,333.6667, each rounded
+    [InlineData(0, PayRounding.HalfAwayFromZero, "166669")]
+    [InlineData(2, PayRounding.HalfEven, "166668.44")]
+    public void FR_HRM_DOC_04_R3519_each_part_is_rounded_as_payroll_rounds_it_before_the_parts_are_added_up(int decimals, string mode, string gross)
+    {
+        var (basic, one, two) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        SalaryPart[] parts = [Part(basic, "BASIC", 1, "fixed", 100_001.10m), Part(one, "ONE", 2, "percent_of", percent: 33.3333m, of: [basic]), Part(two, "TWO", 3, "percent_of", percent: 33.3333m, of: [basic])];
+        var stated = SalaryLetterRules.Of(parts, decimals, PayRounding.Mode(mode));
+        Assert.Equal(decimal.Parse(gross, System.Globalization.CultureInfo.InvariantCulture), stated.Gross);
+        Assert.Equal(stated.Gross, stated.Parts.Sum(p => p.Amount));
+        Assert.Equal(Paid(parts, decimals, mode).Gross, stated.Gross);
+    }
+
+    /// <summary>What the payroll engine pays for the arrangement over a whole period.</summary>
+    private static PayCalculation Paid(SalaryPart[] parts, int decimals, string rounding)
+    {
         var from = new DateOnly(2026, 1, 1);
         var structure = Guid.NewGuid();
         var employment = Guid.NewGuid();
         var (start, end) = (new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 31));
         var paid = PayEngine.Calculate(new PaySnapshot(
             PayEngine.Version,
-            new SnapshotRun(Guid.NewGuid(), "regular", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 2026, 7, start, end, "PKR", 2, PayRounding.HalfAwayFromZero),
+            new SnapshotRun(Guid.NewGuid(), "regular", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 2026, 7, start, end, "PKR", decimals, rounding),
             new SnapshotEmployment(employment, "permanent", from, null, [new DateRange(start, end)]),
             [],
             new SnapshotDays(true, []),
@@ -188,11 +214,7 @@ public sealed class LetterUnitTests
                 [new SnapshotVersion(Guid.NewGuid(), from, null, p.Method, null, p.Bases, null, "none", null, null, new Dictionary<string, bool>(), "regular")]))],
             [], [], [], new Dictionary<string, JsonElement>()), []);
         Assert.True(paid.Complete, string.Join(", ", paid.Problems.Select(p => p.Key)));
-        var stated = SalaryLetterRules.Of(parts);
-        Assert.Equal(178_830m, stated.Gross); // by hand: 100,000 + 45,000 + 500 + 33,330
-        Assert.Equal(paid.Gross, stated.Gross);
-        Assert.Equal(paid.Lines.Where(l => l.Kind == "earning" && l.Amount != 0m).Select(l => (l.Code, l.Amount)), stated.Parts.Select(p => (p.Name, p.Amount)));
-        Assert.Equal(["HAND"], stated.Variable);
+        return paid;
     }
 
     [Fact]
@@ -223,6 +245,15 @@ public sealed class LetterUnitTests
         // What stands beside a figure is no salary: a currency alone does not make a letter one that states it.
         Assert.False(LetterRules.StatesSalary(new Dictionary<string, object?> { [SalaryLetterCatalog.Currency] = "PKR", [SalaryLetterCatalog.Gross] = null }, Catalogue));
         Assert.True(LetterRules.StatesSalary(new Dictionary<string, object?> { [SalaryLetterCatalog.Gross] = 1m }, Catalogue));
+        // The parts with their amounts are the salary too, without a total (R-3522); an empty list is none.
+        Assert.True(LetterRules.StatesSalary(new Dictionary<string, object?> { [SalaryLetterCatalog.Parts] = new List<Dictionary<string, object?>> { new() { [SalaryLetterCatalog.PartAmount] = 1m } } }, Catalogue));
+        Assert.False(LetterRules.StatesSalary(new Dictionary<string, object?> { [SalaryLetterCatalog.Parts] = new List<Dictionary<string, object?>>() }, Catalogue));
+
+        // Whose text must print it: a type that must state the salary of payroll, not the settlement's two.
+        Assert.True(LetterRules.MustPrintSalary(Type("""{"salary":"required"}"""), Catalogue));
+        Assert.True(LetterRules.MustPrintSalary(Type("""{"fields":["salary.gross"]}"""), Catalogue));
+        Assert.False(LetterRules.MustPrintSalary(Type("""{"fields":["settlement.net_amount"]}"""), Catalogue));
+        Assert.False(LetterRules.MustPrintSalary(optional, Catalogue));
         Assert.Contains("salary", LetterRules.CheckType(new LetterTypeWrite("a", null, null, null, null, null, null, null, "always"), Catalogue, true).Keys);
     }
 

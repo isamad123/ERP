@@ -115,6 +115,13 @@ describe('FR-XM-29 the settlement page', () => {
     expect(posts().find((p) => p.url.endsWith('/items/i1/resolve'))?.body).toEqual({ resolution: 'written_off', reason: 'Forgiven by the board', toUserId: null });
   });
 
+  it.each([[null, 'L2', true], ['L1', null, true], ['L1', 'L2', false]])('FR-HRM-PAY-27 offers to make the documents while one of the two is missing (%s, %s)', async (statementLetterId, finalLetterId, offered) => {
+    serveAll({ detail: DETAIL({ status: 'approved', documents: { statementLetterId, finalLetterId, statementDocumentId: null, acknowledgedAt: null } }) });
+    show(routed(), shell(MANAGE), '/payroll/settlements/s1');
+    await screen.findByRole('table', { name: 'Settlement lines' });
+    expect(screen.queryByRole('button', { name: 'Issue the statement and letter' }) !== null).toBe(offered);
+  });
+
   it('a read-only person and the leaver themselves get no actions', async () => {
     serveAll({ detail: DETAIL({ mine: true }) });
     show(routed(), shell(MANAGE), '/payroll/settlements/s1');

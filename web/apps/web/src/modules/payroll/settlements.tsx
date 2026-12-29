@@ -191,7 +191,7 @@ function SettlementPage() {
           {drafting && <Button variant="secondary" onPress={() => setDialog('line')}>{t('stl.line.add')}</Button>}
           {drafting && <Button variant="secondary" onPress={() => setDialog('asset')}>{t('stl.asset.add')}</Button>}
           {drafting && <Button variant="primary" isDisabled={s.problems.length > 0} isPending={act.isPending && act.variables === 'submit'} onPress={() => act.mutate('submit')}>{t('stl.submit')}</Button>}
-          {['approved', 'paid'].includes(s.status) && !s.documents.finalLetterId && (
+          {['approved', 'paid'].includes(s.status) && !(s.documents.statementLetterId && s.documents.finalLetterId) && (
             <Button variant="primary" isPending={act.isPending && act.variables === 'documents'} onPress={() => act.mutate('documents')}>{t('stl.documents')}</Button>
           )}
           {(drafting || s.status === 'approved') && <Button variant="danger" onPress={() => setDialog('cancel')}>{t('stl.cancelSettlement')}</Button>}

@@ -89,16 +89,27 @@ public static class LetterRules
             : [.. type.Fields.Where(p => !salary.Contains(p))];
     }
 
-    /// <summary>Whether the values state a salary: a figure of the salary class, not only what stands beside one (its currency, a date).</summary>
+    /// <summary>Whether the values state a salary: a figure of the salary class or the parts with their amounts, not only what stands beside one (its currency, a date).</summary>
     public static bool StatesSalary(IReadOnlyDictionary<string, object?> flat, IReadOnlyCollection<TemplateFieldDefinition> catalogue)
     {
         ArgumentNullException.ThrowIfNull(flat);
         ArgumentNullException.ThrowIfNull(catalogue);
-        return flat.Any(v => v.Value is not null && !SalaryLetterCatalog.IsBeside(v.Key) && catalogue.Any(f => f.Path == v.Key && f.FieldClass == TemplateFieldClasses.Salary));
+        return (flat.TryGetValue(SalaryLetterCatalog.Parts, out var parts) && parts is System.Collections.ICollection { Count: > 0 })
+            || flat.Any(v => v.Value is not null && !SalaryLetterCatalog.IsBeside(v.Key) && catalogue.Any(f => f.Path == v.Key && f.FieldClass == TemplateFieldClasses.Salary));
     }
 
     /// <summary>The salary's fields among those a text prints.</summary>
     public static IEnumerable<string> SalaryPrinted(IEnumerable<string> printed) => printed.Where(p => p.StartsWith(SalaryLetterCatalog.Prefix, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether letters of the type are nothing without the salary in their text (R-3522): those that must state the salary of payroll. One that declares salary fields of its own (the final settlement) may say in its text that all is
+    /// settled, without an amount.
+    /// </summary>
+    public static bool MustPrintSalary(LetterTypeView type, IReadOnlyCollection<TemplateFieldDefinition> catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return type.Salary == LetterSalaryRules.Required && !ContainsSalary(type.Fields.Where(p => !p.StartsWith(SalaryLetterCatalog.Prefix, StringComparison.Ordinal)), catalogue);
+    }
 
     /// <summary>Whether a text prints a figure of the salary class: a type that must state the salary is not made with one that does not (R-3522).</summary>
     public static bool PrintsSalary(IReadOnlyCollection<string> printed, IReadOnlyCollection<TemplateFieldDefinition> catalogue)

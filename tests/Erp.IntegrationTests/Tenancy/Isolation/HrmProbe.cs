@@ -2438,7 +2438,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             case "POST /api/hrm/settlements/{id:guid}/cancel":
                 return ($"/api/hrm/settlements/{id}/cancel", Json(new { reason = "Probe cancel" }), markers);
             case "POST /api/hrm/settlements/{id:guid}/documents":
-                await ExecAsync("update hrm.final_settlements set status = 'approved', clearance_status = 'cleared', approved_at = now() where id = $1", id);
+                // An approved settlement has its net: the full-and-final letter states it (R-3301).
+                await ExecAsync("update hrm.final_settlements set status = 'approved', clearance_status = 'cleared', approved_at = now(), net_amount = 1 where id = $1", id);
                 return ($"/api/hrm/settlements/{id}/documents", Json(new { }), markers);
             default:
                 throw new InvalidOperationException("no settlement material for " + key);

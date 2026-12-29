@@ -17,6 +17,7 @@
   "errors.hrm.letters.salary_changed": "The salary has changed since this letter was made. Have it cancelled by somebody who cancels letters, then make it again.",
   "errors.hrm.letters.salary_not_printed": "This letter must state the salary, and its text prints none. An administrator adds the salary, for example the field salary.gross, to its document template.",
   "errors.hrm.letters.salary_right": "This letter states the salary. Only somebody who may see this person's salary can make or issue it.",
+  "errors.hrm.letters.settlement_accepted": "The employee has already accepted the final settlement with this letter, so the letter stays as it is.",
   "errors.hrm.letters.text_not_printed": "The text of this letter type has no place for your own words. An administrator adds the field letter.text to its document template.",
   "errors.hrm.letters.text_required": "This letter needs your own words: say what it is about, then send or issue it.",
   "errors.hrm.letters.text_too_long": "At most 4,000 characters.",

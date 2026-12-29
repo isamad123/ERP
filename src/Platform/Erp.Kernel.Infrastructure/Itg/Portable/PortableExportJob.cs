@@ -152,11 +152,13 @@ public sealed class PortableExportJob : IJobHandler
         {
             if (table == "hrm.employee_letters")
             {
-                // As the letters themselves (G9, R-3302, R-3524, R-3526): the right to see salaries and the field rules that show them, a role that shows HR's letters, and of the requester's own the ones they have been given.
+                // As the letters themselves (G9, R-3302, R-3524, R-3526): a role that makes or issues letters, the right to see salaries and the field rules that show them, a role that makes HR's letters, and of the requester's own the ones they have been given.
                 var hrs = new FieldCatalog(table, [new FieldInfo("hr_letters", "HrLetters", null)]);
-                var salaries = await HoldsAsync("hrm.pay.compensation.read", "hrm.compensation_assignments").ConfigureAwait(false)
+                var maker = await HoldsAsync(table + ".create", table).ConfigureAwait(false) || await HoldsAsync(table + ".issue", table).ConfigureAwait(false);
+                var salaries = maker && await HoldsAsync("hrm.pay.compensation.read", "hrm.compensation_assignments").ConfigureAwait(false)
                     && await ReadsSalaryAsync("hrm.compensation_assignments").ConfigureAwait(false) && await ReadsSalaryAsync("hrm.compensation_lines").ConfigureAwait(false);
-                var others = (await fields.ForEveryRowGrantedAsync(hrs, true, table + ".read", table, ct).ConfigureAwait(false))?.Shows("hr_letters") == true;
+                async Task<bool> MakesHrsAsync(string action) => (await fields.ForEveryRowGrantedAsync(hrs, true, table + action, table, ct).ConfigureAwait(false))?.Shows("hr_letters") == true;
+                var others = await MakesHrsAsync(".create").ConfigureAwait(false) || await MakesHrsAsync(".issue").ConfigureAwait(false);
                 var kinds = (salaries, others) switch { (true, true) => string.Empty, (true, false) => "contains_salary and ", (false, true) => "not contains_salary and ", _ => "false and " };
                 return ($"""
                     {kinds}(status in ('issued', 'acknowledged') or employment_id not in (select e.id from hrm.employments e

@@ -10,6 +10,7 @@ using Erp.Hrm.Contracts.Letters;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Payroll.Settlements;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Metadata;
@@ -330,7 +331,7 @@ internal sealed class LetterService(
         }
 
         // A letter that must state the salary is refused when its text would not print it (R-3522); one an employee asked for waits for HR, who are told the same.
-        if (type.Salary == LetterSalaryRules.Required && (!service || type.SelfService) && !LetterRules.PrintsSalary(printed, merge.Fields))
+        if (LetterRules.MustPrintSalary(type, merge.Fields) && (!service || type.SelfService) && !LetterRules.PrintsSalary(printed, merge.Fields))
         {
             return PeopleResult.Conflict(LetterErrors.SalaryNotPrinted);
         }
@@ -641,6 +642,7 @@ internal sealed class LetterService(
         issued.IssuedAt = now;
         issued.EmailedAt = emailOn && employment.UserRef is not null ? now : null;
         EmploymentApplier.Bump(issued, now, actor.UserId);
+        await SettlementLetters.TakeAsync(db, issued, now, actor.UserId, ct).ConfigureAwait(false);
         applier.RaiseFor(LetterEvents.Issued, "hrm.employee_letter", issued.Id, now, actor.UserId, Payload(issued, employment, type, emailOn ? employment.UserRef : null));
         try
         {
@@ -724,6 +726,13 @@ internal sealed class LetterService(
             }
         }
 
+        // The leaver has accepted the final settlement with this letter: it stays (R-3521).
+        if (await SettlementLetters.AcceptedAsync(db, row, cancellationToken).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(LetterErrors.SettlementAccepted);
+        }
+
         var wasIssued = row.Status is LetterStatuses.Issued or LetterStatuses.Acknowledged;
         var now = clock.UtcNow;
         try
@@ -747,6 +756,7 @@ internal sealed class LetterService(
                 }
 
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await SettlementLetters.LetGoAsync(db, row, now, actor.UserId, cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
@@ -1015,9 +1025,14 @@ internal sealed class LetterService(
             return PeopleResult.Conflict(LetterErrors.NoTemplate);
         }
 
-        if (type.Salary == LetterSalaryRules.Required && (!LetterRules.PrintsSalary(printed, merge.Fields) || !row.ContainsSalary))
+        if (LetterRules.MustPrintSalary(type, merge.Fields) && !LetterRules.PrintsSalary(printed, merge.Fields))
         {
-            return PeopleResult.Conflict(LetterRules.PrintsSalary(printed, merge.Fields) ? LetterErrors.NoSalary : LetterErrors.SalaryNotPrinted);
+            return PeopleResult.Conflict(LetterErrors.SalaryNotPrinted);
+        }
+
+        if (type.Salary == LetterSalaryRules.Required && !row.ContainsSalary)
+        {
+            return PeopleResult.Conflict(LetterErrors.NoSalary);
         }
 
         if (type.NeedsText && TextOf(row) is null && printed.Contains(LetterRules.TextField))

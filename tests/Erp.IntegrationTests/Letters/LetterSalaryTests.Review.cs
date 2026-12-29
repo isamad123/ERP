@@ -106,6 +106,25 @@ public sealed partial class LetterSalaryTests
         Assert.Equal("cancelled", await StatusAsync(draft));
     }
 
+    /// <summary>HR makes these kinds too, without the salary, so nothing but the closed draft itself stops a new one with its words.</summary>
+    [Theory]
+    [InlineData("offer")]
+    [InlineData("increment")]
+    public async Task R3521_FR_HRM_DOC_08_HR_does_not_put_a_new_letter_in_the_place_of_a_draft_it_may_only_cancel(string type)
+    {
+        var r = await SetUpAsync();
+        var s = await StructureAsync(r);
+        await AgreeAsync(r, s, 100_000m, 85);
+        await AgreeAsync(r, s, 120_000m, 5);
+        var draft = await DraftAsync(r, r.Payroll, type, text: "TEST-WORDS 174,000");
+        Assert.True(draft.GetProperty("containsSalary").GetBoolean());
+        var again = await CancelAsync(r.Hr, draft, reissue: true);
+        Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.letters.salary_right"), (again.Status, Error(again)));
+        Assert.Equal("draft", await StatusAsync(draft));
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.employee_letters where employment_id = $1", Ct, r.Employment));
+        Assert.DoesNotContain("TEST-WORDS", (await _h.GetAsync(r.Hr, $"{Letters}?employmentId={r.Employment}", Ct)).Body, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task R3521_FR_HRM_DOC_05_a_payroll_manager_cancels_an_approved_letter_and_puts_a_new_one_in_the_place_of_an_issued_one()
     {
@@ -159,6 +178,24 @@ public sealed partial class LetterSalaryTests
         var changed = await ActAsync(r.Payroll, draft, "issue");
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.letters.salary_changed"), (changed.Status, Error(changed)));
         Assert.Equal(HttpStatusCode.OK, (await ActAsync(r.Payroll, await DraftAsync(r, r.Payroll, "salary_certificate"), "issue")).Status);
+    }
+
+    [Fact]
+    public async Task R3522_FR_HRM_DOC_04_a_certificate_whose_own_text_prints_the_parts_alone_is_made_and_its_total_is_their_sum()
+    {
+        var r = await SetUpAsync();
+        var s = await StructureAsync(r);
+        await AgreeAsync(r, s, 100_000.50m, 85); // 45 % is 45,000.225: payroll pays 45,000.23
+        var shipped = await DraftAsync(r, r.Payroll, "salary_certificate");
+        Assert.Equal((145_000.73m, 145_000.73m), (await _h.ScalarAsync<decimal>("select (data #>> '{salary,gross}')::numeric from hrm.employee_letters where id = $1", Ct, shipped.GetProperty("id").GetGuid()),
+            await _h.ScalarAsync<decimal>("select sum((p ->> 'pay_amount')::numeric) from hrm.employee_letters l, jsonb_array_elements(l.data #> '{salary,parts}') p where l.id = $1", Ct, shipped.GetProperty("id").GetGuid())));
+
+        await OwnTextAsync(r, "salary_certificate", "<table>{{ for p in salary.parts }}<tr><td>{{ p.pay_name }}</td><td>{{ p.pay_amount | math.format \"N2\" }}</td></tr>{{ end }}</table>");
+        var draft = await DraftAsync(r, r.Payroll, "salary_certificate");
+        Assert.True(draft.GetProperty("containsSalary").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await ActAsync(r.Payroll, draft, "issue")).Status);
+        Assert.Contains("45,000.23", await PdfAsync(r.User, draft.GetProperty("id").GetGuid()), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Letters}/{draft.GetProperty("id").GetGuid()}", Ct)).Status);
     }
 
     // ------------------------------------------------------------------ what a letter keeps (R-3523)

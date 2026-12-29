@@ -63,10 +63,11 @@ public sealed record StatedSalary(decimal? Gross, IReadOnlyList<(string Name, de
 /// The salary of a letter from the agreed arrangement (G9, R-3300, R-3519), pure and worked out as <see cref="PayEngine"/> works out a whole period: in the structure's order of evaluation, a fixed part without an amount
 /// and a percentage without a value are nothing, and so is a base that is not in the arrangement or comes later. What is nothing is neither counted nor named: the person does not get it. Only what each period decides
 /// (hours, days, formulas, tables, amounts entered by hand, statutory parts, and a percentage of one of them) is not known here: it is named and never estimated.
+/// Each part is rounded as a line of the payslip before the parts are added up, so the total is the sum of what is printed under it and of what is paid.
 /// </summary>
 public static class SalaryLetterRules
 {
-    public static StatedSalary Of(IReadOnlyCollection<SalaryPart> parts)
+    public static StatedSalary Of(IReadOnlyCollection<SalaryPart> parts, int decimals, MidpointRounding mode)
     {
         ArgumentNullException.ThrowIfNull(parts);
         var values = parts.Where(p => p.Statutory).ToDictionary(p => p.ComponentId, _ => (decimal?)null);
@@ -82,8 +83,8 @@ public static class SalaryLetterRules
         }
 
         var earnings = parts.Where(p => p.IsEarning).OrderBy(p => p.Order).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
-        var amounts = earnings.Where(p => values[p.ComponentId] is not null and not 0m).Select(p => (p.Name, values[p.ComponentId]!.Value)).ToList();
-        return new StatedSalary(amounts.Count == 0 ? null : amounts.Sum(a => a.Value), amounts, [.. earnings.Where(p => values[p.ComponentId] is null || p.Method == "manual").Select(p => p.Name)]);
+        var amounts = earnings.Select(p => (p.Name, Amount: PayRounding.Line(values[p.ComponentId] ?? 0m, decimals, mode))).Where(p => p.Amount != 0m).ToList();
+        return new StatedSalary(amounts.Count == 0 ? null : amounts.Sum(a => a.Amount), amounts, [.. earnings.Where(p => values[p.ComponentId] is null || p.Method == "manual").Select(p => p.Name)]);
     }
 
     private static decimal? PercentOf(SalaryPart part, Dictionary<Guid, decimal?> values)

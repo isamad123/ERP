@@ -400,6 +400,23 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(there, all.Contains("MARK-SALARY-LETTER", StringComparison.Ordinal));
     }
 
+    /// <summary>The copy of all data asks the same right as the page (R-3526).</summary>
+    [Fact]
+    public async Task R3526_FR_ADM_DAT_09_the_copy_of_all_data_asks_for_letters_what_the_page_asks()
+    {
+        await GiveAsync("auditor");
+        foreach (var (status, salary, marker) in new[] { ("draft", false, "MARK-PLAIN-DRAFT"), ("issued", false, "MARK-PLAIN-GIVEN"), ("issued", true, "MARK-SALARY-GIVEN") })
+        {
+            await SeedAsync($$"""insert into hrm.employee_letters (id, company_id, created_at, created_by, updated_at, updated_by, status, letter_no, employment_id, template_id, letter_type, data, contains_salary) values (gen_random_uuid(), $1, now(), $2, now(), $2, '{{status}}', '{{marker}}', gen_random_uuid(), gen_random_uuid(), 'experience', '{"v":"{{marker}}"}', {{(salary ? "true" : "false")}})""", _rig.Docs.Company, BaselineSeed.SystemUserId);
+        }
+
+        var all = (await ExportAsync()).All;
+        foreach (var marker in new[] { "MARK-PLAIN-DRAFT", "MARK-PLAIN-GIVEN", "MARK-SALARY-GIVEN" })
+        {
+            Assert.DoesNotContain(marker, all, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task R3524_FR_ADM_DAT_09_the_copy_of_all_data_holds_the_requesters_own_letters_once_they_are_given()
     {

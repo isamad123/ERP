@@ -114,6 +114,9 @@ public static class LetterErrors
     /// <summary>The letter must state a salary and none with an amount is recorded (R-3301).</summary>
     public const string NoSalary = "errors.hrm.letters.no_salary";
 
+    /// <summary>The leaver has accepted the final settlement the letter belongs to (R-3521).</summary>
+    public const string SettlementAccepted = "errors.hrm.letters.settlement_accepted";
+
     /// <summary>The letter must state the salary and its text prints none (R-3522).</summary>
     public const string SalaryNotPrinted = "errors.hrm.letters.salary_not_printed";
 

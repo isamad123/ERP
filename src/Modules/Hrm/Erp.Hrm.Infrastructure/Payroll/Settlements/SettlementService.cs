@@ -333,7 +333,7 @@ internal sealed partial class SettlementService(
                 }
 
                 var letterIds = new[] { row.StatementLetterId, row.FinalLetterId }.OfType<Guid>().ToList();
-                if (await db.Set<EmployeeLetter>().AsNoTracking().AnyAsync(l => letterIds.Contains(l.Id) && l.Status != "cancelled", ct).ConfigureAwait(false))
+                if (await db.Set<EmployeeLetter>().AsNoTracking().AnyAsync(l => (letterIds.Contains(l.Id) || (l.SourceType == SettlementEvents.SourceType && l.SourceId == row.Id)) && l.Status != "cancelled", ct).ConfigureAwait(false))
                 {
                     return PeopleResult.Conflict(CancelLettersFirst, new Dictionary<string, object?> { ["letterIds"] = letterIds });
                 }
@@ -387,7 +387,7 @@ internal sealed partial class SettlementService(
                           orderby s.CreatedAt descending
                           select new { S = s, e.EmployeeNo }).ToListAsync(ct).ConfigureAwait(false);
         var letterIds = rows.SelectMany(x => new[] { x.S.StatementLetterId, x.S.FinalLetterId }).OfType<Guid>().ToList();
-        var issued = await db.Set<EmployeeLetter>().AsNoTracking().Where(l => letterIds.Contains(l.Id))
+        var issued = await db.Set<EmployeeLetter>().AsNoTracking().Where(l => letterIds.Contains(l.Id) && l.Status != LetterStatuses.Cancelled)
             .Select(l => new { l.Id, l.LetterNo, l.Status, l.LetterType, l.AcknowledgedAt }).ToDictionaryAsync(l => l.Id, ct).ConfigureAwait(false);
         var items = rows.Select(x =>
         {
@@ -400,7 +400,7 @@ internal sealed partial class SettlementService(
                 {
                     letterId = l, letterNo = issued[l].LetterNo, letterType = issued[l].LetterType, status = issued[l].Status, acknowledgedAt = issued[l].AcknowledgedAt,
                 }).ToList(),
-                canAcknowledge = final && x.S.AcknowledgedAt is null && x.S.FinalLetterId is not null,
+                canAcknowledge = final && x.S.AcknowledgedAt is null && x.S is { StatementLetterId: { } statement, FinalLetterId: { } letter } && issued.ContainsKey(statement) && issued.ContainsKey(letter),
                 rowVersion = x.S.RowVersion,
             };
         }).ToList();
@@ -463,6 +463,11 @@ internal sealed partial class SettlementService(
         if (request.RowVersion is { } version && version != tracked.RowVersion)
         {
             return PeopleResult.Conflict(Stale);
+        }
+
+        if (tracked.StatementLetterId != row.StatementLetterId || tracked.FinalLetterId != row.FinalLetterId)
+        {
+            return PeopleResult.Conflict(DocumentsMissing); // one of them was cancelled in the meantime (R-3521)
         }
 
         if (tracked.AcknowledgedAt is null)
