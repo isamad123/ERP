@@ -73,4 +73,16 @@ internal static class PlatformRequestStore
 
     public static Task<int> SetStatusAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, string status, Guid actor, DateTimeOffset now, CancellationToken ct) =>
         PlatformDb.ExecuteAsync(c, tx, "update cp.platform_requests set status = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", ct, id, status, now, actor);
+
+    /// <summary>
+    /// Says what became of an approved request, on a connection of its own with the login that owns the requests (<paramref name="requests"/>): the login that changes customers has no right to them (G19, R-3372).
+    /// False when it is not approved any more. Called before the change is committed where the change must not happen without the approval: if the commit then fails, the approval is used up and nothing was changed.
+    /// </summary>
+    public static async Task<bool> EndApprovedAsync(ControlPlaneOptions requests, Guid id, string status, Guid by, DateTimeOffset now, object result, CancellationToken ct)
+    {
+        await using var c = await PlatformDb.OpenAsync(requests, ct).ConfigureAwait(false);
+        return await PlatformDb.ExecuteAsync(c, null, """
+            update cp.platform_requests set status = $2, applied_by = $3, applied_at = $4, result = $5, updated_at = $4, updated_by = $3, row_version = row_version + 1 where id = $1 and status = 'approved'
+            """, ct, id, status, by, now, PlatformDb.Json.Of(result)).ConfigureAwait(false) == 1;
+    }
 }

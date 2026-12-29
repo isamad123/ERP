@@ -13,7 +13,7 @@ public sealed record TenantSummary(
 /// deletes or changes customer data; a suspended customer is served as a locked licence (sign-in, licence page and allowed exports only; slice S1.09 ruling Q5) until resumed. Closing and
 /// deleting a customer who leaves is <see cref="Offboarding.OffboardingService"/> (slice G19), a move <see cref="Tenancy.TenantMoves"/>. Every action is recorded in cp.platform_audit.
 /// </summary>
-public sealed class TenantLifecycle(ControlPlaneOptions options, IClock clock)
+public sealed class TenantLifecycle(ControlPlaneOptions options, IClock clock, ControlPlaneOptions? requests = null)
 {
     public Task SuspendAsync(PlatformActor actor, string code, string reason, CancellationToken cancellationToken) =>
         ChangeStatusAsync(actor, code, "active", "suspended", "tenant.suspend", reason, cancellationToken);
@@ -68,7 +68,7 @@ public sealed class TenantLifecycle(ControlPlaneOptions options, IClock clock)
         if (hold)
         {
             // G19 (R-3375): a deletion that waits or was approved is asked for and approved anew once the hold is lifted; one that began stops before its next step.
-            await Offboarding.OffboardingStore.VoidDeletionAsync(connection, transaction, id.Value, "legal_hold", actor.Id, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            await Offboarding.OffboardingStore.VoidDeletionApartAsync(requests ?? options, id.Value, "legal_hold", actor.Id, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         }
 
         await PlatformAudit.WriteAsync(connection, transaction, clock, actor, hold ? "tenant.legal_hold_on" : "tenant.legal_hold_off", id, new { code, reason }, cancellationToken).ConfigureAwait(false);

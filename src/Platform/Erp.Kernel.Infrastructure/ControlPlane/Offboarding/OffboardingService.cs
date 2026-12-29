@@ -176,7 +176,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
         }
 
         await PlatformDb.ExecuteAsync(c, tx, "update cp.tenants set status = 'active', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and status = 'offboarding'", ct, found.Id, now, approver.Id).ConfigureAwait(false);
-        await OffboardingStore.VoidDeletionAsync(c, tx, found.Id, "resumed", approver.Id, now, ct).ConfigureAwait(false);
+        await OffboardingStore.VoidDeletionApartAsync(o.Api, found.Id, "resumed", approver.Id, now, ct).ConfigureAwait(false);
         await PlatformAudit.WriteAsync(c, tx, o.Clock, approver, "tenant.close_cancelled", found.Id, new { code = found.Code, reason = row.Reason, request = row.Id, asked_by = row.RequestedByEmail }, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         forget(found.Code);
@@ -212,7 +212,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
             }
             else
             {
-                await OffboardingStore.VoidDeletionAsync(c, tx, t.Id, "copy_statement", caller.UserId, now, cancellationToken).ConfigureAwait(false);
+                await OffboardingStore.VoidDeletionApartAsync(o.Api, t.Id, "copy_statement", caller.UserId, now, cancellationToken).ConfigureAwait(false);
                 await AuditAsync(c, tx, caller.UserId, "platform.offboarding.copy", t.Id, new { code = t.Code, state = body.State, statement = words }, PlatformAudit.Success, request, cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return await DoneAsync(caller, t.Code, cancellationToken).ConfigureAwait(false);
@@ -422,7 +422,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
 
     private Task StepHookAsync(string step, CancellationToken ct) => o.Hook?.Before(step, ct) ?? Task.CompletedTask;
 
-    /// <summary>The point of no return, in one transaction under the locks: every condition is judged once more on what the rows say now; then the request is used up and the closing becomes a deletion.</summary>
+    /// <summary>The point of no return, under the locks: every condition is judged once more on what the rows say now; then the request is used up and the closing becomes a deletion.</summary>
     private async Task BeginAsync(PlatformActor actor, LeavingCustomer seen, Remains remains, int held, CancellationToken ct)
     {
         await using var c = await PlatformDb.OpenAsync(o.Customers, ct).ConfigureAwait(false);
@@ -430,7 +430,12 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
         await OffboardingStore.LockAsync(c, tx, seen.Id, ct).ConfigureAwait(false);
         var t = (await OffboardingStore.FindAsync(c, tx, seen.Code, ct).ConfigureAwait(false))!;
         var now = o.Clock.UtcNow;
-        var request = await OffboardingStore.OpenRequestAsync(c, tx, t.Id, [PlatformRequestKinds.TenantDelete], now, ct).ConfigureAwait(false);
+        PlatformRequestRow? request;
+        await using (var requests = await PlatformDb.OpenAsync(o.Api, ct).ConfigureAwait(false))
+        {
+            request = await OffboardingStore.OpenRequestAsync(requests, null, t.Id, [PlatformRequestKinds.TenantDelete], now, ct).ConfigureAwait(false);
+        }
+
         if (request is not { Status: PlatformRequestStatuses.Approved } || Unmet(t).Count > 0 || Changed(request, t) is not null)
         {
             throw new DeletionStoppedException(t.LegalHold ? OffboardingStops.LegalHold : OffboardingStops.ConditionsChanged);
@@ -448,14 +453,13 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
                 progress = $8, error_code = null, updated_at = $6, updated_by = $7, row_version = row_version + 1
             where tenant_id = $1 and status = 'closed'
             """, ct, t.Id, request.Id, o.LegalKeepDays, until, p.GetProperty("outside_note").GetString(), now, actor.Id, new DeletionProgress(remains.Counts, [], []).ToJson()).ConfigureAwait(false);
-        if (await PlatformDb.ExecuteAsync(c, tx, """
-                update cp.platform_requests set status = 'applied', applied_by = $2, applied_at = $3, result = $4, updated_at = $3, updated_by = $2, row_version = row_version + 1 where id = $1 and status = 'approved'
-                """, ct, request.Id, actor.Id, now, PlatformDb.Json.Of(new { tenant = t.Code, found = remains.Counts })).ConfigureAwait(false) != 1)
+        await PlatformAudit.WriteAsync(c, tx, o.Clock, actor, "tenant.delete_begin", t.Id, new { code = t.Code, request = request.Id, found = remains.Counts, files_held = held }, ct).ConfigureAwait(false);
+        // Last before the commit, on the login that owns the requests: no deletion without an approval that is used up by it. If the commit fails after this, the deletion is asked for again.
+        if (!await PlatformRequestStore.EndApprovedAsync(o.Api, request.Id, PlatformRequestStatuses.Applied, actor.Id, now, new { tenant = t.Code, found = remains.Counts }, ct).ConfigureAwait(false))
         {
             throw new DeletionStoppedException(OffboardingStops.ConditionsChanged);
         }
 
-        await PlatformAudit.WriteAsync(c, tx, o.Clock, actor, "tenant.delete_begin", t.Id, new { code = t.Code, request = request.Id, found = remains.Counts, files_held = held }, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
@@ -501,7 +505,8 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
             await OffboardingStore.LockAsync(c, tx, seen.Id, ct).ConfigureAwait(false);
             var t = (await OffboardingStore.FindAsync(c, tx, seen.Code, ct).ConfigureAwait(false))!;
             closing = t.Closing is { Status: OffboardingStatuses.Deleting } open ? open : throw new DeletionStoppedException(OffboardingStops.ConditionsChanged);
-            async Task<(string Asked, string Decided)> PeopleAsync(Guid request) => (await PlatformDb.ReadAsync(c, tx, """
+            await using var requests = await PlatformDb.OpenAsync(o.Api, ct).ConfigureAwait(false);
+            async Task<(string Asked, string Decided)> PeopleAsync(Guid request) => (await PlatformDb.ReadAsync(requests, null, """
                 select a.display_name, d.display_name from cp.platform_requests r join cp.platform_users a on a.id = r.requested_by join cp.platform_users d on d.id = r.decided_by where r.id = $1
                 """, r => (r.GetString(0), r.GetString(1)), ct, request).ConfigureAwait(false)).Single();
             var closed = await PeopleAsync(closing.CloseRequestId).ConfigureAwait(false);

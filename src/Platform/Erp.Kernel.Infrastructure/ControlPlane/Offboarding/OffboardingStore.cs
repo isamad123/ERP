@@ -109,9 +109,19 @@ internal static class OffboardingStore
     }
 
     /// <summary>Ends every waiting or approved deletion request: what it was asked and approved on no longer holds.</summary>
-    public static Task<int> VoidDeletionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, string why, Guid by, DateTimeOffset now, CancellationToken ct) =>
+    public static Task<int> VoidDeletionAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid tenantId, string why, Guid by, DateTimeOffset now, CancellationToken ct) =>
         PlatformDb.ExecuteAsync(c, tx, """
             update cp.platform_requests set status = 'withdrawn', result = $4, updated_at = $3, updated_by = $2, row_version = row_version + 1
             where tenant_id = $1 and kind = 'tenant_delete' and status in ('pending', 'approved')
             """, ct, tenantId, by, now, PlatformDb.Json.Of(new { voided = why }));
+
+    /// <summary>
+    /// The same on a connection of its own with the login that owns the requests, for a change of the customer made with the console login. Called while that change holds its locks and before it is committed:
+    /// if it then fails, a deletion has to be asked for again, and none goes on that should not.
+    /// </summary>
+    public static async Task VoidDeletionApartAsync(ControlPlaneOptions requests, Guid tenantId, string why, Guid by, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var c = await PlatformDb.OpenAsync(requests, ct).ConfigureAwait(false);
+        await VoidDeletionAsync(c, null, tenantId, why, by, now, ct).ConfigureAwait(false);
+    }
 }

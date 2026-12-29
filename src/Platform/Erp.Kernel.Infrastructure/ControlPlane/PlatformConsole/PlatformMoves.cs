@@ -20,7 +20,7 @@ public sealed class PlatformMoves(PlatformConsoleOptions console, ControlPlaneOp
 
     private static string Key(string code) => code.Trim().ToLowerInvariant();
 
-    private TenantMoves Mover => new(console.Customers, secrets, clock);
+    private TenantMoves Mover => new(console.Customers, secrets, clock, requests: apiOptions);
 
     public async Task<PlatformRequestResult> AskAsync(PlatformCaller caller, string code, PlatformMoveBody body, PlatformRequestInfo request, CancellationToken cancellationToken)
     {

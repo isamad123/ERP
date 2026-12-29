@@ -320,7 +320,7 @@ public sealed class PlatformOperations(PlatformConsoleOptions console, ControlPl
             return PlatformOperationResult.Refused(PlatformErrors.ReasonRequired);
         }
 
-        await new TenantLifecycle(Customers, clock).SetLegalHoldAsync(new PlatformActor(caller.UserId, caller.Email, caller.Role), key, hold, reason.Trim(), cancellationToken).ConfigureAwait(false);
+        await new TenantLifecycle(Customers, clock, apiOptions).SetLegalHoldAsync(new PlatformActor(caller.UserId, caller.Email, caller.Role), key, hold, reason.Trim(), cancellationToken).ConfigureAwait(false);
         await PlatformAudit.WriteAsync(c, null, clock, caller.UserId, "platform.legal_hold", tenantId, new { code = key, hold }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
         return new PlatformOperationResult(true);
     }

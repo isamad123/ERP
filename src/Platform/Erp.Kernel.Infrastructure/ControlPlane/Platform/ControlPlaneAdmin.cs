@@ -222,9 +222,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         // S1.74a-r1 (R-1259): a revoked licence is refused at apply and upload; S1.74a2 (R-1378): on premises the consented online step applies the vendor's signed list
         ("cp.licence_revocations", "select, insert"),
         ("cp.tenant_pack_versions", "select, insert, update, delete"), // S1.74b (R-1512): the tenant report records the packs each customer database runs; a pack taken out has its row removed
-        // G19 (R-3372): the closing, the deletion with its progress and certificate; a request is carried out, ended by a legal hold or by a customer who stays, never asked or decided with this login.
+        // G19 (R-3372): the closing, the deletion with its progress and certificate. The approvals stay closed to this login: whoever changes customers can neither read nor write them (R-3372).
         ("cp.tenant_offboardings", "select, insert, update"),
-        ("cp.platform_requests", "select, update (status, applied_by, applied_at, result, updated_at, updated_by, row_version)"),
         ("cp.tenant_moves", "select, insert, update"), // G19 (R-3379): a move started on the console
     ];
 
