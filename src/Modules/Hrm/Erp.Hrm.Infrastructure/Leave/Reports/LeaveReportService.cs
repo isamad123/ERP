@@ -11,6 +11,7 @@ using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Infrastructure.Attendance.Reports;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Leave.Reports;
@@ -27,7 +28,8 @@ internal sealed class LeaveReportService(
     IClock clock,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
-    EmploymentApplier applier) : ILeaveReportService
+    EmploymentApplier applier,
+    IOrgStructure org) : ILeaveReportService
 {
     public const string RangeOrder = "errors.hrm.leave.report.range_order";
     public const string RangeTooLong = "errors.hrm.leave.report.range_too_long";
@@ -189,7 +191,8 @@ internal sealed class LeaveReportService(
             }
         }
 
-        return (new LeaveFilters(q.CompanyId, q.UnitId, q.EmploymentId, q.LeaveTypeId, q.LeaveYear ?? today.Year, q.From, q.To, today, q.Search?.Trim(), q.Status), null);
+        var units = await ReportQueryExtensions.UnitsAsync(org, q.UnitId, today, ct).ConfigureAwait(false);
+        return (new LeaveFilters(q.CompanyId, q.UnitId, q.EmploymentId, q.LeaveTypeId, q.LeaveYear ?? today.Year, q.From, q.To, today, q.Search?.Trim(), q.Status) { Units = units }, null);
     }
 
     private static DateOnly MonthOf(DateOnly date) => new(date.Year, date.Month, 1);
@@ -239,5 +242,5 @@ internal static class LeaveReportQueryExtensions
 {
     /// <summary>The company, person, unit and leave type filters.</summary>
     public static IQueryable<T> PlaceLeave<T>(this IQueryable<T> q, LeaveFilters f, Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment, Expression<Func<T, Guid?>> unit, Expression<Func<T, Guid?>> leaveType) =>
-        q.Equal(company, f.CompanyId).Equal(employment, f.EmploymentId).Equal(unit, f.UnitId).Equal(leaveType, f.LeaveTypeId);
+        q.Equal(company, f.CompanyId).Equal(employment, f.EmploymentId).In(unit, f.Units).Equal(leaveType, f.LeaveTypeId);
 }

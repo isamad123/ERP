@@ -74,6 +74,40 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
     private static string Id(JsonElement item, string name = "employmentId") => item.GetProperty(name).GetGuid().ToString();
 
     [Fact]
+    public async Task G10_FR_HRM_RPT_02_FR_HRM_ATT_18_choosing_a_department_counts_the_people_of_its_sections()
+    {
+        var o = await ReportOrg.CreateAsync(_h);
+        var section = await o.SectionAsync();
+        var shift = await o.ShiftAsync("09:00", "18:00");
+        var day = o.Today.AddDays(-4);
+        var (direct, _) = await o.HireAsync();
+        var (below, _) = await o.HireAsync(place: section);
+        foreach (var e in new[] { direct, below })
+        {
+            await o.RosterAsync(e, shift, day);
+            await o.ProcessAsync(e, day, day);
+        }
+
+        async Task<List<string>> IdsAsync(string url)
+        {
+            var answer = await _h.GetAsync(o.Hr, url, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return [.. Items(answer.Json).Select(r => Id(r)).Distinct().Order()];
+        }
+
+        var department = $"companyId={o.Company}&unitId={o.Place.OrgUnit}";
+        var range = $"&from={ReportOrg.Iso(day)}&to={ReportOrg.Iso(day)}";
+        var both = new[] { direct.ToString(), below.ToString() }.Order().ToList();
+        Assert.Equal(both, await IdsAsync($"{Reports}/muster_daily?{department}{range}"));
+        Assert.Equal(both, await IdsAsync($"{Reports}/muster_monthly?{department}{range}"));
+        Assert.Equal([below.ToString()], await IdsAsync($"{Reports}/muster_daily?companyId={o.Company}&unitId={section.OrgUnit}{range}"));
+        Assert.Equal(both, await IdsAsync($"/api/hrm/hr-reports/employee_master?{department}"));
+        var live = await _h.GetAsync(o.Hr, $"/api/hrm/attendance/dashboard/people?{department}&status=not_scheduled", Ct);
+        Assert.True(live.Status == HttpStatusCode.OK, live.Body);
+        Assert.Equal(both, [.. Items(live.Json).Select(r => Id(r)).Order()]);
+    }
+
+    [Fact]
     public async Task S130b_FR_HRM_ATT_19_the_daily_muster_has_one_row_per_person_and_day_with_totals_filters_and_search()
     {
         var d = await SetUpAsync();
