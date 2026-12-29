@@ -6,7 +6,7 @@ const base = '/api/public/careers';
 const enc = encodeURIComponent;
 
 export interface CareersSite { noticeVersion: string; notice: string; poolMonths: number | null; accountToken: string }
-export interface PostingSummary { publicId: string; title: string; location: string | null; department: string | null; employmentType: string | null; language: string; publishedAt: string; closesAt: string | null; summary: string }
+export interface PostingSummary { publicId: string; title: string; location: string | null; department: string | null; employmentType: string | null; language: string; publishedAt: string; closesAt: string | null; closesOn: string | null; summary: string }
 export interface PostingList {
   total: number; page: number; pageSize: number; items: PostingSummary[];
   filters: { locations: { id: string; name: string | null }[]; departments: { id: string; name: string | null }[]; employmentTypes: string[] };
@@ -19,7 +19,7 @@ export interface MyPage { firstName: string; referenceCheck?: { given: boolean }
 
 /** What the link alone shows (slice S1.66d, review S1.66c L3): who the offer is for and when it ends; the terms and the amounts come only behind the e-mailed code. */
 export interface OfferView {
-  firstName: string; postingTitle: string; jobTitle: string; startDate: string; expiresAt: string; language: string; termsBehindCode: boolean; qualifiedSignature: boolean;
+  firstName: string; postingTitle: string; jobTitle: string; startDate: string; expiresAt: string; expiresOn: string; language: string; termsBehindCode: boolean; qualifiedSignature: boolean;
 }
 /** The terms and the amounts, read with the code (the code is checked but not spent; the answer spends it). */
 export interface OfferTerms { terms: string | null; lines: { componentCode: string; amount: string; currencyCode: string }[]; documentSha256: string | null }

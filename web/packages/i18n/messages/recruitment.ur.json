@@ -231,5 +231,10 @@
   "rec.chg.kind.holiday": "تعطیل",
   "rec.chg.kind.interview": "ایک اور انٹرویو",
   "car.err.number": "عدد اس طرح لکھیں: 1250000، 1,250,000 یا 1.5۔ اعشاریہ کے لیے کوما استعمال نہیں ہو سکتا۔",
-  "rec.err.whole": "1 یا اس سے بڑا پورا عدد صرف ہندسوں میں لکھیں۔"
+  "rec.err.whole": "1 یا اس سے بڑا پورا عدد صرف ہندسوں میں لکھیں۔",
+  "rec.post.audience": "یہ ملازمت کون دیکھتا ہے",
+  "rec.post.audience.public": "سب، کیریئر صفحے پر",
+  "rec.post.audience.internal": "صرف اپنے ملازمین",
+  "rec.post.audience.internal_first": "پہلے اپنے ملازمین، پھر سب",
+  "rec.post.publicOn": "کیریئر صفحے پر کب سے"
 }

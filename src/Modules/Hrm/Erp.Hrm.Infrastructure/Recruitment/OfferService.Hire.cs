@@ -96,6 +96,7 @@ internal sealed partial class OfferService
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             offerId = offer.Id,
+            candidateId = offer.CandidateId,
             rowVersion = offer.RowVersion,
             ready = offer.Status == OfferCodes.Accepted && offer.CountersignedAt is not null && offer.EmploymentId is null,
             hire = new
@@ -134,6 +135,7 @@ internal sealed partial class OfferService
         }
 
         Guid employmentId;
+        string? moveStatus = null;
         Guid application;
         var offerLines = new List<OfferLine>();
         Offer offer;
@@ -279,6 +281,7 @@ internal sealed partial class OfferService
                 }
 
                 employmentId = own.Id;
+                moveStatus = JsonSerializer.SerializeToElement(moved.Body, RecruitmentSupport.Web) is { ValueKind: JsonValueKind.Object } saved && saved.TryGetProperty("status", out var status) ? status.GetString() : null;
             }
             else
             {
@@ -358,6 +361,7 @@ internal sealed partial class OfferService
             offerId = id,
             applicationId = application,
             employmentId,
+            move = moveStatus,
             compensation = pay is null ? "none" : pay.Outcome is PeopleOutcome.Pending ? "waiting_for_approval" : pay.Outcome is PeopleOutcome.Created or PeopleOutcome.Done ? "assigned" : "failed",
             compensationError = pay is { Outcome: not (PeopleOutcome.Pending or PeopleOutcome.Created or PeopleOutcome.Done) } ? pay.Error : null,
             compensationFields = pay is { Outcome: not (PeopleOutcome.Pending or PeopleOutcome.Created or PeopleOutcome.Done) } ? pay.FieldErrors : null,

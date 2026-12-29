@@ -231,5 +231,10 @@
   "rec.chg.kind.holiday": "Holiday",
   "rec.chg.kind.interview": "Another interview",
   "car.err.number": "Write a number such as 1250000, 1,250,000 or 1.5. A comma cannot be used for the decimal point.",
-  "rec.err.whole": "Write a whole number of 1 or more, in digits only."
+  "rec.err.whole": "Write a whole number of 1 or more, in digits only.",
+  "rec.post.audience": "Who sees this job",
+  "rec.post.audience.public": "Everybody, on the careers page",
+  "rec.post.audience.internal": "Own people only",
+  "rec.post.audience.internal_first": "Own people first, then everybody",
+  "rec.post.publicOn": "On the careers page from"
 }

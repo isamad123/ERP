@@ -56,7 +56,7 @@ function CareersOfferPageBody() {
         <dl className="erp-careers-grid">
           <div><dt>{t('cof.role')}</dt><dd>{o.jobTitle}</dd></div>
           <div><dt>{t('cof.start')}</dt><dd>{day(o.startDate)}</dd></div>
-          <div><dt>{t('cof.until')}</dt><dd>{day(o.expiresAt)}</dd></div>
+          <div><dt>{t('cof.until')}</dt><dd>{day(o.expiresOn)}</dd></div>
         </dl>
         {read.data && read.data.lines.length > 0 && (
           <ScrollRegion label={t('cof.lines')}>

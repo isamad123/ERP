@@ -10,24 +10,18 @@ const q = (params: Record<string, string | number | boolean | null | undefined>)
 export type OfferStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'sent' | 'accepted' | 'declined' | 'expired' | 'withdrawn' | 'superseded';
 export interface OfferLine { id: string; componentCode: string; amount: string | null; currencyCode: string; note: string | null }
 export interface OfferRow {
-  id: string; applicationId: string; candidateId: string; candidateName: string | null; version: number; status: OfferStatus; jobTitle: string; startDate: string; expiresAt: string;
+  id: string; applicationId: string; candidateId: string; candidateName: string | null; version: number; status: OfferStatus; jobTitle: string; startDate: string; expiresAt: string; expiresOn: string;
   sentAt: string | null; respondedAt: string | null; countersignedAt: string | null; hiredAt: string | null; rowVersion: number;
 }
 export interface Offer {
-  id: string; applicationId: string; candidateId: string; version: number; previousOfferId: string | null; status: OfferStatus; jobTitle: string; startDate: string; expiresAt: string; language: string;
+  id: string; applicationId: string; candidateId: string; version: number; previousOfferId: string | null; status: OfferStatus; jobTitle: string; startDate: string; expiresAt: string; expiresOn: string; language: string;
   termsTemplateCode: string | null; termsText: string | null; documentSha256: string | null; workflowInstanceId: string | null; sentAt: string | null; respondedAt: string | null; declineReason: string | null;
   endReason: string | null; countersignedAt: string | null; employmentId: string | null; hiredAt: string | null; compensationAssigned: boolean; compensationState: 'none' | 'assigned' | 'waiting_for_approval' | 'failed' | null; amountsShown: boolean; lines: OfferLine[]; rowVersion: number;
 }
 export interface OfferWrite {
-  applicationId?: string; jobTitle: string; startDate: string; expiresAt: string; language: string; termsTemplateCode: string | null;
+  applicationId?: string; jobTitle: string; startDate: string; expiresOn: string; language: string; termsTemplateCode: string | null;
   lines: { componentCode: string; amount: number; currencyCode: string; note?: string | null }[]; rowVersion?: number;
 }
-export interface HirePrefill {
-  offerId: string; ready: boolean;
-  hire: { person: { firstName: string; lastName: string }; contacts: { kind: string; value: string }[]; companyId: string; joiningDate: string; employeeType: string | null; assignment: { orgUnitId: string; positionId: string | null; gradeId: string | null; locationId: string | null; title: string } };
-  profile: { education?: string[]; experience?: string[]; skills?: string[] } | null;
-}
-export interface HireOut { offerId: string; applicationId: string; employmentId: string; compensation: 'none' | 'assigned' | 'waiting_for_approval' | 'failed'; compensationError: string | null }
 export interface Pool { id: string; companyId: string; code: string; name: Record<string, string>; members: number; rowVersion: number }
 export interface PoolMember { memberId: string; poolId: string; poolCode: string; candidateId: string; name: string; city: string | null; skills: string[]; experience: string[]; reviewAt: string | null; addedAt: string }
 export interface Page<T> { total: number; page: number; pageSize: number; items: T[] }
@@ -42,11 +36,6 @@ export const offersApi = {
   withdraw: (id: string, reason: string, rowVersion: number) => requestJson<Offer>('POST', `${base}/offers/${enc(id)}/withdraw`, { body: { reason, rowVersion } }),
   newVersion: (id: string, reason: string, rowVersion: number) => requestJson<Offer>('POST', `${base}/offers/${enc(id)}/new-version`, { body: { reason, rowVersion } }),
   countersign: (id: string, rowVersion: number) => requestJson<Offer>('POST', `${base}/offers/${enc(id)}/countersign`, { body: { rowVersion } }),
-  prefill: (id: string, signal?: AbortSignal) => requestJson<HirePrefill>('GET', `${base}/offers/${enc(id)}/hire`, { ...(signal ? { signal } : {}) }),
-  hire: (id: string, body: { hire: unknown; structureId: string | null; reasonCode: string | null; rowVersion: number }) => requestJson<HireOut>('POST', `${base}/offers/${enc(id)}/hire`, { body }),
-
-  /** Tries the pay step of a hire again after it failed (the hire itself stands). */
-  retryPay: (id: string, body: { hire: unknown; structureId: string | null; reasonCode: string | null; rowVersion: number }) => requestJson<{ compensation?: string }>('POST', `${base}/offers/${enc(id)}/compensation`, { body }),
   resend: (id: string, rowVersion: number) => requestJson<Offer>('POST', `${base}/offers/${enc(id)}/resend`, { body: { rowVersion } }),
 
   pools: (signal?: AbortSignal) => requestJson<{ items: Pool[] }>('GET', `${base}/talent-pools`, { ...(signal ? { signal } : {}) }),

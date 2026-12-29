@@ -3,7 +3,8 @@
 import type { HireBody, HirePerson } from '../../api/employees';
 
 export const STEPS = ['person', 'identifiers', 'contacts', 'employment', 'bank', 'review'] as const;
-export type Step = (typeof STEPS)[number];
+/** The steps of a hire, and the step a hire from an offer has beside them: the salary structure (G15). */
+export type Step = (typeof STEPS)[number] | 'pay';
 
 /** Everything the hire form holds; the whole object is the draft (the step is part of it, so a draft opens where the person stopped). */
 export interface HireForm {
@@ -77,9 +78,8 @@ export function stepProblems(form: HireForm, step: Step): Problems {
 }
 
 /** The first step that has a problem, so the review step can send the person back to it. */
-export function firstProblemStep(form: HireForm): number {
-  const found = STEPS.findIndex((s) => s !== 'review' && Object.keys(stepProblems(form, s)).length > 0);
-  return found;
+export function firstProblemStep(form: HireForm, steps: readonly Step[] = STEPS, more: (step: Step) => Problems = () => ({})): number {
+  return steps.findIndex((s) => s !== 'review' && Object.keys({ ...stepProblems(form, s), ...more(s) }).length > 0);
 }
 
 const clean = (text: string): string | undefined => (text.trim() === '' ? undefined : text.trim());

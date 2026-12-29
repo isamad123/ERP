@@ -43,7 +43,7 @@ public sealed class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
 
     private async Task<object> BodyAsync(OfferCase c, Guid? structure, object? move = null) => new
     {
-        hire = new { person = new { firstName = "Ayesha", lastName = "Khan", gender = "female", dateOfBirth = "1994-03-12" }, employeeType = "permanent", assignment = new { branchId = c.Rig.Place.Branch } },
+        hire = new { person = new { firstName = "Ayesha", lastName = "Khan " + Guid.NewGuid().ToString("N")[..6], gender = "female", dateOfBirth = "1994-03-12" }, employeeType = "permanent", assignment = new { branchId = c.Rig.Place.Branch } },
         structureId = structure, reasonCode = (string?)null, rowVersion = await VersionAsync(_h, c.Offer), move,
     };
 
@@ -157,7 +157,7 @@ public sealed class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
             {
                 person = new
                 {
-                    firstName = "Ayesha", lastName = "Khan", gender = "female", dateOfBirth = "1994-03-12", fatherOrSpouseName = "Imran Khan",
+                    firstName = "Ayesha", lastName = "Khan " + number, gender = "female", dateOfBirth = "1994-03-12", fatherOrSpouseName = "Imran Khan",
                     identifiers = new[] { new { kind = "cnic", countryCode = "PK", value = cnic } },
                     contacts = new[] { new { kind = "mobile", value = "+923001234567", isPrimary = true } },
                     qualifications = new[] { new { kind = "education", title = "BSc Accounting" } },
@@ -200,7 +200,10 @@ public sealed class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(moved.Status == HttpStatusCode.Created, moved.Body);
         Assert.Equal(own, moved.Json.GetProperty("employmentId").GetGuid());
         Assert.Equal(people, await _h.ScalarAsync<int>("select count(*)::int from hrm.persons", Ct));
-        Assert.Equal("Accounts officer", await _h.ScalarAsync<string>("select title from hrm.employment_assignments where employment_id = $1 order by valid_from desc limit 1", Ct, own));
+        // A promotion waits for its own approval in this company, as one recorded on the employee's page does; the answer says so.
+        Assert.Equal("pending_approval", moved.Json.GetProperty("move").GetString());
+        Assert.Equal("Accounts officer", await _h.ScalarAsync<string>("select changes->'assignment'->>'title' from hrm.employment_events where employment_id = $1 and kind = 'promotion' and status = 'pending_approval'", Ct, own));
+        Assert.Equal(await _h.ScalarAsync<DateOnly>("select start_date from hrm.offers where id = $1", Ct, c.Offer), await _h.ScalarAsync<DateOnly>("select effective_date from hrm.employment_events where employment_id = $1 and kind = 'promotion'", Ct, own));
         Assert.True(await _h.ScalarAsync<bool>("select is_move from hrm.requisition_hires where offer_id = $1", Ct, c.Offer));
         Assert.Equal("hired", await _h.ScalarAsync<string>("select status from hrm.applications where id = $1", Ct, c.Application));
 

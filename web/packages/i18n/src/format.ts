@@ -98,9 +98,9 @@ export function formatInteger(value: number | bigint, prefs: NumberPreferences =
   return formatDecimal(BigInt(value).toString(), prefs);
 }
 
-/** Day, month name and year in the person's language and time zone; digits follow the preference. */
+/** Day, month name and year in the person's language and time zone; digits follow the preference. A day without a time ("2027-01-10") is that day in every time zone. */
 export function formatDate(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
-  return new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(new Date(at));
+  return new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', timeZone: typeof at === 'string' && at.length === 10 ? 'UTC' : timeZone }).format(new Date(at));
 }
 
 /** Date and time (hours and minutes) in the person's language and time zone. */

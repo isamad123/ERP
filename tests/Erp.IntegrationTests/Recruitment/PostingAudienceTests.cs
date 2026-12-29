@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Net;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 using static Erp.IntegrationTests.Recruitment.OfferSupport;
 
@@ -32,7 +33,6 @@ public sealed class PostingAudienceTests(TenancyFixture fx) : IAsyncLifetime
         var rig = await PartBRig.CreateAsync(_h);
         await using var c = await OwnerAsync(_h);
         await CareersSupport.EnableAsync(c, Ct);
-        await CareersSupport.ExecAsync(c, "update hrm.requisitions set headcount = 5 where id = $1", Ct, rig.Posting.Requisition);
         return rig;
     }
 

@@ -8,7 +8,7 @@ import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPane
 import { useDocumentTitle } from '@erp/engine';
 import { formatDate, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { applicationFile, recruitmentApi, type ApplicationRow, type Candidate, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
+import { applicationFile, recruitmentApi, type ApplicationRow, type Audience, type Candidate, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
 import { companyName, useShell } from '../../shell/context';
 import { linked } from '../../shell/linked';
 import { UnitPicker } from '../hrm/performance-pickers';
@@ -40,7 +40,7 @@ const KEY = ['hrm', 'recruitment'];
 
 function useRefusal() {
   const { t, server } = useText();
-  return (e: unknown): string => (e instanceof ApiProblem ? server(e.key) ?? t('rec.err.other') : t('rec.err.other'));
+  return (e: unknown): string => (e instanceof ApiProblem ? server(Object.values(e.fieldErrors)[0]?.[0] ?? e.key) ?? t('rec.err.other') : t('rec.err.other'));
 }
 
 function useDay() {
@@ -242,7 +242,7 @@ function Postings({ companyId }: { companyId: string }) {
             <tbody>
               {list.data.items.map((p) => (
                 <tr key={p.id}>
-                  <td>{p.title}</td><td>{t(`rec.post.status.${p.status}` as 'rec.post.status.draft')}</td><td>{p.applications}</td><td>{p.toReview}</td><td>{day(p.closesAt)}</td>
+                  <td>{p.title}{p.audience !== 'public' ? ` · ${t(`rec.post.audience.${p.audience}`)}` : ''}</td><td>{t(`rec.post.status.${p.status}` as 'rec.post.status.draft')}</td><td>{p.applications}</td><td>{p.toReview}</td><td>{day(p.closesOn)}</td>
                   <td><Button variant="quiet" onPress={() => setOpen(p.id)}>{t('rec.open')}</Button></td>
                 </tr>
               ))}
@@ -279,7 +279,7 @@ function PostingDialog({ id, companyId, onClose }: { id: string; companyId: stri
   const toast = useToast();
   const queryClient = useQueryClient();
   const row = useQuery({ queryKey: [...KEY, 'posting', id], queryFn: ({ signal }) => recruitmentApi.posting(id, signal) });
-  const [edit, setEdit] = useState<{ title: string; description: string; language: string; closesAt: string } | null>(null);
+  const [edit, setEdit] = useState<{ title: string; description: string; language: string; closesOn: string; audience: Audience; publicOn: string } | null>(null);
   const [questions, setQuestions] = useState<QuestionDraft[] | null>(null);
   const refresh = async () => { await queryClient.invalidateQueries({ queryKey: KEY }); };
   const act = useMutation({
@@ -294,21 +294,27 @@ function PostingDialog({ id, companyId, onClose }: { id: string; companyId: stri
       {row.data && (() => {
         const p = row.data;
         const draft = p.status === 'draft';
-        const e = edit ?? { title: p.title, description: p.description, language: p.language, closesAt: p.closesAt?.slice(0, 10) ?? '' };
+        const e = edit ?? { title: p.title, description: p.description, language: p.language, closesOn: p.closesOn ?? '', audience: p.audience, publicOn: p.publicOn ?? '' };
+        // Once a job is on the careers page nobody changes who sees it; before that the day may still move (R-3530).
+        const mayAudience = mayWrite && (draft || (p.status === 'published' && !p.isPublic));
+        const who = { ...(e.audience !== p.audience ? { audience: e.audience } : {}), ...(e.audience === 'internal_first' && e.publicOn && e.publicOn !== p.publicOn ? { publicOn: e.publicOn } : {}) };
+        const ends = e.closesOn && e.closesOn !== p.closesOn ? { closesOn: e.closesOn } : {};
         const qs = questions ?? toDraft(p);
         return (
           <div className="erp-stack">
             <p>{t('rec.post.statusLine', { status: t(`rec.post.status.${p.status}` as 'rec.post.status.draft'), count: p.applications })}</p>
-            {p.status === 'published' && <p><Link href={`/careers/${p.publicId}`} target="_blank">{t('rec.post.view')}</Link></p>}
+            {p.status === 'published' && p.isPublic && <p><Link href={`/careers/${p.publicId}`} target="_blank">{t('rec.post.view')}</Link></p>}
             {act.isError && <Banner tone="danger">{refusal(act.error)}</Banner>}
             <TextField label={t('rec.post.title')} value={e.title} isDisabled={!mayWrite || !draft} onChange={(v) => setEdit({ ...e, title: v })} maxLength={200} />
             <SelectField label={t('rec.post.language')} options={[{ id: 'en', label: t('language.en') }, { id: 'ur', label: t('language.ur') }]} value={e.language} isDisabled={!mayWrite || !draft} onChange={(v) => setEdit({ ...e, language: v })} />
             <TextAreaField label={t('rec.post.description')} help={t('rec.post.descriptionHelp')} value={e.description} isDisabled={!mayWrite || !draft} onChange={(v) => setEdit({ ...e, description: v })} maxLength={20000} />
-            <DateField label={t('rec.post.closesAt')} value={e.closesAt ? parseDate(e.closesAt) : null} isDisabled={!mayWrite || p.status === 'closed'} onChange={(v) => setEdit({ ...e, closesAt: v ? v.toString() : '' })} />
+            <DateField label={t('rec.post.closesAt')} value={e.closesOn ? parseDate(e.closesOn) : null} isDisabled={!mayWrite || p.status === 'closed'} onChange={(v) => setEdit({ ...e, closesOn: v ? v.toString() : '' })} />
+            <SelectField label={t('rec.post.audience')} options={(['public', 'internal', 'internal_first'] as const).filter((x) => draft || x !== 'public' || p.audience === 'public').map((x) => ({ id: x, label: t(`rec.post.audience.${x}`) }))} value={e.audience} isDisabled={!mayAudience} onChange={(v) => setEdit({ ...e, audience: v as Audience })} />
+            {e.audience === 'internal_first' && <DateField label={t('rec.post.publicOn')} isRequired value={e.publicOn ? parseDate(e.publicOn) : null} isDisabled={!mayAudience} onChange={(v) => setEdit({ ...e, publicOn: v ? v.toString() : '' })} />}
             {mayWrite && edit && (
-              <div><Button variant="primary" isPending={act.isPending} onPress={() => act.mutate((x) => recruitmentApi.updatePosting(x.id, draft
-                ? { title: e.title, description: e.description, language: e.language, closesAt: e.closesAt ? `${e.closesAt}T23:59:59Z` : null, rowVersion: x.rowVersion }
-                : { closesAt: e.closesAt ? `${e.closesAt}T23:59:59Z` : null, rowVersion: x.rowVersion }))}>{t('rec.save')}</Button></div>
+              <div><Button variant="primary" isPending={act.isPending} isDisabled={e.audience === 'internal_first' && !e.publicOn} onPress={() => act.mutate((x) => recruitmentApi.updatePosting(x.id, draft
+                ? { title: e.title, description: e.description, language: e.language, ...ends, ...who, rowVersion: x.rowVersion }
+                : { ...ends, ...who, rowVersion: x.rowVersion }))}>{t('rec.save')}</Button></div>
             )}
             <section className="erp-stack" aria-labelledby="questions-title">
               <h3 id="questions-title">{t('rec.q.title')}</h3>

@@ -49,12 +49,11 @@ function Overview() {
 function Facts({ job }: { job: JobRow }) {
   const { t } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
-  const when = useWhen();
   const parts = [nameOf(job.department, locale), nameOf(job.location, locale), job.employmentType ?? ''].filter(Boolean).map((p) => isolate(p));
   return (
     <>
       {parts.length > 0 && <span className="erp-muted">{parts.join(' · ')}</span>}
-      <span className="erp-muted">{job.closesAt ? t('ij.closes', { date: when(job.closesAt) }) : job.publishedAt ? t('ij.published', { date: formatDate(job.publishedAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) }) : ''}</span>
+      <span className="erp-muted">{job.closesOn ? t('ij.closes', { date: formatDate(job.closesOn, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) }) : job.publishedAt ? t('ij.published', { date: formatDate(job.publishedAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) }) : ''}</span>
     </>
   );
 }

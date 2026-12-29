@@ -122,7 +122,7 @@ function CareersListPageBody() {
               <h2><Link href={`/careers/${p.publicId}`}>{p.title}</Link></h2>
               <p className="erp-muted">{[p.department, p.location, p.employmentType].filter(Boolean).join(' · ')}</p>
               <p>{p.summary}</p>
-              {p.closesAt && <p className="erp-small">{t('car.closes', { date: formatDate(p.closesAt, lang, timeZone, numbers) })}</p>}
+              {p.closesOn && <p className="erp-small">{t('car.closes', { date: formatDate(p.closesOn, lang, timeZone, numbers) })}</p>}
             </li>
           ))}
         </ul>

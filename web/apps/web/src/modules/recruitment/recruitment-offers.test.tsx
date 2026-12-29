@@ -19,7 +19,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const TOKEN = 'a'.repeat(32);
 // The link alone shows no terms and no amount (S1.66d, review S1.66c L3): they come with the code.
-const VIEW = { firstName: 'Ayesha', postingTitle: 'TEST Clerk', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', language: 'en', termsBehindCode: true, qualifiedSignature: false };
+const VIEW = { firstName: 'Ayesha', postingTitle: 'TEST Clerk', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', expiresOn: '2027-01-15', language: 'en', termsBehindCode: true, qualifiedSignature: false };
 const TERMS = { terms: 'Dear Ayesha,\nWe offer you the post.', lines: [{ componentCode: 'BASIC', amount: '150000', currencyCode: 'TST' }], documentSha256: 'f'.repeat(64) };
 
 function offerPage() {
@@ -99,7 +99,7 @@ describe('FR-HRM-REC-10 the candidate offer page', () => {
 });
 
 describe('FR-HRM-REC-10 the staff offers tab', () => {
-  const ROW = { id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'approved', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 3 };
+  const ROW = { id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'approved', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', expiresOn: '2027-01-15', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 3 };
   const OFFER = { ...ROW, previousOfferId: null, language: 'en', termsTemplateCode: 'standard', termsText: null, documentSha256: null, workflowInstanceId: null, declineReason: null, endReason: null, employmentId: null, compensationAssigned: false, amountsShown: false, lines: [{ id: 'l1', componentCode: 'BASIC', amount: null, currencyCode: 'TST', note: null }], rowVersion: 3 };
 
   it('FR-HRM-REC-10_lists_offers_shows_a_hidden_amount_as_hidden_and_offers_send_for_an_approved_one', async () => {
@@ -128,8 +128,8 @@ describe('FR-HRM-REC-10 the staff offers tab', () => {
 });
 
 describe('FR-HRM-REC-11 the pay step of a hire (review S1.66c M5)', () => {
-  const HIRED = { id: 'o1', applicationId: 'a1', candidateId: 'c1', version: 1, previousOfferId: null, status: 'accepted', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', language: 'en', termsTemplateCode: 'standard', termsText: null, documentSha256: null, workflowInstanceId: null, sentAt: null, respondedAt: '2027-01-02T10:00:00Z', declineReason: null, endReason: null, countersignedAt: '2027-01-03T10:00:00Z', employmentId: 'e1', hiredAt: '2027-01-04T10:00:00Z', compensationAssigned: false, amountsShown: false, lines: [], rowVersion: 5 };
-  const ROW = { id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'accepted', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 5 };
+  const HIRED = { id: 'o1', applicationId: 'a1', candidateId: 'c1', version: 1, previousOfferId: null, status: 'accepted', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', expiresOn: '2027-01-15', language: 'en', termsTemplateCode: 'standard', termsText: null, documentSha256: null, workflowInstanceId: null, sentAt: null, respondedAt: '2027-01-02T10:00:00Z', declineReason: null, endReason: null, countersignedAt: '2027-01-03T10:00:00Z', employmentId: 'e1', hiredAt: '2027-01-04T10:00:00Z', compensationAssigned: false, amountsShown: false, lines: [], rowVersion: 5 };
+  const ROW = { id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'accepted', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', expiresOn: '2027-01-15', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 5 };
   const open = async (state: string | null, perms = ['hrm.offers.read', 'hrm.offers.manage', 'hrm.offers.hire']) => {
     serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json({ ...HIRED, compensationState: state }) : json({ total: 1, page: 1, pageSize: 200, items: [ROW] })));
     show(<OffersTab companyId="00000000-0000-7000-8000-000000000001" />, shell(perms));
@@ -139,27 +139,27 @@ describe('FR-HRM-REC-11 the pay step of a hire (review S1.66c M5)', () => {
 
   it('FR-HRM-REC-11_a_pay_request_that_waits_for_its_second_person_is_told_apart_from_one_that_failed', async () => {
     const waiting = await open('waiting_for_approval');
-    expect(within(waiting).getByText(/waits for a second person/)).toBeTruthy();
-    expect(within(waiting).queryByRole('button', { name: 'Try the pay step again' })).toBeNull(); // nothing to retry: a person has to decide
+    expect(within(waiting).getByText(/waits for a payroll manager/)).toBeTruthy();
+    expect(within(waiting).queryByRole('button', { name: 'Ask payroll again' })).toBeNull(); // nothing to retry: a person has to decide
   });
 
   it('FR-HRM-REC-11_a_failed_pay_step_says_so_and_offers_the_retry_only_to_who_may_hire', async () => {
     const failed = await open('failed');
-    expect(within(failed).getByText(/could not be assigned/)).toBeTruthy();
-    expect(within(failed).getByRole('button', { name: 'Try the pay step again' })).toBeTruthy();
+    expect(within(failed).getByText(/Payroll has not given the pay/)).toBeTruthy();
+    expect(within(failed).getByRole('button', { name: 'Ask payroll again' })).toBeTruthy();
   });
 
   it('FR-HRM-REC-11_a_failed_pay_step_shows_no_retry_to_a_reader', async () => {
     const failed = await open('failed', ['hrm.offers.read']);
-    expect(within(failed).getByText(/could not be assigned/)).toBeTruthy();
-    expect(within(failed).queryByRole('button', { name: 'Try the pay step again' })).toBeNull();
+    expect(within(failed).getByText(/Payroll has not given the pay/)).toBeTruthy();
+    expect(within(failed).queryByRole('button', { name: 'Ask payroll again' })).toBeNull();
   });
 });
 
 describe('FR-HRM-REC-10 a sent offer', () => {
   it('FR-HRM-REC-10_offers_a_new_link_to_who_manages_offers', async () => {
-    const SENT = { id: 'o1', applicationId: 'a1', candidateId: 'c1', version: 1, previousOfferId: null, status: 'sent', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', language: 'en', termsTemplateCode: 'standard', termsText: 'Terms', documentSha256: 'f'.repeat(64), workflowInstanceId: null, sentAt: '2027-01-01T10:00:00Z', respondedAt: null, declineReason: null, endReason: null, countersignedAt: null, employmentId: null, hiredAt: null, compensationAssigned: false, compensationState: null, amountsShown: false, lines: [], rowVersion: 4 };
-    serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json(SENT) : method === 'POST' ? json(SENT) : json({ total: 1, page: 1, pageSize: 200, items: [{ id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'sent', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 4 }] })));
+    const SENT = { id: 'o1', applicationId: 'a1', candidateId: 'c1', version: 1, previousOfferId: null, status: 'sent', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', expiresOn: '2027-01-15', language: 'en', termsTemplateCode: 'standard', termsText: 'Terms', documentSha256: 'f'.repeat(64), workflowInstanceId: null, sentAt: '2027-01-01T10:00:00Z', respondedAt: null, declineReason: null, endReason: null, countersignedAt: null, employmentId: null, hiredAt: null, compensationAssigned: false, compensationState: null, amountsShown: false, lines: [], rowVersion: 4 };
+    serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json(SENT) : method === 'POST' ? json(SENT) : json({ total: 1, page: 1, pageSize: 200, items: [{ id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'sent', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', expiresOn: '2027-01-15', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 4 }] })));
     show(<OffersTab companyId="00000000-0000-7000-8000-000000000001" />, shell(['hrm.offers.read', 'hrm.offers.manage']));
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
     const dialog = await screen.findByRole('dialog');
