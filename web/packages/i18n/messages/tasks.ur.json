@@ -251,6 +251,7 @@
   "tf.map.result.inside": "دائرے کے اندر",
   "tf.map.result.location_unavailable": "جگہ دستیاب نہیں",
   "tf.map.result.mock_suspected": "مشتبہ جعلی جگہ",
+  "tf.map.result.not_validated": "کسی دائرے سے نہیں ملایا گیا",
   "tf.map.result.outside": "دائرے سے باہر",
   "tf.map.result.services_disabled": "مقام کی خدمات بند",
   "tf.map.result.unrecognized_location": "جگہ پہچانی نہیں گئی",

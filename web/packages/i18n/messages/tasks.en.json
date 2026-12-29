@@ -251,6 +251,7 @@
   "tf.map.result.inside": "Inside the area",
   "tf.map.result.location_unavailable": "No position available",
   "tf.map.result.mock_suspected": "Suspected false position",
+  "tf.map.result.not_validated": "Not checked against an area",
   "tf.map.result.outside": "Outside the area",
   "tf.map.result.services_disabled": "Location services off",
   "tf.map.result.unrecognized_location": "Place not recognised",
