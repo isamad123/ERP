@@ -9,10 +9,10 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | State | Requirements |
 | --- | --- |
 | Built, and an automated test names it | 466 |
-| Built, and checked by a test that does not name it (looked up by hand) | 57 |
+| Built, and checked by a test that does not name it (looked up by hand) | 59 |
 | Built, but no test checks it | 9 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 281 |
+| Partly built: something it asks for is missing or untested | 279 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 0 |
 | Not built | 2 |
@@ -71,7 +71,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (281)
+## Partly built (279)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -211,8 +211,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-ONB-01 (must) | The shipped HR role cannot choose who does the tasks of HR, IT, administration, finance or a department in a checklist template, because the list of roles stays empty for it. A template can be limited on the page only by employee type, not by location or job. The lists of checklist tasks show the employee number without the name. | build session | read again 2026-12-28; R-3461; line C199 |
 | FR-HRM-ONB-02 (must) | A new employee whose checklist says "Give your bank details" cannot enter them; the page says "You cannot change an account here". | build session | R-3461; line B59 |
 | FR-HRM-ONB-03 (must) | The reasons an employee can choose for leaving include Death, Absconding and Misconduct. | build session | R-3461; line C198 |
-| FR-HRM-ONB-05 (must) | Somebody who leaves cannot open the exit form on the web, only in the phone app. "Mark done" is refused, and the open task blocks the final settlement. | build session | R-3461; line B123 |
-| FR-HRM-ONB-12 (must) | A probation review holds only the result and a comment; there is no form with questions and marks that manager and HR sign. | build session | R-3461; line B124 |
 | FR-HRM-ONB-13 (must) | When a manager leaves, neither the list of open items nor a notice says that the team has no manager any more; the record goes on naming the one who left. The answer "not to be hired again" stands only on the Alumni page. Hire and rehire give no warning. | build session | R-3467; line B145; R-3467; line B146 |
 | FR-HRM-ONB-17 (must) | The sign-in of a leaver ends on the last working day, and the settlement is always ready later. So the leaver cannot see or accept it and cannot open the last payslip. | build session | R-3410; line B100 |
 | FR-HRM-PAY-01 (must) | Pay groups paid weekly, every two weeks or twice a month can be set up, but monthly amounts are not divided: with the Pakistan values the full monthly old-age contribution is taken in every pay period, and nobody is warned. The payroll calendar shows a paid month as "Not opened" until the month before it is closed, and the payslip prints the paid days as "31.000000". | build session | R-3257; read again 2026-12-28; R-3410; line C176 |
