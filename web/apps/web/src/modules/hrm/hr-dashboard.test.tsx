@@ -6,6 +6,7 @@ import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/hrReports.en.json';
 import ur from '@erp/i18n/messages/hrReports.ur.json';
+import LEAVE from '../../../../../../tests/WebAnswers/hr-dashboard-leave.json';
 import HrDashboardScreen from './hr-dashboard';
 import { DASH, json, orgAnswer, sent, serve, shell, showAt } from './hr-test-support';
 
@@ -100,6 +101,13 @@ describe('HR dashboard', () => {
     expect(within(mix).getByRole('link', { name: /^20 30 to 39/ })).toBeTruthy();
     expect(within(mix).getByRole('link', { name: /^12 40 and over/ })).toBeTruthy();
     expect(within(mix).getByRole('link', { name: /^10 Up to 29/ })).toBeTruthy();
+  });
+
+  it('G33 the dashboard opens with leave types counted in half days, from the real answer', async () => {
+    dash(json({ ...DASH, tiles: { ...DASH.tiles, leaveLiability: LEAVE } }));
+    open();
+    const leave = await screen.findByRole('region', { name: 'Leave liability' });
+    for (const words of ['7 half days', '12.5 days', '40 hours']) expect(within(leave).getByText(words)).toBeTruthy();
   });
 
   it('FR-HRM-RPT-01 the leave tile is denied on its own when the caller may not read leave, and the other tiles still show', async () => {
