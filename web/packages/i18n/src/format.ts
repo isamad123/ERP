@@ -108,6 +108,16 @@ export function formatDate(at: Date | string, locale: Locale, timeZone: string, 
   return new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(new Date(at));
 }
 
+/** The name of a weekday, 0 (Sunday) to 6, in the person's language. */
+export function formatWeekday(day: number, locale: Locale, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
+  return new Intl.DateTimeFormat(intlLocale(locale, prefs), { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2023, 0, 1 + day)));
+}
+
+/** Month name and year of a `yyyy-MM` month, in the person's language; digits follow the preference. */
+export function formatMonth(month: string, locale: Locale, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
+  return new Intl.DateTimeFormat(intlLocale(locale, prefs), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
+}
+
 /** Date and time (hours and minutes) in the person's language and time zone. */
 export function formatDateTime(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
   return new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(at));

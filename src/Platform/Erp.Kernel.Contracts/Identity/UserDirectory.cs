@@ -13,4 +13,10 @@ public interface IUserDirectory
     /// on the caller's transaction when given.
     /// </summary>
     Task<bool> IsLinkableAsync(Guid userId, DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The display names of the users asked for (G11: a report that names the reviewers of tasks, FR-HRM-TFA-55). Names only, for ids the caller already holds; an unknown
+    /// id is left out. The caller has checked that the person may see who these people are.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, string>> DisplayNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 }

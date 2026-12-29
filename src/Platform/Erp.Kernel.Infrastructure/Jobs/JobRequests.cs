@@ -4,6 +4,7 @@ using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Contracts.Jobs;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 
@@ -16,13 +17,18 @@ namespace Erp.Kernel.Infrastructure.Jobs;
 /// </summary>
 internal sealed class JobRequests(ITenantConnectionProvider tenant, IClock clock, JobCatalog catalog, ICurrentActor actor, ICurrentLicence licence) : IJobRequests
 {
-    public async Task<Guid> QueueAsync(JobRequest request, DbTransaction? transaction, CancellationToken cancellationToken)
+    public Task<Guid> QueueAsync(JobRequest request, DbTransaction? transaction, CancellationToken cancellationToken) => QueueAsync(request, forOwner: false, transaction, cancellationToken);
+
+    public Task<Guid> QueueForOwnerAsync(JobRequest request, DbTransaction? transaction, CancellationToken cancellationToken) => QueueAsync(request, forOwner: true, transaction, cancellationToken);
+
+    private async Task<Guid> QueueAsync(JobRequest request, bool forOwner, DbTransaction? transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var spec = catalog.Find(request.Code) ?? throw new InvalidOperationException("Unknown job " + request.Code);
 
         // The run acts as the person who asked, so it is the caller (review S1.35b finding 8), and the job's feature must be licensed, as for "run now".
-        if (request.RequestedBy != actor.UserId)
+        // A scheduled job may queue work for the person who set it up (G11), only for a job that runs as that person.
+        if (forOwner ? actor.UserId != BaselineSeed.SystemUserId || spec.RunsAs != JobActors.Requester : request.RequestedBy != actor.UserId)
         {
             throw new InvalidOperationException("A job is requested by the caller only.");
         }
