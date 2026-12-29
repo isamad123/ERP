@@ -61,6 +61,7 @@ const REVIEWED: Record<string, [number, string]> = {
   'api/sod.ts': [1, WORK],
   'api/talent.ts': [1, SEARCH],
   'api/timesheets.ts': [1, PAGED],
+  'api/talent.ts': [1, SEARCH],
   'api/training.ts': [2, WORK],
   'api/users.ts': [2, OWN],
   'modules/admin/branding.tsx': [1, NOT_A_LIST],
