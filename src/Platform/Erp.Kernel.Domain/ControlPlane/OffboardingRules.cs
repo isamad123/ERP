@@ -67,6 +67,28 @@ public static class OffboardingErrors
     public const string StatementInvalid = "errors.platform.offboarding.statement_invalid";
     public const string OutsideNotYet = "errors.platform.offboarding.outside_not_yet";
     public const string NotConfigured = "errors.platform.offboarding.not_configured";
+    public const string CertificateInvalid = "errors.platform.offboarding.certificate_invalid";
+}
+
+/// <summary>Why a deletion stopped (<c>cp.tenant_offboardings.error_code</c>; texts <c>leave.stop.&lt;code&gt;</c>). In <see cref="OffboardingSteps.Look"/> nothing was touched yet.</summary>
+public static class OffboardingStops
+{
+    public const string ServerUnreachable = "server_unreachable";
+    public const string ForeignDatabase = "foreign_database";
+    public const string FilesUnreachable = "files_unreachable";
+    public const string SecretsUnreachable = "secrets_unreachable";
+    public const string BackupsUnreachable = "backups_unreachable";
+    public const string BackupUnreadable = "backup_unreadable";
+    public const string ExchangeUnknown = "exchange_unknown";
+    public const string MoreHolds = "more_holds";
+    public const string ConditionsChanged = "conditions_changed";
+    public const string LegalHold = "legal_hold";
+    public const string LeftOver = "left_over";
+    public const string Interrupted = "interrupted";
+    public const string Failed = "failed";
+
+    public static readonly IReadOnlyList<string> All = [ServerUnreachable, ForeignDatabase, FilesUnreachable, SecretsUnreachable, BackupsUnreachable, BackupUnreadable, ExchangeUnknown, MoreHolds, ConditionsChanged,
+        LegalHold, LeftOver, Interrupted, Failed];
 }
 
 /// <summary>What decides whether a customer's data may be deleted, read at the same moment.</summary>
@@ -80,7 +102,8 @@ public static class OffboardingErrors
 /// <param name="CopyState">Received or declined, null while nothing was said.</param>
 /// <param name="FilesHeld">Files the customer's own people put on hold; null when they were not counted since the closing.</param>
 /// <param name="Busy">A move, a release or the making of a test copy works on the customer.</param>
-public sealed record OffboardingFacts(bool OnPremises, bool HasDatabase, string? Status, DateTimeOffset? ClosedAt, DateOnly? AgreedUntil, int? LegalKeepDays, bool LegalHold, string? CopyState, int? FilesHeld, bool Busy);
+/// <param name="Repeats">The data was deleted before and came back with a backup from before that (R-3378): time, copy and the customer's holds were settled then, a signed certificate says so.</param>
+public sealed record OffboardingFacts(bool OnPremises, bool HasDatabase, string? Status, DateTimeOffset? ClosedAt, DateOnly? AgreedUntil, int? LegalKeepDays, bool LegalHold, string? CopyState, int? FilesHeld, bool Busy, bool Repeats = false);
 
 /// <summary>
 /// When and under which conditions the data of a customer who leaves may be deleted (slice G19, R-3372 to R-3375; FR-ADM-PLT-11, FR-KRN-TEN-10). Pure: the services read the facts and ask here, at the
@@ -135,23 +158,26 @@ public static class OffboardingRules
             unmet.Add(OffboardingErrors.LegalHold);
         }
 
-        if (FirstDay(closedAt, facts.LegalKeepDays, facts.AgreedUntil) is not { } first)
+        if (!facts.Repeats)
         {
-            unmet.Add(OffboardingErrors.KeepNotSet);
-        }
-        else if (DateOnly.FromDateTime(now.UtcDateTime) < first)
-        {
-            unmet.Add(OffboardingErrors.TooEarly);
-        }
+            if (FirstDay(closedAt, facts.LegalKeepDays, facts.AgreedUntil) is not { } first)
+            {
+                unmet.Add(OffboardingErrors.KeepNotSet);
+            }
+            else if (DateOnly.FromDateTime(now.UtcDateTime) < first)
+            {
+                unmet.Add(OffboardingErrors.TooEarly);
+            }
 
-        if (facts.CopyState is not (CopyStatements.Received or CopyStatements.Declined))
-        {
-            unmet.Add(OffboardingErrors.CopyMissing);
-        }
+            if (facts.CopyState is not (CopyStatements.Received or CopyStatements.Declined))
+            {
+                unmet.Add(OffboardingErrors.CopyMissing);
+            }
 
-        if (facts.FilesHeld is null)
-        {
-            unmet.Add(OffboardingErrors.HoldsNotCounted);
+            if (facts.FilesHeld is null)
+            {
+                unmet.Add(OffboardingErrors.HoldsNotCounted);
+            }
         }
 
         if (facts.Busy)

@@ -48,7 +48,13 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
 
         await using var cp = await OpenAsync(ct).ConfigureAwait(false);
         await using var tx = await cp.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var (tenantId, fromCluster) = await SourceAsync(cp, tx, code, ct).ConfigureAwait(false);
+        // G19: an advisory lock as the console's other requests take it, because the console asks with a login that may only read customers (G31, A34).
+        if (await Sql.ScalarAsync<Guid?>(cp, tx, "select id from cp.tenants where code = $1", ct, code).ConfigureAwait(false) is { } known)
+        {
+            await PlatformRequestStore.LockCustomerAsync(cp, tx, known, ct).ConfigureAwait(false);
+        }
+
+        var (tenantId, fromCluster) = await SourceAsync(cp, tx, code, ct, locked: false).ConfigureAwait(false);
         var target = await TargetAsync(cp, tx, toCluster, fromCluster, ct).ConfigureAwait(false);
         if (await Sql.ScalarAsync<bool>(cp, tx, "select exists (select 1 from cp.platform_requests where tenant_id = $1 and kind = $2 and (status = 'approved' or (status = 'pending' and expires_at > $3)))",
                 ct, tenantId, PlatformRequestKinds.TenantMove, clock.UtcNow).ConfigureAwait(false))
@@ -409,11 +415,11 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
         await Sql.ExecuteAsync(connection, null, $"drop database if exists {Sql.Identifier(database)} with (force)", CancellationToken.None).ConfigureAwait(false);
     }
 
-    private static async Task<(Guid TenantId, Guid ClusterId)> SourceAsync(NpgsqlConnection cp, NpgsqlTransaction tx, string code, CancellationToken ct)
+    private static async Task<(Guid TenantId, Guid ClusterId)> SourceAsync(NpgsqlConnection cp, NpgsqlTransaction tx, string code, CancellationToken ct, bool locked = true)
     {
-        await using var command = Sql.Command(cp, tx, """
+        await using var command = Sql.Command(cp, tx, $"""
             select t.id, d.db_cluster_id from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
-            where t.code = $1 and t.status in ('active', 'suspended') for update of t
+            where t.code = $1 and t.status in ('active', 'suspended') {(locked ? "for update of t" : string.Empty)}
             """, [code]);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         return await reader.ReadAsync(ct).ConfigureAwait(false)

@@ -115,7 +115,6 @@ POST /api/itg/webhooks/{id:guid}/test
 DELETE /api/org/companies/{id:guid}
 POST /api/org/org-unit-links/
 PUT /api/org/org-unit-links/{id:guid}
-GET /api/platform/customers/{code}/moves
 POST /api/platform/customers/{code}/smoke-test
 GET /api/public/id-cards/{reference}
 POST /api/wf/versions/{id:guid}/simulate

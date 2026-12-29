@@ -72,6 +72,7 @@ public static class TenantOffboardingAccess
         new("error_code", "ErrorCode", null),
         new("deleted_at", "DeletedAt", null),
         new("cancelled_at", "CancelledAt", null),
+        new("repeats_certificate_no", "RepeatsCertificateNo", null),
         new("certificate_no", "CertificateNo", null),
         new("certificate", "Certificate", null),
         new("certificate_signature", "CertificateSignature", null),

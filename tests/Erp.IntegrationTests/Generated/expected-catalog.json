@@ -11386,6 +11386,16 @@
           "enum_values": []
         },
         {
+          "name": "repeats_certificate_no",
+          "kind": "Code",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
           "name": "certificate_no",
           "kind": "Code",
           "type": "text",
@@ -11499,9 +11509,13 @@
         "ck_tenant_offboardings_copy_state",
         "ck_tenant_offboardings_copy_stated_via",
         "ck_tenant_offboardings_error_code_code",
+        "ck_tenant_offboardings_repeats_certificate_no_code",
         "ck_tenant_offboardings_certificate_no_code",
         "ck_tenant_offboardings_certificate_key_id_code",
-        "ck_tenant_offboardings_status"
+        "ck_tenant_offboardings_status",
+        "ck_tenant_offboardings_copy",
+        "ck_tenant_offboardings_begun",
+        "ck_tenant_offboardings_proof"
       ],
       "exclusions": [],
       "foreign_keys": [

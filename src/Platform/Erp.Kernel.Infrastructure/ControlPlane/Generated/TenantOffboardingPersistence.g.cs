@@ -44,6 +44,7 @@ internal sealed class TenantOffboardingConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.ErrorCode).HasColumnName("error_code").HasColumnType("text");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");
         builder.Property(e => e.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamptz");
+        builder.Property(e => e.RepeatsCertificateNo).HasColumnName("repeats_certificate_no").HasColumnType("text");
         builder.Property(e => e.CertificateNo).HasColumnName("certificate_no").HasColumnType("text");
         builder.Property(e => e.Certificate).HasColumnName("certificate").HasColumnType("jsonb");
         builder.Property(e => e.CertificateSignature).HasColumnName("certificate_signature").HasColumnType("text");

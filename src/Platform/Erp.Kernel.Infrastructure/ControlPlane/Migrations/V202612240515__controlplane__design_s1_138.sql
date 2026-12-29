@@ -34,6 +34,7 @@ create table if not exists cp.tenant_offboardings (
     error_code text,
     deleted_at timestamptz,
     cancelled_at timestamptz,
+    repeats_certificate_no text,
     certificate_no text,
     certificate jsonb,
     certificate_signature text,
@@ -48,9 +49,13 @@ create table if not exists cp.tenant_offboardings (
     constraint ck_tenant_offboardings_copy_state check (copy_state in ('received', 'declined')),
     constraint ck_tenant_offboardings_copy_stated_via check (copy_stated_via in ('customer', 'vendor')),
     constraint ck_tenant_offboardings_error_code_code check (length(error_code) between 1 and 40 and error_code = btrim(error_code)),
+    constraint ck_tenant_offboardings_repeats_certificate_no_code check (length(repeats_certificate_no) between 1 and 40 and repeats_certificate_no = btrim(repeats_certificate_no)),
     constraint ck_tenant_offboardings_certificate_no_code check (length(certificate_no) between 1 and 40 and certificate_no = btrim(certificate_no)),
     constraint ck_tenant_offboardings_certificate_key_id_code check (length(certificate_key_id) between 1 and 40 and certificate_key_id = btrim(certificate_key_id)),
-    constraint ck_tenant_offboardings_status check (status in ('closed', 'deleting', 'deleted', 'cancelled'))
+    constraint ck_tenant_offboardings_status check (status in ('closed', 'deleting', 'deleted', 'cancelled')),
+    constraint ck_tenant_offboardings_copy check (copy_state is null or (copy_stated_via is not null and copy_stated_by is not null and copy_stated_at is not null)),
+    constraint ck_tenant_offboardings_begun check (status not in ('deleting', 'deleted') or (delete_request_id is not null and deletion_started_at is not null and deletion_started_by is not null)),
+    constraint ck_tenant_offboardings_proof check (status <> 'deleted' or (deleted_at is not null and certificate is not null and certificate_signature is not null))
 );
 create unique index if not exists uq_tenant_offboardings_tenant_id on cp.tenant_offboardings (tenant_id) where (status in ('closed', 'deleting'));
 create unique index if not exists uq_tenant_offboardings_certificate_no on cp.tenant_offboardings (certificate_no) nulls not distinct where (certificate_no is not null);
@@ -141,6 +146,7 @@ comment on column cp.tenant_offboardings.progress is 'the steps done with their 
 comment on column cp.tenant_offboardings.error_code is 'why the deletion stopped; it goes on when it is started again';
 comment on column cp.tenant_offboardings.deleted_at is 'when nothing of the customer was found any more';
 comment on column cp.tenant_offboardings.cancelled_at is 'when the closing was taken back';
+comment on column cp.tenant_offboardings.repeats_certificate_no is 'the certificate of an earlier deletion this one repeats after a backup from before it was restored (R-3378)';
 comment on column cp.tenant_offboardings.certificate_no is 'unique; D-<year>-<number>';
 comment on column cp.tenant_offboardings.certificate is 'what the certificate says; the signature is over its canonical form';
 comment on column cp.tenant_offboardings.certificate_signature is 'base64, ECDSA P-256 with SHA-256';

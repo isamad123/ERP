@@ -624,12 +624,17 @@
     - [error_code, code, opt, "why the deletion stopped; it goes on when it is started again"]
     - [deleted_at, ts, opt, "when nothing of the customer was found any more"]
     - [cancelled_at, ts, opt, "when the closing was taken back"]
+    - [repeats_certificate_no, code, opt, "the certificate of an earlier deletion this one repeats after a backup from before it was restored (R-3378)"]
     - [certificate_no, code, opt, "unique; D-<year>-<number>"]
     - [certificate, json, opt, "what the certificate says; the signature is over its canonical form"]
     - [certificate_signature, text, opt, "base64, ECDSA P-256 with SHA-256"]
     - [certificate_key_id, code, opt, "the platform key that signed it (cp.signing_keys)"]
   unique: [[tenant_id, "where status in ('closed', 'deleting')"], [certificate_no, "where certificate_no is not null"]]
   indexes: [[tenant_id, closed_at]]
+  checks:
+    - "copy_state is null or (copy_stated_via is not null and copy_stated_by is not null and copy_stated_at is not null)"
+    - "status not in ('deleting', 'deleted') or (delete_request_id is not null and deletion_started_at is not null and deletion_started_by is not null)"
+    - "status <> 'deleted' or (deleted_at is not null and certificate is not null and certificate_signature is not null)"
   added_in: S1.138
   reqs: [ADM-PLT-11, KRN-TEN-10]
 

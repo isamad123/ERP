@@ -357,6 +357,8 @@ public static class OperatorCommands
         // Slice S1.17a: the platform console's own token key and the platform field key (authenticator secrets of vendor staff).
         await TokenSigningKeys.EnsureAsync(c.Secrets, "ck-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.ConsolePrefix, cancellationToken).ConfigureAwait(false);
         await PlatformFieldKey.EnsureAsync(c.Secrets, cancellationToken).ConfigureAwait(false);
+        // G19 (R-3379): the key of the deletion certificates is made with the installation, so that a restored backup of it can check a certificate made later.
+        await TokenSigningKeys.EnsureAsync(c.Secrets, "dc-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.CertificatePrefix, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing keys present)").ConfigureAwait(false);
         var admins = await c.Admin.ActiveAdminsAsync(cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync(admins.Count >= 2

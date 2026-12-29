@@ -728,6 +728,30 @@ public static partial class ApiHost
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TenantReportService>>()));
         }
 
+        // Slice G19 (R-3372 to R-3379): a customer who leaves is closed, and after the waiting time deleted in this host's background; the legal period has no default, so without it nothing can be deleted.
+        static Action<string> Forget(IServiceProvider sp)
+        {
+            var directory = sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory>(); // of the host, not of the request: the work goes on after the answer
+            return _ => directory.Invalidate();
+        }
+
+        var legalKeepDays = Erp.Kernel.Domain.ControlPlane.OffboardingRules.KeepDays(config["Platform:Offboarding:LegalKeepDays"]);
+        services.AddScoped(sp => new Erp.Kernel.Infrastructure.ControlPlane.Offboarding.OffboardingService(
+            new Erp.Kernel.Infrastructure.ControlPlane.Offboarding.OffboardingOptions(options, customers, secretStore, sp.GetRequiredService<IClock>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.Documents.IFileStore>,
+                console.BackupFolder, console.BackupKey is { Length: > 0 } leavingKey ? Erp.Kernel.Infrastructure.ControlPlane.Backup.BackupCipher.KeyFromSetting(leavingKey) : null,
+                Erp.Kernel.Infrastructure.Itg.FileExchange.FileExchangeOptions.From(key => config[key]), legalKeepDays) { Hook = sp.GetService<Erp.Kernel.Infrastructure.ControlPlane.Offboarding.DeletionStepHook>() },
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Environments.EnvironmentService>, sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer>(),
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>(), Forget(sp),
+            sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformOffboarding>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Offboarding.OffboardingService>());
+        services.AddScoped<Erp.Kernel.Contracts.Itg.ICustomerClosing>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Offboarding.CustomerClosing(options, legalKeepDays,
+            sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantConnectionProvider>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantContext>(),
+            sp.GetRequiredService<Erp.BuildingBlocks.Application.Security.ICurrentActor>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Security.IPermissionChecker>(),
+            sp.GetRequiredService<Erp.BuildingBlocks.Application.Security.ICallerAccess>(), sp.GetRequiredService<IClock>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMoves>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformMoves(console, options, secretStore,
+            sp.GetRequiredService<IClock>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>(),
+            Forget(sp), sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping));
+
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformFleet>(sp =>
             new Erp.Kernel.Infrastructure.ControlPlane.Fleet.PlatformFleet(sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformRequests>(sp =>
@@ -738,7 +762,8 @@ public static partial class ApiHost
                 new Erp.Kernel.Infrastructure.ControlPlane.Platform.TenantLifecycle(customers, clock),
                 new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementApplier(customers, secretStore, clock, migrations),
                 sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>(),
-                sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole>());
+                sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole>(),
+                sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Offboarding.OffboardingService>);
         });
     }
 

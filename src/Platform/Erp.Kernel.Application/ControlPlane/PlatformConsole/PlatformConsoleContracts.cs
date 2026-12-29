@@ -146,4 +146,10 @@ public interface IPlatformMailer
     /// Plain English text written by the caller from codes only; never a customer value or a secret.
     /// </summary>
     Task<bool> SendOnCallAsync(string email, string subject, string text, CancellationToken cancellationToken);
+
+    /// <summary>To the customer's contact (slice G19, R-3372), in English and Urdu: the customer is closed, their administrator can still take the copy of all data, and nothing is deleted before this day.</summary>
+    Task<bool> SendClosingNoticeAsync(string email, string contactName, string customerName, DateOnly notBefore, CancellationToken cancellationToken);
+
+    /// <summary>To the customer's contact (slice G19, R-3379), in English and Urdu: the data was deleted; the signed certificate stands in the message.</summary>
+    Task<bool> SendDeletionCertificateAsync(string email, string contactName, string customerName, string number, DateTimeOffset deletedAt, DateOnly? outsideCopiesUntil, string certificateFile, CancellationToken cancellationToken);
 }

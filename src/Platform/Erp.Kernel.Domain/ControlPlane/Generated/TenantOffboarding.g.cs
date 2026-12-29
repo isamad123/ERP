@@ -96,6 +96,9 @@ public sealed partial class TenantOffboarding : global::Erp.BuildingBlocks.Domai
     /// <summary>cancelled_at: when the closing was taken back</summary>
     public global::System.DateTimeOffset? CancelledAt { get; set; }
 
+    /// <summary>repeats_certificate_no: the certificate of an earlier deletion this one repeats after a backup from before it was restored (R-3378)</summary>
+    public string? RepeatsCertificateNo { get; set; }
+
     /// <summary>certificate_no: unique; D-&lt;year&gt;-&lt;number&gt;</summary>
     public string? CertificateNo { get; set; }
 
