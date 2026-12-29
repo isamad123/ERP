@@ -347,6 +347,11 @@ sed -i 's/ 1 "%p"/ 10000 "%p"/' $conf; systemctl reload postgresql@16-test; slee
 for _ in $(seq 1 120); do [ -e /var/lib/erp-backup/test.continuous/broken ] || break; sleep 1; done; [ ! -e /var/lib/erp-backup/test.continuous/broken ] && ok "a new base copy was made by itself" || { journalctl -n 20 --no-pager -u erp-base-test >&2; die "no new base copy"; }
 for _ in $(seq 1 10); do continuous test --run copy > "$WORK/copy-run" 2>&1 && [ -e /var/lib/erp-backup/test.copy ] && break; sleep 3; done; [ -e /var/lib/erp-backup/test.copy ] && ok "and the copy is complete again" || { cat "$WORK/copy-run" >&2; die "the copy after the gap"; }
 for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --at latest > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore of the continuous copy of $i"; }; grep "  ok " "$WORK/trial"; ok "trial restore of the continuous copy of $i"; done
+# A piece is missing at the other place: the restore must say so, and until when it reaches, not come back with less and call it good.
+data "create table public.holes (n int)"; hole="$(data "select pg_walfile_name(pg_switch_wal() - 1)")"; data "insert into public.holes values (1)"; for _ in $(seq 1 60); do [ -e /srv/erp-test/log-out/$hole.gz ] && break; sleep 0.5; done
+mv /srv/erp-test/log-out/$hole.gz "$WORK/piece.gz"; continuous test --run copy > /dev/null
+refused "a trial finds a missing piece of the log, and says until when it reaches" "a piece of the log is missing: it reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at latest; tail -1 "$WORK/refused"
+mv "$WORK/piece.gz" /srv/erp-test/log-out/$hole.gz; data "drop table public.holes"; continuous test --run copy > /dev/null
 ! grep -rqa "Acme prod" "$WORK/store-prod-log" && ok "the place holds nothing readable" || die "the continuous copy is not encrypted"
 refused "a moment that was not copied yet is refused" "reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d '+1 hour' '+%F %T')"
 refused "a moment before the first base copy, too" "no base copy is as old" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d '-2 hours' '+%F %T')"

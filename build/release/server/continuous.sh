@@ -49,7 +49,7 @@ if [ "$START" = yes ]; then
   [[ "$BASE_AT" =~ $CLOCK ]] || fail "--base-at is a time like 23:15 (UTC)"
   instance_own_store "$I" RESTIC_REPOSITORY_CONTINUOUS || fail "fill in $CONF/backup.env first"
   [ -z "$MAIL" ] || { [ "$MAIL" != - ] && instance_exists "$MAIL"; } || fail "--mail names an installation"
-  [ -d "$OUT" ] && systemctl cat "postgresql@16-$I" | grep -q "^ReadWritePaths=.* $OUT" || fail "this place was made by an older release: run instance.sh of this release for $I again (it keeps everything), restart postgresql@16-$I and its two hosts in the evening"
+  [ -d "$OUT" ] && [[ "$(systemctl cat "postgresql@16-$I")" == *" $OUT"* ]] || fail "this place was made by an older release: run instance.sh of this release for $I again (it keeps everything), restart postgresql@16-$I and its two hosts in the evening"
   grep -q "^local replication postgres " "/etc/postgresql/16/$I/pg_hba.conf" || echo "local replication postgres peer map=erp" >> "/etc/postgresql/16/$I/pg_hba.conf" # only through the socket, only root and the server's own user
   install -m 755 -o root -g root "$HERE/server/keep-log" "$INSTANCE_KEEP_LOG.new"; mv -f "$INSTANCE_KEEP_LOG.new" "$INSTANCE_KEEP_LOG"
   { [ -e "$PGCONF" ] && cat "$PGCONF" || printf '%s\n' "# Written by continuous.sh (CR-240). 10000 = so many MB may wait here while the other place does not answer; to change it: edit, then systemctl reload postgresql@16-$I." \

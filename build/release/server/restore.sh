@@ -98,22 +98,23 @@ print("end", found[-1][0] if found else 0, before[0][0] if before else 0)' "$goa
   pg "$BIN/pg_verifybackup" -n -q "$WORK/server" || fail "the base copy differs from its own list"
   echo "  ok    the base copy: $(pg find "$WORK/server" -type f | wc -l) files as on its own list"
   { echo "listen_addresses = ''"; echo "unix_socket_directories = '$WORK/socket'"; echo "port = 5432"; echo "shared_buffers = '128MB'"; echo "max_wal_size = '2GB'"; echo "archive_mode = off"; echo "hot_standby = off"; echo "autovacuum = off"
-    echo "logging_collector = off"; echo "hba_file = '$WORK/server/restore_hba.conf'"; echo "ident_file = '$WORK/server/restore_ident.conf'"; echo "fsync = $([ "$REBUILD" = yes ] && echo on || echo off)"
+    echo "logging_collector = off"; echo "log_timezone = 'UTC'"; echo "timezone = 'UTC'"; echo "hba_file = '$WORK/server/restore_hba.conf'"; echo "ident_file = '$WORK/server/restore_ident.conf'"; echo "fsync = $([ "$REBUILD" = yes ] && echo on || echo off)"
     echo "restore_command = 'test -f \"$LOG/%f.gz\" && gzip -dc \"$LOG/%f.gz\" > \"%p\"'"; echo "recovery_target_action = 'promote'"
     [ "$goal" = latest ] || echo "recovery_target_time = '$(date -u -d "@$goal" '+%F %T') UTC'"; } | pg tee "$WORK/server/postgresql.conf" > /dev/null
   echo "local all all trust" | pg tee "$WORK/server/restore_hba.conf" > /dev/null; pg touch "$WORK/server/restore_ident.conf" "$WORK/server/recovery.signal"
   pg mv "$WORK/server/postgresql.auto.conf" "$WORK/socket/auto.conf" 2> /dev/null || true # settings somebody made in the running server; they come back below
   export PGHOST="$WORK/socket" PGPORT=5432 PGUSER=postgres
+  replayed() { pg sed -n 's/.*last completed transaction was at log time \([0-9: -]*\).*/\1/p' "$WORK/server/restore.log" | tail -1 | grep . || echo "the base copy"; } # the server's own note, in UTC
   # It lets nobody in before it has replayed everything; when it cannot, it ends.
   pg "$BIN/pg_ctl" -D "$WORK/server" -W -l "$WORK/server/restore.log" start > /dev/null; sleep 1
   until pg psql -d postgres -qAtXc "select 1" > /dev/null 2>&1; do pg "$BIN/pg_ctl" -D "$WORK/server" status > /dev/null 2>&1 || break; sleep 1; done
   if ! pg "$BIN/pg_ctl" -D "$WORK/server" status > /dev/null 2>&1; then
-    ! pg grep -q "recovery ended before configured recovery target was reached" "$WORK/server/restore.log" || fail "after that moment nothing was written any more, or a piece of the log is missing; try --at latest or an earlier moment"
+    ! pg grep -q "recovery ended before configured recovery target was reached" "$WORK/server/restore.log" || fail "the log reaches until $(replayed) only: nothing was written after that, or a piece is missing. Take that moment"
     pg grep -E "FATAL|PANIC|ERROR" "$WORK/server/restore.log" | tail -3 >&2; fail "the log could not be replayed"
   fi
   [ "$(pg psql -d postgres -qAtXc "select pg_is_in_recovery()")" = f ] || fail "the server is still replaying"
   if [ "$goal" = latest ]; then # without a goal the server is content with whatever it finds: it must have found the last piece
-    [ "$(pg sed -n 's/.*restored log file "\([0-9A-F]\{24\}\)".*/\1/p' "$WORK/server/restore.log" | sort | tail -1)" = "$(find "$LOG" -name '*.gz' -printf '%f\n' | grep -oE '^[0-9A-F]{24}' | sort | tail -1)" ] || fail "a piece of the log is missing; --at an earlier moment"
+    [ "$(pg sed -n 's/.*restored log file "\([0-9A-F]\{24\}\)".*/\1/p' "$WORK/server/restore.log" | sort | tail -1)" = "$(find "$LOG" -name '*.gz' -printf '%f\n' | grep -oE '^[0-9A-F]{24}' | sort | tail -1)" ] || fail "a piece of the log is missing: it reaches until $(replayed) only. Take that moment with --at"
   fi
   last="$(pg psql -d postgres -qAtXc "select to_char(pg_last_xact_replay_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS')")"
   echo "  ok    the log was replayed; $([ -n "$last" ] && echo "the last work in it was confirmed at $last UTC" || echo "nothing was written after the base copy")"
