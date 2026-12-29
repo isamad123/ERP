@@ -400,7 +400,10 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
         }
 
         // Who may: as for the name to sign in with. A day in the past ends the account at once; a later one opens it again.
+        // Somebody of both companies is seen and refused with the reason; whoever belongs to the other company only is not found (X2, R-3345).
         var (ordinary, far) = (await PersonAsync("employee", null), await PersonAsync("hr_admin", other));
+        Is(HttpStatusCode.NotFound, null, await UntilAsync(ofOne, far, today.AddDays(5)));
+        await GiveAsync(far, "employee", _first);
         Is(HttpStatusCode.OK, null, await UntilAsync(ofOne, ordinary, today));
         Is(HttpStatusCode.OK, null, await UntilAsync(ofOne, ordinary, today.AddDays(-1)));
         async Task<bool> EndedAsync() => (await _h.GetAsync(all, $"/api/iam/users/{ordinary}/access", Ct, _code)).Json.GetProperty("accessEnded").GetBoolean();

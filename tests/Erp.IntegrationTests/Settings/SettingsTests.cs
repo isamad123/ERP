@@ -307,13 +307,19 @@ public sealed class SettingsTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_SET_04_identity_settings_keep_the_S106_rules_through_the_settings_api()
     {
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var second = await _h.UserAsync(Ct, null, "tenant_admin");
         const string Key = "iam.session.idle_minutes";
-        var set = await _h.PutAsync(admin, $"{Api}/{Key}", Set("tenant", null, 45, "longer"), Ct);
+        var set = await _h.PutAsync(admin, $"{Api}/{Key}", Set("tenant", null, 20, "shorter"), Ct);
         Assert.Equal(HttpStatusCode.OK, set.Status);
         var row = set.Json.GetProperty("id").GetGuid();
-        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = 'iam.setting_changed' and aggregate_id = $1 and payload ->> 'reason' = 'longer'", Ct, row));
-        Assert.Equal(45, (await _h.GetAsync(admin, $"{Api}/{Key}", Ct)).Json.GetProperty("setting").GetProperty("value").GetInt32());
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"{Api}/{Key}/reset", new { layer = "tenant", reason = "default again" }, Ct)).Status);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = 'iam.setting_changed' and aggregate_id = $1 and payload ->> 'reason' = 'shorter'", Ct, row));
+        Assert.Equal(20, (await _h.GetAsync(admin, $"{Api}/{Key}", Ct)).Json.GetProperty("setting").GetProperty("value").GetInt32());
+
+        // The product's own value is a longer time: going back to it loosens the setting and waits for the second administrator (X2, R-3343).
+        var reset = await _h.PostAsync(admin, $"{Api}/{Key}/reset", new { layer = "tenant", reason = "default again" }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, reset.Status);
+        Assert.Equal(20, (await _h.GetAsync(admin, $"{Api}/{Key}", Ct)).Json.GetProperty("setting").GetProperty("value").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{reset.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct)).Status);
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = 'iam.setting_reset' and aggregate_id = $1", Ct, row));
         Assert.Equal("product", (await _h.GetAsync(admin, $"{Api}/{Key}", Ct)).Json.GetProperty("setting").GetProperty("source").GetString());
         Assert.Equal("errors.settings.layer_invalid", (await _h.PutAsync(admin, $"{Api}/{Key}", Set("user", admin, 30), Ct)).Text("title"));

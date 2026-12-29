@@ -36,5 +36,5 @@ The people who administer an installation, a customer or one company see and cha
 
 ## Acceptance
 - `ClusterCredentialTests`, `WorkerLoginTests`; install test on premises and SaaS with the upgrade of an older installation; upgrade test; two installations on one machine.
-- `AdministrationRuleTests` with the shipped roles; `SecurityFloorTests`; `X2_…` cases in `DeviceTests`, `ChecklistTests`, `HelpdeskTests`, `CaseTests`, `ClosedFigureTests`, `PlanningTests`.
+- `AdministrationRuleTests` with the shipped roles; `SecurityFloorTests`; `X2_…` cases in `DeviceTests`, `ChecklistTests`, `HelpdeskTests`, `CaseTests`, `ClosedDraftTests`, `PlanningTests`.
 - Tenant isolation of the new read; unit, architecture, web checks, i18n gate, endpoint pages, scope ledger.
