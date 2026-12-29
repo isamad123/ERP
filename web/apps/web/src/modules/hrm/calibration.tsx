@@ -12,6 +12,7 @@ import { talentApi, type Calibration, type CycleRules, type Grid, type GridMembe
 import { useShell } from '../../shell/context';
 import { nameOf } from '../hr/employee-pickers';
 import { Frame, Loaded, useFieldErrors, useRefusal, who } from './talent-parts';
+import { everyPage } from '../../api/every-page';
 
 const CALIBRATE = 'hrm.calibration_adjustments.manage';
 const GRID = 'hrm.talent_placements.manage';
@@ -67,7 +68,7 @@ function CalibrationTab({ cycle, highlight }: { cycle: Cycle; highlight?: string
   const { numbers, locale } = useLocaleSettings();
   const data = useQuery({ queryKey: ['hrm', 'talent', 'calibration', cycle.id], queryFn: ({ signal }) => talentApi.calibration(cycle.id, signal) });
   const rules = useQuery({ queryKey: ['hrm', 'talent', 'rules', cycle.id], queryFn: ({ signal }) => talentApi.cycleRules(cycle.id, signal) });
-  const units = useQuery({ queryKey: ['hrm', 'talent', 'units', cycle.companyId], queryFn: async () => (await unitApi.list({ companyId: cycle.companyId, limit: 200, sort: 'code' })).items, retry: false });
+  const units = useQuery({ queryKey: ['hrm', 'talent', 'units', cycle.companyId], queryFn: () => everyPage((page) => unitApi.list({ companyId: cycle.companyId, sort: 'code', ...page })), retry: false });
   const [dialog, setDialog] = useState<'guideline' | 'propose' | null>(null);
   const unitName = (id: string | null) => {
     const unit = units.data?.find((u) => u.id === id);

@@ -99,6 +99,26 @@ internal sealed class ReportOrg
         return org;
     }
 
+    /// <summary>A section below the company's department (<see cref="Place"/>) in the reporting hierarchy, as a place to hire into.</summary>
+    public async Task<(Guid OrgUnit, Guid Branch)> SectionAsync()
+    {
+        var system = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
+        var hierarchy = await _h.ScalarAsync<Guid?>("select id from org.org_hierarchies where kind = 'reporting' order by created_at limit 1", Ct) ?? Guid.Empty;
+        if (hierarchy == Guid.Empty)
+        {
+            hierarchy = Guid.CreateVersion7();
+            await _h.ExecAsync("insert into org.org_hierarchies (id, code, name_i18n, kind, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Reporting\"}'::jsonb, 'reporting', now(), $3, now(), $3)",
+                Ct, hierarchy, "RH" + Guid.NewGuid().ToString("N")[..6], system);
+        }
+
+        var section = Guid.CreateVersion7();
+        await _h.ExecAsync("insert into org.org_units (id, company_id, code, name_i18n, unit_type_id, created_at, created_by, updated_at, updated_by) select $1, company_id, $2, '{\"en\":\"Section\"}'::jsonb, unit_type_id, now(), $3, now(), $3 from org.org_units where id = $4",
+            Ct, section, "SEC" + Guid.NewGuid().ToString("N")[..6], system, Place.OrgUnit);
+        await _h.ExecAsync("insert into org.org_unit_links (id, hierarchy_id, unit_id, parent_unit_id, valid_from, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, $4, '2020-01-01', now(), $5, now(), $5)",
+            Ct, Guid.CreateVersion7(), hierarchy, section, Place.OrgUnit, system);
+        return (section, Place.Branch);
+    }
+
     /// <summary>A shift of the company from <paramref name="start"/> to <paramref name="end"/> (same day).</summary>
     public async Task<Guid> ShiftAsync(string start, string end)
     {

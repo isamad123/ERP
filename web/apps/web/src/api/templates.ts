@@ -3,6 +3,7 @@
 // confirmed, never assumed. Nothing here sends a real notification except the test send, which goes to the signed-in person only.
 import { requestJson } from './client';
 import type { Names } from './workflow';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -43,7 +44,7 @@ export interface DocPreview { html: string; pdf: string | null; usedFields: stri
 export interface TemplateCreate { code: string; name: Names; kind: string; entityType: string; companyId: string | null; language: string; outputFormat: Format; body: string }
 
 export const templatesApi = {
-  list: async (): Promise<TemplateRow[]> => (await requestJson<{ items: TemplateRow[] }>('GET', '/api/doc/templates?limit=200&sort=code')).items,
+  list: (): Promise<TemplateRow[]> => everyRow<TemplateRow>('/api/doc/templates?sort=code'),
   versions: (id: string) => requestJson<TemplateVersion[]>('GET', `/api/doc/templates/${enc(id)}/versions`),
   entityFields: () => requestJson<EntityFields[]>('GET', '/api/doc/templates/entity-fields'),
   create: (body: TemplateCreate) => requestJson<TemplateRow>('POST', '/api/doc/templates', { body }),

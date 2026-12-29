@@ -4,13 +4,13 @@
 import { lazy, Suspense, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
+import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, useToast, type Status, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { lettersApi, type LetterEntry, type LetterTypeRow } from '../../api/letters';
-import { policiesApi } from '../../api/policies';
 import { useShell } from '../../shell/context';
 import './letters-messages';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 const NewLetterType = lazy(() => import('./letters-type-new'));
 
@@ -123,15 +123,13 @@ function DraftDialog({ types, onOpenChange }: { types: LetterTypeRow[]; onOpenCh
   const queryClient = useQueryClient();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const [company, setCompany] = useState<string>(activeCompany?.id ?? me.companies[0]?.id ?? '');
-  const [number, setNumber] = useState('');
+  const [person, setPerson] = useState<Option | null>(null);
   const [type, setType] = useState('');
   const [language, setLanguage] = useState('en');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company });
-  const found = (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === number.trim().toLowerCase());
-  const unknown = people.data && number.trim() !== '' && !found;
+
   const send = useMutation({
-    mutationFn: () => lettersApi.draft({ employmentId: found?.id ?? '', letterType: type, language }),
+    mutationFn: () => lettersApi.draft({ employmentId: person?.id ?? '', letterType: type, language }),
     onSuccess: async () => { toast.success(t('letters.drafted')); await queryClient.invalidateQueries({ queryKey: LETTERS_KEY }); onOpenChange(false); },
     onError: (e) => setProblem(e instanceof ApiProblem ? e : null),
   });
@@ -142,11 +140,11 @@ function DraftDialog({ types, onOpenChange }: { types: LetterTypeRow[]; onOpenCh
     <Dialog title={t('letters.draft.title')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
         <Button variant="quiet" onPress={close}>{t('letters.dialog.cancel')}</Button>
-        <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !found || type === ''} onPress={() => send.mutate()}>{t('letters.draft.create')}</Button>
+        <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !person || type === ''} onPress={() => send.mutate()}>{t('letters.draft.create')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
-      {options.length > 1 && <SelectField label={t('letters.draft.company')} options={options} value={company} onChange={setCompany} />}
-      <TextField label={t('letters.draft.number')} isRequired value={number} onChange={setNumber} error={unknown ? t('letters.draft.unknown', { number: number.trim() }) : field('employmentId')} />
+      {options.length > 1 && <SelectField label={t('letters.draft.company')} options={options} value={company} onChange={(id) => { setCompany(id); setPerson(null); }} />}
+      <EmployeePicker label={t('letters.draft.number')} mode="employment" companyId={company} isRequired value={person} onChange={setPerson} error={field('employmentId')} />
       <SelectField label={t('letters.draft.type')} isRequired options={types.filter((x) => x.isActive).map((x) => ({ id: x.code, label: typeName(x, lang) }))} value={type} onChange={setType} error={field('letterType')} />
       <SelectField label={t('letters.draft.language')} options={[{ id: 'en', label: t('letters.language.en') }, { id: 'ur', label: t('letters.language.ur') }]} value={language} onChange={setLanguage} error={field('language')} />
     </Dialog>

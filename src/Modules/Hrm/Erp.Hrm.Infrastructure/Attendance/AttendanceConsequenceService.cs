@@ -38,7 +38,8 @@ internal sealed class AttendanceConsequenceService(
     IAttendancePeriodLock locks,
     IEffectiveShiftReader effective,
     IPolicyResolver resolver,
-    IWorkflowService workflow) : IAttendanceConsequenceService
+    IWorkflowService workflow,
+    IWorkflowQueries approvals) : IAttendanceConsequenceService
 {
     public const string PeriodLocked = "errors.hrm.attendance.request.period_locked";
     public const string NotClaimable = "errors.hrm.attendance.overtime.not_claimable";
@@ -49,10 +50,49 @@ internal sealed class AttendanceConsequenceService(
     public const string WaiverPending = "errors.hrm.attendance.penalty.waiver_pending";
     public const string EmploymentClosed = "errors.hrm.attendance.request.employment_closed";
     public const string Changed = "errors.hrm.attendance.overtime.changed";
+    public const string AllowTooMany = "errors.hrm.attendance.overtime.allow_too_many";
+    public const string AllowOwn = "errors.hrm.attendance.overtime.allow_own";
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
     private DbContextScopeSource Source => new(db);
+
+    public async Task<PeopleResult> AllowOvertimeAsync(Guid entryId, OvertimeAllowInput request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!await permissions.HasPermissionAsync(AttendanceConsequencePermissions.OvertimeRead, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var entry = await db.Set<OvertimeEntry>().FirstOrDefaultAsync(x => x.Id == entryId, cancellationToken).ConfigureAwait(false);
+        if (entry is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        // Nobody decides their own overtime (FR-XM-32); everybody else only while the request waits for them.
+        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == entry.EmploymentId && e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(AllowOwn);
+        }
+
+        if (entry.Status != "submitted"
+            || !await approvals.AwaitsCallerAsync(AttendanceConsequenceEvents.OvertimeDocumentType, entry.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (request.Minutes is { } minutes && (minutes < 1 || minutes > (entry.RequestedMinutes ?? entry.Minutes)))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["minutes"] = [AllowTooMany] });
+        }
+
+        entry.AllowedMinutes = request.Minutes;
+        EmploymentApplier.Bump(entry, clock.UtcNow, actor.UserId);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { id = entry.Id, allowedMinutes = entry.AllowedMinutes });
+    }
 
     public async Task<PeopleResult> ClaimOvertimeAsync(Guid entryId, OvertimeClaimInput request, CancellationToken cancellationToken)
     {

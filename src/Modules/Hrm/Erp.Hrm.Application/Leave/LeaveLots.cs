@@ -30,7 +30,8 @@ public sealed record LotProjection(IReadOnlyList<(DateOnly Date, decimal Balance
 /// <summary>
 /// Expiring leave (slice S1.32 Build items 11 and 12; FR-HRM-LVE-03 carry-forward expiry, LVE-08 comp-off expiry). An entry that adds leave and
 /// has an expiry date is a lot, usable up to and including that date; what is left of it the next day expires. Taking leave uses the lot that
-/// expires first (then leave that never expires); a reversal of a lot takes that lot; a posted expiry closes its own lot. A reversal of leave
+/// expires first (then leave that never expires); a grant taken back in part (a leaver's correction of the year's grant) takes the leave that never expires first, because that is what the grant gave
+/// (R-3233); a reversal of a lot takes that lot; a posted expiry closes its own lot. A reversal of leave
 /// taken undoes exactly what that leave took (review S1.32b finding 1): dated on or before the leave it reverses, the two cancel out and neither
 /// is simulated; dated after it, it gives back to each lot what the leave took from it (to the leave that never expires when the lot has expired
 /// since). Pure: the same entries always give the same answer, so the expiry job, the request check and the year-end agree.
@@ -144,6 +145,11 @@ public static class LeaveLots
                 }
                 else
                 {
+                    if (line.Kind == "grant")
+                    {
+                        take -= Math.Min(take, Math.Max(0m, balance - line.Quantity - lots.Values.Where(l => !l.Expired).Sum(l => l.Remaining)));
+                    }
+
                     foreach (var lot in lots.Values.Where(l => l.Remaining > 0m && !l.Expired && l.ExpiresOn >= day).OrderBy(l => l.ExpiresOn).ThenBy(l => l.Id))
                     {
                         if (take <= 0m)

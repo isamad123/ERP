@@ -65,7 +65,7 @@ function serve(s: Server) {
     if (path === '/api/hrm/policies/p1/detail') return json(s.detail ?? policy());
     if (path === '/api/hrm/policy-assignment-sets') return json(set);
     if (path === '/api/hrm/grades') return json({ items: [{ id: 'g5', code: 'G5', nameI18n: { en: 'Grade five' } }, { id: 'g6', code: 'G6', nameI18n: { en: 'Grade six' } }], next: null });
-    if (path === '/api/hrm/employments') return json({ items: [{ id: 'e1', employeeNo: 'EMP-00001', status: 'active', companyId: COMPANY }], next: null });
+    if (path === '/api/hrm/employee-list') return json({ items: [{ id: 'e1', employeeNo: 'EMP-00001', status: 'active', companyId: COMPANY }], next: null });
     if (path === '/api/hrm/policy-resolution') return s.resolution ? json(s.resolution) : json({ title: 'errors.data.not_found' }, 404);
     return json({ title: 'errors.data.not_found' }, 404);
   }));

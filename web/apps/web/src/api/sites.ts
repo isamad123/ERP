@@ -1,6 +1,7 @@
 // Hand-written client of attendance sites, geo-fences and applicability (slice S1.64a; contract "HR attendance sites API" in docs/registers/contracts.md).
 // Coordinates are decimal degrees as the server answers them; a fence's boundary is answered only to holders of hrm.geo_fences.read.
 import { requestJson } from './client';
+import { everyRow, allNumbered } from './every-page';
 
 export type SiteStatus = 'draft' | 'pending' | 'active' | 'inactive' | 'archived';
 export const SITE_KINDS = ['office', 'branch', 'factory', 'warehouse', 'project_site', 'customer_premises', 'construction_site', 'temporary_field', 'other'] as const;
@@ -46,7 +47,7 @@ const root = '/api/hrm/attendance';
 
 export const sitesApi = {
   list: (filter: { companyId?: string; status?: string; kind?: string }, signal?: AbortSignal) =>
-    requestJson<{ total: number; items: SiteRow[] }>('GET', `${root}/sites` + query({ ...filter, pageSize: '200' }), { signal }),
+    allNumbered<SiteRow, { total: number; items: SiteRow[] }>((ask) => requestJson('GET', `${root}/sites` + query({ ...filter, page: String(ask.page), pageSize: String(ask.pageSize) }), { signal })),
   get: (id: string, signal?: AbortSignal) => requestJson<SiteDetail>('GET', `${root}/sites/${id}`, { signal }),
   create: (body: { companyId: string; locationId: string; kind: string; temporary?: boolean; expiresAt?: string | null; note?: string }) => requestJson<SiteRow>('POST', `${root}/sites`, { body }),
   update: (id: string, body: { kind?: string; note?: string; expiresAt?: string | null; rowVersion: number }) => requestJson<SiteRow>('PUT', `${root}/sites/${id}`, { body }),
@@ -63,6 +64,6 @@ export const sitesApi = {
   removeApplicability: (id: string, rowVersion: number) => requestJson<null>('POST', `${root}/site-applicability/${id}/remove`, { body: { rowVersion } }),
   preview: (companyId: string, rule: { conditions: RuleCondition[] }, asOf?: string) => requestJson<PeopleAnswer>('POST', `${root}/site-applicability/preview`, { body: { companyId, rule, asOf } }),
   employees: (siteId: string, asOf?: string, signal?: AbortSignal) => requestJson<PeopleAnswer>('GET', `${root}/sites/${siteId}/employees` + query({ asOf }), { signal }),
-  locations: (companyId: string, signal?: AbortSignal) =>
-    requestJson<{ items: { id: string; code: string; nameI18n: Record<string, string> }[] }>('GET', `/api/org/locations?companyId=${encodeURIComponent(companyId)}&limit=200&sort=code`, { signal }),
+  locations: async (companyId: string, signal?: AbortSignal) =>
+    ({ items: await everyRow<{ id: string; code: string; nameI18n: Record<string, string> }>(`/api/org/locations?companyId=${encodeURIComponent(companyId)}&sort=code`, signal) }),
 };

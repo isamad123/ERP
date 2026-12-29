@@ -187,6 +187,10 @@ describe('FR-HRM-LVE-03 editing a draft', () => {
     const added = await screen.findByRole('region', { name: /Sick leave/ });
     expect(within(added).getByRole('heading', { name: 'How the leave is given' })).toBeTruthy();
     expect(within(added).getByRole('button', { name: /Entitlement model/ }).textContent).not.toContain('fixed_yearly');
+    // The choices are words, never the codes of the schema (CR-230, D12).
+    await userEvent.click(within(added).getByRole('button', { name: /Entitlement model/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(expect.arrayContaining(['A fixed number each year', 'A fixed number each month', 'Only by entries HR makes']));
+    await userEvent.keyboard('{Escape}');
     expect(screen.queryByText(/cannot take these leave types/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Save the draft' }));
     await waitFor(() => expect(sent.some((s) => s.method === 'PUT')).toBe(true));

@@ -116,9 +116,14 @@ public sealed class ClosedFigureTests(TenancyFixture fx) : ClosedPagesRig(fx, "c
         Saved(type);
         var leave = type.Json.GetProperty("id").GetGuid();
         var from = new DateOnly(today.Year - 3, 1, 1);
-        var (policy, _) = await _h.ActivePolicyAsync(hr, company, "leave", new { types = new[] { new { leaveType = "CPL", entitlement = new { model = "manual" } } } }, from, Ct);
+        var (policy, _) = await _h.ActivePolicyAsync(hr, company, "leave", new { types = new[] { new { leaveType = "CPL", entitlement = new { model = "manual" } }, new { leaveType = "CPH", entitlement = new { model = "manual" } } } }, from, Ct);
         Saved(await _h.ActivateSetAsync(hr, company, "leave", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = new[] { "permanent" } }])));
         Saved(await _h.PostAsync(hr, $"/api/hrm/employments/{person}/leave-ledger", new { leaveTypeId = leave, kind = "grant", quantity = 20m, entryDate = Iso(new DateOnly(start.Year, 1, 1)), reason = "TEST" }, Ct));
+
+        // Leave in hours says its hours in the title (R-3236): the same rule holds for them.
+        Saved(await _h.PutAsync(_admin, "/api/cfg/settings/hrm.leave.hours_per_day", new { layer = "company", scopeId = company, value = 8, reason = "test" }, Ct));
+        var hourly = await _h.PostAsync(hr, "/api/hrm/leave-types", new { companyId = company, code = "CPH", nameI18n = new { en = "Short leave", ur = "مختصر چھٹی" }, isPaid = false, counting = "hours", unit = "hour", requiresDocument = false, isCompOff = false, isUnpaidDeduction = false }, Ct);
+        Saved(hourly);
 
         object Ask(int days, bool submit) => new { leaveTypeId = leave, startDate = Iso(start), endDate = Iso(start.AddDays(days - 1)), submit };
         var sent = await _h.PostAsync(user, "/api/hrm/leave-requests", Ask(3, true), Ct);
@@ -132,6 +137,10 @@ public sealed class ClosedFigureTests(TenancyFixture fx) : ClosedPagesRig(fx, "c
             await _h.AssignAsync(_plain, await _h.RoleAsync(Ct, monitor, [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
         }
 
+        var off = await _h.PostAsync(user, "/api/hrm/leave-requests", new { leaveTypeId = hourly.Json.GetProperty("id").GetGuid(), startDate = Iso(start.AddDays(14)), hours = 2m }, Ct);
+        Saved(off);
+        var inHours = $"/api/wf/instances/{await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.leave_requests where id = $1", Ct, off.Json.GetProperty("id").GetGuid())}";
+
         var details = $"/api/hrm/leave-requests/{request}/details";
         var liability = $"/api/hrm/leave/liability?companyId={company}";
         var board = $"/api/hrm/hr-dashboard?companyId={company}";
@@ -141,7 +150,12 @@ public sealed class ClosedFigureTests(TenancyFixture fx) : ClosedPagesRig(fx, "c
         Assert.True(await TileAsync(_plain));
         Assert.True(await NamesDaysAsync(_plain, $"/api/wf/instances/{instance}"));
 
-        await ClassAsync("hrm.leave_requests", "days", "hours");
+        Assert.Contains("2 hours", (await OkAsync(_plain, inHours)).Body, StringComparison.Ordinal);
+        await ClassAsync("hrm.leave_requests", "hours"); // the hours alone: neither the title nor the values say them
+        await ShowsAsync(_plain, inHours, false, "hours");
+        Assert.DoesNotContain("2 hours", (await OkAsync(_plain, inHours)).Body, StringComparison.Ordinal);
+
+        await ClassAsync("hrm.leave_requests", "days");
         await ClassAsync("hrm.leave_request_days", "quantity");
         await ClassAsync("hrm.leave_ledger", "quantity");
 
@@ -152,6 +166,16 @@ public sealed class ClosedFigureTests(TenancyFixture fx) : ClosedPagesRig(fx, "c
         Assert.True(preview.Status == HttpStatusCode.OK && Shown(preview.Json).IsSupersetOf(["total", "balance", "quantity"]), preview.Body);
         var others = await _h.PostAsync(_plain, "/api/hrm/leave-requests/preview", new { employmentId = person, leaveTypeId = leave, startDate = Iso(start.AddDays(7)), endDate = Iso(start.AddDays(8)) }, Ct);
         Assert.True(others.Status == HttpStatusCode.OK && !Shown(others.Json).Overlaps(["total", "balance", "quantity"]), others.Body);
+
+        // A request of one's own named beside somebody else's employment does not make the answer one's own.
+        var place2 = await HireAsync(company, place, new { orgUnitId = place.OrgUnit, branchId = place.Branch, title = "Clerk" });
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, place2, _plain);
+        var own = (await _h.RowAsync("hrm.leave_requests", company, new Dictionary<string, object?> { ["employment_id"] = place2, ["leave_type_id"] = leave, ["status"] = "draft" }, Ct))["id"];
+        foreach (var body in new object[] { new { requestId = own, employmentId = person, leaveTypeId = leave, startDate = Iso(start.AddDays(7)), endDate = Iso(start.AddDays(8)) }, new { modifiesRequestId = own, employmentId = person, leaveTypeId = leave, startDate = Iso(start.AddDays(7)), endDate = Iso(start.AddDays(8)) } })
+        {
+            var beside = await _h.PostAsync(_plain, "/api/hrm/leave-requests/preview", body, Ct);
+            Assert.False(Shown(beside.Json).Overlaps(["total", "balance", "quantity"]), beside.Body);
+        }
 
         // What is worked out from the days says that it is not available.
         Assert.True((await OkAsync(_plain, liability)).Json.GetProperty("summary").GetProperty("notAvailable").GetBoolean());
@@ -170,6 +194,19 @@ public sealed class ClosedFigureTests(TenancyFixture fx) : ClosedPagesRig(fx, "c
         }
 
         await ShowsAsync(_plain, $"/api/wf/instances/{instance}", false, "days");
+
+        // R-3433: approved leave still to come and what a change gives back are figures of the balance. A preview about somebody else's request names no employment and is not the caller's own for that.
+        Saved(await _h.PostAsync(managerUser, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct));
+        var balances = $"/api/hrm/employments/{person}/leave-balances";
+        await ShowsAsync(_plain, balances, false, "balance", "approvedAhead", "afterApproved");
+        await ShowsAsync(_reader, balances, true, "balance", "approvedAhead", "afterApproved");
+        await ShowsAsync(user, "/api/hrm/my/leave-balances", true, "balance", "approvedAhead", "afterApproved");
+        foreach (var (who, sees) in new[] { (_plain, false), (user, true) })
+        {
+            var change = await _h.PostAsync(who, "/api/hrm/leave-requests/preview", new { modifiesRequestId = request, leaveTypeId = leave, startDate = Iso(start), endDate = Iso(start.AddDays(1)) }, Ct);
+            var shown = Shown(change.Json);
+            Assert.True(change.Status == HttpStatusCode.OK && (sees ? shown.IsSupersetOf(["total", "balance", "returned", "after"]) : !shown.Overlaps(["total", "balance", "returned", "after", "quantity"])), change.Body);
+        }
     }
 
     [Fact]

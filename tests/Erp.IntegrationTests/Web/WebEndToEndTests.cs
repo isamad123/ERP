@@ -429,6 +429,13 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 }
             }
 
+            // Gap part G2: departments past the first page of 200, to choose from on a form.
+            for (var n = 1; n <= body.Extra; n++)
+            {
+                await IdentityHarness.ExecAsync(owner, "insert into org.org_units (id, company_id, code, name_i18n, unit_type_id, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, $4::jsonb, $5, now(), $6, now(), $6)", Ct,
+                    Guid.CreateVersion7(), company, body.Prefix + "-X" + n.ToString("000", System.Globalization.CultureInfo.InvariantCulture), "{\"en\":\"Unit " + body.Prefix + " " + n + "\"}", type, system);
+            }
+
             return Results.Ok(new { hierarchy });
         });
 
@@ -611,7 +618,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 ("start_at", now.AddDays(2)), ("end_at", now.AddDays(2).AddHours(8)), ("workflow_instance_id", null), ("created_by", user)))["id"]!;
             await tx.CommitAsync(Ct);
             var meNo = await TenancyFixture.ScalarTextAsync(c, "select employee_no from hrm.employments where id = $1", Ct, me); // S1.81d: the trail scenario names the person by number
-            return Results.Ok(new { company, unit, me, meNo, punched, onLeave, silent, exception, correction, duty, shiftCode, today = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) });
+            var punchedNo = await TenancyFixture.ScalarTextAsync(c, "select employee_no from hrm.employments where id = $1", Ct, punched); // a colleague by number: nobody plans their own days (R-3239)
+            return Results.Ok(new { company, unit, me, meNo, punched, punchedNo, onLeave, silent, exception, correction, duty, shiftCode, today = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) });
             }
             catch (Exception ex)
             {
@@ -1401,7 +1409,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
     private sealed record BranchesBody(string? Company, string Prefix, int Count);
 
-    private sealed record OrgStructureBody(string Prefix);
+    private sealed record OrgStructureBody(string Prefix, int Extra = 0);
 
     private sealed record LabelBody(string Key, string Language, string? Text);
 

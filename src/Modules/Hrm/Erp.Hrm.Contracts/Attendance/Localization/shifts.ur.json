@@ -22,6 +22,7 @@
   "errors.hrm.roster.period_required": "روسٹر کا پہلا اور آخری دن دیں۔",
   "errors.hrm.roster.period_too_long": "ایک روسٹر زیادہ سے زیادہ ۱۰۰ دن کا ہو سکتا ہے۔",
   "errors.hrm.roster.reason_required": "وجہ دیں: یہ روسٹر شائع ہو چکا ہے۔",
+  "errors.hrm.roster.own_days": "یہ آپ کے اپنے دن ہیں۔ کوئی اپنے دن خود مقرر نہیں کرتا: روسٹر بدلنے کا حق رکھنے والا کوئی اور شخص یہ کرتا ہے۔ اگر کوئی اور نہ ہو تو ٹیننٹ منتظم کسی کو ایچ آر ایڈمن کا کردار دے سکتا ہے، محدود مدت کے لیے بھی۔",
   "errors.hrm.roster.remove_published": "شائع شدہ روسٹر کا دن ہٹایا نہیں جا سکتا۔ اسے وجہ کے ساتھ ہفتہ وار تعطیل میں تبدیل کریں۔",
   "errors.hrm.roster.shift_not_in_force": "یہ شفٹ اس دن نافذ نہیں۔",
   "errors.hrm.roster.shift_required": "شفٹ منتخب کریں۔",

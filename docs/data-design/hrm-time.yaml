@@ -416,6 +416,7 @@
     - [reason, text, opt, "why the overtime is asked for or claimed (S1.29b)"]
     - [policy_version_id, uuid, opt, "fk hrm.policy_versions; the attendance policy version whose overtime rule gave the multiplier (S1.29b)"]
     - [comp_off_minutes, int, opt, "minutes converted to compensatory off: what the comp-off leave type can earn in its unit; the rest of the approved minutes is paid (S1.29b review)"]
+    - [allowed_minutes, int, opt, "the most minutes the person deciding the overtime allows, set before approving (G10, FR-HRM-ATT-12); null allows what was asked or worked"]
   indexes: [[employment_id, work_date]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
@@ -427,7 +428,7 @@
   # policy's daily and monthly caps of the day type; a pre-approval is asked before the day (requested_minutes) and pays the smaller of the minutes
   # worked and approved. Approved overtime the policy converts becomes converted_to_comp_off and earns comp-off through hrm.attendance.comp_off_earned
   # for the minutes the comp-off leave type can earn in its unit (comp_off_minutes); the rest is paid (review S1.29b finding 2).
-  added_in: {S1.29b: [requested_minutes, reason, policy_version_id, comp_off_minutes]}
+  added_in: {S1.29b: [requested_minutes, reason, policy_version_id, comp_off_minutes], S1.89c: [allowed_minutes]}
   api_actions: [read]
 
 - table: hrm.attendance_penalties

@@ -331,14 +331,22 @@ describe('FR-HRM-PAY-21 GHR-08 the preview', () => {
     expect(posts().filter((p) => p.url.endsWith('/preview'))[1]?.body).toEqual({ runId: 'r1', versionIds: ['tv1'], employmentIds: ['e1'] });
   });
 
-  it('asks for a version before previewing and checks a typed rule version', async () => {
-    serveTax((_m, u) => (u.includes('/api/hrm/pay-runs') ? json({ items: [{ id: 'r1', runNo: 'PR-1', companyId: 'c', status: 'calculated' }] }) : undefined));
+  it('FR_HRM_PAY_21 offers the tax rule versions by name, asks for a choice and sends the chosen one', async () => {
+    serveTax((m, u) => {
+      if (u.includes('/api/hrm/pay-runs')) return json({ items: [{ id: 'r1', runNo: 'PR-1', companyId: 'c', status: 'calculated' }] });
+      if (u.endsWith('/api/hrm/pay/tax/rules')) return json({ items: [{ versionId: 'rv1', code: 'salaried', version: 2, validFrom: '2026-07-01', status: 'draft' }] });
+      return m === 'POST' ? json({}, 500) : undefined;
+    });
     show(<TaxScreen />, shell(['hrm.pay.tax.preview']), '/?tab=preview');
     expect(await screen.findByText(/You may not read the statutory tables/)).toBeTruthy();
-    await userEvent.type(screen.getByRole('textbox', { name: /Tax rule version/ }), 'not-a-version');
-    expect(screen.getByText(/Type a version identifier/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(posts().length).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: /Pay run/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /PR-1/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Tax rule version/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /salaried v2/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await waitFor(() => expect(posts().find((p) => p.url.endsWith('/preview'))?.body).toEqual({ runId: 'r1', versionIds: ['rv1'] }));
   });
 });
 

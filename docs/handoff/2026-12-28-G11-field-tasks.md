@@ -8,8 +8,8 @@
 - A draft changed without naming its template keeps the template and its evidence rules.
 - Repeating tasks: `hrm.task_recurrence` (hourly) queues `hrm.task_recurrence_run` as the rule's owner.
 
-**Open:** the web allowance `field-tasks` (R-3298). Project on a task waits for Finance (R-3293). No phone screens. Urdu texts not yet reviewed by a native speaker.
+**Open:** Project on a task waits for Finance (R-3293). No phone screens. Urdu texts not yet reviewed by a native speaker.
 
 **Evidence (local):** build 0 warnings; unit 2883/2883; architecture 99/99; web unit 2294/2294, lint, types; tenant isolation of the field-task routes 50/50 plus the recurrence and activity routes 5/5; integration namespaces Tasks, PortableExports, Environments, Privacy, ExportCentre, Generated, Jobs, Access, Notifications 355/356 (the one failure, a sandbox retire case that this part does not touch, passed when run alone); browser `field-tasks` passed; licence, Urdu, shard and endpoint-page checks pass. Not run here: the full isolation suite, the other integration namespaces, gitleaks (CI does).
 
-**Web check fails until R-3298 is ruled:** `field-tasks` measures 52.2 KB against 49.
+**Web allowance:** `field-tasks` raised to 54 KB by the product owner (R-3298, 2026-12-29); it measures 52.3 KB.
