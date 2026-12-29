@@ -511,7 +511,7 @@ Class B, large. Depends on: G1 (the right to save files) and G10 (B66 and B107 t
 
 ## G36. Grievances, help desk and surveys
 
-Class B, large. Depends on: G1 (the two roles for cases, A14). Two sessions: first the cases (B179, B180), then the help desk and the survey (B181 to B187). Both parts as ruled in R-3673. Class B because cases are confidential: every new look-up, notice and entry is tested with somebody who is not on the team, with a party, and with a person whose own manager is a party; a notice never says what a case is about, and nothing about a case goes to the phone but the person's own grievance. The app has the same choice of persons as the web (B179, cases/ of the app); its size allowance is asked for first (R-1820). B60 (files with a request, G14) touches the same pages: not at the same time.
+Class B, large. Depends on: G1 (the two roles for cases, A14). Two sessions: first the cases (B179, B180), then the help desk and the survey (B181 to B187). B179, B180 and B182 as decided by the product owner (R-3673). Class B because cases are confidential: every new look-up, notice and entry is tested with somebody who is not on the team, with a party, and with a person whose own manager is a party; a notice never says what a case is about, and nothing about a case goes to the phone but the person's own grievance. The app has the same choice of persons as the web (B179, cases/ of the app); its size allowance is asked for first (R-1820). B60 (files with a request, G14) touches the same pages: not at the same time.
 
 | No. | Requirement | What is missing | Where to start |
 | --- | --- | --- | --- |
