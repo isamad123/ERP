@@ -87,6 +87,7 @@
  "errors.hrm.benefit.claim_in_future": "علاج کی تاریخ آج کے بعد کی نہیں ہو سکتی۔",
  "errors.hrm.benefit.amount_decimals": "رقم میں اعشاریہ کے ہندسے اس کی کرنسی سے زیادہ ہیں۔",
  "errors.hrm.benefit.claim_not_with_salary": "صرف وہ منظور شدہ دعویٰ منتقل ہو سکتا ہے جو تنخواہ کا منتظر ہو۔",
+ "errors.hrm.benefit.move_busy": "پے رول اس وقت اس ملازم کی تنخواہ پر کام کر رہا ہے۔ کچھ تبدیل نہیں ہوا۔ ایک منٹ بعد دوبارہ کوشش کریں۔",
  "errors.hrm.benefit.claim_in_a_run": "یہ دعویٰ ایک پے رول رن لے چکا ہے، اس لیے اسی رن میں رہے گا۔",
  "errors.hrm.benefit.left_before_next_salary": "ملازم اگلی تنخواہ کی مدت سے پہلے جا چکا ہے، اس لیے کوئی تنخواہ نہیں آئے گی۔ دعویٰ ادائیگی کے رن سے ادا کریں۔",
  "errors.hrm.benefit.currency_mismatch": "منصوبے کی کرنسی ملازم کے پے گروپ کی کرنسی نہیں، اس لیے دعویٰ تنخواہ کے ساتھ ادا نہیں ہو سکتا۔",

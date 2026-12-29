@@ -168,14 +168,25 @@ describe('FR-HRM-PAY-11 flags and their resolution', () => {
     expect(sent.find((c) => c.url.endsWith('/flags/resolve'))!.body).toMatchObject({ action: 'exclude', employmentIds: ['e1'], reason: 'On long leave' });
   });
 
-  it('R-3539 names the claims that wait for this month although the person is left out, and nothing when there are none', async () => {
+  it('R-3539 names the claims that wait for this month although the person is left out, says per kind what can be done, counts what the reader may not see, and shows nothing when there are none', async () => {
     const left = { source: 'benefit_claim', claimNo: 'BEN-1A2B3C4D', employeeNo: 'E-9' };
-    await open('calculated', {}, HR, (method, url) => (url.includes('/flags') && method === 'GET' ? json({ ...FLAGS, claimsLeftOut: [left, { ...left, source: 'expense_claim', claimNo: 'EXP-7' }] }) : undefined));
+    const flags = (claimsLeftOut: unknown) => open('calculated', {}, HR, (method, url) => (url.includes('/flags') && method === 'GET' ? json({ ...FLAGS, claimsLeftOut }) : undefined));
+    const [move, noMove] = [/A benefit claim can be moved/, /An expense claim cannot be moved/];
+    await flags({ total: 4, items: [left, { ...left, source: 'expense_claim', claimNo: 'EXP-7' }] });
     expect(await screen.findByText('Claims this run does not pay')).toBeTruthy();
     expect(screen.getByText('Benefit claim BEN-1A2B3C4D, employee E-9')).toBeTruthy();
     expect(screen.getByText('Expense claim EXP-7, employee E-9')).toBeTruthy();
+    expect([screen.queryByText(move), screen.queryByText(noMove)].every(Boolean)).toBe(true);
+    expect(screen.getByText('2 more claims wait that are not shown to you here.')).toBeTruthy();
     cleanup();
-    await open('calculated');
+    await flags({ total: 1, items: [{ ...left, source: 'expense_claim', claimNo: 'EXP-7' }] }); // moving is named only for a claim that can be moved
+    expect(await screen.findByText(noMove)).toBeTruthy();
+    expect([screen.queryByText(move), screen.queryByText(/not shown to you/)]).toEqual([null, null]);
+    cleanup();
+    await flags({ total: 1, items: [] });
+    expect(await screen.findByText('1 more claim waits that is not shown to you here.')).toBeTruthy();
+    cleanup();
+    await flags({ total: 0, items: [] });
     await screen.findByRole('region', { name: 'Employees with flags' });
     expect(screen.queryByText('Claims this run does not pay')).toBeNull();
   });

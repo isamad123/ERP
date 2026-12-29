@@ -44,7 +44,8 @@ Builds on S1.44a (benefits, raise rounds), S1.42, S1.62b and S1.75d (payment of 
 ## Repairs after the review (2026-12-29, `docs/reviews/G8-review.md`)
 - **R-3539** The way out for a claim whose salary does not come: to the next open month or to a payment run, with a reason, while no run has it; payroll is told which claims a run leaves out.
 - **R-3540** No write-off of a benefit claim; of an expense claim only as a draft or when nothing pays it. **R-3541** Claims in a held salary are told of the payment that releases it (both kinds).
-- **R-3542, R-3543** Tests. **R-3544, R-3545** Plan and amount checks. **R-3546** Database rule; the paging of the two lists is left with the reason in the register. **R-3547** repaired.
+- **R-3542, R-3543** Tests. **R-3544, R-3545** Plan and amount checks. **R-3546** Database rule; the paging of the two lists is left (R-3790). **R-3547** repaired.
+- **Re-check, N1 to N5** (register R-3541a): held salaries released with the next month tell their claims; a move that crosses a calculation answers "try again"; two different claims are no duplicate; the notice says per kind what can be done.
 
 ## Not in this part
 A limit per dependant or treatment; the employer's premium in the journal (R-187); sending claims from the phone (the phone reads benefits, R-1490); paying an insurer.

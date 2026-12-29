@@ -29,6 +29,7 @@ internal sealed partial class BenefitService
     public const string DateInFuture = "errors.hrm.benefit.claim_in_future";
     public const string TooManyDecimals = "errors.hrm.benefit.amount_decimals";
     public const string NotWaitingForSalary = "errors.hrm.benefit.claim_not_with_salary";
+    public const string MoveBusy = "errors.hrm.benefit.move_busy";
     public const string InARun = "errors.hrm.benefit.claim_in_a_run";
     public const string LeftBeforeNext = "errors.hrm.benefit.left_before_next_salary";
 
@@ -344,16 +345,26 @@ internal sealed partial class BenefitService
             return PeopleResult.Forbidden(SelfDecision);
         }
 
-        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var refused = await MoveAsync(id, enrolment, request.Way!, reason!, cancellationToken).ConfigureAwait(false);
-        if (refused is not null)
+        try
         {
-            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var refused = await MoveAsync(id, enrolment, request.Way!, reason!, cancellationToken).ConfigureAwait(false);
+            if (refused is not null)
+            {
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                db.ChangeTracker.Clear();
+                return refused;
+            }
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when ((ex as PostgresException ?? ex.InnerException as PostgresException) is { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        {
+            // Payroll is working out the salary that would have taken the claim and holds the change log while it waits for the claim's input (re-check N2). Nothing was changed: the caller tries again.
             db.ChangeTracker.Clear();
-            return refused;
+            return PeopleResult.Conflict(MoveBusy);
         }
 
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         var moved = await db.Set<BenefitClaim>().AsNoTracking().FirstAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { id, paidVia = moved.PaidVia, payPeriodId = moved.PayPeriodId });
     }

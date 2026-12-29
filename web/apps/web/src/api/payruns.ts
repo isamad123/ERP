@@ -22,7 +22,9 @@ export interface RunSummary {
 export interface FlagItem { employmentId: string; employeeNo: string | null; status: string; flags: string[]; open: string[]; accepted: string[]; approved?: string[]; blocking: boolean; excludedAs: string | null; /** Months payroll locked without the employee (S1.87). */ lockedMonths?: { start: string; end: string }[]; /** Pay parts no word of the tax rule says anything about (G6). */ taxWordParts?: string[] }
 /** People of the company in no pay group, whom no run holds (G6); null where the run does not ask. */
 export interface OutsidePeople { total: number; items: { employmentId: string; employeeNo: string; hasSalary: boolean }[] }
-export interface FlagsAnswer { /** Claims that wait for this month although the run leaves the person out (R-3539). */ claimsLeftOut?: { source: string; claimNo: string; employeeNo: string }[]; runId: string; runNo: string; status: RunStatus; counts: Record<string, { raised: number; accepted: number }>; blocking: number; excluded: number; total: number; items: FlagItem[]; outside?: OutsidePeople | null }
+/** The number of claims, and those the reader may see. */
+export interface ClaimsLeftOut { total: number; items: { source: string; claimNo: string; employeeNo: string }[] }
+export interface FlagsAnswer { /** Claims that wait for this month although the run leaves the person out (R-3539). */ claimsLeftOut?: ClaimsLeftOut; runId: string; runNo: string; status: RunStatus; counts: Record<string, { raised: number; accepted: number }>; blocking: number; excluded: number; total: number; items: FlagItem[]; outside?: OutsidePeople | null }
 export interface ValidateAnswer { id: string; status: RunStatus; passed: boolean; employees: number; blocking: number; warningsOpen: number; accepted: number; flags: Record<string, { raised: number; accepted: number }> }
 
 export interface VarianceComponent { componentId: string; code: string; kind: string; current: number; previous: number; difference: number; percent: number | null; cause: string | null }

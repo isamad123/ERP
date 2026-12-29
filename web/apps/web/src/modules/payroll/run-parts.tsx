@@ -5,7 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
 import { formatDate, formatDateTime, formatInteger, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { payRunApi, type FlagChoice, type FlagItem, type RunSummary, type VarianceEmployee } from '../../api/payruns';
+import { payRunApi, type ClaimsLeftOut, type FlagChoice, type FlagItem, type RunSummary, type VarianceEmployee } from '../../api/payruns';
 import { useShell } from '../../shell/context';
 import { approvalPermission, isApprovalFlag, isBlockingFlag, isWarningFlag, OUTSIDE, useCodeText, useMoney, useRefusal } from './run-support';
 import './runs-messages';
@@ -24,6 +24,26 @@ function Failed({ error, deniedText, retry }: { error: unknown; deniedText: stri
   return (
     <ErrorPanel message={isDenied ? deniedText : t('run.page.error')} reference={error instanceof ApiProblem ? error.reference : null}
       action={isDenied ? undefined : <Button variant="secondary" onPress={retry}>{t('run.page.retry')}</Button>} />
+  );
+}
+
+/** Claims that wait for this month although the run leaves the person out (R-3539): each kind with what can be done about it. */
+function LeftOutClaims({ claims }: { claims: ClaimsLeftOut }) {
+  const { t } = useText();
+  const benefit = claims.items.filter((c) => c.source === 'benefit_claim');
+  const expense = claims.items.filter((c) => c.source !== 'benefit_claim');
+  const hidden = claims.total - claims.items.length;
+  return (
+    <Banner tone="warning" title={t('run.leftOut.title')}>
+      <p>{t('run.leftOut.text')}</p>
+      <ul>
+        {benefit.map((c) => <li key={c.claimNo}>{t('run.leftOut.benefit', { claim: c.claimNo, employee: c.employeeNo })}</li>)}
+        {expense.map((c) => <li key={c.claimNo}>{t('run.leftOut.expense', { claim: c.claimNo, employee: c.employeeNo })}</li>)}
+      </ul>
+      {benefit.length > 0 && <p>{t('run.leftOut.move')}</p>}
+      {expense.length > 0 && <p>{t('run.leftOut.noMove')}</p>}
+      {hidden > 0 && <p>{t('run.leftOut.hidden', { count: hidden })}</p>}
+    </Banner>
   );
 }
 
@@ -47,12 +67,7 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
     <div className="erp-stack">
       <h2 className="erp-h3">{t('run.flags.title')}</h2>
       <p role="status">{t('run.flags.summary', { blocking: formatInteger(data.blocking, numbers), excluded: formatInteger(data.excluded, numbers) })}</p>
-      {(data.claimsLeftOut?.length ?? 0) > 0 && (
-        <Banner tone="warning" title={t('run.leftOut.title')}>
-          <p>{t('run.leftOut.text')}</p>
-          <ul>{data.claimsLeftOut?.map((c) => <li key={c.claimNo}>{t(c.source === 'benefit_claim' ? 'run.leftOut.benefit' : 'run.leftOut.expense', { claim: c.claimNo, employee: c.employeeNo })}</li>)}</ul>
-        </Banner>
-      )}
+      {data.claimsLeftOut && data.claimsLeftOut.total > 0 && <LeftOutClaims claims={data.claimsLeftOut} />}
       <SelectField label={t('run.flags.filter')} options={options} value={flag} onChange={setFlag} />
       {data.items.length === 0 ? <EmptyState title={t('run.flags.empty')} /> : (
         <ScrollRegion label={t('run.flags.table')}>
