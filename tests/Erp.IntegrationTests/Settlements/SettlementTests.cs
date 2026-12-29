@@ -657,6 +657,59 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         await RefusedAsync("ck_final_settlements_approval_needs_clearance", "update hrm.final_settlements set clearance_status = 'pending' where id = $1", id);
     }
 
+    /// <summary>
+    /// G6 (lines B26 and B31, R-3288): a field task nobody else works on is an open item until somebody else has it; the provident fund that still holds money of the leaver is a reminder on the page and holds nothing up.
+    /// </summary>
+    [Fact]
+    public async Task G6_FR_XM_29_FR_HRM_TFA_23_FR_HRM_PAY_26_an_open_field_task_holds_the_settlement_up_and_an_open_provident_fund_only_reminds()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        var (leaver, leaverUser) = await r.HireAsync(r.Today.AddYears(-2), 90_000m);
+        var (colleague, _) = await r.HireAsync(r.Today.AddYears(-3), 45_000m);
+        async Task<Guid> FieldTaskAsync(string status, params Guid[] people)
+        {
+            var task = (Guid)(await _h.RowAsync("hrm.tasks", r.Company, new Dictionary<string, object?> { ["status"] = status, ["closure_reason"] = status == "closed" ? "cancelled" : null }, Ct))["id"]!;
+            foreach (var person in people)
+            {
+                await _h.RowAsync("hrm.task_assignees", r.Company, new Dictionary<string, object?> { ["task_id"] = task, ["employment_id"] = person, ["active"] = true }, Ct);
+            }
+
+            return task;
+        }
+
+        var alone = await FieldTaskAsync("in_progress", leaver);
+        await FieldTaskAsync("in_progress", leaver, colleague); // somebody else works on it too
+        await FieldTaskAsync("submitted", leaver);              // handed in: the reviewer has it
+        await FieldTaskAsync("closed", leaver);
+        var separation = await r.SeparationAsync(leaver, "resignation", r.Today.AddDays(-10), 0, r.Today.AddDays(5), completed: false);
+        var id = await r.OpenAsync(separation);
+        var d = await r.CalculateAsync(id);
+        var item = d.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("source").GetString() == "field_tasks");
+        Assert.Equal((alone.ToString(), "open"), (item.GetProperty("key").GetString(), item.GetProperty("status").GetString()));
+        Assert.Contains("errors.hrm.settlement.items_open", d.GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(HttpStatusCode.Conflict, (await r.ResolveAsync(id, item.GetProperty("id").GetGuid(), "reassigned", "TEST", r.Hr)).Status); // a field task is given away on its own page
+
+        // Somebody else has the task: the item is gone at the next calculation.
+        await _h.RowAsync("hrm.task_assignees", r.Company, new Dictionary<string, object?> { ["task_id"] = alone, ["employment_id"] = colleague, ["active"] = true }, Ct);
+        d = await r.CalculateAsync(id);
+        Assert.DoesNotContain(d.GetProperty("items").EnumerateArray(), i => i.GetProperty("source").GetString() == "field_tasks" && i.GetProperty("status").GetString() == "open");
+        Assert.DoesNotContain("errors.hrm.settlement.items_open", d.GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+
+        // The fund: no word without an account or with an empty one; with a balance the page names the scheme, and nothing is held up.
+        Assert.Equal(0, d.GetProperty("fundsNotPaidOut").GetArrayLength());
+        var account = (Guid)(await _h.RowAsync("hrm.provident_fund_accounts", r.Company, new Dictionary<string, object?> { ["employment_id"] = leaver, ["scheme_code"] = "test_pf", ["status"] = "active", ["opened_on"] = r.Today.AddYears(-1), ["closed_on"] = null }, Ct))["id"]!;
+        Assert.Equal(0, (await r.DetailAsync(id)).GetProperty("fundsNotPaidOut").GetArrayLength());
+        await _h.ExecAsync("""
+            insert into hrm.provident_fund_ledger (id, company_id, account_id, entry_date, kind, amount, source_type, source_id, created_at, created_by)
+            select gen_random_uuid(), company_id, id, opened_on, 'employee_contribution', 1000, 'test', gen_random_uuid(), now(), created_by from hrm.provident_fund_accounts where id = $1
+            """, Ct, account);
+        d = await r.CalculateAsync(id);
+        Assert.Equal("test_pf", d.GetProperty("fundsNotPaidOut").EnumerateArray().Single().GetString());
+        Assert.DoesNotContain("errors.hrm.settlement.items_open", d.GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+        Assert.NotEqual(Guid.Empty, leaverUser);
+    }
+
     [Fact]
     public async Task FR_XM_32_GHR_06_nobody_works_on_their_own_settlement_amounts_need_the_salary_class_and_the_rights_are_checked()
     {

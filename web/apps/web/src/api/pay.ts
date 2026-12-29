@@ -7,7 +7,9 @@ import { requestJson } from './client';
 const enc = encodeURIComponent;
 
 export type PeriodStatus = 'future' | 'open' | 'processing' | 'closed';
-export type ReadinessStatus = 'passed' | 'failed' | 'not_available';
+/** Every word the server can answer (PayCalendarService): READINESS_STATUSES is tested against the texts of the page. */
+export const READINESS_STATUSES = ['passed', 'failed', 'not_available', 'not_configured'] as const;
+export type ReadinessStatus = (typeof READINESS_STATUSES)[number];
 
 export interface GroupOption { id: string; companyId?: string; currencyCode?: string; code: string; nameI18n: Record<string, string>; frequency: 'monthly' | 'semi_monthly' | 'bi_weekly' | 'weekly'; isActive: boolean; earlyReleaseEnabled?: boolean }
 
@@ -29,7 +31,7 @@ export interface CalendarPeriod {
 }
 
 export interface ReadinessEmployee { employmentId: string; employeeNo: string }
-export interface ReadinessItem { code: string; labelKey: string; slice: string; requirement: string; status: ReadinessStatus; count: number; employees: ReadinessEmployee[] }
+export interface ReadinessItem { code: string; labelKey: string; slice: string; requirement: string; optional?: boolean; status: ReadinessStatus; count: number; employees: ReadinessEmployee[] }
 export interface Readiness { periodId: string; payGroupId: string; ready: boolean; summary: { passed: number; failed: number; notAvailable: number }; items: ReadinessItem[] }
 
 export const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;

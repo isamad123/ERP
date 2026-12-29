@@ -212,7 +212,7 @@ public sealed class LeaveTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FR_HRM_LVE_01_code_counting_and_unit_are_fixed_once_a_type_has_ledger_entries()
+    public async Task FR_HRM_LVE_01_code_counting_and_unit_are_fixed_once_a_type_has_ledger_entries_and_so_is_its_pay_G6()
     {
         var o = await OrgAsync();
         var (type, version) = await TypeAsync(o, "SICK");
@@ -220,12 +220,27 @@ public sealed class LeaveTests(TenancyFixture fx) : IAsyncLifetime
         var moved = await _h.PutAsync(o.Admin, $"{Types}/{type}", new { code = "SICK2", rowVersion = version }, Ct); // no entries yet: allowed
         Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
         version = moved.Json.GetProperty("rowVersion").GetInt64();
+        foreach (var paid in new[] { false, true })
+        {
+            var free = await _h.PutAsync(o.Admin, $"{Types}/{type}", new { isPaid = paid, rowVersion = version }, Ct); // nobody took any yet: the pay of the type may be put right
+            Assert.True(free.Status == HttpStatusCode.OK, free.Body);
+            version = free.Json.GetProperty("rowVersion").GetInt64();
+        }
+
         Assert.Equal(HttpStatusCode.Created, (await PostEntryAsync(o.Admin, e, type, "opening", 4m, new DateOnly(Prev, 1, 1))).Status);
 
         var refused = await _h.PutAsync(o.Admin, $"{Types}/{type}", new { unit = "half_day", rowVersion = version }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
         Assert.Contains("errors.hrm.leave.type_fixed", refused.Body, StringComparison.Ordinal);
         Assert.Contains("errors.hrm.leave.type_fixed", (await _h.PutAsync(o.Admin, $"{Types}/{type}", new { code = "OTHER", rowVersion = version }, Ct)).Body, StringComparison.Ordinal);
+        // G6 (line B23, R-3289): whether the days are paid and whether payroll deducts them is part of what was already taken.
+        foreach (var change in new object[] { new { isPaid = false, rowVersion = version }, new { isPaid = false, isUnpaidDeduction = true, rowVersion = version } })
+        {
+            var pay = await _h.PutAsync(o.Admin, $"{Types}/{type}", change, Ct);
+            Assert.True(pay.Status == HttpStatusCode.BadRequest && pay.Body.Contains("errors.hrm.leave.type_fixed", StringComparison.Ordinal), pay.Body);
+        }
+
+        Assert.True(await _h.ScalarAsync<bool>("select is_paid and not is_unpaid_deduction from hrm.leave_types where id = $1", Ct, type));
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(o.Admin, $"{Types}/{type}", new { requiresDocument = true, rowVersion = version }, Ct)).Status); // other fields still change
 
         // The database repeats the rule for any writer.
@@ -233,6 +248,35 @@ public sealed class LeaveTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("ck_leave_types_rules", db.ConstraintName);
         db = await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.leave_types set counting = 'hours', unit = 'hour' where id = $1", Ct, type));
         Assert.Equal("ck_leave_types_rules", db.ConstraintName);
+    }
+
+    /// <summary>R-3497 (G6, R-3289): a request that was sent fixes the pay of its kind too; such leave without an entitlement has no ledger entry yet. A draft is planned again when it is sent and fixes nothing.</summary>
+    [Fact]
+    public async Task G6_FR_HRM_LVE_01_FR_XM_05_a_sent_request_without_a_ledger_entry_fixes_the_pay_of_its_kind_of_leave()
+    {
+        var o = await OrgAsync();
+        var (type, version) = await TypeAsync(o, "SENT");
+        var employment = await HireAsync(o, new DateOnly(Prev, 1, 1));
+        var day = new DateOnly(Prev, 3, 1);
+        var request = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.leave_requests (id, company_id, request_no, employment_id, leave_type_id, start_date, end_date, start_part, end_part, days, file_ids, status, custom, created_at, created_by, updated_at, updated_by)
+            select $1, company_id, 'TEST-' || $1::text, id, $3, $4, $4, 'full', 'full', 1, '{}', 'draft', '{}'::jsonb, now(), $5, now(), $5 from hrm.employments where id = $2
+            """, Ct, request, employment, type, day, o.Admin);
+        foreach (var paid in new[] { false, true })
+        {
+            var free = await _h.PutAsync(o.Admin, $"{Types}/{type}", new { isPaid = paid, rowVersion = version }, Ct);
+            Assert.True(free.Status == HttpStatusCode.OK, free.Body);
+            version = free.Json.GetProperty("rowVersion").GetInt64();
+        }
+
+        await _h.ExecAsync("update hrm.leave_requests set status = 'submitted' where id = $1", Ct, request);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.leave_ledger where leave_type_id = $1", Ct, type));
+        foreach (var change in new object[] { new { isPaid = false, rowVersion = version }, new { isPaid = false, isUnpaidDeduction = true, rowVersion = version } })
+        {
+            var pay = await _h.PutAsync(o.Admin, $"{Types}/{type}", change, Ct);
+            Assert.True(pay.Status == HttpStatusCode.BadRequest && pay.Body.Contains("errors.hrm.leave.type_fixed", StringComparison.Ordinal), pay.Body);
+        }
     }
 
     // ------------------------------------------------------------------ ledger (FR-HRM-LVE-10, FR-XM-05, FR-XM-06)

@@ -23,7 +23,8 @@ export interface VersionRow {
   id: string; componentId?: string; validFrom: string; validTo: string | null; method: Method; formula: string | null; baseComponentIds: string[]; statutoryTableCode: string | null;
   proRataRule: ProRata; proRataParams: { divisor: number; count: string } | null; statutoryFlags: Record<string, boolean>; taxTreatment: string | null;
 }
-export interface ComponentDetail extends ComponentRow { rowVersion: number; source: string; incomplete: string[]; currentVersionId: string | null; versions: VersionRow[] }
+export interface ComponentDetail extends ComponentRow { rowVersion: number; source: string; incomplete: string[]; currentVersionId: string | null; versions: VersionRow[]; /** The words the company's tax rule and schemes look for (G6). */ words?: PayWords }
+export interface PayWords { tax: { word: string; effect: 'added' | 'taken_off' | 'left_out' }[]; other: string[]; kinds: string[] }
 export interface VersionBody {
   validFrom: string; method: Method; formula?: string; baseComponentIds?: string[]; statutoryTableCode?: string; proRataRule: ProRata; proRataParams?: { divisor: number; count: string };
   statutoryFlags: Record<string, boolean>; taxTreatment?: string;

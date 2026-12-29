@@ -8,6 +8,7 @@ import loansUr from '@erp/i18n/messages/loans.ur.json';
 import cplEn from '@erp/i18n/messages/compliance.en.json';
 import cplUr from '@erp/i18n/messages/compliance.ur.json';
 import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
+import { companyName } from '../../shell/context';
 import LoansScreen from './loans';
 import ComplianceScreen from './compliance';
 
@@ -229,6 +230,38 @@ describe('FR-HRM-CPL-03 the risk dashboard', () => {
       { code: 'overdue_filing', available: true, count: 1, items: [{ taskId: 't', obligationId: 'o', period: '2026-11', dueDate: '2026-12-15', daysOverdue: 6 }] },
     ],
   };
+
+  it('G6 says that a check is not set up or not done yet instead of "Nothing found"', async () => {
+    const zero = (code: string, more: object) => ({ code, available: true, count: 0, items: [], payGroups: 3, uncheckedPayGroups: 0, reason: null, ...more });
+    const answer = { categories: [zero('minimum_wage', { reason: 'not_set_up' }), zero('missing_statutory_id', { reason: 'tax_id_not_set_up' }), zero('missing_registration', { uncheckedPayGroups: 2 }), zero('expired_contract', {})] };
+    const open = async (body: unknown) => {
+      serve((_m, url) => (url.includes('/api/hrm/compliance/risk') ? json(body) : json({ items: [], total: 0 })));
+      show(<ComplianceScreen />, shell(['hrm.compliance_tasks.read', 'hrm.compliance_risk.read']), '/');
+      await userEvent.click(await screen.findByRole('tab', { name: 'Risks' }));
+    };
+    await open(answer);
+    const wage = await screen.findByRole('region', { name: 'Pay below the minimum wage' });
+    expect(within(wage).getByText(/This check is not set up/)).toBeTruthy();
+    expect(within(wage).queryByText('Nothing found.')).toBeNull();
+    expect(within(wage).queryByText('0')).toBeNull();
+    const numbers = screen.getByRole('region', { name: 'Missing tax or statutory number' });
+    expect(within(numbers).getByText(/Tax numbers are not checked/)).toBeTruthy();
+    expect(within(numbers).getByText('Nothing found.')).toBeTruthy(); // the statutory numbers were looked at
+    expect(within(screen.getByRole('region', { name: 'Missing contribution registration' })).getByText(/Not checked yet for 2 of 3 pay groups/)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Contract ended but the person is still employed' })).getByText('Nothing found.')).toBeTruthy();
+    cleanup();
+    // R-3498: on in one company, off in another: the count stands, and the company nobody looked at is named beside it.
+    const [firm] = shell([]).me.companies;
+    await open({ categories: [zero('minimum_wage', { reason: 'not_set_up_somewhere', notSetUpCompanies: [firm!.id] })] });
+    const some = await screen.findByRole('region', { name: 'Pay below the minimum wage' });
+    expect(within(some).getByText(`Not set up for ${companyName(firm!, 'en')}: nobody there was looked at.`)).toBeTruthy();
+    expect(within(some).getByText('Nothing found.')).toBeTruthy();
+    cleanup();
+    await open({ categories: [zero('missing_registration', { reason: 'not_checked', uncheckedPayGroups: 3 })] });
+    const never = await screen.findByRole('region', { name: 'Missing contribution registration' });
+    expect(within(never).getByText('Not checked yet: no payroll run was validated.')).toBeTruthy();
+    expect(within(never).queryByText('Nothing found.')).toBeNull();
+  });
 
   it('shows each count with its people, "not available" instead of zero, and the denied state', async () => {
     serve((_m, url) => (url.includes('/api/hrm/compliance/risk') ? json(risk) : json({ items: [], total: 0 })));

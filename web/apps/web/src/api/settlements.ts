@@ -27,7 +27,7 @@ export interface SettlementDetail {
   status: string; clearanceStatus: string; currencyCode: string; amountsShown: boolean; netAmount: number | null; mine: boolean;
   payRun: { id: string; runNo: string; status: string; periodStart: string | null; periodEnd: string | null } | null;
   result: { id: string; gross: number; deductions: number; net: number; lines: SettlementResultLine[] } | null;
-  lines: SettlementLine[]; items: SettlementItem[]; problems: string[];
+  lines: SettlementLine[]; items: SettlementItem[]; problems: string[]; /** Provident fund schemes that still hold money of the leaver (G6). */ fundsNotPaidOut?: string[];
   documents: { statementLetterId: string | null; finalLetterId: string | null; statementDocumentId: string | null; acknowledgedAt: string | null };
   workflowInstanceId: string | null; calculatedAt: string | null; submittedAt: string | null; approvedAt: string | null; paidAt: string | null; cancelledAt: string | null;
   cancelReason: string | null; rowVersion: number;
