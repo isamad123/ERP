@@ -418,7 +418,7 @@ internal sealed partial class CaseService(
         var mine = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && Current.Contains(e.Status)).Select(e => new { e.Id, e.CompanyId, e.PersonId }).ToListAsync(cancellationToken).ConfigureAwait(false);
         if ((employmentId is { } chosen ? mine.FirstOrDefault(e => e.Id == chosen) : mine.Count == 1 ? mine[0] : null) is not { } own)
         {
-            return PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentId"] = [EmploymentRequired] });
+            return employmentId is null ? PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentId"] = [EmploymentRequired] }) : PeopleResult.NotFound; // not one of one's own
         }
 
         // Everybody who may come to read or run such a case by their work: HR, the designated auditors, and who the types an employee may raise name.

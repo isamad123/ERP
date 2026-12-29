@@ -328,6 +328,7 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         var people = await _h.GetAsync(r.ComplainantUser, $"/api/hrm/my/cases/hr-people?employmentId={r.Complainant}", Ct);
         Assert.True(people.Status == HttpStatusCode.OK, people.Body);
         var listed = people.Json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.ComplainantUser, $"/api/hrm/my/cases/hr-people?employmentId={r.Respondent}", Ct)).Status); // only for one's own employment
         Assert.Contains(listed, p => p.GetProperty("employmentId").GetGuid() == named && !string.IsNullOrEmpty(p.GetProperty("name").GetString()));
         Assert.DoesNotContain(listed, p => p.GetProperty("employmentId").GetGuid() == r.Complainant);
         Assert.DoesNotContain(listed, p => p.GetProperty("employmentId").GetGuid() == r.Respondent); // neither in HR nor in the intake
