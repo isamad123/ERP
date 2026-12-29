@@ -274,11 +274,14 @@ public sealed partial class PrivacyTests
         ["hrm.persons.custom"] = CustomFields, ["hrm.leave_requests.custom"] = CustomFields, ["hrm.employments.custom"] = CustomFields, ["hrm.positions.custom"] = CustomFields,
         ["hrm.job_postings.custom"] = CustomFields, ["org.org_units.custom"] = CustomFields,
         ["hrm.privacy_requests.plan"] = "categories, counts and reasons of an erasure; no value of the person", ["hrm.privacy_requests.outcome"] = "categories, counts and reasons of an erasure; no value of the person",
+        ["hrm.pay_runs.stage_log"] = "who moved the run on, when and with which reason, and counts; never an amount (S1.38a)",
         ["hrm.final_settlement_items.title"] = "the label of an open item (a loan, an asset, a task)",
         ["hrm.service_requests.details"] = "what the person asks HR for; no copy of a classed field",
         ["hrm.person_qualifications.details"] = "degree, institute and year; qualifications have no class (GHR-02)",
         ["hrm.learning_records.feedback"] = "the person's opinion of a course", ["hrm.session_enrollments.feedback"] = "the person's opinion of a course",
         ["hrm.restructure_steps.plan"] = "ids of units, positions and employments", ["hrm.bulk_updates.selection"] = "ids and employee numbers of the people chosen",
+        ["itg.export_jobs.filter"] = "the filter and the search of a list somebody exported, for the readers of the export log (GHR-06)",
+        ["itg.report_schedules.definition"] = "the list, columns and filters of a planned report",
         ["job.runs.parameters"] = "ids, dates and settings of a job",
         ["wf.workflow_instances.route_values"] = "totals the route tests; withheld from every generated read (api_withheld), so there is no field to hide (R-2690)",
     };
@@ -296,7 +299,7 @@ public sealed partial class PrivacyTests
             using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(profile));
             foreach (var table in document.RootElement.GetProperty("tables").EnumerateObject().Where(t => served.Contains(t.Name) && t.Value.TryGetProperty("columns", out _)))
             {
-                copies.AddRange(table.Value.GetProperty("columns").EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() == "json_text").Select(c => $"{table.Name}.{c.Name}"));
+                copies.AddRange(table.Value.GetProperty("columns").EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() is "json_text" or "json_keys").Select(c => $"{table.Name}.{c.Name}"));
             }
         }
 
@@ -341,9 +344,11 @@ public sealed partial class PrivacyTests
     {
         ["aud.archives.verification"] = "counts and problem codes", ["aud.change_log.changes"] = "each value is protected by its own field's class (FR-KRN-AUD-05)",
         ["aud.security_events.details"] = "security administration only; codes and ids",
+        ["cfg.saved_views.definition"] = "the columns, filters and sort of a list: the person's own view, or one they share (cleared in a test copy, G31)",
         ["cfg.custom_records.data"] = "a customer's own object: the role lists of the object decide (R-1700)",
         ["hrm.case_notes.file_ids"] = "the members of the case only", ["hrm.helpdesk_tickets.kb_suggested"] = "article codes",
         ["hrm.location_evidence.risk_flags"] = "yes or no only; read with the location evidence",
+        ["hrm.polls.options"] = "the answers a poll offers, for everybody asked",
         ["hrm.poll_votes.choices"] = "never shown with a name; results as the anonymity rules allow",
         ["hrm.survey_responses.answers"] = "never shown with a name; results as the anonymity rules allow", ["hrm.survey_responses.segment"] = "as the answers",
         ["hrm.task_activity.details"] = "TaskService.HistoryAsync leaves distance_m out for whoever does not read that person's location evidence (R-2284); the rest is codes, counts and ids",
@@ -366,7 +371,7 @@ public sealed partial class PrivacyTests
             {
                 var cleared = rule.Value.TryGetProperty("action", out var action) && action.GetString() == "clear";
                 var masked = rule.Value.TryGetProperty("columns", out var columns)
-                    ? columns.EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() is "json" or "json_text").Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
+                    ? columns.EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() is "json" or "json_text" or "json_keys").Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
                 copies.AddRange(hand[rule.Name].Columns.Where(c => c.SqlType == "jsonb" && c.FieldClass is null && (cleared || masked.Contains(c.Name))).Select(c => $"{rule.Name}.{c.Name}"));
             }
         }
