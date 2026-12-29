@@ -53,5 +53,7 @@
   "att.qr.noLocations": "اس کمپنی کا کوئی مقام نہیں",
   "att.qr.noLocations.body": "پہلے تنظیمی ترتیبات میں مقام شامل کریں۔",
   "att.qr.image": "{name} پر حاضری کے لیے کیو آر کوڈ",
-  "att.qr.manual": "لکھنے کے لیے کوڈ: {code}"
+  "att.qr.manual": "لکھنے کے لیے کوڈ: {code}",
+  "att.source.mobile": "فون",
+  "att.source.regularization": "تصحیح"
 }

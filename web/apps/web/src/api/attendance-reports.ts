@@ -34,7 +34,7 @@ export interface ReportFilter {
 export type ReportRow = Record<string, string | number | boolean | null>;
 export interface ReportPage { code: string; from: string | null; to: string | null; items: ReportRow[]; more: boolean; next: number | null; total: number | null; summary: Record<string, number> }
 
-export const REPORT_CODES = ['muster_daily', 'muster_monthly', 'absenteeism', 'late_early', 'punch_log', 'device_sync', 'exception_ageing', 'location_sites', 'location_weeks'] as const;
+export const REPORT_CODES = ['muster_daily', 'muster_monthly', 'absenteeism', 'late_early', 'punch_log', 'device_sync', 'exception_ageing', 'overtime', 'location_sites', 'location_weeks'] as const;
 
 const query = (values: Record<string, string | number | undefined | null>) => {
   const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');

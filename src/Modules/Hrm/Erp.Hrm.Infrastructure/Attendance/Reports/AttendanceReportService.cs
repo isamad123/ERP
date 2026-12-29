@@ -99,6 +99,15 @@ internal sealed class AttendanceReportService(
             async (q, ct) => (await q.GroupBy(r => r.Kind).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "kind." + x.Key, x => x.N),
             (rows, today) => { foreach (var r in rows) { r.AgeDays = Math.Max(0, today.DayNumber - r.WorkDate.DayNumber); } }),
 
+        // G10 (FR-HRM-ATT-19, R-3561): every overtime entry; "calculated" is worked overtime nobody has claimed.
+        new ReportDef<OvertimeRow>(AttendanceReportCodes.Overtime, "select * from hrm.rpt_att_overtime", Target<OvertimeRow>("hrm.overtime_entries", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
+            (q, f) => q.Dated(f, r => r.WorkDate).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
+                .Maybe(f.Status is "calculated" ? (Expression<Func<OvertimeRow, bool>>)(r => r.Status == "calculated" && r.WorkedMinutes > 0)
+                    : f.Status is { Length: > 0 } s2 ? (Expression<Func<OvertimeRow, bool>>)(r => r.Status == s2) : null)
+                .Maybe(Search<OvertimeRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
+            q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.OvertimeId),
+            async (q, ct) => (await q.GroupBy(r => r.Status).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "status." + x.Key, x => x.N)),
+
         // S1.64c (R-978; FR-HRM-RPT-09, -10, ATT-81): aggregates of phone punches by site, counts only. Located by company alone, so only a grant covering the whole company
         // sees rows (a team scope cannot be applied to a count of everyone, and fails closed).
         new ReportDef<LocationSiteRow>(AttendanceReportCodes.LocationSites, "select * from hrm.rpt_att_location_sites", Target<LocationSiteRow>("hrm.attendance_events", r => r.CompanyId, null, null, null),

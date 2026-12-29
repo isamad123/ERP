@@ -163,5 +163,12 @@
   "arep.col.exceptions": "Exceptions",
   "arep.col.sentLater": "Sent later",
   "arep.col.weekStart": "Week from",
-  "arep.col.exceptionShare": "Exception share"
+  "arep.col.exceptionShare": "Exception share",
+  "arep.report.overtime": "Overtime",
+  "arep.col.requestedMinutes": "Asked (minutes)",
+  "arep.col.approvedMinutes": "Approved (minutes)",
+  "arep.col.compOffMinutes": "Given as time off (minutes)",
+  "arep.col.updatedAt": "Last changed",
+  "arep.col.rows": "Rows",
+  "arep.col.days": "Days"
 }
