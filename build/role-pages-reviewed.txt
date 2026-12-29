@@ -126,6 +126,8 @@ task-edit hrm.attendance_sites.read line_manager
 task-new hrm.attendance_sites.read line_manager
 task-page hrm.tasks.read tenant_admin company_admin business_user approver system_admin employee recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 task-page hrm.tasks.view_evidence tenant_admin company_admin business_user approver auditor system_admin employee recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+tasks hrm.attendance_sites.read auditor line_manager
+tasks hrm.tasks.assign auditor
 tax hrm.statutory_tables.read employee
 timesheets hrm.timesheet_projects.read employee line_manager
 timesheets hrm.timesheet_reports.read employee
@@ -156,8 +158,11 @@ payroll-workspace hrm.workspace.hr payroll_officer payroll_manager
 recruitment hrm.scorecards.submit auditor
 separations hrm.separations.submit auditor line_manager payroll_officer payroll_manager
 settings iam.maker_checker.approve company_admin auditor
+task-edit hrm.task_templates.manage line_manager
 task-edit hrm.task_types.manage line_manager
+task-new hrm.task_templates.manage line_manager
 task-new hrm.task_types.manage line_manager
+tasks hrm.task_templates.manage auditor line_manager
 tasks hrm.task_types.manage auditor line_manager
 tile:workspace-payroll hrm.workspace.hr payroll_officer payroll_manager
 
@@ -254,6 +259,7 @@ settlements iam.users.read payroll_officer payroll_manager
 shifts itg.exports.run employee
 survey-page hrm.policies.read employee
 surveys hrm.policies.read employee
+task-page iam.self.manage attendance_screen
 task-page hrm.employments.read tenant_admin company_admin business_user approver system_admin recruiter executive case_officer case_auditor attendance_screen
 tax hrm.pay.tax.verify auditor employee
 tax hrm.pay_runs.read employee
@@ -342,13 +348,11 @@ case-page iam.users.read business_user approver system_admin employee line_manag
 case-type iam.users.read case_officer
 cases iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 
-[elsewhere] A known gap that another part of Release 1 closes: the year-end preview of leave (leave repairs), the pay components of an insurance plan (G8, line A12) and the choice of a task template by a manager (G11, line B70).
+[elsewhere] A known gap that another part of Release 1 closes: the year-end preview of leave (leave repairs) and the pay components of an insurance plan (G8, line A12).
 benefits hrm.pay_components.read hr_admin
 leave-year-end job.definitions.read hr_admin
 leave-year-end job.runs.create hr_admin
 leave-year-end job.runs.read hr_admin
-task-edit hrm.task_templates.manage line_manager
-task-new hrm.task_templates.manage line_manager
 
 [open] Found by this check and not closed yet: named in the hand-off of part G1.
 compliance hrm.pay_runs.read hr_admin
