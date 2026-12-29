@@ -53,7 +53,7 @@
     {
       "code": "hrm.pay_cutoff_reminders",
       "name": {"en": "Payroll cut-off reminders", "ur": "پے رول کٹ آف کی یاد دہانیاں"},
-      "description": {"en": "Reminds the payroll officers a few days before the cut-off of each pay period that has not closed.", "ur": "ہر اس تنخواہی دور کی کٹ آف سے چند دن پہلے پے رول افسران کو یاد دلاتا ہے جو ابھی بند نہیں ہوا۔"},
+      "description": {"en": "Reminds the payroll officers a few days before the cut-off of each pay period that has not closed, and the payroll officers and managers when the pay periods of a pay group are about to run out.", "ur": "ہر اس تنخواہی دور کی کٹ آف سے چند دن پہلے پے رول افسران کو یاد دلاتا ہے جو ابھی بند نہیں ہوا، اور جب کسی پے گروپ کے تنخواہی دور ختم ہونے والے ہوں تو پے رول افسران اور مینیجرز کو یاد دلاتا ہے۔"},
       "schedule": {"daily": {"at": "06:20"}},
       "permissions": [],
       "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
@@ -121,7 +121,7 @@
       "name": {"en": "Attendance processing", "ur": "حاضری کی پراسیسنگ"},
       "description": {"en": "Turns each employee's punches, shift, holidays, leave and duty into one result per day with an explanation, and puts missing or odd punches in the exception queue. Each night it works out the last two days (a day whose shift and its window have not ended, such as a night shift still running, waits for the next night); on demand, the days you name for the company, a unit or one employee. A day already worked out is written again only when something changed, and a day in a locked attendance period is never changed. Days of employees with no attendance policy stay unprocessed.", "ur": "ہر ملازم کے اندراجات، شفٹ، تعطیلات، چھٹی اور ڈیوٹی سے ہر دن کا ایک نتیجہ وضاحت کے ساتھ بناتا ہے، اور غائب یا بے ترتیب اندراجات استثنائی قطار میں ڈالتا ہے۔ ہر رات پچھلے دو دن پراسیس کرتا ہے (جس دن کی شفٹ اور گنجائش ابھی ختم نہ ہوئی ہو، جیسے جاری رات کی شفٹ، وہ اگلی رات تک انتظار کرتا ہے)؛ ضرورت پر کمپنی، کسی یونٹ یا ایک ملازم کے آپ کے بتائے ہوئے دن۔ پراسیس شدہ دن صرف کچھ بدلنے پر دوبارہ لکھا جاتا ہے، اور حاضری کے بند دور کا دن کبھی نہیں بدلتا۔ جن ملازمین کی کوئی حاضری پالیسی نہیں ان کے دن پراسیس نہیں ہوتے۔"},
       "schedule": {"daily": {"at": "02:00"}},
-      "parameters": [{"name": "from", "type": "date", "required": false}, {"name": "to", "type": "date", "required": false}, {"name": "org_unit_id", "type": "uuid", "required": false}, {"name": "sub_units", "type": "bool", "required": false}, {"name": "employment_id", "type": "uuid", "required": false}],
+      "parameters": [{"name": "from", "type": "date", "required": false}, {"name": "to", "type": "date", "required": false}, {"name": "org_unit_id", "type": "uuid", "required": false}, {"name": "sub_units", "type": "bool", "required": false}, {"name": "employment_id", "type": "uuid", "required": false}, {"name": "pay_group_id", "type": "uuid", "required": false}],
       "permissions": [],
       "retry": {"max_attempts": 3, "backoff_seconds": [300, 1800]},
       "timeout_seconds": 3600,

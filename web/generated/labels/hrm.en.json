@@ -2940,6 +2940,7 @@
   "options.hrm.attendance_adjustments.kind.attendance": "Attendance",
   "options.hrm.attendance_adjustments.kind.leave_cancellation": "Leave cancellation",
   "options.hrm.attendance_adjustments.kind.overtime": "Overtime",
+  "options.hrm.attendance_adjustments.kind.penalty_waiver": "Penalty waiver",
   "options.hrm.attendance_adjustments.status.applied": "Applied",
   "options.hrm.attendance_adjustments.status.approved": "Approved",
   "options.hrm.attendance_adjustments.status.rejected": "Rejected",

@@ -14,7 +14,7 @@ public static partial class DesignLoader
     private static readonly string[] KnownKeys =
         ["table", "purpose", "traits", "status", "columns", "unique", "indexes", "eff_key", "key", "checks", "notes", "partition", "reqs",
          "added_in", "updatable_added_in", "api_read_only", "api_create_only", "api_withheld", "audit_withheld", "scope", "field_class", "field_class_no_subject", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "holds_pay", "not_own", "indexes_added_in",
-         "numbering", "optional_added_in", "enum_added_in", "enum_restated_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
+         "numbering", "optional_added_in", "enum_added_in", "enum_restated_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in", "eff_same_day_in"];
 
     /// <summary>Keys of a design file's <c>defaults</c> entry (slice S1.09b): values every table of the file takes unless it overrides them.</summary>
     private static readonly string[] DefaultKeys = ["defaults", "entitlement"];
@@ -337,6 +337,22 @@ public static partial class DesignLoader
                 var all = $"{column.Name} in ({string.Join(", ", column.EnumValues.Select(Naming.SqlString))})";
                 table.Checks[index] = table.Checks[index] with { Steps = [.. table.Checks[index].Steps ?? [], (SliceId(slice, table.FullName), all)] };
             }
+        }
+
+        // eff_same_day_in: S1.107 (G7, CR-257, R-3768): a row of this effective-dated table may end on the day it began, so it is in force on no day: how a row that was wrong from its first day is
+        // replaced without being changed or deleted. The slice's design migration replaces the check of the end.
+        if (map.GetValueOrDefault("eff_same_day_in") is string sameDay)
+        {
+            var name = Naming.DbName("ck", table.Name, ["valid_to"]);
+            var index = table.Checks.FindIndex(c => c.Name == name);
+            if (!table.IsEffectiveDated || index < 0)
+            {
+                throw new DesignException(table.FullName, "eff_same_day_in: only for an effective-dated table");
+            }
+
+            const string allowed = "valid_to is null or valid_to >= valid_from";
+            var slice = SliceId(sameDay, table.FullName);
+            table.Checks[index] = new CheckDef(name, allowed, BaseSql: table.Checks[index].Sql, ReplacedIn: slice, Steps: [(slice, allowed)]);
         }
 
         // uniques_added_in: {S1.08: [[column, ...], ...]} (S1.08, CR-033): plain unique keys the slice's design migration adds.
@@ -689,7 +705,7 @@ public static partial class DesignLoader
     private static string SliceId(string slice, string where) =>
         SlicePattern().IsMatch(slice) ? slice : throw new DesignException(where, $"'{slice}' is not a slice id such as S1.05 (S1.09a for a part of a slice built in parts, S1.05-r1 for a follow-up after that slice's design file was merged)");
 
-    [GeneratedRegex(@"^S\d\.\d{2}[a-z]?(-r[1-9])?$")]
+    [GeneratedRegex(@"^S\d\.\d{2,3}[a-z]?(-r[1-9])?$")]
     private static partial Regex SlicePattern();
 
     // ---------------------------------------------------------------- columns

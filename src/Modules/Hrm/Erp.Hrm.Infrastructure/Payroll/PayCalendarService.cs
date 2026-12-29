@@ -1,3 +1,4 @@
+using System.Globalization;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
@@ -9,7 +10,9 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Jobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Payroll;
@@ -29,6 +32,7 @@ internal sealed class PayCalendarService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     EmploymentApplier applier,
+    IJobRequests jobs,
     PayReadinessRegistry registry,
     IEnumerable<IPayReadinessCheck> checks) : IPayCalendarService
 {
@@ -43,6 +47,9 @@ internal sealed class PayCalendarService(
     public const string NotFuture = "errors.hrm.pay.period_not_future";
     public const string DatesOrder = "errors.hrm.pay.period_dates";
     public const string NothingToChange = "errors.hrm.pay.period_nothing";
+    public const string NoPeriods = "errors.hrm.pay.periods_none";
+    public const string PeriodsOpened = "errors.hrm.pay.periods_opened";
+    public const string PeriodsUsed = "errors.hrm.pay.periods_used";
     public const int CalendarLimit = 400;
 
     private DbContextScopeSource Source => new(db);
@@ -139,7 +146,10 @@ internal sealed class PayCalendarService(
         db.AddRange(rows);
         try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await WorkOutAsync(group, rows, now, tx, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {
@@ -148,6 +158,120 @@ internal sealed class PayCalendarService(
         }
 
         return new PeopleResult(PeopleOutcome.Created, Body: new { payGroupId = group.Id, taxYear, count = rows.Count, items = rows.Select(View) });
+    }
+
+    /// <summary>
+    /// G7 (R-3769): days that have passed had no result while no period covered them (the engine skips them). They are worked out now, for the people of the pay group, in runs of the attendance job of at
+    /// most its own number of days.
+    /// </summary>
+    private async Task WorkOutAsync(PayGroup group, List<PayPeriod> rows, DateTimeOffset now, IDbContextTransaction tx, CancellationToken ct)
+    {
+        var today = await applier.TodayAsync(group.CompanyId, now, ct).ConfigureAwait(false);
+        var (first, last) = (rows.Min(r => r.StartDate), rows.Max(r => r.EndDate));
+        last = last < today ? last : today.AddDays(-1);
+        for (var from = first; from <= last; from = from.AddDays(Attendance.AttendanceEngine.MostDays))
+        {
+            var to = from.AddDays(Attendance.AttendanceEngine.MostDays - 1);
+            var parameters = System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, object?>
+            {
+                ["from"] = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["to"] = (to < last ? to : last).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["pay_group_id"] = group.Id,
+            });
+            await jobs.QueueAsync(new JobRequest(Attendance.AttendanceProcessJob.JobCode, group.CompanyId, parameters, actor.UserId), tx.GetDbTransaction(), ct).ConfigureAwait(false);
+        }
+    }
+
+    // ================================================================== remove (G7, R-3763)
+
+    public async Task<PeopleResult> RemoveAsync(Guid groupId, RemovePeriodsRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!await permissions.HasPermissionAsync(PayPermissions.PeriodsGenerate, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var group = await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId && !g.IsDeleted, cancellationToken).ConfigureAwait(false);
+        if (group is null || !await scope.AllowsActionAsync(group, PayGroupAccess.Scope, PayPermissions.PeriodsGenerate, Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (request.TaxYear is not { } year)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["taxYear"] = [TaxYearRequired] });
+        }
+
+        var probe = new PayPeriod { CompanyId = group.CompanyId, PayGroupId = group.Id };
+        if (!await scope.AllowsAsync(probe, PayPeriodAccess.Scope, "generate", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_periods where pay_group_id = {group.Id} and tax_year = {year} order by start_date for update", cancellationToken).ConfigureAwait(false);
+        var rows = await db.Set<PayPeriod>().Where(p => p.PayGroupId == group.Id && p.TaxYear == year).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (rows.Count == 0)
+        {
+            return PeopleResult.Conflict(NoPeriods);
+        }
+
+        if (rows.Exists(p => p.Status != "future"))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PeriodsOpened, new Dictionary<string, object?> { ["periods"] = rows.Count(p => p.Status != "future") });
+        }
+
+        var ids = rows.Select(p => p.Id).ToList();
+        if (await UsesAsync(ids, cancellationToken).ConfigureAwait(false) is { Count: > 0 } uses)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PeriodsUsed, new Dictionary<string, object?> { ["uses"] = uses });
+        }
+
+        // The attendance side of a period is opened by looking at it and holds nothing of its own yet (asked above): it goes with the period.
+        db.RemoveRange(await db.Set<AttendancePeriod>().Where(a => ids.Contains(a.PayPeriodId)).ToListAsync(cancellationToken).ConfigureAwait(false));
+        db.RemoveRange(rows);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PeriodsUsed, new Dictionary<string, object?> { ["uses"] = Array.Empty<string>() }); // something not named above, or that came in meanwhile
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
+        {
+            db.ChangeTracker.Clear();
+            return pg.ConstraintName == "ck_pay_periods_fixed" ? PeopleResult.Conflict(PeriodsOpened) : Refusal(pg);
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { payGroupId = group.Id, taxYear = year, count = rows.Count });
+    }
+
+    /// <summary>What uses the periods, as words the page has a text for (<c>errors</c> name no person and no amount).</summary>
+    private async Task<List<string>> UsesAsync(List<Guid> ids, CancellationToken ct)
+    {
+        var uses = new List<string>();
+        async Task AskAsync(string word, IQueryable<Guid> used)
+        {
+            if (await used.AnyAsync(ct).ConfigureAwait(false))
+            {
+                uses.Add(word);
+            }
+        }
+
+        await AskAsync("runs", db.Set<PayRun>().Where(x => ids.Contains(x.PayPeriodId)).Select(x => x.Id)).ConfigureAwait(false);
+        await AskAsync("attendance", db.Set<AttendanceDay>().Where(x => db.Set<AttendancePeriod>().Any(a => a.Id == x.PeriodId && ids.Contains(a.PayPeriodId))).Select(x => x.Id)).ConfigureAwait(false);
+        await AskAsync("attendance", db.Set<AttendancePeriod>().Where(a => ids.Contains(a.PayPeriodId) && a.Status != "open").Select(a => a.Id)).ConfigureAwait(false);
+        await AskAsync("adjustments", db.Set<AttendanceAdjustment>().Where(x => ids.Contains(x.TargetPayPeriodId)).Select(x => x.Id)).ConfigureAwait(false);
+        await AskAsync("inputs", db.Set<PayInput>().Where(x => ids.Contains(x.PayPeriodId)).Select(x => x.Id)).ConfigureAwait(false);
+        await AskAsync("claims", db.Set<ExpenseClaim>().Where(x => x.PayPeriodId != null && ids.Contains(x.PayPeriodId.Value)).Select(x => x.Id)).ConfigureAwait(false);
+        await AskAsync("loans", db.Set<LoanInstallment>().Where(x => ids.Contains(x.PayPeriodId)).Select(x => x.Id)
+            .Concat(db.Set<Loan>().Where(x => x.StartPeriodId != null && ids.Contains(x.StartPeriodId.Value)).Select(x => x.Id))).ConfigureAwait(false);
+        await AskAsync("rates", db.Set<PayPeriodRate>().Where(x => ids.Contains(x.PayPeriodId)).Select(x => x.Id)).ConfigureAwait(false);
+        return [.. uses.Distinct(StringComparer.Ordinal)];
     }
 
     // ================================================================== change

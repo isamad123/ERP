@@ -575,6 +575,39 @@
       }
     },
     {
+      "key": "hrm.pay.periods_missing_days",
+      "module": "hrm",
+      "type": "int",
+      "default": 30,
+      "validation": {
+        "min": 0,
+        "max": 180
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Reminder to make the next pay periods (days before)",
+        "ur": "اگلے تنخواہی دور بنانے کی یاد دہانی (دن پہلے)"
+      },
+      "description": {
+        "en": "How many days before the last pay period of a pay group ends payroll is reminded to make the next ones",
+        "ur": "کسی پے گروپ کا آخری تنخواہی دور ختم ہونے سے کتنے دن پہلے پے رول کو اگلے دور بنانے کی یاد دلائی جائے"
+      },
+      "help": {
+        "en": "Without pay periods, attendance has no result and nobody can be paid. The payroll officers and managers are reminded once, this many days before the last period ends, and once more when it has ended. Zero reminds only on the last day and after it.",
+        "ur": "تنخواہی دور کے بغیر حاضری کا کوئی نتیجہ نہیں بنتا اور کسی کو ادائیگی نہیں ہو سکتی۔ آخری دور ختم ہونے سے اتنے دن پہلے پے رول افسران اور مینیجرز کو ایک بار، اور اس کے ختم ہونے پر ایک بار پھر یاد دلایا جاتا ہے۔ صفر ہو تو صرف آخری دن اور اس کے بعد یاد دلایا جاتا ہے۔"
+      }
+    },
+    {
       "key": "hrm.pay.change_approval",
       "module": "hrm",
       "type": "bool",

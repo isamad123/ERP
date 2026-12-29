@@ -61,6 +61,25 @@
    }
   },
   {
+   "code": "hrm.pay.periods_missing",
+   "source": "hrm.pay.periods_missing",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "pay_group_code", "type": "text", "class": "general"},
+    {"name": "last_date", "type": "date", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["payroll_officer", "payroll_manager"]},
+   "texts": {
+    "en": {"title": "Pay group {pay_group_code} needs its next pay periods", "body": "The last pay period of pay group {pay_group_code} ends on {last_date}. Generate the periods of the next year on the payroll calendar. Without them attendance has no result and nobody of the group can be paid."},
+    "ur": {"title": "پے گروپ {pay_group_code} کو اگلے تنخواہی دور درکار ہیں", "body": "پے گروپ {pay_group_code} کا آخری تنخواہی دور {last_date} کو ختم ہوتا ہے۔ پے رول کیلنڈر پر اگلے سال کے دور بنائیں۔ ان کے بغیر حاضری کا کوئی نتیجہ نہیں بنتا اور گروپ میں کسی کو ادائیگی نہیں ہو سکتی۔"}
+   }
+  },
+  {
    "code": "hrm.roster.published",
    "source": "hrm.roster.published",
    "group": "system",

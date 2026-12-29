@@ -53,6 +53,8 @@ public static class TaxEndpoints
             PersonEndpoints.Answer(await s.TablesAsync(code, ct).ConfigureAwait(false))), "catalog", "hrm.statutory_tables", TaxPermissions.TablesRead);
         Tag(app.MapPost("/api/hrm/pay/tax/tables", async (TaxTableInput body, ITaxPreviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddTableAsync(body, ct).ConfigureAwait(false))), "create", "hrm.statutory_tables", TaxPermissions.TablesCreate);
+        Tag(app.MapPost("/api/hrm/pay/tax/tables/{id:guid}/correct", async (Guid id, TaxTableCorrectionInput body, ITaxPreviewService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CorrectTableAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.statutory_tables", TaxPermissions.TablesCreate);
         return app;
     }
 

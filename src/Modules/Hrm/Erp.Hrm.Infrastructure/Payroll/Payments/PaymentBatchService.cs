@@ -275,6 +275,14 @@ internal sealed class PaymentBatchService(
     }
 
     /// <summary>
+    /// G7 (R-3762; R-2170): whether no payment can ever complete the run any more: nothing of it is left to pay, and nobody's result is held (a held salary is still owed: its release is paid later, and
+    /// only that payment says so).
+    /// </summary>
+    internal static async Task<bool> NothingLeftAsync(HrmDbContext db, Guid runId, CancellationToken ct) =>
+        !await db.Set<PayRunEmployee>().AsNoTracking().AnyAsync(e => e.PayRunId == runId && e.Status == "held", ct).ConfigureAwait(false)
+        && await SettledAsync(db, runId, ct).ConfigureAwait(false);
+
+    /// <summary>
     /// The net a run's own payment lines must cover (S1.40a; S1.39b): its results with a net, of employees not excluded, not reversed (FR-XM-27), and a held employee's only once
     /// a payment line carries it (a released result's lines name this run as their source, whichever run's batch carries them), so a release after the lock never stops the
     /// run's own batch or its paid move (review S1.39b finding 3).

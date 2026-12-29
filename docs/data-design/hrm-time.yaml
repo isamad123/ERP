@@ -472,7 +472,7 @@
     - [period_id, uuid, req, "fk hrm.attendance_periods; the locked period of the dates"]
     - [from_date, date, req]
     - [to_date, date, req]
-    - [kind, "enum(attendance,leave_cancellation,overtime)", req, "a day's result, approved leave cancelled, or overtime of a locked day"]
+    - [kind, "enum(attendance,leave_cancellation,overtime,penalty_waiver)", req, "a day's result, approved leave cancelled, or overtime of a locked day"]
     - [leave_request_id, uuid, opt, "fk hrm.leave_requests; the approved leave cancelled (kind leave_cancellation)"]
     - [old_summary, json, req, "the locked result of each day (result, minutes, leave, overtime) as payroll read it"]
     - [new_summary, json, req, "the corrected result of each day"]
@@ -489,6 +489,8 @@
   # IAttendanceAdjustments. Generated writes closed.
   scope: {company: company_id, employment: employment_id}
   added_in: S1.31
+  # G7 (CR-257, R-3761; FR-HRM-ATT-13, FR-XM-26): the waiver of a deduction for lateness of a closed month.
+  enum_added_in: {S1.107: {kind: [penalty_waiver]}}
   api_actions: [read]
   # S1.07 audit key (CR-026), set by S1.31 (CR-091 S1.31 detail): the facts never change and the row is never removed; each status move is added to
   # status_history with who and when, so the change log skips the table like the other append-only ones.

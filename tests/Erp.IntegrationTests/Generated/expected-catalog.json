@@ -15727,7 +15727,8 @@
           "enum_values": [
             "attendance",
             "leave_cancellation",
-            "overtime"
+            "overtime",
+            "penalty_waiver"
           ]
         },
         {

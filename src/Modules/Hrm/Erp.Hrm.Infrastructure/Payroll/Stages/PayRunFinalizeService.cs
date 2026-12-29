@@ -39,6 +39,7 @@ internal sealed class PayRunFinalizeService(
     ILoanRecoveryPosting loans,
     Erp.Hrm.Contracts.Compensation.IProvidentFundPosting providentFund,
     PayRunStageService stages,
+    IPayRunStages payStages,
     IEnumerable<IStatutoryCalculator> calculators) : IPayRunFinalizeService
 {
     /// <summary>The module whose go-live milestone allows payroll finalization (S1.18 ruling Q4; the HR set-up manifest names the action).</summary>
@@ -509,6 +510,14 @@ internal sealed class PayRunFinalizeService(
         var now = clock.UtcNow;
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var run = await HoldAsync(runId, cancellationToken).ConfigureAwait(false);
+
+        // G7 (R-3762): a run with nothing left to pay is paid. A reversal says so itself; a run that was stuck before, or that never had anything to pay, is told here.
+        if (run.Status is "locked" or "posted" && !PayRunStages.Facts(run).Paid && await Payments.PaymentBatchService.NothingLeftAsync(db, run.Id, cancellationToken).ConfigureAwait(false))
+        {
+            await payStages.MarkPaidAsync(run.Id, user, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+            await db.Entry(run).ReloadAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var (paid, posted) = PayRunStages.Facts(run);
         if (run.Status is not ("paid" or "posted") || !PayCloseRules.Closable(paid, posted, journalRequired))
         {
@@ -557,12 +566,17 @@ internal sealed class PayRunFinalizeService(
         }
 
         // S1.39b (FR-XM-27): a reversed result of the period must be paid again by a correction run first (a closed period takes no new run).
-        var uncorrected = await (from v in db.Set<PayResultReversal>().AsNoTracking()
+        // G7 (R-3762): only a result that paid the month. A bonus gave its inputs back, and none of them waits any more (asked above): it was paid again by another run, or cancelled for good.
+        var reversed = await (from v in db.Set<PayResultReversal>().AsNoTracking()
                                  join x in db.Set<PayResult>().AsNoTracking() on v.ResultId equals x.Id
+                                 join xr in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals xr.Id
+                                 join xe in db.Set<PayRunEmployee>().AsNoTracking() on new { x.PayRunId, x.EmploymentId } equals new { xe.PayRunId, xe.EmploymentId }
                                  where x.PayPeriodId == run.PayPeriodId
-                                       && !db.Set<PayRun>().Any(xr => xr.Id == x.PayRunId && xr.Kind == PayRunKinds.EarlySalary) // S1.82a (R-2103): the regular run paid the month
+                                       && xr.Kind != PayRunKinds.EarlySalary // S1.82a (R-2103): the regular run paid the month
                                        && !db.Set<PayResult>().Any(c => c.CorrectsResultId == x.Id && db.Set<PayRun>().Any(cr => cr.Id == c.PayRunId && cr.Status == "closed"))
-                                 select v.Id).CountAsync(cancellationToken).ConfigureAwait(false);
+                                       && xr.Kind != PayRunKinds.Bonus
+                                 select new { xr.Kind, xe.Snapshot }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var uncorrected = reversed.Count(r => r.Kind != PayRunKinds.Correction || !PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(r.Snapshot)).InputsOnly);
         if (uncorrected > 0)
         {
             return PeopleResult.Conflict(ReversalUncorrected, new Dictionary<string, object?> { ["reversals"] = uncorrected });
