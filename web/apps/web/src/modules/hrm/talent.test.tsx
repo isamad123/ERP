@@ -142,6 +142,23 @@ describe('FR-HRM-WFP-01 headcount plans', () => {
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     expect(posts()[0]?.url).toBe('/api/hrm/planning/headcount-plans/h1/approve');
   });
+
+  it('R-3198 a planned number the server left out may stay empty and is not sent as a zero', async () => {
+    const line = { id: 'l1', positionId: 'po1', positionCode: 'P-1', gradeId: null, lineBudget: null, note: null, requisitionId: null };
+    serve((method, url) => {
+      if (method !== 'GET') return json({});
+      if (url.startsWith('/api/hrm/planning/headcount-plans/h1')) return json({ ...row, plannedHeadcount: undefined, assumptions: null, approvedAt: null, rowVersion: 1, comparison: { asOf: '2026-12-23' }, lines: [line] });
+      return json({ items: [] });
+    });
+    show(at, shell(['hrm.headcount_plans.read', 'hrm.headcount_plans.update', 'hrm.headcount_plans.manage']), '/planning/headcount/h1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Edit lines' }));
+    expect(document.body.textContent).not.toMatch(/undefined|NaN/); // R-3252
+    expect(screen.getByText('On 23 December 2026 the unit has – people; the plan has –; difference –.')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(posts().length).toBe(1));
+    expect(posts()[0]?.body).toMatchObject([{ positionId: 'po1', plannedHeadcount: null }]);
+  });
 });
 
 describe('FR-HRM-WFP-02 succession', () => {

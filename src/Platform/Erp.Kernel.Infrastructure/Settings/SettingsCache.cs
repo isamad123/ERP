@@ -57,7 +57,7 @@ public sealed class SettingsSnapshot
 /// others keep the snapshot they have (with an interval), so a reload never makes a read wait while it holds a connection (S1.52, R-523); the reload itself
 /// reads through the customer's companion pool (<see cref="ISettingsReloadSource"/>, S1.52b), so reads without a snapshot that wait for it cannot starve it.
 /// </summary>
-public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider time, ISettingsReloadSource? reloadSource = null)
+public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider time, Erp.BuildingBlocks.Application.Security.FieldCopies copies, ISettingsReloadSource? reloadSource = null)
 {
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
@@ -151,7 +151,7 @@ public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider tim
 
     private DbDataSource ReloadSource(DbDataSource dataSource) => reloadSource?.ReloadSourceOf(dataSource) ?? dataSource;
 
-    private static async Task<SettingsSnapshot> LoadAsync(NpgsqlConnection c, CancellationToken ct)
+    private async Task<SettingsSnapshot> LoadAsync(NpgsqlConnection c, CancellationToken ct)
     {
         await using var tx = await c.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct).ConfigureAwait(false);
         var (settings, flags) = await SettingsStore.VersionsAsync(c, tx, ct).ConfigureAwait(false);
@@ -163,7 +163,7 @@ public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider tim
             Values = (await SettingsStore.ValuesAsync(c, tx, null, null, [], null, ct, allCompanies: true, allRoles: true).ConfigureAwait(false)).ToLookup(v => v.Key, StringComparer.Ordinal),
             Flags = await SettingsStore.FlagsAsync(c, tx, ct).ConfigureAwait(false),
             Overrides = (await SettingsStore.FlagOverridesAsync(c, tx, null, ct).ConfigureAwait(false)).ToLookup(o => o.Key, StringComparer.Ordinal),
-            FieldClasses = await FieldClassesAsync(c, tx, ct).ConfigureAwait(false),
+            FieldClasses = (await FieldClassesAsync(c, tx, ct).ConfigureAwait(false)).With(copies), // R-3202
         };
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return snapshot;

@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Linq.Expressions;
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Reports;
 using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Contracts.Reports;
 using Erp.Hrm.Infrastructure.Attendance.Reports;
+using Erp.Hrm.Infrastructure.Leave.Reports;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -208,6 +209,11 @@ internal sealed partial class HrReportService
         var b = f.Base;
         var year = b.Today.Year;
         var leave = services.GetRequiredService<ILeaveReportService>();
+        if (leave is not LeaveReportService report || await report.QuantitiesClosedAsync(ct).ConfigureAwait(false))
+        {
+            return new { available = false, reason = "permission" }; // R-3206: the tile adds up what the person may not read
+        }
+
         var answered = await leave.RunAsync("balance_summary", new LeaveReportQuery { CompanyId = b.CompanyId, UnitId = b.UnitId, LeaveYear = year }, 1, 0, ct).ConfigureAwait(false);
         if (answered.Outcome != PeopleOutcome.Done)
         {

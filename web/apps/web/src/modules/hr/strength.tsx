@@ -33,7 +33,7 @@ export default function StrengthScreen() {
   const filter: StrengthFilter = { companyId: companyId ?? '', asOf, groupBy: group };
   const report = useQuery({ queryKey: ['hrm', 'strength', companyId, asOf, group.join(',')], enabled: companyId !== null && asOfDate !== null && group.length > 0, queryFn: ({ signal }) => strengthApi.report(filter, signal) });
   const problem = report.error instanceof ApiProblem ? report.error : null;
-  const num = (value: number) => formatDecimal(String(Math.round(value * 10_000) / 10_000), numbers);
+  const num = (value: number | null) => formatDecimal(value === null ? 'null' : String(Math.round(value * 10_000) / 10_000), numbers);
   const name = (names: Record<string, string> | null, code: string | null) => names?.[locale] ?? names?.en ?? code ?? '';
   const headcount = report.data?.model === 'headcount';
   const label = (r: StrengthRow) => [r.unitCode ? name(r.unitName, r.unitCode) : null, r.gradeCode, r.locationCode ? name(r.locationName, r.locationCode) : null].filter(Boolean).join(' · ') || t('pos.all');
@@ -65,7 +65,7 @@ export default function StrengthScreen() {
                 <td>{r.unitId ? <bdi>{name(r.unitName, r.unitCode)}</bdi> : t('pos.all')}</td>
                 <td>{r.gradeId ? <bdi className="erp-code">{r.gradeCode}</bdi> : headcount || group.includes('grade') ? t('pos.strength.anyGrade') : t('pos.all')}</td>
                 {!headcount && <td>{r.locationId ? <bdi>{name(r.locationName, r.locationCode)}</bdi> : t('pos.all')}</td>}
-                {columns.map((c) => <td key={c} className={`erp-num${c === 'over' && r.over > 0 ? ' erp-pos-over' : ''}`}>{num(r[c])}</td>)}
+                {columns.map((c) => <td key={c} className={`erp-num${c === 'over' && (r.over ?? 0) > 0 ? ' erp-pos-over' : ''}`}>{num(r[c])}</td>)}
                 <td><Button variant="quiet" aria-label={t('pos.strength.open', { row: label(r) })} onPress={() => setRow(row === r ? null : r)}>{t('pos.strength.drill.holders')}</Button></td>
               </tr>
             ))}
@@ -109,7 +109,7 @@ function Drill({ filter, title }: { filter: StrengthFilter; title: string }) {
   const { t } = useText();
   const { numbers } = useLocaleSettings();
   const drill = useQuery({ queryKey: ['hrm', 'strength', 'drill', filter.companyId, filter.asOf, filter.unitId, filter.gradeId, filter.locationId], queryFn: ({ signal }) => strengthApi.drill(filter, signal) });
-  const num = (value: number) => formatDecimal(String(Math.round(value * 10_000) / 10_000), numbers);
+  const num = (value: number | null) => formatDecimal(value === null ? 'null' : String(Math.round(value * 10_000) / 10_000), numbers);
   const rows = useMemo(() => drill.data, [drill.data]);
   return (
     <section className="erp-section" aria-labelledby="strength-drill" aria-live="polite">
@@ -129,7 +129,7 @@ function Drill({ filter, title }: { filter: StrengthFilter; title: string }) {
               {rows.positions.map((p) => (
                 <tr key={p.id}>
                   <td><bdi className="erp-code">{p.code}</bdi></td><td><bdi>{p.title}</bdi></td>
-                  <td><StatusChip status={STATUS_CHIP[p.status] ?? 'draft'} label={t(`pos.status.${p.status}` as MessageKey)} /></td>
+                  <td>{p.status && <StatusChip status={STATUS_CHIP[p.status] ?? 'draft'} label={t(`pos.status.${p.status}` as MessageKey)} />}</td>
                   <td className="erp-num">{num(p.budgetedFte)}</td><td className="erp-num">{num(p.filledFte)}</td>
                   <td>{p.holders.length === 0 ? <span className="erp-muted">{t('pos.strength.drill.vacantFte', { fte: num(p.vacantFte) })}</span> : p.holders.map((h) => <div key={h.employmentId}><bdi>{h.name ?? h.employeeNo}</bdi></div>)}</td>
                 </tr>
