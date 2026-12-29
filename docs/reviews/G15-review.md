@@ -43,3 +43,52 @@ The ordinary hire of an outside candidate works as asked. The faults are in the 
 | Faults put in on purpose | 4 noticed (pay not held; structure not checked first; public day ignored; message switch ignored), 9 not noticed (R-3578) |
 
 Not run: the rest of the integration and isolation suites, the year simulation, the phone tests, the upgrade rehearsal, the secret scan. `HrContractRegistrationTests.S193_GHR_06` is left out as told: it comes from the coordinator's branch. No CI was started.
+
+## Dispositions (build session, 2026-12-29)
+All nine are repaired on `claude/g15-recruitment`; the register rows R-3572 to R-3580 say how. R-3572 took the second way of the table: the approval of the pay is refused while the move waits, and the request ends when the move does. R-3576: HR names the employee before anything is typed or after the refusal. R-3578 has a test for each of the nine faults. Found on the way and repaired: the form of a move asked for the kind of employment, a field it does not show, whenever the hiring request named none.
+
+## Re-check of the repairs (same fresh reviewer, 2026-12-29)
+
+Head: `a6668c3b856e60baea6dc2634dac93e5d022abe0`. Only the repairs and what they touch were looked at.
+
+**Verdict: MERGE**, after the join with `main` described at the end. No High, no Medium, one Low remark left.
+
+| No. | State | What was seen |
+|---|---|---|
+| R-3572 | closed | The pay of a promotion cannot be approved while the promotion waits. Refused, sent back or withdrawn, the promotion takes the request for the pay with it; the old salary stands and the offer says that the move was refused. The approver of the pay sees what it goes with. A change that was sent back cannot be sent again as it is, so asking again from the offer never gives two promotions. |
+| R-3573 | closed | Position and grade of the old job end, the place of work ends when the department changes, and a manager HR takes away is taken away. |
+| R-3574 | closed | The offer knows its own pay and its own request. A later raise is said before anything is recorded, and HR can name a later day. |
+| R-3575 | closed | No clear answer is told as "not known"; the offer is read before anything is sent again; bank details are never added to somebody else's hire, and the page says so. |
+| R-3576 | closed | HR names the employee, only within the records HR may read. Naming yourself, or an employee of another company, is refused. |
+| R-3577 | closed | One rejection message per application, and never beside the message of the new stage. |
+| R-3578 | closed | All nine faults of the first review are noticed now (list below). |
+| R-3579 | closed | The draft asks for another text and takes none unasked. |
+| R-3580 | closed | The hire page is tested with stored real answers, and the move of an own employee is a browser scenario. |
+
+**Low, does not hold up the merge (under R-3578):** two of my new faults in `web/apps/web/src/modules/hr/employee-hire.tsx` go unnoticed: the guard against a second press taken out (line 173), and a lost answer for the bank details told as "failed" (line 137, `emp.hire.bankUnsure`). Both lines are right today; a test for each would keep them so.
+
+### Faults put in on purpose
+- **Server, 13 of 13 noticed.** The nine of the first review: an erased candidate is written to; asking for one's own pay; hired people counted twice; any salary taken for the pay of the offer; the city, and the identity number, shown without the right; a closing day before the public day; no message after a rejection by rule; an employee of another company moved. Four new ones: the pay approved while the move waits; the request kept when the move ends; the rejection told twice; the old position kept.
+- **Web, 5 of 7 noticed:** a lost answer told as a refusal; no look before sending again; bank details left out without a word; bank details added to somebody else's hire; a text taken unasked. The other two are the remark above.
+
+### Checks run on this head
+| Check | Result |
+|---|---|
+| Build | 0 warnings, 0 errors |
+| Unit, architecture | 2,937 and 102 passed |
+| Recruitment integration (whole namespace) | 119 passed |
+| Employments, bulk update, restructure, compensation, increments, privacy, employee import, worker login, contract registration and others the repair touches | 142 passed |
+| Tenant isolation: offers, applications, internal jobs; careers, second-person requests, employment events, compensation | 36 and 29 passed |
+| Web types and lint | clean |
+| Web unit | 2,334 of 2,335 in the full run; the one left (`labels.test.tsx`, not touched here) ran out of its 5 seconds while the machine was busy and passes alone (10 of 10) |
+| Browser `offer-hire` and `careers` | passed |
+| Generator, text gate | no drift, 0 failures |
+| Web build with size budgets | **fails by 0.1 KB: group `administration` 283.1 of 283 KB**, see below |
+
+**The size check** is as the builder said: this branch changes no file that the group counts. `main` (`32c6e2ef`) has raised that allowance to 284 KB since, so the join should settle it.
+
+### Before the merge: `main` has moved
+While this was being checked `main` went to `32c6e2ef`, and the branch now conflicts with it in six files: `ci.yml`, `CLAUDE.md`, the two release lists, `web/apps/web/src/api/recruitment-offers.ts` and `web/apps/web/src/modules/hr/employee-hire-steps.tsx`. **The joined state was not tested here**; this verdict is about `a6668c3b`.
+- Five of them are two lines side by side: keep both (in `recruitment-offers.ts` `payItems` and main's `allNumbered` for `list`; in `ci.yml` `offer-hire` and `pickers`).
+- `employee-hire-steps.tsx` needs care: main turned department and branch into `RecordPicker`, this branch shows most of these fields only when no offer fixes them (`!fixed`, `fixed !== 'move'`). Keep the conditions and use the pickers inside them. Taking main's side whole would ask HR again for what the offer fixes.
+- After the join: the web build with its budgets, `employee-hire-offer.test.tsx`, `employees.test.tsx`, `recruitment-offers.test.tsx`, and the browser files `offer-hire` and `pickers`. With a join done like that and these green, no new review is needed.
