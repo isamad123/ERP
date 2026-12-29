@@ -375,19 +375,38 @@ public sealed partial class LeaveRequestTests
         var o = await OrgAsync();
         var s = await StaffAsync(o);
         var type = await TypeAsync(o, "ANNUAL");
-        await PolicyAsync(o, Rule("ANNUAL", new { minNoticeDays = 90 })); // TEST ONLY: more than the days until the leave; HR is not held to it
+        var casual = await TypeAsync(o, "CASUAL");
+        await PolicyAsync(o, Rule("ANNUAL", new { minNoticeDays = 90 }), Rule("CASUAL", new { minNoticeDays = 90 })); // TEST ONLY: more than the days until the leave; HR is not held to it
         await GrantAsync(o, s.Employment, type, 10m);
+        await GrantAsync(o, s.Employment, casual, 10m);
         var a = (await _h.PostAsync(o.Admin, Requests, Ask(type, Base, Base.AddDays(3), employment: s.Employment), Ct)).Json.GetProperty("id").GetGuid();
         await ApproveAsync(s.ManagerUser, a);
-        async Task<JsonElement> PreviewAsync(DateOnly from, DateOnly to) =>
-            (await _h.PostAsync(s.User, $"{Requests}/preview", new { leaveTypeId = type, startDate = Iso(from), endDate = Iso(to), modifiesRequestId = a }, Ct)).Json;
+        async Task<JsonElement> PreviewAsync(DateOnly from, DateOnly to, Guid? other = null) =>
+            (await _h.PostAsync(s.User, $"{Requests}/preview", new { leaveTypeId = other ?? type, startDate = Iso(from), endDate = Iso(to), modifiesRequestId = a }, Ct)).Json;
 
         // Coming back earlier needs no notice, a day more does.
         var fewer = await PreviewAsync(Base, Base.AddDays(1));
         Assert.True(fewer.GetProperty("allowed").GetBoolean(), fewer.GetRawText());
         Assert.Equal((4m, 2m), (fewer.GetProperty("plan").GetProperty("returned").GetDecimal(), fewer.GetProperty("plan").GetProperty("total").GetDecimal()));
         Assert.Equal(8m, fewer.GetProperty("plan").GetProperty("after").GetDecimal());
-        Assert.Equal("errors.hrm.leave.request.notice", (await PreviewAsync(Base, Base.AddDays(4))).GetProperty("error").GetString());
+        Assert.True((await PreviewAsync(Base.AddDays(2), Base.AddDays(3))).GetProperty("allowed").GetBoolean()); // shorter at the start
+        foreach (var asked in new[] { await PreviewAsync(Base, Base.AddDays(4)), await PreviewAsync(Base.AddDays(7), Base.AddDays(8)), await PreviewAsync(Base, Base.AddDays(1), casual) })
+        {
+            Assert.Equal("errors.hrm.leave.request.notice", asked.GetProperty("error").GetString()); // longer, on other days, of another type
+        }
+
+        // Saving and sending judge the same (R-3437, product owner): shorter goes to the manager and is approved, longer is refused.
+        var c = (await _h.PostAsync(o.Admin, Requests, Ask(type, Base.AddDays(14), Base.AddDays(16), employment: s.Employment), Ct)).Json.GetProperty("id").GetGuid();
+        await ApproveAsync(s.ManagerUser, c);
+        var longer = await _h.PostAsync(s.User, $"{Requests}/{c}/change", Ask(type, Base.AddDays(14), Base.AddDays(17)), Ct);
+        Assert.Contains("errors.hrm.leave.request.notice", longer.Body, StringComparison.Ordinal);
+        var saved = await _h.PostAsync(s.User, $"{Requests}/{c}/change", Ask(type, Base.AddDays(14), Base.AddDays(15), submit: false), Ct);
+        Assert.True(saved.Status == HttpStatusCode.Created, saved.Body);
+        var shorter = saved.Json.GetProperty("id").GetGuid();
+        var submitted = await _h.PostAsync(s.User, $"{Requests}/{shorter}/submit", new { }, Ct);
+        Assert.True(submitted.Status == HttpStatusCode.Accepted, submitted.Body);
+        await ApproveAsync(s.ManagerUser, shorter);
+        Assert.Equal(4m, await SumAsync(s.Employment, type)); // ten granted, four and two taken
 
         // One change at a time, said by the preview too.
         var draft = await _h.PostAsync(s.User, $"{Requests}/{a}/change", new { leaveTypeId = type, startDate = Iso(Base), endDate = Iso(Base.AddDays(1)), submit = false }, Ct);
