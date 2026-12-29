@@ -495,9 +495,9 @@ internal sealed partial class BenefitService
                     where employmentIds.Contains(asked.Id) && planIds.Contains(e.PlanId) && (c.Status == BenefitRules.Approved || c.Status == BenefitRules.Paid)
                     select new { AskedId = asked.Id, Enrolment = e, Claim = c }).ToListAsync(ct).ConfigureAwait(false)).Select(x => new Counted(x.AskedId, x.Enrolment, x.Claim))];
 
-    /// <summary>The decimals of the plan's currency.</summary>
+    /// <summary>The decimals of the plan's currency, as the payment batches read them (two for a currency that is not on the list).</summary>
     private async Task<int> DecimalsAsync(Guid planId, CancellationToken ct) =>
-        (await db.Database.SqlQuery<int>($"select c.decimals::int as \"Value\" from hrm.benefit_plans p join ref.currencies c on c.code = p.currency_code where p.id = {planId}").ToListAsync(ct).ConfigureAwait(false)).Single();
+        (await db.Database.SqlQuery<int>($"select c.decimals::int as \"Value\" from hrm.benefit_plans p join ref.currencies c on c.code = p.currency_code where p.id = {planId}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault(2);
 
     /// <summary>
     /// The limit to show beside an enrolment on a day (<paramref name="asks"/>: a key, the enrolment and the day). It is worked out from approved amounts, so it is left out as soon as one of the counted amounts is

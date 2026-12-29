@@ -227,8 +227,13 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
         var (mine, other) = (await _h.CompanyAsync(Ct), await _h.CompanyAsync(Ct));
         var user = await _h.UserAsync(Ct, null, "auditor");
         await _h.AssignAsync(user, await _h.RoleIdAsync("hr_admin", Ct), mine, _h.Today.AddDays(-1), null, Ct);
-        async Task<Guid> ClaimAsync(Guid company, string status) =>
-            (Guid)(await _h.RowAsync("hrm.benefit_claims", company, new Dictionary<string, object?> { ["status"] = status, ["amount_approved"] = status == "submitted" ? null : 1m }, Ct))["id"]!;
+        async Task<Guid> ClaimAsync(Guid company, string status)
+        {
+            // A claim starts as submitted and is decided afterwards, as the database demands (G8, R-3546).
+            var id = (Guid)(await _h.RowAsync("hrm.benefit_claims", company, new Dictionary<string, object?> { ["status"] = "submitted", ["amount_claimed"] = 1m, ["amount_approved"] = null }, Ct))["id"]!;
+            return status == "submitted" ? id : await _h.ScalarAsync<Guid>("update hrm.benefit_claims set status = $2, amount_approved = 1 where id = $1 returning id", Ct, id, status);
+        }
+
         var (theirs, approved, own) = (await ClaimAsync(other, "submitted"), await ClaimAsync(other, "approved"), await ClaimAsync(mine, "submitted"));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{theirs}/decide", new { decision = "reject", reason = "TEST" }, Ct)).Status);
