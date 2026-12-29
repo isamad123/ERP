@@ -4,7 +4,9 @@ Fresh review, class B, high effort. Reviewed head `db4e6590cd9a4b4e7b7c86294fddb
 Measured against `docs/slices/G1-role-rights.md`, CR-231, R-3258, R-3261 to R-3269, R-3415, R-3463, FR-XM-32 and GHR-06.
 **Run** means tried with the shipped roles through the real API and PostgreSQL 16 with throwaway tests, which are not in the repository. **Read** means from the code alone. No product code was changed.
 
-**Verdict: DO NOT MERGE YET.** High 0, Medium 6, Low 3. R-3608 to R-3612 are new with this part and small to repair. R-3613 needs the product owner's word.
+**The latest verdict is at the end of this page: DO NOT MERGE YET `dae7353f121cb4f0c07463e4903467acee43bfdc`, one medium point left.**
+
+**Verdict of the first round (`db4e6590`): DO NOT MERGE YET.** High 0, Medium 6, Low 3. R-3608 to R-3612 are new with this part and small to repair. R-3613 needs the product owner's word.
 
 ## Findings
 
@@ -51,3 +53,50 @@ The page check was tried too: with one right taken from the recruiter and one fr
 - Page check: 233 pages, 18 roles, no finding; both self-tests passed.
 - Not run: the other integration areas (Attendance, Workflow, Settings, Entitlements and Mobile among them), the other browser files and the rest of the isolation suite. CI of this head was cancelled on purpose, so a full green run is still needed before a merge.
 - The branch merges with `main` without a conflict.
+
+## Dispositions (build session, 2026-12-29)
+| No | Repair | Test that fails without it |
+|---|---|---|
+| R-3608 | `api_withheld: [exception_reason]` in the data design: no generated list, record, field catalogue or export answers it | `ShippedRoleWorkTests.FR_HRM_LON_02_EXP_02_CMP_02_…` asks the page's and the generated addresses |
+| R-3609 | The right is asked for a requisition of the company that is nobody's own | `ShippedRoleWorkTests.FR_HRM_REC_01_…` (a line manager is refused, HR Admin and recruiter are not) |
+| R-3610, R-3616 | `validTo` null while it lies ahead, `reasonCode` null, both for the narrow right only | `MyPayTests.R3265_…` |
+| R-3611 | `migrate` prints `REVIEW setting hrm.pay.change_approval is off for company …`; release notes and upgrade runbook | `ShippedRoleWorkTests.R_3611_…` |
+| R-3612 | Warning `input_waiting`, readiness item `inputs_decided`, the lock refuses and leaves the run approved | `PayRunLockTests.R_3612_…` (two) |
+| R-3613 | done; details with the coordinator | |
+| R-3614 | One case for each fault, and the lists of named holders | `PayInputApprovalTests.R_3614_…`, `NamedPeopleRoleTests.FR_HRM_ERL_01_ERL_03_…`, `ShippedRoleWorkTests.FR_HRM_CPL_01_…`, `HrReportTests`, `BaselineWildcardTests` |
+| R-3615 | `migrate` also names a missing reach and a missing field rule of the announced resources | `ShippedRoleWorkTests.FR_HRM_ROL_01_ADM_ROL_03_an_upgrade_…` |
+
+## Re-check of `dae7353f121cb4f0c07463e4903467acee43bfdc` (2026-12-29)
+
+**Verdict: DO NOT MERGE YET.** Eight of the nine findings are closed. R-3612 is repaired for an entry that waits, and comes back once the entry is a week old. That is new with this part and small to repair.
+
+| No | State | What was seen |
+|---|---|---|
+| R-3608 | closed | No generated answer holds the reason any more. HR still reads it on the page of the round, with the budget. |
+| R-3609 | closed | A line manager is refused, recruiter and HR Admin are not. |
+| R-3610, R-3616 | closed | Neither the day of a coming raise nor a reason for the narrow right. Whoever reads the whole arrangement sees both. |
+| R-3611 | closed | `migrate` names the companies where the approval is off, and the release notes and runbooks say what that means. There an officer still sets pay alone: the customer's choice, now announced. |
+| **R-3612** | **one medium and one low point left** | See below. |
+| R-3613 | closed | Details with the coordinator (R-2640). |
+| R-3614 | closed | All six faults are noticed now. |
+| R-3615 | closed | A missing reach and a missing field rule are named. |
+
+### Left of R-3612
+- **Medium, run: after seven days the entry is gone, nobody is told, and the run locks without the money.** The daily job `kernel.maker_checker_expire` ends every waiting change after `iam.maker_checker.expiry_days` (7 as shipped). `PayInputsHeld` counts only what is `pending`. Tried: the officer entered 5,000, the entry became eight days old and the job ran. The page said 0 requests, the officer had no notice, validation raised no flag, and the run was locked with a gross of 50,000. An officer who enters at the start of the month for a manager who approves at the end meets exactly this.
+  Repair: let the two kinds of one-time inputs wait as long as their pay period is open, or treat an expired one as undecided (flag, readiness and lock) until its maker enters it again or takes it back. Tell the maker when one expires. Add a test with the job.
+- **Low, run: somebody whose salary is on hold is left out of the lock's question** (`PayRunFinalizeService.cs`, `e.Status != "held"`). Validation warns, the lock goes through, and the entry can then only be rejected (`errors.hrm.pay.input.run_locked`). Ask for held people too: their result is paid unchanged after the release.
+
+### Repairs taken away on purpose
+Nineteen trials, each noticed by at least one test: the six faults of the first round that nobody had noticed, and thirteen in which one repair was undone (the withheld reason, the reach in recruitment, the end date, the reason code, the switch, the reach and the field rule named by `migrate`, the lock, the flag, the calculation that leaves an input out, and three about R-3613).
+
+### What the repairs may have broken
+- The new state "taken back" of a held change: only the maker, only while it waits, once. An older customer is upgraded (`Fleet`), and the catalogue of the database agrees (`DataDesign`).
+- Files: the rows wait in requests of at most 100, a check run asks nobody, and a row that fails leaves the others alone.
+- The join of `main`: page check, generator drift and the registers are in order.
+- One browser scenario (`salary`) failed when run after `pay-runs`, which leaves a request waiting on purpose. CI runs these files in different shards. Alone, and with `first-payroll` from its own shard, it passes. No fault of this part.
+
+### Evidence
+- Build without a warning. Unit 2923, architecture 102, generator drift none. Web types, lint and texts clean; 1454 web tests of the modules touched passed.
+- Integration, 1818 tests in 18 areas: Access 214, PayRuns 169, Payslips 18, Payments 10, Settlements 15, ParallelRuns 11, Reports 35, Compliance 23, ImportCentre 33, Relations 79, Journeys 6, Compensation 34, Fleet 12, Api 18, Sod 13, DataDesign 1001, Expenses 35, Recruitment 92. One failed: the payslip test that needs QPDF, which is missing on this machine.
+- Year simulation 98 of 98. Tenant isolation of the changed addresses 31 of 31. Page check: 233 pages, 18 roles, no finding.
+- Not run: the other integration areas, the rest of the isolation suite, most browser files, the secret scan. The full CI run of the joined pull request is still needed.
