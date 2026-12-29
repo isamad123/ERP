@@ -7322,6 +7322,23 @@ functions:
       create trigger tg_field_duty_assignments_never_deleted before delete on hrm.field_duty_assignments
           for each row execute function hrm.tg_tasks_never_deleted();
 
+  # G11 (CR-234, FR-HRM-TFA-08, FR-XM-05; R-3617): a rule of a repeating task is stopped, never deleted (design key never_deleted): the tasks it made stay explained.
+  - slice: S1.67a-r1
+    name: hrm.tg_task_recurrences_never_deleted
+    purpose: "The rule of a repeating task is never deleted, it is stopped (FR-XM-05); refused with constraint ck_task_recurrences_never_deleted."
+    triggers: [[hrm.task_recurrences, tg_task_recurrences_never_deleted]]
+    sql: |
+      create or replace function hrm.tg_task_recurrences_never_deleted() returns trigger
+      language plpgsql as $fn$
+      begin
+          raise exception 'hrm.task_recurrences %: the rule of a repeating task is never deleted; stop it (FR-XM-05)', old.id
+              using errcode = '23514', constraint = 'ck_task_recurrences_never_deleted';
+      end
+      $fn$;
+      drop trigger if exists tg_task_recurrences_never_deleted on hrm.task_recurrences;
+      create trigger tg_task_recurrences_never_deleted before delete on hrm.task_recurrences
+          for each row execute function hrm.tg_task_recurrences_never_deleted();
+
   # S1.67b (CR-154; slice S1.67 Build item 14, FR-HRM-TFA-55 to -58, RPT-06; R-1055): the read-only views of the seven task reports of spec section 13A.2, in the HR schema over
   # HR tables only, expand-only, run with the rights of the reader (security_invoker). The data scope (the assignees' employments), the permission and the names of units,
   # branches and locations are applied by the task report service. No view has a column of a position, a comment, a reason, an answer or a file, and none counts events per
