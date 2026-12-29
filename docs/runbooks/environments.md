@@ -11,7 +11,8 @@ and it may send e-mail only to the test recipients you list. A sandbox is remove
 
 ## What the console host needs
 The API host that makes copies needs the same settings as backups (`docs/runbooks/tenant-backup-restore.md`): `Backup__Folder`, `ERP_BACKUP_KEY`,
-`Backup__PostgresBin` (PostgreSQL 16 client tools), `Migrations__Root`, and the console login `ConnectionStrings__ControlPlaneConsole`. A copy is restored
+`Backup__PostgresBin` (PostgreSQL 16 client tools), `Migrations__Root`, the file store (`Files__*`, `docs/runbooks/file-store.md`) and the console login `ConnectionStrings__ControlPlaneConsole`. The commands
+`tenant environment …` read the same settings of the file store from `migrator.env` (`install.sh` writes them) and do nothing without them. A copy is restored
 on the same PostgreSQL cluster as production; the cluster needs room for a second copy of the customer's database.
 
 ## Make a copy
@@ -21,7 +22,7 @@ on the same PostgreSQL cluster as production; the cluster needs room for a secon
   **mask and check**, invite the administrator, open.
 - **Command line:** `Erp.Host.Migrator tenant environment create --code acme --kind uat --admin-email tester@acme.example [--allow a@x,b@y] [--hosts acme-uat.example.com] [--days 14] --as <platform email> --otp <code>`.
 
-If any step fails, the copy is dropped completely (its database, logins and host names) and the console shows the step and the reason in words; when the check found something, also the tables and
+If any step fails, the copy is dropped completely (its database, logins and host names); if that is not possible either, the row goes on saying "creating" and can be retired again. The console shows the step and the reason in words; when the check found something, also the tables and
 columns, never a value. The reason stays on the page of the last attempt. Production is never changed by making a copy. If the host stops in the middle, nothing of the half-made copy can be opened:
 make it again (what was left is removed first) or retire it. While somebody makes or retires a copy, a second attempt answers "in progress" and changes nothing.
 
@@ -32,15 +33,20 @@ make it again (what was left is removed first) or retire it. While somebody make
   and different in every other copy (each copy has its own secret, never stored).
 - **Checked afterwards.** A sample of production's real values is hashed and searched for in every text column of the copy; one hit and the copy is dropped.
   An e-mail address, a number, a full name and any other whole value is searched for everywhere. A single **word** of a name (Habib, Punjab) is no sign by itself where the text names a
-  thing or a business: the bank "Habib Bank", a unit, a course. Those columns are named in the masking profiles under `nobody` (`things`: a single word does not count; `businesses`: nor do two
-  words of a name together). Everywhere else one word is enough to refuse the copy. **A new text column that names a thing goes on the list only when nobody can be named in it; in doubt it gets a rule instead.**
+  thing or a business: the bank "Habib Bank", a unit, a course. Those columns are named in the masking profiles under `nobody`. `things`: a single word does not count, two neighbouring words of one
+  person's name do. `businesses` (companies, banks, schools, employers, places, streets): names are not compared at all, so a business called after a person keeps its name in the copy. Everywhere else one word is
+  enough to refuse the copy. A **user name** made of letters only ("zarmeena") counts as a word of a name, not as a whole value, in these columns; one with a digit, a dot or an `@` is searched for everywhere.
+  **A new text column that names a thing goes on the list only when nobody can be named in it; in doubt it gets a rule instead.** A column people write in their own words (description, note, reason, instruction, body,
+  message, help) needs a rule, or a reason of its own under `nobody.reasons`; the profile is refused without it (R-3506).
 - **The report** (Environments → Masking report, or `tenant environment list`) shows per table how many rows were masked or cleared, and the profile
   versions used. It never shows a value.
 - Values copied into other records are masked too: approval requests keep their ids and amounts, their text is replaced (so a copied request
   still routes, but a note or a proposed address reads `[masked]`); the dates in one record move together by the same number of days, as dates of birth do, and whole numbers of seven digits or more
   get other digits; custom fields keep their yes-or-no answers, their dates move, their numbers get other digits and their text is lost;
   waiting and sent events of production are removed, so nothing of production is dispatched from the copy.
-- Shipped configuration (settings, option lists, roles, templates, workflows) is copied as it is; texts in which somebody may have typed a person's name (announcements, a course's trainer, saved views) are masked or removed.
+- Shipped configuration (settings, option lists, roles, templates, workflows) is copied as it is; texts in which somebody may have typed a person's name (announcements, a course's trainer, job descriptions, articles, notices,
+  task instructions, questionnaires, notes and reasons, the settings an administrator writes as a text) read `[masked]`, and saved views and the customer's own wording of the product's texts are removed. A test copy shows the
+  shipped wording.
 
 ## Using a copy
 - Its address shows a coloured banner on every page: **UAT copy** or **Sandbox**, when it was copied and, for a sandbox, when it is removed.
