@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Leave;
@@ -27,6 +28,7 @@ internal sealed class LeaveReportService(
     IClock clock,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    IFieldAccess fields,
     EmploymentApplier applier) : ILeaveReportService
 {
     public const string RangeOrder = "errors.hrm.leave.report.range_order";
@@ -154,6 +156,15 @@ internal sealed class LeaveReportService(
         var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
         return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
     }
+
+    /// <summary>
+    /// Whether the customer classed a leave quantity the caller may not read for everybody (R-3202, R-3205): what is worked out from the reports then says that it is not available. The report's own page and file
+    /// leave the figures out themselves.
+    /// </summary>
+    internal async Task<bool> QuantitiesClosedAsync(CancellationToken ct) =>
+        (await fields.ClosedAsync(LeaveLedgerAccess.Fields, LeaveLedgerAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Contains("quantity")
+        || (await fields.ClosedAsync(LeaveRequestDayAccess.Fields, LeaveRequestDayAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Contains("quantity")
+        || (await fields.ClosedAsync(LeaveRequestAccess.Fields, LeaveRequestAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Overlaps(["days", "hours"]);
 
     /// <summary>
     /// The balance summary's rows of a leave year under the data scope of <paramref name="resource"/> (slice S1.69c, R-1390), added and used per unit, location, leave type and unit of

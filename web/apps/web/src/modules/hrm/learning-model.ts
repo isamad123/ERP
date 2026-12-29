@@ -115,8 +115,8 @@ export function pctToFraction(text: string): string | null {
 }
 
 /** "0.9000" (a fraction) as the percent typed on screen ("90"). */
-export function fractionToPct(fraction: string | null): string {
-  if (fraction === null || fraction === '') return '';
+export function fractionToPct(fraction: string | null | undefined): string {
+  if (fraction === null || fraction === undefined || fraction === '') return '';
   const [i = '0', f = ''] = fraction.split('.');
   const frac = f.padEnd(2, '0');
   const whole = `${i}${frac.slice(0, 2)}`.replace(/^0+(?=\d)/, '');
@@ -125,8 +125,8 @@ export function fractionToPct(fraction: string | null): string {
 }
 
 /** "12.5000" -> "12.5"; "10.0000" -> "10". */
-export function trimZeros(value: string | null): string {
-  if (value === null) return '';
+export function trimZeros(value: string | null | undefined): string {
+  if (value === null || value === undefined) return '';
   return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
 }
 
@@ -146,12 +146,14 @@ export type RecordErrors = Partial<Record<RecordField, string>>;
 
 export const emptyRecord = (): RecordDraft => ({ courseId: '', title: '', completedOn: '', hours: '', outcome: '', score: '', attendance: '', result: '', certificateFileId: '', expiresOn: '' });
 
-export function checkRecord(d: RecordDraft): RecordErrors {
+/** `was`: the record being corrected. A value the server left out of it (R-3198) may stay empty: it is then not sent, and the server keeps the stored one. */
+export function checkRecord(d: RecordDraft, was?: Partial<{ title: string; completedOn: string; outcome: Outcome }>): RecordErrors {
   const errors: RecordErrors = {};
-  if (d.title.trim() === '') errors.title = 'lrn.err.title';
-  if (!DATE.test(d.completedOn)) errors.completedOn = 'lrn.err.date';
+  const kept = (field: 'title' | 'completedOn' | 'outcome') => was !== undefined && was[field] === undefined && d[field].trim() === '';
+  if (d.title.trim() === '' && !kept('title')) errors.title = 'lrn.err.title';
+  if (!DATE.test(d.completedOn) && !kept('completedOn')) errors.completedOn = 'lrn.err.date';
   if (d.hours.trim() !== '' && !isDecimal(d.hours)) errors.hours = 'lrn.err.number';
-  if (d.outcome === '') errors.outcome = 'lrn.err.outcome';
+  if (d.outcome === '' && !kept('outcome')) errors.outcome = 'lrn.err.outcome';
   if (d.score.trim() !== '' && !isDecimal(d.score)) errors.score = 'lrn.err.number';
   if (d.attendance.trim() !== '' && pctToFraction(d.attendance) === null) errors.attendance = 'lrn.err.percent';
   if (d.expiresOn !== '' && (!DATE.test(d.expiresOn) || d.expiresOn < d.completedOn)) errors.expiresOn = 'lrn.err.expiry';
@@ -162,7 +164,7 @@ const optional = <K extends string>(key: K, value: string | undefined): Partial<
 
 export function recordBody(d: RecordDraft, employmentId?: string): RecordBody {
   return {
-    ...(employmentId ? { employmentId } : {}), ...optional('courseId', d.courseId), title: d.title.trim(), completedOn: d.completedOn, outcome: d.outcome as Outcome, ...optional('hours', d.hours),
+    ...(employmentId ? { employmentId } : {}), ...optional('courseId', d.courseId), ...optional('title', d.title), ...optional('completedOn', d.completedOn), ...(d.outcome === '' ? {} : { outcome: d.outcome }), ...optional('hours', d.hours),
     ...optional('score', d.score), ...(d.attendance.trim() !== '' ? { attendancePct: pctToFraction(d.attendance) ?? '' } : {}), ...optional('result', d.result),
     ...optional('certificateFileId', d.certificateFileId), ...optional('expiresOn', d.expiresOn),
   };

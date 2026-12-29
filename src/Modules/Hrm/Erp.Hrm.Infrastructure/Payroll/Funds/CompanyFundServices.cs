@@ -1,8 +1,10 @@
 using Erp.Hrm.Application.Payroll;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Itg;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Payroll.Funds;
 
@@ -20,7 +22,7 @@ public static class CompanyFundServices
         services.TryAddScoped<ICompanyFundService, CompanyFundService>();
         services.AddScoped<IAttachmentOwner, CompanyFundFileOwner>();
         services.AddScoped<IExportRowReader>(sp => new CompanyFundExportReader(sp, workers: true));
-        services.AddScoped<IExportRowReader>(sp => new CompanyFundExportReader(sp, workers: false));
+        services.AddPlainExport(sp => new CompanyFundExportReader(sp, workers: false), new PlainTable("hrm.company_contributions"), new PlainTable("hrm.company_contribution_shares")); // R-3204
         return services;
     }
 }

@@ -14,6 +14,7 @@
 - `LeaveReversals.CountsFrom`: **whoever cuts a list of ledger entries at a day asks it**; `LeaveBalances.LinesAsync` already does. New reversals of a change stand on the day of the leave they take back.
 - `LeaveRequestPlanner` asks `LeaveCancellation.RefusalAsync` for the leave a change replaces, and counts notice to the first new day; `LeavePlan.Returned` is the line "given back".
 - `LeaveYearEndPlanner.ConfirmationWaitsAsync` guards the preview; `EmploymentService` refuses to link, change or remove the user of one's own employment.
+- Joined with #501 (R-3433): a new figure worked out from leave goes into `LeaveNames`; `title_when` and `closed_title` stand side by side, and the closed title wins while a customer classed one of the fields; `OwnLeaveRequest` judges a preview by the request it names.
 - A grant HR takes back by hand counts like the correction of a leaver (R-3233): an old account in which that happened may get a lapse in the first night after the update. Right by the rule.
 ## Server
 Four addresses (`docs/registers/contracts.md`), no table, migration, permission, setting or role change. Kernel, additive: `WorkflowTitleWhen`, `JobRunState.CompanyId`.
@@ -22,7 +23,6 @@ Cases named `CR_230` in `LeaveRequestTests.Repairs.cs`, `HolidayTests`, `RosterT
 ## Not built
 D6, D8, D16, D22: reasons in `docs/slices/CR-230-leave-repairs.md`.
 ## Open
-- After #501 is merged: join `main` and extend its list for leave (R-3433), with a case.
 - A cancellation that was sent back is asked again or taken back on the web; the phone offers nothing for it yet.
 - Titles of requests in hours made before this change keep their old title.
 - Urdu texts to review (R-062).

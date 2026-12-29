@@ -25,8 +25,9 @@ export interface PositionRow {
   rowVersion: number;
 }
 
-export interface PositionHolder { employmentId: string; employeeNo: string; fte: number; isActing: boolean }
-export interface PositionHolders { position: PositionRow; asOf: string; status: PositionStatus; budgetedFte: number; filledFte: number; vacantFte: number; overFte: number; holders: PositionHolder[] }
+/** A figure, a title or a status is null when the customer classed it and the person may not read it (R-3202). */
+export interface PositionHolder { employmentId: string; employeeNo: string; fte: number | null; isActing: boolean }
+export interface PositionHolders { position: PositionRow; asOf: string; status: PositionStatus | null; budgetedFte: number | null; filledFte: number | null; vacantFte: number | null; overFte: number | null; holders: PositionHolder[] }
 
 export interface PositionWrite {
   companyId?: string;
@@ -48,24 +49,24 @@ export interface StrengthRow {
   unitId: string | null; unitCode: string | null; unitName: Record<string, string> | null;
   gradeId: string | null; gradeCode: string | null;
   locationId: string | null; locationCode: string | null; locationName: Record<string, string> | null;
-  sanctioned: number; filled: number; vacant: number; over: number; planned: number; frozen: number; positions: number;
+  sanctioned: number | null; filled: number | null; vacant: number | null; over: number | null; planned: number | null; frozen: number | null; positions: number;
 }
-export interface StrengthTotals { sanctioned: number; filled: number; vacant: number; over: number; planned: number; frozen: number }
+export interface StrengthTotals { sanctioned: number | null; filled: number | null; vacant: number | null; over: number | null; planned: number | null; frozen: number | null }
 export interface StrengthReport { companyId: string; asOf: string; model: PlanningModel; groupBy: string[]; rows: StrengthRow[]; totals: StrengthTotals }
 export interface StrengthFilter { companyId: string; asOf: string; groupBy: string[]; unitId?: string | null; gradeId?: string | null; locationId?: string | null }
 
 export interface DrillPosition {
-  id: string; code: string; title: string; unitId: string; gradeId: string | null; locationId: string | null;
-  budgetedFte: number; filledFte: number; vacantFte: number; overFte: number; status: PositionStatus;
-  holders: { employmentId: string; employeeNo: string; fte: number; isActing: boolean; name: string | null }[];
+  id: string; code: string; title: string | null; unitId: string; gradeId: string | null; locationId: string | null;
+  budgetedFte: number | null; filledFte: number | null; vacantFte: number | null; overFte: number | null; status: PositionStatus | null;
+  holders: { employmentId: string; employeeNo: string; fte: number | null; isActing: boolean; name: string | null }[];
 }
-export interface DrillPerson { employmentId: string; employeeNo: string; fte: number; gradeId: string | null; title: string; name: string | null }
+export interface DrillPerson { employmentId: string; employeeNo: string; fte: number | null; gradeId: string | null; title: string | null; name: string | null }
 export interface StrengthDrill { asOf: string; model: PlanningModel; positions: DrillPosition[]; people: DrillPerson[] }
 
-export interface ChartHolder { employmentId: string; employeeNo: string; name: string | null; nameLocal: string | null; photoFileId: string | null; fte: number; isActing: boolean }
+export interface ChartHolder { employmentId: string; employeeNo: string; name: string | null; nameLocal: string | null; photoFileId: string | null; fte: number | null; isActing: boolean }
 export interface ChartNode {
-  id: string; parentId: string | null; code: string; title: string; unitId: string | null; unitCode: string | null; gradeId: string | null; locationId: string | null;
-  budgetedFte: number; filledFte: number; vacant: boolean; status: string; holders: ChartHolder[];
+  id: string; parentId: string | null; code: string; title: string | null; unitId: string | null; unitCode: string | null; gradeId: string | null; locationId: string | null;
+  budgetedFte: number | null; filledFte: number | null; vacant: boolean | null; status: string | null; holders: ChartHolder[];
 }
 export interface OrgChart { companyId: string; asOf: string; model: PlanningModel; truncated: boolean; total: number; nodes: ChartNode[] }
 export interface ChartFilter { companyId: string; asOf: string; unitId?: string | null; locationId?: string | null }

@@ -1296,7 +1296,7 @@ public sealed partial class WorkflowEngine(
     }
 
     private static Dictionary<string, string> Titles(Request request) =>
-        WorkflowCatalog.TitleOf(request.Type, request.Values).ToDictionary(p => p.Key, p => WorkflowCatalog.Render(p.Value, request.Instance.DocumentId, request.Values), StringComparer.Ordinal);
+        (request.Type.ClosedTitle is { } closed && request.Type.Fields.Any(f => f.FieldClass is null && WorkflowCatalog.ClassOf(f) is not null) ? closed : WorkflowCatalog.TitleOf(request.Type, request.Values)).ToDictionary(p => p.Key, p => WorkflowCatalog.Render(p.Value, request.Instance.DocumentId, request.Values), StringComparer.Ordinal);
 
     private static string Link(Request request) => WorkflowCatalog.Render(request.Type.Link, request.Instance.DocumentId, request.Values);
 

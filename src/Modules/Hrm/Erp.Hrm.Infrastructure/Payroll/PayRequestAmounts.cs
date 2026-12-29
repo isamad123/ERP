@@ -24,6 +24,10 @@ internal static class PayRequestAmounts
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowAmountAccess, LoanApplicationAmounts>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowAmountAccess, PayRunAmounts>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowAmountAccess, WriteOffAmounts>());
+        // Values without a class of the product's own, which a customer may make pay (R-3252).
+        services.AddScoped<IWorkflowAmountAccess>(sp => ActivatorUtilities.CreateInstance<Leave.LeaveDaysAmounts>(sp, Leave.LeaveWorkflowValues.RequestType));
+        services.AddScoped<IWorkflowAmountAccess>(sp => ActivatorUtilities.CreateInstance<Leave.LeaveDaysAmounts>(sp, Leave.LeaveWorkflowValues.CancellationType));
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowAmountAccess, RequisitionAmounts>());
         return services;
     }
 }
@@ -35,6 +39,15 @@ internal sealed class LoanApplicationAmounts(HrmDbContext db, IFieldAccess field
     public async Task<bool> MayReadAsync(Guid documentId, CancellationToken cancellationToken) =>
         await db.Set<Loan>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == documentId, cancellationToken).ConfigureAwait(false) is { } loan
         && (await fields.LevelAsync(LoanAccess.Fields, LoanAccess.Scope, loan, "principal", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false)).Shows();
+}
+
+internal sealed class RequisitionAmounts(HrmDbContext db, IFieldAccess fields) : IWorkflowAmountAccess
+{
+    public string DocumentType => "hrm.requisition";
+
+    public async Task<bool> MayReadAsync(Guid documentId, CancellationToken cancellationToken) =>
+        await db.Set<Requisition>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == documentId, cancellationToken).ConfigureAwait(false) is { } request
+        && (await fields.LevelAsync(RequisitionAccess.Fields, RequisitionAccess.Scope, request, "headcount", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false)).Shows();
 }
 
 internal sealed class PayRunAmounts(HrmDbContext db, IFieldAccess fields) : IWorkflowAmountAccess

@@ -721,10 +721,10 @@ internal sealed class PayRunService(
                 ["employeeNo"] = employeeNos.GetValueOrDefault(r.EmploymentId),
                 ["payPeriodId"] = r.PayPeriodId,
                 ["taxYear"] = r.TaxYear,
-                ["workedDays"] = r.WorkedDays,
-                ["paidDays"] = r.PaidDays,
                 ["correctsResultId"] = r.CorrectsResultId,
             };
+            Show(view, resultAccess[i], "worked_days", "workedDays", r.WorkedDays);
+            Show(view, resultAccess[i], "paid_days", "paidDays", r.PaidDays);
             Show(view, resultAccess[i], "gross", "gross", r.Gross);
             Show(view, resultAccess[i], "deductions", "deductions", r.Deductions);
             Show(view, resultAccess[i], "net", "net", r.Net);

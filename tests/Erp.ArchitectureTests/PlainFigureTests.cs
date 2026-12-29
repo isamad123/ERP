@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Erp.ArchitectureTests.Rules;
 
@@ -11,16 +10,36 @@ namespace Erp.ArchitectureTests;
 /// </summary>
 public sealed partial class PlainFigureTests
 {
-    private const string Listed = "its addresses are on the list PlainTables";
+    private const string Listed = "its addresses are on the list PlainTables, which names what they leave out (R-3202)";
     private const string Asks = "its addresses ask the check of pay by their own design (PayGateTests)";
     private const string Works = "works with the figure or stores it; what it answers does not hold it";
 
+    private const string Place = "a place, a distance or an accuracy in degrees or metres: no amount, rate or quantity of pay, and what locates a person has a class of the product";
+
     private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
     {
+        // Recruitment and the parallel run
+        ["ApplicationFlow.cs"] = Listed, ["CheckServices.cs"] = Listed, ["ScorecardService.cs"] = Listed, ["RequisitionCostService.cs"] = Listed,
+        ["ParallelRunService.Compare.cs"] = Listed, ["ParallelRunService.Import.cs"] = Listed, ["ParallelSignoffHandler.cs"] = Works,
+
+        // Places
+        ["FenceService.cs"] = Place,
+        ["FieldDuty.cs"] = Place,
+        ["FieldJourneyService.cs"] = Place,
+        ["LocationExceptionService.cs"] = Place,
+        ["LocationSimulator.cs"] = Place,
+        ["SiteExportReader.cs"] = Place,
+        ["SiteSupport.cs"] = Place,
+        ["TaskLocationCapture.cs"] = Place,
+        ["TaskService.Assignment.cs"] = Place,
+        ["TaskService.Insight.cs"] = Place,
+        ["TaskService.Reads.cs"] = Place,
+        ["TrailIngestion.cs"] = Place,
+        ["TrailViews.cs"] = Place,
+
         // Posts, people in them and requests for more
         ["RestructureRules.cs"] = Listed, ["RestructureService.cs"] = Listed, ["JobService.cs"] = Listed, ["OrgChartService.cs"] = Listed, ["PositionService.cs"] = Listed, ["StrengthData.cs"] = Listed,
-        ["StrengthReportService.cs"] = Listed, ["RequisitionService.cs"] = Listed, ["PlanningService.cs"] = Listed, ["BulkUpdateService.cs"] = Listed,
-        ["StrengthGuard.cs"] = "leaves the figures out of its refusal",
+        ["StrengthReportService.cs"] = Listed, ["RequisitionService.cs"] = Listed, ["PlanningService.cs"] = Listed,
         ["EmploymentApplier.cs"] = Works,
 
         // Courses and goals
@@ -37,7 +56,7 @@ public sealed partial class PlainFigureTests
 
         // Pay
         ["PayPeriodRateService.cs"] = Listed, ["TaxTables.cs"] = Listed,
-        ["IncrementService.cs"] = "works the position in the band out; the ratio itself has the class salary", ["ExpenseClaimService.Lines.cs"] = Asks, ["ExpenseClaimService.Read.cs"] = Asks, ["CompanyFundService.cs"] = Asks, ["OffCycleRunService.cs"] = Asks, ["PayCompaniesService.cs"] = Asks,
+        ["IncrementService.cs"] = "works the position in the band out; the ratio itself has the class salary", ["ExpenseClaimService.Lines.cs"] = Asks, ["CompanyFundService.cs"] = Asks, ["OffCycleRunService.cs"] = Asks, ["PayCompaniesService.cs"] = Asks,
         ["PaymentBatchService.cs"] = Asks, ["PayslipFiles.cs"] = Asks, ["PayRunStageService.cs"] = Asks, ["LoanChangeHandler.cs"] = Asks, ["LoanTransfers.cs"] = Asks, ["SettlementCalculators.cs"] = Asks,
         ["BankAccountPlanner.cs"] = Works, ["ExpensePayroll.cs"] = Works, ["CompensationPlanner.cs"] = Works, ["PayCalculator.cs"] = Works, ["PayInputProviders.cs"] = Works, ["PaySnapshotBuilder.cs"] = Works,
         ["PeriodRates.cs"] = Works, ["StatutoryTableReader.cs"] = Works, ["TaxCalculator.cs"] = Works, ["LoanApplicationHandler.cs"] = Works, ["ParallelFacts.cs"] = Works, ["RetroTrueUp.cs"] = Works,
@@ -58,13 +77,8 @@ public sealed partial class PlainFigureTests
         ["FundTransfers.cs"] = Job, ["LiabilityService.cs"] = Job, ["MovedLiability.cs"] = Job, ["ExpensePayrollInputs.cs"] = Job, ["EarlySalaryLedger.cs"] = Job, ["PayInputService.cs"] = Job, ["PaidMonths.cs"] = Job,
         ["PayReadiness.cs"] = Job, ["TaxElectionService.cs"] = Job, ["OffCycleRunCreator.cs"] = Job, ["OffCycleRunCreator.Payments.cs"] = Job, ["BonusBatchService.cs"] = Job, ["PayGroupService.cs"] = Job,
         ["BandService.cs"] = Asks, ["TaxCertificateGenerator.cs"] = Asks, ["PayrollReportService.cs"] = Asks, ["SettlementService.cs"] = Asks,
-        ["ExpenseClaimService.cs"] = Other, ["PublicationService.cs"] = Other, ["TaskService.Assignment.cs"] = Other, ["TaskService.Insight.cs"] = Other,
+        ["ExpenseClaimService.cs"] = Other, ["PublicationService.cs"] = Other,
     };
-
-    private static readonly string[] Kinds = ["Money", "Rate", "Qty", "Pct"];
-
-    [GeneratedRegex(@"class (\w+)Access\b[\s\S]{0,2500}?""(hrm\.[a-z_]+)""", RegexOptions.CultureInvariant)]
-    private static partial Regex AccessClass();
 
     private static IEnumerable<string> Sources(string folder) => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
         .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p => p is "obj" or "bin"));
@@ -73,19 +87,18 @@ public sealed partial class PlainFigureTests
     public void FR_ADM_SEC_05_MOB_81_R3190_a_figure_without_a_class_is_read_past_the_field_rules_only_by_reviewed_files()
     {
         var hrm = Path.Combine(RepositoryLayout.Src, "Modules", "Hrm");
-        var entities = Sources(hrm).Where(f => f.EndsWith(".g.cs", StringComparison.Ordinal)).SelectMany(f => AccessClass().Matches(File.ReadAllText(f)))
-            .GroupBy(m => m.Groups[2].Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Groups[1].Value, StringComparer.Ordinal);
+        // Every table of the module, not only those with a generated page: the costs of a requisition have none (R-3199).
         var figures = new List<(string Entity, string Property)>();
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(RepositoryLayout.Src, "..", "web", "generated", "metadata"), "hrm.*.json"))
+        foreach (var table in Erp.Hrm.Infrastructure.Generated.HrmResourceCatalog.All)
         {
-            using var table = JsonDocument.Parse(File.ReadAllText(file));
-            if (table.RootElement.TryGetProperty("table", out var name) && entities.TryGetValue(name.GetString()!, out var entity) && table.RootElement.TryGetProperty("fields", out var fields))
-            {
-                figures.AddRange(fields.EnumerateArray().Where(f => Kinds.Contains(f.GetProperty("kind").GetString(), StringComparer.Ordinal) && !f.TryGetProperty("fieldClass", out _))
-                    .Select(f => f.GetProperty("field").GetString()!).Select(f => (entity, char.ToUpperInvariant(f[0]) + f[1..])));
-            }
+            var entity = Erp.Hrm.Infrastructure.Generated.HrmAuditCatalog.All.SingleOrDefault(t => t.Table == table.Resource)?.EntityType;
+            Assert.True(entity is not null, table.Resource + " has no entity");
+            figures.AddRange(table.Fields.DesignFields.Where(f => f.FieldClass is null && !f.IsCustom && Decimal(entity!.GetProperty(f.PropertyName)?.PropertyType)).Select(f => (entity!.Name, f.PropertyName)));
         }
 
+        static bool Decimal(Type? type) => type == typeof(decimal) || type == typeof(decimal?);
+
+        Assert.Contains(("RequisitionCost", "Amount"), figures);
         Assert.Contains(("EmploymentAssignment", "Fte"), figures);
         Assert.Contains(("SalaryBand", "Midpoint"), figures);
         var found = Sources(hrm).Where(f => !f.EndsWith(".g.cs", StringComparison.Ordinal)).Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f)))
@@ -128,4 +141,108 @@ public sealed partial class PlainFigureTests
 
     [GeneratedRegex(@"Column\(""(?:title|grade_id|grade_code|grade_name|pay_group_id)""\)", RegexOptions.CultureInvariant)]
     private static partial Regex JobColumn();
+
+    private const string NoFigure = "its rows hold no figure of a stored table: counts, dates, codes and names";
+    private const string OwnClasses = "its columns carry the classes of the product, and the rows are shaped by them";
+
+    /// <summary>R-3204: the lists for files whose reader shows every column to whoever may run it, with the reason why none of them is a stored figure that a customer may class.</summary>
+    private static readonly Dictionary<string, string> ReviewedLists = new(StringComparer.Ordinal)
+    {
+        ["RegisterExportReader.cs"] = OwnClasses, ["HelpdeskExportReader.cs"] = NoFigure, ["PublicationExportReader.cs"] = NoFigure, ["HrReportExportReader.cs"] = "asks the field rules of the job and the person",
+        ["MobileReportExportReader.cs"] = NoFigure, ["AttendanceReportExportReader.cs"] = "minutes and days worked out by the attendance engine; no figure of a stored table (the test above)",
+        ["SiteExportReader.cs"] = NoFigure, ["LocationPointsExportReader.cs"] = "a position has the class restricted, and the reader asks for it", ["CandidateExportReader.cs"] = OwnClasses, ["AllowanceReportService.cs"] = "asks the field rules of the pay lines, row by row",
+        ["PayrollReportService.cs"] = OwnClasses, ["WhatIfExportReader.cs"] = OwnClasses, ["ParallelExportReader.cs"] = OwnClasses, ["TimesheetReportService.cs"] = "minutes of a timesheet, stored as whole numbers",
+        ["TaskReportExportReader.cs"] = NoFigure, ["TrailDayExportReader.cs"] = "a position has the class restricted, and the reader asks for it",
+    };
+
+    /// <summary>A list that shows a stored figure is registered with its tables (<c>AddPlainExport</c>) and then follows the field rules like its page.</summary>
+    [Fact]
+    public void FR_ADM_SEC_05_R3204_a_list_for_files_that_shows_every_column_is_reviewed_or_names_its_tables()
+    {
+        var sources = Sources(Path.Combine(RepositoryLayout.Src, "Modules", "Hrm")).Where(f => !f.EndsWith(".g.cs", StringComparison.Ordinal)).Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f))).ToList();
+        var readers = sources.Where(f => f.Name != "PlainExportReader.cs").SelectMany(f => Reader().Matches(f.Text).Select(m => (f.Name, Class: m.Groups["name"].Value))).ToList();
+        Assert.True(readers.Count > 12, "The readers are not found any more.");
+        var named = readers.Where(r => sources.Any(f => Regex.IsMatch(f.Text, @"AddPlainExport\(sp => new (\w+\.)*" + r.Class + @"\(", RegexOptions.CultureInvariant))).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Superset(new HashSet<string>(["LeaveReportExportReader.cs", "RecruitmentReportExportReader.cs", "CompanyFundService.cs"], StringComparer.Ordinal), named);
+        var others = readers.Select(r => r.Name).Where(n => !named.Contains(n)).Distinct(StringComparer.Ordinal).ToList();
+        var unknown = others.Except(ReviewedLists.Keys, StringComparer.Ordinal).ToList();
+        Assert.True(unknown.Count == 0, "These build a list for files by hand. Register them with AddPlainExport and the tables they show, or say here why no column is a stored figure: " + string.Join(", ", unknown));
+        Assert.Empty(ReviewedLists.Keys.Except(others, StringComparer.Ordinal));
+    }
+
+    [GeneratedRegex(@"class (?<name>\w+)\([^{]*\)\s*:\s*[^{]*\bIExportRowReader\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Reader();
+
+    private const string First = "a first record: nothing stored is replaced by it";
+    private const string Follows = "takes the place of a stored row: carries over what the person was not shown and refuses a change of it";
+    private const string Engine = "written by the server from its own rules; nobody types the values";
+
+    /// <summary>
+    /// R-3198: every file that writes a new row of a table whose page leaves fields out. The save guard compares a changed row with itself; a new row that takes the place of a stored one it takes for a first one,
+    /// so such a service says it (<c>KeepUnseenAsync</c>, <c>UnseenAsync</c>).
+    /// </summary>
+    private static readonly Dictionary<string, string> NewRows = new(StringComparer.Ordinal)
+    {
+        ["EmploymentApplier.cs"] = "a person's job: the employment service asks its field rules for every change",
+        ["AttendanceAdjustments.cs"] = Engine,
+        ["BulkUpdateService.cs"] = First,
+        ["CheckServices.cs"] = First,
+        ["CompanyFundService.cs"] = First,
+        ["InterviewService.cs"] = First,
+        ["JobService.cs"] = Follows,
+        ["LearningService.Enrolment.cs"] = First,
+        ["LearningService.Sessions.cs"] = First,
+        ["LeaveLedgerService.cs"] = Engine,
+        ["LeavePenaltyUsage.cs"] = Engine,
+        ["LeaveRequestService.cs"] = Follows,
+        ["LeaveRequestStore.cs"] = Engine,
+        ["LoanService.cs"] = First,
+        ["LoanTransfers.cs"] = Engine,
+        ["ParallelRunService.Import.cs"] = Engine,
+        ["ParallelRunService.cs"] = First,
+        ["PayPeriodRateService.cs"] = Follows,
+        ["PerformanceService.Goals.cs"] = Follows,
+        ["PerformanceService.Progress.cs"] = First,
+        ["PlanningService.cs"] = Follows,
+        ["PositionService.cs"] = Follows,
+        ["RequisitionCostService.cs"] = First,
+        ["RequisitionService.cs"] = First,
+        ["RestructureService.cs"] = Follows,
+        ["ScorecardService.cs"] = First,
+        ["TaxElectionService.cs"] = Engine,
+        ["TaxTables.cs"] = Follows,
+    };
+
+    [Fact]
+    public void FR_ADM_SEC_05_R3198_a_new_row_that_takes_the_place_of_a_stored_one_keeps_what_the_person_was_not_shown()
+    {
+        var entities = Erp.Hrm.Infrastructure.Generated.HrmAuditCatalog.All.ToDictionary(t => t.Table, t => t.EntityType.Name, StringComparer.Ordinal);
+        var tables = Erp.Hrm.Api.PlainTables.Pages.Where(p => !p.ByDesign).SelectMany(p => p.Tables).Select(t => t.Table).Distinct(StringComparer.Ordinal).Select(t => entities[t]).ToList();
+        var writes = new Regex(@"new (?:Domain\.Generated\.)?(" + string.Join('|', tables) + @")\s*\{", RegexOptions.CultureInvariant);
+        var found = Sources(Path.Combine(RepositoryLayout.Src, "Modules", "Hrm")).Where(f => !f.EndsWith(".g.cs", StringComparison.Ordinal)).Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f)))
+            .Where(f => writes.Matches(f.Text).Any(m => IsRow(f.Text, m.Index + m.Length))).ToDictionary(f => f.Name, f => f.Text, StringComparer.Ordinal);
+        var unknown = found.Keys.Except(NewRows.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        Assert.True(unknown.Count == 0, "These write a new row of a table whose page leaves fields out. Does it take the place of a stored row? Then keep what the person was not shown; say here which it is: " + string.Join(", ", unknown));
+        Assert.Empty(NewRows.Keys.Except(found.Keys, StringComparer.Ordinal));
+        foreach (var name in NewRows.Where(n => n.Value == Follows).Select(n => n.Key))
+        {
+            Assert.True(found[name].Contains("UnseenAsync(", StringComparison.Ordinal), name + " does not ask what the person was not shown");
+        }
+
+        // A row to be stored has its author; a probe for the data scope has only the columns that place it.
+        static bool IsRow(string text, int start) => text[start..Math.Min(text.Length, start + 2500)].Split("};")[0].Contains("CreatedBy", StringComparison.Ordinal);
+    }
+
+    /// <summary>R-3199, R-3251: a page of the list asks who may read the table; without a read right to ask for, the answer would be nobody.</summary>
+    [Fact]
+    public void FR_ADM_SEC_05_R3199_every_table_of_the_list_names_a_read_right_that_exists()
+    {
+        var access = Path.Combine(RepositoryLayout.Src, "Modules", "Hrm", "Erp.Hrm.Infrastructure", "Access");
+        var rights = Regex.Matches(File.ReadAllText(Path.Combine(access, "permissions.json")) + File.ReadAllText(Path.Combine(access, "permissions.g.json")), "\"code\": \"(?<code>[^\"]+)\"", RegexOptions.CultureInvariant)
+            .Select(m => m.Groups["code"].Value).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("hrm.leave_requests.read", rights);
+        var missing = Erp.Hrm.Api.PlainTables.Pages.Where(p => !p.ByDesign).SelectMany(p => p.Tables)
+            .Where(t => !(t.ReadWith?.Permissions ?? [t.Table + ".read"]).All(rights.Contains)).Select(t => t.Table).Distinct(StringComparer.Ordinal).ToList();
+        Assert.True(missing.Count == 0, "These have no read right of their own: name the one their pages ask (PlainTable.ReadWith): " + string.Join(", ", missing));
+    }
 }

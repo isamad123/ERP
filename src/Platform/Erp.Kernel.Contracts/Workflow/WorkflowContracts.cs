@@ -181,7 +181,13 @@ public static class WorkflowFieldTypes
 /// <para><c>salary</c> (S1.93, R-2841; additive): an amount of pay. Whoever is asked to decide reads it while the request is theirs to decide, the requester when they typed it themselves
 /// (<paramref name="Entered"/>), and everybody else only when the module says so (<see cref="IWorkflowAmountAccess"/>). Every answer that shows one is in the access log.</para>
 /// </remarks>
-public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary<string, string> Label, IReadOnlyList<string> Choices, string? FieldClass = null, bool Entered = false);
+public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary<string, string> Label, IReadOnlyList<string> Choices, string? FieldClass = null, bool Entered = false)
+{
+    /// <summary>
+    /// The stored field this one repeats, as <c>table.column</c> (R-3252, additive; manifest <c>"of"</c>): the class a customer gives that field holds here too, for the values and for the title.
+    /// </summary>
+    public string? Of { get; init; }
+}
 
 /// <summary>
 /// Whether the signed-in person may read the amounts of pay a request holds, by the module's own field rules for the very record (S1.93, R-2841): the kernel knows neither the person nor the
@@ -227,7 +233,11 @@ public sealed record WorkflowDocumentType(
     bool Confidential = false,
     bool TellSubjects = true,
     bool OwnCancelNotice = false,
-    WorkflowTitleWhen? TitleWhen = null);
+    WorkflowTitleWhen? TitleWhen = null)
+{
+    /// <summary>The title without the fields that repeat a stored value (R-3252, additive; manifest <c>"closed_title"</c>): shown when a customer classed one of them, because everybody who sees the request reads its title.</summary>
+    public IReadOnlyDictionary<string, string>? ClosedTitle { get; init; }
+}
 
 /// <summary>The title of a request that has a value in <paramref name="Field"/> (CR-230, R-3236), in English and Urdu, with the same placeholders as the ordinary title.</summary>
 public sealed record WorkflowTitleWhen(string Field, IReadOnlyDictionary<string, string> Title);

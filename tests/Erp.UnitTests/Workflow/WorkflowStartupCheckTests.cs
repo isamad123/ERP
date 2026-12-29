@@ -64,6 +64,11 @@ public sealed class WorkflowStartupCheckTests
         Assert.Contains(WorkflowCatalog.Check(Assert.Single(WorkflowManifest.Parse(With("nothing", "{\"en\": \"a\", \"ur\": \"b\"}")))), p => p.Contains("title_when 'nothing' names no field", StringComparison.Ordinal));
         Assert.Contains(WorkflowCatalog.Check(Assert.Single(WorkflowManifest.Parse(With("hours", "{\"en\": \"{minutes}\"}")))), p => p.Contains("{minutes} names no field", StringComparison.Ordinal));
         Assert.Contains(WorkflowCatalog.Check(Assert.Single(WorkflowManifest.Parse(With("hours", "{\"en\": \"a\"}")))), p => p.Contains("title_when title needs English and Urdu", StringComparison.Ordinal));
+
+        // The other title names a stored field a customer may class: the type needs a title without it, as for the ordinary title (R-3252).
+        var stored = With("hours", "{\"en\": \"{hours} hours\", \"ur\": \"{hours} گھنٹے\"}").Replace("\"name\": \"hours\",", "\"name\": \"hours\", \"of\": \"hrm.leave_requests.hours\",", StringComparison.Ordinal);
+        Assert.Contains(WorkflowCatalog.Check(Assert.Single(WorkflowManifest.Parse(stored))), p => p.Contains("closed_title says it without them", StringComparison.Ordinal));
+        Assert.Empty(WorkflowCatalog.Check(Assert.Single(WorkflowManifest.Parse(stored.Replace("\"company_field\"", "\"closed_title\": {\"en\": \"Claim\", \"ur\": \"دعویٰ\"}, \"company_field\"", StringComparison.Ordinal)))));
     }
 
     [Fact]

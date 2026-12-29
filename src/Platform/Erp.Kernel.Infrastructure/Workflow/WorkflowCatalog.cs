@@ -25,7 +25,7 @@ public static class WorkflowManifest
             file.Module ?? string.Empty,
             t.EntitlementKey ?? string.Empty,
             t.Name ?? new Dictionary<string, string>(),
-            [.. (t.Fields ?? []).Select(f => new WorkflowField(f.Name ?? string.Empty, f.Type ?? string.Empty, f.Label ?? new Dictionary<string, string>(), f.Choices ?? [], f.Class, f.Entered))],
+            [.. (t.Fields ?? []).Select(f => new WorkflowField(f.Name ?? string.Empty, f.Type ?? string.Empty, f.Label ?? new Dictionary<string, string>(), f.Choices ?? [], f.Class, f.Entered) { Of = f.Of })],
             t.CompanyField ?? string.Empty,
             t.SubjectFields ?? [],
             t.Title ?? new Dictionary<string, string>(),
@@ -38,7 +38,7 @@ public static class WorkflowManifest
             t.Confidential,
             t.TellSubjects ?? true,
             t.OwnCancelNotice ?? false,
-            t.TitleWhen is { } w ? new WorkflowTitleWhen(w.Field ?? string.Empty, w.Title ?? new Dictionary<string, string>()) : null))];
+            t.TitleWhen is { } w ? new WorkflowTitleWhen(w.Field ?? string.Empty, w.Title ?? new Dictionary<string, string>()) : null) { ClosedTitle = t.ClosedTitle })];
     }
 
     /// <summary>The document types of the manifest folders (one <c>workflow.json</c> per module that has any).</summary>
@@ -70,6 +70,8 @@ public static class WorkflowManifest
         public string? Code { get; init; }
 
         public string? EntitlementKey { get; init; }
+
+        public Dictionary<string, string>? ClosedTitle { get; init; }
 
         public Dictionary<string, string>? Name { get; init; }
 
@@ -111,6 +113,8 @@ public static class WorkflowManifest
 
     private sealed class FieldEntry
     {
+        public string? Of { get; init; }
+
         public string? Name { get; init; }
 
         public string? Type { get; init; }
@@ -286,7 +290,25 @@ public sealed partial class WorkflowCatalog
             problems.Add("link is required");
         }
 
-        foreach (var text in type.Title.Values.Concat(type.TitleWhen?.Title.Values ?? []).Append(type.Link))
+        // R-3252: a customer may class the stored field behind a value, and everybody who sees the request reads its title.
+        var repeats = type.Fields.Where(f => f.Of is not null).ToList();
+        foreach (var field in repeats.Where(f => f.Of!.Split('.').Length != 3 || f.FieldClass is not null))
+        {
+            problems.Add($"field '{field.Name}': 'of' names a stored field as schema.table.column, and only for a field without a class");
+        }
+
+        var inTitle = repeats.Where(f => type.Title.Values.Concat(type.TitleWhen?.Title.Values ?? []).Append(type.Link).Any(t => t.Contains('{' + f.Name + '}', StringComparison.Ordinal))).ToList();
+        if (type.ClosedTitle is { } closedTitle)
+        {
+            Bilingual(closedTitle, "closed_title", problems);
+        }
+
+        if (inTitle.Count > 0 && (type.ClosedTitle is null || inTitle.Any(f => type.ClosedTitle.Values.Append(type.Link).Any(t => t.Contains('{' + f.Name + '}', StringComparison.Ordinal)))))
+        {
+            problems.Add($"the title names {string.Join(", ", inTitle.Select(f => f.Name))}, which a customer may class: closed_title says it without them");
+        }
+
+        foreach (var text in type.Title.Values.Concat(type.TitleWhen?.Title.Values ?? []).Concat(type.ClosedTitle?.Values ?? []).Append(type.Link))
         {
             foreach (Match m in Placeholder().Matches(text))
             {
@@ -317,6 +339,14 @@ public sealed partial class WorkflowCatalog
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(values);
         return type.TitleWhen is { } when && values.TryGetValue(when.Field, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? when.Title : type.Title;
+    }
+
+    /// <summary>The class of a field for the customer of this request: its own, or the one the customer gave the stored field it repeats (R-3252).</summary>
+    public static string? ClassOf(WorkflowField field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        return field.FieldClass ?? (field.Of is { } of && of.LastIndexOf('.') is > 0 and var dot
+            ? Erp.BuildingBlocks.Application.Security.FieldClassOverlay.Current?.ClassOf(of[..dot], of[(dot + 1)..]) : null);
     }
 
     /// <summary>A title or link with its placeholders filled from the request's values.</summary>
