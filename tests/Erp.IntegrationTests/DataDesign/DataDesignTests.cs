@@ -85,7 +85,9 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.91: the home page set-up of a role.
         // S1.90 (CR-216): six tables of project timesheets.
         // G11 (CR-234): the rules of repeating tasks and their runs.
-        Assert.Equal(424, design.Count);
+        // G21 (CR-241): the PINs of the shared check-in screen.
+        Assert.Equal(425, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "kiosk_pins");
         Assert.Equal(2, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("task_recurrence", StringComparison.Ordinal)));
         Assert.Equal(6, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("timesheet", StringComparison.Ordinal)));
         // S1.81b (CR-199 Part B): the ten tables of work-time trails (hrm-trails.yaml).

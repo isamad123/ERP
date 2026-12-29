@@ -136,7 +136,7 @@ function ChooseWithCode({ company, shortest, close }: { company: string; shortes
     }
   };
   return (
-    <section className="erp-card erp-stack" aria-labelledby="kiosk-choose">
+    <section className="erp-card erp-stack erp-pin-card" aria-labelledby="kiosk-choose">
       <h2 id="kiosk-choose">{t('att.kiosk.choose')}</h2>
       <p className="erp-muted">{t('att.kiosk.choose.body')}</p>
       {problem && <Banner tone="danger" title={problem}>{null}</Banner>}

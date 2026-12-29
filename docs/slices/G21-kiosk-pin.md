@@ -37,9 +37,9 @@ no change at all.
   which it is needed; *My attendance* says the same. From that day the number alone is not enough. Whoever has none by then gets a start code from HR on the spot, or checks in on their own page, with the phone or the QR code. The first day follows from the recorded history of the setting, so nobody types a date and nobody can skip the notice by accident; 0 days is for a company that begins with the
   kiosk. **Switching off works at once** and needs no second person: it returns to the shipped behaviour, and people must be able to register their time. PINs are kept and count again when it is switched on again, which starts a new changeover.
 - **R-3408 What HR sees.** For the people whose number works at the kiosk: employee number, kiosk number, and "has a PIN since", "start code until" or "none yet", with the three counts. Never the PIN, its length, or how often it was typed wrong. Reading the list and giving codes is one permission,
-  `hrm.kiosk_pins.manage`, asked for each person's record. It does not end in `.read`, so the shipped auditor and support do not hold it.
-- **R-3409 Copies and the change log.** The table is a secret, treated like passwords. *Test copies*: emptied. *Support grants*: unreachable. *Portable export*: left out as a security table. *Change log*: not written there; security events say who chose a PIN, who gave a code and when a number was
-  stopped, without a value. *A person's data*: the copy says that a PIN was set and when; an erasure removes the row with the identity.
+  `hrm.kiosk_pins.manage`, asked for each person's record; for people out of reach the answer is "not found", as for nobody. It does not end in `.read`, so the shipped auditor and support do not hold it.
+- **R-3409 Copies and the change log.** The table is a secret, treated like passwords. *Test copies*: emptied. *Support grants*: unreachable. *Portable export*: left out as a security table. *Change log*: no value is written there; security events (which also stand in the person's history) say who chose a PIN, who gave a code and when a number was
+  stopped. *A person's data*: the copy says that a PIN was set and when; an erasure removes the row with the identity.
 
 ## Acceptance
 - Off: the kiosk's answers and page are what they are today (test).

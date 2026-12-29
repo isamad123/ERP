@@ -1,0 +1,5 @@
+/* The boxes of the kiosk PIN (G21): the own card on My attendance and "Choose your PIN" at the shared screen. */
+.erp-pin-card {
+  padding-block: var(--space-4);
+  padding-inline: var(--space-4);
+}

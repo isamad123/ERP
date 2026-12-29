@@ -8,6 +8,7 @@ import { pinsApi } from '../../api/attendance-pins';
 import { StaleNote, useAnswerWords, useChange } from '../../app/answer';
 import { useShell } from '../../shell/context';
 import './attendance-messages';
+import './attendance-pin.css';
 
 const LONGEST = 12;
 const digits = (text: string) => text.replace(/\D/g, '');
@@ -47,7 +48,7 @@ export default function OwnPinCard({ company }: { company: string | null }) {
   if (!own?.applies) return null;
   const date = own.neededFrom ? formatDate(own.neededFrom, lang, 'UTC', numbers) : null;
   return (
-    <section className="erp-card erp-stack" aria-labelledby="own-pin">
+    <section className="erp-card erp-stack erp-pin-card" aria-labelledby="own-pin">
       <h2 id="own-pin">{t('att.pin.title')}</h2>
       <StaleNote query={state} />
       {own.hasPin

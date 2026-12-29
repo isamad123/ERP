@@ -60,7 +60,7 @@ public sealed partial class PayGateTests
         ],
         ["Days, hours, shifts, places and holidays; payroll works the money out elsewhere."] =
         [
-            "/api/hrm/attendance/exceptions", "/api/hrm/attendance/location-notice", "/api/hrm/attendance/my-day",
+            "/api/hrm/attendance/exceptions", "/api/hrm/attendance/location-notice", "/api/hrm/attendance/my-day", "/api/hrm/attendance/my-kiosk-pin",
             "/api/hrm/attendance/my-journey", "/api/hrm/attendance/my-location-exceptions", "/api/hrm/attendance/my-locations",
             "/api/hrm/attendance/punch-log", "/api/hrm/employments/{id:guid}/attendance-days", "/api/hrm/employments/{id:guid}/attendance-days/{date}/explain",
             "/api/hrm/employments/{id:guid}/holidays", "/api/hrm/holidays", "/api/hrm/me/attendance/days/{date}",
@@ -162,7 +162,7 @@ public sealed partial class PayGateTests
         ],
         ["Punches, corrections, duty, overtime in minutes, waivers, notices, trails and optional holidays."] =
         [
-            "POST /api/hrm/attendance/duty-requests", "POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit", "POST /api/hrm/attendance/location-notice/acknowledge",
+            "POST /api/hrm/attendance/duty-requests", "POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit", "POST /api/hrm/attendance/location-notice/acknowledge", "POST /api/hrm/attendance/my-kiosk-pin",
             "POST /api/hrm/attendance/mobile-punches", "POST /api/hrm/attendance/overtime-entries/{id:guid}/allow", "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim", "POST /api/hrm/attendance/overtime-requests",
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver", "POST /api/hrm/attendance/punch", "POST /api/hrm/attendance/qr-punch",
             "POST /api/hrm/attendance/regularization-requests", "POST /api/hrm/trails/my/decision", "POST /api/hrm/trails/points",
