@@ -54,7 +54,14 @@ internal sealed class ChecklistTemplateService(
         var ids = rows.Select(t => t.Id).ToList();
         var counts = await db.Set<ChecklistTemplateItem>().AsNoTracking().Where(i => ids.Contains(i.TemplateId) && i.RetiredAt == null).GroupBy(i => i.TemplateId)
             .Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.N, cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items = rows.Select(t => View(t, null, counts.GetValueOrDefault(t.Id))).ToList() });
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            items = rows.Select(t => View(t, null, counts.GetValueOrDefault(t.Id))).ToList(),
+            // R-3262 (gap B4): the roles a task can be given to, id and names only, for whoever makes or changes templates: HR may not read the roles themselves.
+            roles = await permissions.HasPermissionAsync(ChecklistPermissions.TemplatesCreate, cancellationToken).ConfigureAwait(false)
+                || await permissions.HasPermissionAsync(ChecklistPermissions.TemplatesUpdate, cancellationToken).ConfigureAwait(false)
+                ? await roles.ActiveAsync(cancellationToken).ConfigureAwait(false) : null,
+        });
     }
 
     public async Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken)

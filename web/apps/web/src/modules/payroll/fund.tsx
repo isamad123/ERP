@@ -60,7 +60,7 @@ export default function FundScreen() {
                     <td>{a.balance === undefined ? t('fnd.hiddenShort') : shown.money(a.balance, a.currencyCode)}</td>
                     <td>
                       <div className="erp-row">
-                        <StatementDialog account={a} />
+                        {can('hrm.provident_fund_ledger.read', companyId) && <StatementDialog account={a} />}
                         {writable && can('hrm.provident_fund_ledger.create', companyId) && <RequestEntry account={a} />}
                         {writable && can('hrm.provident_fund_accounts.update', companyId) && a.status === 'active' && a.balance === 0 && (
                           <Button variant="secondary" isPending={close.isPending} onPress={() => close.mutate(a.id)}>{t('fnd.closeAccount')}</Button>

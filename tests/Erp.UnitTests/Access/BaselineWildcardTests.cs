@@ -38,7 +38,9 @@ public sealed class BaselineWildcardTests
         ("hrm.headcount_plan_lines.*", ["hr_admin"], "S1.73"),
         ("hrm.critical_roles.*", ["hr_admin"], "S1.73"),
         ("hrm.succession_candidates.*", ["hr_admin"], "S1.73"),
-        ("hrm.cases.audit", [], "R-1192: no baseline role"),
+        ("hrm.cases.audit", ["case_auditor"], "R-3258: the auditor of cases alone, given to a named person"),
+        ("hrm.cases.create", ["case_officer"], "R-3258: never HR Admin or another shipped role"),
+        ("hrm.case_types.manage", ["case_officer"], "R-3258"),
         ("hrm.cases.member_access", [], "R-1192: never a role grant"),
     ];
 
@@ -172,7 +174,7 @@ public sealed class BaselineWildcardTests
         Assert.Contains("hrm.location_evidence.read", reserved);
         Assert.All(reserved, p => Assert.Equal(["hr_admin"], Manifests.Value.SelectMany(m => m.Roles).Where(r => r.Permissions.Contains(p)).Select(r => r.Code).Distinct()));
         Assert.All(reserved, p => Assert.Contains(p, Codes.Value));
-        Assert.Equal(18, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip
+        Assert.Equal(19, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip; G1 (R-3266): the answers of candidates
     }
 
     private static string Root()

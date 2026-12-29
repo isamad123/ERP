@@ -162,13 +162,13 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
         var refused = await _rig.UploadAsync(await _rig.TemplateAsync("hrm.pay_inputs", Ct), Csv, File(Row(_asha, amount: "10")), Ct, _hr);
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
 
-        // A payroll officer reads amounts but may not write them: units go in, an amount does not, exactly as on the page.
+        // A payroll officer's amounts need a second person (R-3415), and a file has none: units go in, an amount does not.
         var officer = await _rig.Docs.UserAsync(Ct, "payroll_officer", "tenant_admin");
         var (id, batch) = await _rig.UploadAndValidateAsync("hrm.pay_inputs", Csv, File(Row(_asha, amount: "777.25"), Row(_omar, units: "3")), Ct, officer);
         Assert.True(batch.GetProperty("status").GetString() == "validated", batch + await _rig.Jobs.DumpAsync(Ct, _rig.Code));
         Assert.Equal(1, batch.GetProperty("okRows").GetInt32());
         var problem = Assert.Single((await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=100", Ct, officer)).Json.GetProperty("items").EnumerateArray());
-        Assert.Equal("errors.access.field_not_editable", problem.GetProperty("message").GetString());
+        Assert.Equal("errors.hrm.pay.input.file_needs_approver", problem.GetProperty("message").GetString());
 
         // The problem file repeats the rows. Another payroll person reads it; HR, who runs other imports, does not learn that the batch exists.
         Assert.Equal(HttpStatusCode.OK, (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors.csv", Ct, _manager)).Status);

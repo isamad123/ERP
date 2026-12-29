@@ -11,7 +11,7 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 public sealed partial class HrmProbe
 {
     private static bool CaseRoute(string pattern) =>
-        pattern.StartsWith("/api/hrm/cases", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/case-types", StringComparison.Ordinal)
+        pattern.StartsWith("/api/hrm/cases", StringComparison.Ordinal) || pattern == "/api/hrm/case-people" || pattern.StartsWith("/api/hrm/case-types", StringComparison.Ordinal)
         || pattern == "/api/hrm/my/cases" || pattern == "/api/hrm/my/case-invitations";
 
     /// <summary>
@@ -157,6 +157,8 @@ public sealed partial class HrmProbe
             case "GET /api/hrm/case-types/raisable":
                 await TypeAsync(mayRaise: true, intake: [colleague]);
                 return ("/api/hrm/case-types/raisable", null, markers);
+            case "GET /api/hrm/case-people": // G1 (R-3268)
+                return ($"/api/hrm/case-people?companyId={company}&search=an", null, markers);
             case "GET /api/hrm/case-types/openable": // S1.72e
                 await TypeAsync();
                 return ($"/api/hrm/case-types/openable?companyId={company}", null, markers);

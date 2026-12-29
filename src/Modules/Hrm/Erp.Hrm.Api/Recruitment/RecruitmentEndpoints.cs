@@ -27,6 +27,8 @@ public static class RecruitmentEndpoints
         Tag(app.MapGet(Base + "/requisitions", async (Guid? companyId, string? status, int? page, int? pageSize, IRequisitionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(new RequisitionQuery(companyId, status, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))),
             "catalog", "hrm.requisitions", RecruitmentPermissions.RequisitionsRead);
+        Tag(app.MapGet(Base + "/people", async (Guid? companyId, string? search, IRequisitionService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PeopleAsync(companyId, search, ct).ConfigureAwait(false))), "catalog", "hrm.requisitions", RecruitmentPermissions.RequisitionsManage); // G1 (R-3266)
         Tag(app.MapGet(Base + "/requisitions/{id:guid}", async (Guid id, IRequisitionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.requisitions", RecruitmentPermissions.RequisitionsRead);
         Tag(app.MapPost(Base + "/requisitions", async (RequisitionWrite body, IRequisitionService s, CancellationToken ct) =>

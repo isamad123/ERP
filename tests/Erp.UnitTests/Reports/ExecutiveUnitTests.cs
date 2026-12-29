@@ -315,7 +315,7 @@ public sealed class ExecutiveUnitTests
         JsonElement Role(string code) => roles.RootElement.GetProperty("roles").EnumerateArray().Single(r => r.GetProperty("code").GetString() == code);
         string[] Held(string code) => [.. Role(code).GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!)];
         Assert.Contains(ExecutivePermissions.Read, Held("hr_admin"));
-        Assert.Equal(["iam.self.manage", ExecutivePermissions.Read], Held("executive")); // reads no record, no map, no salary (findings 7 and 9)
+        Assert.Equal(["iam.self.manage", ExecutivePermissions.Read], Held("executive").Where(p => !p.StartsWith("ntf.", StringComparison.Ordinal))); // beside its own notices (R-3261): // reads no record, no map, no salary (findings 7 and 9)
         Assert.Contains(Role("executive").GetProperty("fields").EnumerateArray(), f => f.GetProperty("field").GetString() == "class:salary" && f.GetProperty("access").GetString() == "hidden");
         foreach (var role in new[] { "employee", "line_manager", "payroll_officer", "payroll_manager", "payroll_approver", "finance_approver", "recruiter" })
         {

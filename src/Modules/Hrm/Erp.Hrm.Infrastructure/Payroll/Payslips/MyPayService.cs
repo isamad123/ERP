@@ -11,6 +11,7 @@ using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Settings;
@@ -23,7 +24,7 @@ namespace Erp.Hrm.Infrastructure.Payroll.Payslips;
 /// The person's own pay for the phone in one answer (slice S1.68d Build item 18, R-1210; FR-HRM-MOB-80, MOB-81, PAY-40, MUX-09). The employment is the caller's own (<c>user_ref</c> is the
 /// token's user); another person's is "not found". It reads what the web's screens read, under the same permissions, data scope and field security: the payslips of S1.40b with the breakdown
 /// the payslip PDF shows (earnings, deductions, the employer's part only where the company prints it) and the year to date of <see cref="PayslipYtd"/>; the salary history only with
-/// <c>hrm.pay.compensation.read</c> (S1.34b); loans and advances with <c>hrm.loans.read</c> (S1.41); expense claims with <c>hrm.expense_claims.read</c> (S1.42); the tax certificates of S1.46b.
+/// <c>hrm.pay.compensation.read</c> (S1.34b) or, up to today, <c>hrm.pay.salary_history.read_own</c> (R-3265); loans and advances with <c>hrm.loans.read</c> (S1.41); expense claims with <c>hrm.expense_claims.read</c> (S1.42); the tax certificates of S1.46b.
 /// A section the caller may not read is null; an amount the caller's field rules hide is absent. The route asks the phone gate <c>hrm.payslip.view</c> (a fresh step-up on a phone, S1.61a),
 /// and every answer that shows an amount writes one row of the access log, as the bank reveal and the payslip file do.
 /// </summary>
@@ -248,18 +249,26 @@ internal sealed class MyPayService(
         return view;
     }
 
-    /// <summary>The revisions of the employment's pay (S1.34b) with their dates and reasons; the gross only under the salary class. Null without <c>hrm.pay.compensation.read</c> in scope.</summary>
+    /// <summary>
+    /// The revisions of the employment's pay (S1.34b) with their dates and reasons; the gross only under the salary class. Null without <c>hrm.pay.compensation.read</c> in scope or the narrower
+    /// <c>hrm.pay.salary_history.read_own</c> (R-3265), which leaves out a revision that has not begun: the person learns of it from the company, not from this list.
+    /// </summary>
     private async Task<object?> SalaryHistoryAsync(Employment employment, Shown shown, CancellationToken ct)
     {
-        if (!await permissions.HasPermissionAsync(PayPermissions.CompensationRead, ct).ConfigureAwait(false)
-            || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, ct).ConfigureAwait(false))
+        var whole = await permissions.HasPermissionAsync(PayPermissions.CompensationRead, ct).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, ct).ConfigureAwait(false);
+        if (!whole && !(await permissions.HasPermissionAsync(PayPermissions.SalaryHistoryOwn, ct).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.SalaryHistoryOwn, Source, ct).ConfigureAwait(false)))
         {
             return null;
         }
 
         var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
-        var rows = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employment.Id).OrderByDescending(a => a.ValidFrom).ToListAsync(ct).ConfigureAwait(false);
-        var access = await (await fields.PlanAsync(CompensationAssignmentAccess.Fields, CompensationAssignmentAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
+        var rows = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employment.Id && (whole || a.ValidFrom <= today)).OrderByDescending(a => a.ValidFrom).ToListAsync(ct).ConfigureAwait(false);
+        var plan = whole
+            ? await fields.PlanAsync(CompensationAssignmentAccess.Fields, CompensationAssignmentAccess.Scope, "read", Source, ct).ConfigureAwait(false)
+            : await fields.PlanAsync(HrmFieldResources.SalaryHistory, CompensationAssignmentAccess.Scope, "read_own", Source, ct).ConfigureAwait(false);
+        var access = await plan.ResolveAsync(rows, Source, ct).ConfigureAwait(false);
         var eventIds = rows.Select(r => r.EventId).ToList();
         var reasons = await db.Set<EmploymentEvent>().AsNoTracking().Where(e => eventIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.ReasonCode, ct).ConfigureAwait(false);
         return rows.Select((a, i) =>

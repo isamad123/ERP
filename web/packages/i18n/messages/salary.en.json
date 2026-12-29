@@ -173,6 +173,8 @@
   "sal.in.add": "Add an input",
   "sal.in.add.help": "For the period {period}. The next calculation of its run pays or deducts it.",
   "sal.in.added": "The input is saved.",
+  "sal.in.waits": "The amount waits for a payroll manager to approve it. It is in the list once it is approved.",
+  "sal.in.waiting": "{count, plural, one {# request with amounts for this period waits} other {# requests with amounts for this period wait}} for approval by a payroll manager.{mine, plural, =0 {} other { Yours: #.}} The amounts are in the list once they are approved.",
   "sal.in.component.help": "Its kind says whether it is paid or deducted.",
   "sal.in.noComponents": "No component takes one-time amounts. Switch that on for a component first.",
   "sal.in.units.help": "Instead of an amount: paid at the rate in the employee's salary.",

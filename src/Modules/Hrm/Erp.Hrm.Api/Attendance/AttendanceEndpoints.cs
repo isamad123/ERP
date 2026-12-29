@@ -36,6 +36,8 @@ public static class AttendanceEndpoints
             PersonEndpoints.Answer(await s.MyDayAsync(companyId, ct).ConfigureAwait(false))), "catalog", AttendancePermissions.Punch);
         Tag(app.MapGet("/api/hrm/attendance/qr-code", async ([FromQuery] Guid companyId, [FromQuery] Guid locationId, IAttendanceCaptureService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.QrCodeAsync(companyId, locationId, ct).ConfigureAwait(false))), "record_action", AttendancePermissions.QrDisplay, "org.locations");
+        Tag(app.MapGet("/api/hrm/attendance/qr-locations", async ([FromQuery] Guid companyId, IAttendanceCaptureService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.QrLocationsAsync(companyId, ct).ConfigureAwait(false))), "catalog", AttendancePermissions.QrDisplay, "org.locations"); // G1 (R-3269)
         return app;
     }
 

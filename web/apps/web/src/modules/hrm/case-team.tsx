@@ -7,7 +7,7 @@ import { useText, type MessageKey } from '@erp/i18n';
 import { CASE_ROLES, casesApi, type CaseMember } from '../../api/cases';
 import { PersonPicker } from '../admin/users-parts';
 import { useCase } from './case-context';
-import { ActionDialog, CASES_KEY, CONFIDENTIAL, MAX_REASON, useCaseFormat, useCaseRefusal } from './cases-parts';
+import { ActionDialog, CASES_KEY, CONFIDENTIAL, MAX_REASON, useTeamSearch, useCaseFormat, useCaseRefusal } from './cases-parts';
 
 const CONFLICT = 'declared_conflict: ';
 
@@ -57,11 +57,12 @@ function AddMember({ onClose }: { onClose: () => void }) {
   const { c } = useCase();
   const [person, setPerson] = useState<Option | null>(null);
   const [role, setRole] = useState('');
+  const findTeam = useTeamSearch(c.companyId);
   return (
     <ActionDialog title={t('cas.team.add')} submit={t('cas.team.add.send')} isDisabled={!person || role === ''} done={t('cas.team.added')} onClose={onClose}
       send={() => casesApi.addMember(c.id, { userId: person?.id ?? '', role })}>
       <p>{t('cas.team.add.body')}</p>
-      <PersonPicker label={t('cas.team.person')} isRequired value={person} onChange={setPerson} />
+      <PersonPicker label={t('cas.team.person')} isRequired value={person} onChange={setPerson} find={findTeam} />
       <SelectField label={t('cas.team.role')} isRequired options={CASE_ROLES.map((r) => ({ id: r, label: t(`cas.role.${r}` as MessageKey) }))} value={role} onChange={setRole} />
       {role !== '' && <p className="erp-help">{t(`cas.role.${role}.help` as MessageKey)}</p>}
     </ActionDialog>

@@ -19,6 +19,8 @@ export interface TemplateRow {
   id: string; companyId: string; code: string; name: Record<string, string>; kind: ChecklistKind; appliesRule: { conditions?: RuleCondition[] }; seq: number | null; isActive: boolean; rowVersion: number;
   items: TemplateItem[] | null; itemCount: number;
 }
+/** A role a task can be given to: names only (R-3262). */
+export interface RoleChoice { id: string; code: string; name: Record<string, string> }
 export interface RuleCondition { attribute: string; field?: string; operator: string; values: unknown[]; subUnits?: boolean }
 export interface TemplateWrite {
   companyId?: string; code?: string; name: Record<string, string>; kind?: ChecklistKind; appliesRule: { conditions: RuleCondition[] }; seq: number | null; items: TemplateItem[]; rowVersion?: number;
@@ -41,7 +43,7 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
 };
 
 export const checklistsApi = {
-  templates: async (kind?: string, signal?: AbortSignal): Promise<TemplateRow[]> => (await requestJson<{ items: TemplateRow[] }>('GET', '/api/hrm/checklist-setup/templates' + query({ ...(kind ? { kind } : {}), includeInactive: true }), { signal })).items,
+  templates: (kind?: string, signal?: AbortSignal): Promise<{ items: TemplateRow[]; roles: RoleChoice[] | null }> => requestJson<{ items: TemplateRow[]; roles: RoleChoice[] | null }>('GET', '/api/hrm/checklist-setup/templates' + query({ ...(kind ? { kind } : {}), includeInactive: true }), { signal }),
   template: (id: string) => requestJson<TemplateRow>('GET', `/api/hrm/checklist-setup/templates/${id}`),
   createTemplate: (body: TemplateWrite) => requestJson<TemplateRow>('POST', '/api/hrm/checklist-setup/templates', { body }),
   changeTemplate: (id: string, body: TemplateWrite) => requestJson<TemplateRow>('PUT', `/api/hrm/checklist-setup/templates/${id}`, { body }),

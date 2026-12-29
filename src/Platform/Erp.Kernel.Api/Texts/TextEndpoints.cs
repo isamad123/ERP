@@ -53,8 +53,8 @@ public static class TextEndpoints
 
         // The overrides of a language for the web shell: every signed-in person (the shell loads them after the lazy catalogue).
         app.MapGet("/api/kernel/texts", async ([FromQuery] string? language, ITextOverrides s, IPermissionChecker p, CancellationToken ct) =>
-            await p.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false)
-                ? await RunAsync(p, IdentityPermissions.SelfManage, async () => Results.Ok(await s.ServedAsync(language ?? "en", ct).ConfigureAwait(false)), ct).ConfigureAwait(false)
+            await Identity.SessionContextEndpoints.StartsAsync(p, ct).ConfigureAwait(false)
+                ? await RefusedAsync(async () => Results.Ok(await s.ServedAsync(language ?? "en", ct).ConfigureAwait(false))).ConfigureAwait(false)
                 : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))
             .WithTags("kernel.texts")
             .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: true), new AllowedWhenLockedMetadata());
@@ -71,6 +71,12 @@ public static class TextEndpoints
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden");
         }
 
+        return await RefusedAsync(action).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs an action whose right was asked before; a refusal of the texts is an answer, never a fault of the server.</summary>
+    private static async Task<IResult> RefusedAsync(Func<Task<IResult>> action)
+    {
         try
         {
             return await action().ConfigureAwait(false);

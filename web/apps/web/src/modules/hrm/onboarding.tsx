@@ -128,7 +128,7 @@ function StartDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }
   const [template, setTemplate] = useState('first');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company });
-  const templates = useQuery({ queryKey: ['hrm', 'checklist-templates', 'onboarding'], queryFn: ({ signal }) => checklistsApi.templates('onboarding', signal) });
+  const templates = useQuery({ queryKey: ['hrm', 'checklist-templates', 'onboarding'], queryFn: async ({ signal }) => (await checklistsApi.templates('onboarding', signal)).items });
   const wanted = number.trim();
   const employment = wanted === '' ? undefined : (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === wanted.toLowerCase());
   const unknown = wanted !== '' && people.data && !employment;

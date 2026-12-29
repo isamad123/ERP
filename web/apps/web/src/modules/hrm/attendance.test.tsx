@@ -154,13 +154,26 @@ describe('kiosk screen', () => {
 
 describe('gate QR screen', () => {
   it('FR-HRM-ATT-01 draws the code the server gave and says when it changes', async () => {
-    serve((_method, url) => (url.startsWith('/api/org/locations')
+    serve((_method, url) => (url.startsWith('/api/hrm/attendance/qr-locations')
       ? json({ items: [{ id: 'l1', code: 'GATE', nameI18n: { en: 'Main gate' } }] })
       : json({ code: 'l1.100.abc', companyId: COMPANY, locationId: 'l1', windowSeconds: 60, expiresAt: new Date(Date.now() + 45_000).toISOString(), serverTime: new Date().toISOString() })));
     show(<QrScreen />, shell(['hrm.attendance.qr_display']));
     expect(await screen.findByRole('img', { name: 'QR code for punching at Main gate' })).toBeTruthy();
     expect(screen.getByText(/Code to type: l1\.100\.abc/)).toBeTruthy();
     expect(screen.getByText(/Changes in \d+ seconds/)).toBeTruthy();
+  });
+
+  it('FR-HRM-ATT-01 R-3269 says which account a tablet at a door is signed in with, to an account that does more and never on the tablet itself', async () => {
+    serve(() => json({ items: [] }));
+    for (const Screen of [QrScreen, KioskScreen]) {
+      show(<Screen />, shell(['hrm.attendance.kiosk', 'hrm.attendance.qr_display', 'iam.self.manage']));
+      expect(await screen.findByText('Setting up a tablet at a door or gate?')).toBeTruthy();
+      cleanup();
+      show(<Screen />, shell(['iam.self.shared_screen', 'hrm.attendance.kiosk', 'hrm.attendance.qr_display']));
+      await screen.findByRole('heading', { level: 1 });
+      expect(screen.queryByText('Setting up a tablet at a door or gate?')).toBeNull();
+      cleanup();
+    }
   });
 
   it('FR-HRM-ATT-01 a company without locations says so', async () => {

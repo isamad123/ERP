@@ -177,8 +177,12 @@ public sealed class MyPayTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, breakdown.GetProperty("yearToDate").GetProperty("periods").GetInt32());
         Assert.Equal(0, breakdown.GetProperty("employer").GetArrayLength()); // the company does not print the employer's side (hrm.pay.slip_show_employer_cost off)
 
-        // Sections the employee's role reads are lists; the salary history needs hrm.pay.compensation.read, which the baseline employee does not hold.
-        Assert.Equal(JsonValueKind.Null, body.GetProperty("salaryHistory").ValueKind);
+        // R-3265 (gap B33, FR-HRM-MOB-80): the shipped employee role reads the history of their own salary, up to today.
+        var history = body.GetProperty("salaryHistory").EnumerateArray().ToList();
+        Assert.Equal(await _h.ScalarAsync<long>("select count(*) from hrm.compensation_assignments where employment_id = $1", Ct, r.A), history.Count);
+        Assert.Equal(await _h.ScalarAsync<decimal>("select gross_amount from hrm.compensation_assignments where employment_id = $1 order by valid_from desc limit 1", Ct, r.A), history[0].GetProperty("grossAmount").GetDecimal());
+        Assert.True(history[0].GetProperty("current").GetBoolean());
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.compensation_assignments' and 'gross_amount' = any(fields)", Ct, r.UserA) >= 1);
         Assert.Equal(JsonValueKind.Array, body.GetProperty("loans").ValueKind);
         Assert.Equal(JsonValueKind.Array, body.GetProperty("claims").ValueKind);
         Assert.Equal(JsonValueKind.Array, body.GetProperty("certificates").GetProperty("items").ValueKind);
@@ -212,6 +216,37 @@ public sealed class MyPayTests(TenancyFixture fx) : IAsyncLifetime
         var revoked = await GetAsync(phone.Token, $"/api/hrm/payslips/{slipA}/file");
         Assert.Equal(HttpStatusCode.Unauthorized, revoked.Status);
         Assert.DoesNotContain("%PDF", revoked.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MOB-80")]
+    public async Task R3265_FR_HRM_MOB_80_the_employee_sees_no_raise_that_has_not_begun_nothing_of_the_arrangement_and_no_amount_a_field_rule_hides()
+    {
+        var r = await SlipsAsync();
+        var before = Json((await GetAsync(_h.Token(r.UserA), Summary)).Body).GetProperty("salaryHistory").GetArrayLength();
+        var today = DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime);
+
+        // The last arrangement ends in ten days and a raise follows: the person hears of it from the company, not from this list.
+        await _h.ExecAsync("update hrm.compensation_assignments set valid_to = $2 where employment_id = $1 and valid_to is null", Ct, r.A, today.AddDays(10));
+        await _h.RowAsync("hrm.compensation_assignments", r.Pay.Rig.Company, new Dictionary<string, object?>
+        {
+            ["employment_id"] = r.A, ["valid_from"] = today.AddDays(10), ["valid_to"] = null, ["gross_amount"] = 987654m, ["currency_code"] = "PKR",
+            ["structure_id"] = await _h.ScalarAsync<Guid>("select structure_id from hrm.compensation_assignments where employment_id = $1 limit 1", Ct, r.A),
+            ["event_id"] = await _h.ScalarAsync<Guid>("select event_id from hrm.compensation_assignments where employment_id = $1 limit 1", Ct, r.A),
+        }, Ct);
+        var answer = await GetAsync(_h.Token(r.UserA), Summary);
+        Assert.Equal(before, Json(answer.Body).GetProperty("salaryHistory").GetArrayLength());
+        Assert.DoesNotContain("987654", answer.Body, StringComparison.Ordinal);
+
+        // The arrangement, its components and a waiting change stay with hrm.pay.compensation.read, also for one's own.
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(_h.Token(r.UserA), $"/api/hrm/employments/{r.A}/compensation")).Status);
+
+        // A role with the right whose field rules hide pay shows the dates and no amount.
+        await _h.ExecAsync("delete from iam.user_roles where user_id = $1", Ct, r.UserA);
+        await _h.AssignAsync(r.UserA, await _h.RoleAsync(Ct, ["hrm.pay_results.read", "hrm.pay.salary_history.read_own", "hrm.employments.read"], [("*", "own")], [("hrm.pay.salary_history", "gross_amount", "hidden")]), null, today.AddDays(-1), null, Ct);
+        var hidden = Json((await GetAsync(_h.Token(r.UserA), Summary)).Body).GetProperty("salaryHistory");
+        Assert.Equal(before, hidden.GetArrayLength());
+        Assert.All(hidden.EnumerateArray(), h => Assert.False(h.TryGetProperty("grossAmount", out _)));
     }
 
     [Fact]

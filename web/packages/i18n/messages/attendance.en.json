@@ -43,6 +43,8 @@
   "att.scan.code": "Code",
   "att.scan.submit": "Punch with this code",
   "att.scan.checking": "Checking the code",
+  "att.screen.title": "Setting up a tablet at a door or gate?",
+  "att.screen.body": "Sign it in with an account that has only the ready-made role Check-in screen. That account opens the kiosk and the gate code and nothing else. An administrator adds it under Users and gives it the role for the company.",
   "att.kiosk.title": "Attendance kiosk",
   "att.kiosk.description": "Type your badge or PIN number and choose check in or check out.",
   "att.kiosk.badge": "Badge or PIN number",

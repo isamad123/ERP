@@ -1,12 +1,12 @@
 // Critical roles and succession (slice S1.73e over S1.73d; FR-HRM-WFP-02): `/planning/succession`. Each critical role shows who holds it, the named successors with their readiness and the risk that it
-// falls vacant, with the reasons. Naming and withdrawing need the manage permission; the readiness codes are the customer's own list.
+// falls vacant, with the reasons. Naming and withdrawing need the manage permission; the readiness ratings are the customer's own option list and come with the
+// answer (R-3263): whoever names a successor chooses one and needs no right to read option lists. An administrator makes the ratings; until then nobody can be named, and the page says so.
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ScrollRegion, SelectField, StatusChip, SwitchField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { criticalRoles, type CriticalRole } from '@erp/generated/api/hrm';
 import { talentApi, type CriticalRoleView } from '../../api/talent';
-import { optionListsApi } from '../../api/config';
 import { positionsApi } from '../../api/positions';
 import { useShell } from '../../shell/context';
 import { keepOr, Meanwhile, useAnswerWords, useChange } from '../../app/answer';
@@ -14,21 +14,8 @@ import { IsoDateField, nameOf } from '../hr/employee-pickers';
 import { Frame, Loaded, PersonPicker, useDay, useFieldErrors, useRefusal, who } from './talent-parts';
 
 const KEY = ['hrm', 'talent', 'succession'];
-const LIST = 'hrm.succession_readiness';
 
-/** The customer's readiness ratings with their labels, for those who may read option lists; null otherwise (the code is then typed and the server checks it). */
-function useReadiness(): { id: string; label: string }[] | null {
-  const { can } = useShell();
-  const { locale } = useLocaleSettings();
-  const list = useQuery({
-    queryKey: ['hrm', 'talent', 'readiness'], enabled: can('cfg.option_lists.read'), retry: false,
-    queryFn: async () => {
-      const found = (await optionListsApi.list()).items.find((l) => l.code === LIST);
-      return found ? (await optionListsApi.get(found.id)).items.filter((i) => i.isActive) : [];
-    },
-  });
-  return list.data && list.data.length > 0 ? list.data.map((i) => ({ id: i.code, label: nameOf(i.label, locale === 'ur' ? 'ur' : 'en', i.code) })) : null;
-}
+interface Rating { id: string; label: string; isActive: boolean }
 
 export default function SuccessionScreen() {
   const { t } = useText();
@@ -40,10 +27,13 @@ export default function SuccessionScreen() {
   // The overview leaves out roles no longer followed, so they are read apart: otherwise nobody could take one up again.
   const off = useQuery({ queryKey: [...KEY, 'off'], enabled: allowed && change, queryFn: async () => (await criticalRoles.list({ isActive: false, limit: 200 })).items });
   const data = useQuery({ queryKey: KEY, queryFn: ({ signal }) => talentApi.succession(signal), enabled: allowed });
-  const readiness = useReadiness();
+  const { locale } = useLocaleSettings();
+  const readiness = (data.data?.readiness ?? []).map((r): Rating => ({ id: r.code, label: (locale === 'ur' ? r.label.ur : null) || r.label.en || r.code, isActive: r.isActive }));
+  const none = data.data !== undefined && writable && can('hrm.succession_candidates.manage') && !readiness.some((r) => r.isActive);
   return (
     <Frame name="nav.succession" intro="tal.sc.description" allowed={allowed}
       actions={writable && can('hrm.critical_roles.create') ? <Button variant="primary" onPress={() => setAdding(true)}>{t('tal.sc.role.add')}</Button> : null}>
+      {none && <Banner tone="info" title={t('tal.sc.readiness.none')}>{t('tal.sc.readiness.none.body')}</Banner>}
       <Loaded query={data}>{(answer) => (answer.items.length === 0 ? <EmptyState title={t('tal.sc.empty')}>{t('tal.sc.empty.body')}</EmptyState>
         : <ul className="erp-tal-cards">{answer.items.map((r) => <Role key={r.id} role={r} readiness={readiness} {...(change ? { onChange: () => setEditing(r.id) } : {})} />)}</ul>)}</Loaded>
       {off.data && off.data.length > 0 && <section className="erp-stack" aria-labelledby="sc-off"><h2 id="sc-off" className="erp-h2">{t('tal.sc.off')}</h2>
@@ -54,7 +44,7 @@ export default function SuccessionScreen() {
   );
 }
 
-function Role({ role, readiness, onChange }: { role: CriticalRoleView; readiness: { id: string; label: string }[] | null; onChange?: () => void }) {
+function Role({ role, readiness, onChange }: { role: CriticalRoleView; readiness: readonly Rating[]; onChange?: () => void }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const day = useDay();
@@ -68,7 +58,7 @@ function Role({ role, readiness, onChange }: { role: CriticalRoleView; readiness
     onSuccess: async () => { toast.success(t('tal.saved')); await client.invalidateQueries({ queryKey: KEY }); },
   });
   const title = `${role.code} ${role.positionTitle ?? role.positionCode ?? ''}`.trim();
-  const label = (code: string) => readiness?.find((x) => x.id === code)?.label ?? code;
+  const label = (code: string) => readiness.find((x) => x.id === code)?.label ?? code;
   return (
     <li className="erp-card erp-tal-card">
       <h2><bdi>{title}</bdi></h2>
@@ -96,7 +86,7 @@ function Role({ role, readiness, onChange }: { role: CriticalRoleView; readiness
           </table>
         </ScrollRegion>)}
       {(manage || onChange) && <div className="erp-row erp-wrap">
-        {manage && <Button aria-label={t('tal.sc.nameFor', { role: title })} onPress={() => setNaming(true)}>{t('tal.sc.name')}</Button>}
+        {manage && readiness.some((r) => r.isActive) && <Button aria-label={t('tal.sc.nameFor', { role: title })} onPress={() => setNaming(true)}>{t('tal.sc.name')}</Button>}
         {onChange && <Button aria-label={t('tal.sc.changeOf', { role: title })} onPress={onChange}>{t('tal.sc.change')}</Button>}
       </div>}
       {naming && <NameDialog role={role} title={title} readiness={readiness} onClose={() => setNaming(false)} />}
@@ -104,7 +94,7 @@ function Role({ role, readiness, onChange }: { role: CriticalRoleView; readiness
   );
 }
 
-function NameDialog({ role, title, readiness, onClose }: { role: CriticalRoleView; title: string; readiness: { id: string; label: string }[] | null; onClose: () => void }) {
+function NameDialog({ role, title, readiness, onClose }: { role: CriticalRoleView; title: string; readiness: readonly Rating[]; onClose: () => void }) {
   const { t } = useText();
   const toast = useToast();
   const refusal = useRefusal();
@@ -128,9 +118,7 @@ function NameDialog({ role, title, readiness, onClose }: { role: CriticalRoleVie
       <div className="erp-tal-form">
         {save.isError && Object.keys(errors).length === 0 && <Banner tone="danger" title={refusal(save.error)}>{null}</Banner>}
         <PersonPicker label={t('tal.employee')} from="employees" value={person} onChange={setPerson} isRequired {...(errors.employmentId ? { error: errors.employmentId } : {})} />
-        {readiness
-          ? <SelectField label={t('tal.sc.readiness')} isRequired value={code || null} onChange={setCode} options={readiness} {...(errors.readiness ? { error: errors.readiness } : {})} />
-          : <TextField label={t('tal.sc.readiness')} help={t('tal.sc.readiness.help')} isRequired value={code} onChange={setCode} isCode {...(errors.readiness ? { error: errors.readiness } : {})} />}
+        <SelectField label={t('tal.sc.readiness')} isRequired value={code || null} onChange={setCode} options={readiness.filter((r) => r.isActive).map((r) => ({ id: r.id, label: r.label }))} {...(errors.readiness ? { error: errors.readiness } : {})} />
         <IsoDateField label={t('tal.sc.reviewed')} value={date} onChange={setDate} isRequired />
         <TextAreaField label={t('tal.note')} value={note} onChange={setNote} maxLength={4000} />
       </div>

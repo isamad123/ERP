@@ -2,6 +2,7 @@
  "permissions.hrm.requisitions.manage": "بھرتی کی درخواستیں بنائیں، بدلیں، منظوری کے لیے بھیجیں، منسوخ اور بند کریں",
  "permissions.hrm.requisitions.approve": "بھرتی کی درخواستوں کا فیصلہ کریں",
  "permissions.hrm.job_postings.manage": "ملازمت کے اشتہار اور ان کے جانچ کے سوالات لکھیں، شائع اور بند کریں",
+ "permissions.hrm.application_answers.read": "ملازمت کے سوالوں پر امیدواروں کے جواب پڑھنا (ذاتی معلومات)",
  "permissions.hrm.candidates.read": "درخواست دینے والے امیدواروں کو پڑھیں (ذاتی کوائف)",
  "permissions.hrm.candidates.reveal_id": "امیدوار کی شناختی دستاویز کا پورا نمبر دیکھیں (درج کیا جاتا ہے)",
  "permissions.hrm.applications.read": "ملازمت کی درخواستیں پڑھیں",

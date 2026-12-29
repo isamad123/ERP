@@ -77,6 +77,9 @@ public interface IAttendanceCaptureService
     /// <summary>The current QR code of a location (to show at the gate) and when it changes.</summary>
     Task<PeopleResult> QrCodeAsync(Guid companyId, Guid locationId, CancellationToken cancellationToken);
 
+    /// <summary>The locations a gate screen may show a code for (G1, R-3269): id, code and name only, so the account of a screen reads nothing else of the organisation.</summary>
+    Task<PeopleResult> QrLocationsAsync(Guid companyId, CancellationToken cancellationToken);
+
     /// <summary>HR entry and imports: appends a batch through the event store (internal ingestion contract).</summary>
     Task<PeopleResult> AppendAsync(AppendEventsRequest request, CancellationToken cancellationToken);
 }

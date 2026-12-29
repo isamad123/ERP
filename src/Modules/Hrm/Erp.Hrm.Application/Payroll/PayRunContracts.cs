@@ -81,6 +81,9 @@ public interface IPayInputService
 
     Task<PeopleResult> CancelAsync(Guid inputId, CancellationToken cancellationToken);
 
+    /// <summary>How many entries of a pay period wait for a second person (R-3415): numbers only.</summary>
+    Task<PeopleResult> WaitingAsync(Guid payPeriodId, CancellationToken cancellationToken);
+
     /// <summary>The named inputs a formula may use (the catalogue for formula authors; needs the read right on pay components).</summary>
     Task<PeopleResult> InputNamesAsync(CancellationToken cancellationToken);
 }

@@ -104,7 +104,7 @@ Always: **the databases first, the hosts after.** The old hosts work on an upgra
    it upgrades the control plane and the customer, and writes the settings files and units for the new folder. A large customer needs a time window
    (`docs/performance/release-1.0-load-report.md`, upgrade note).
    An installation from before R-3328 gets its settings files and units handed over to root by this run; nothing to do by hand.
-3. Read the lines `REVIEW role`, `REVIEW import template` and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
+3. Read the lines `REVIEW role` (`holds` a right to look at, or `lacks` rights the ready-made role now has because its pages need them), `REVIEW import template` and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
 4. If it went wrong, first read the reason `install.sh` printed: with the cause removed, the same command goes on where it stopped. A failed upgrade leaves the customer closed (503, maintenance). To go back instead:
    `tenant-backup-restore.md`, "When a customer must go back to a backup", with the old folder and the copied settings files; the script comes from the **new** folder. Keep both until the customer has worked for some days.
 

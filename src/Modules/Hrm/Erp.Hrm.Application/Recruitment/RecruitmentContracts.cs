@@ -30,6 +30,12 @@ public sealed record RequisitionQuery(Guid? CompanyId, string? Status, int Page,
 /// <summary>Requisitions (FR-HRM-REC-01, FR-XM-32): list, read, draft, check, submit to document type <c>hrm.requisition</c>, cancel and close.</summary>
 public interface IRequisitionService
 {
+    /// <summary>
+    /// Finds a colleague of a company for a requisition's hiring manager or an interview's panel (G1 line A24, R-3266): name and employee number of current employees, for whoever manages
+    /// requisitions or interviews there. A recruiter reads no employee records for it.
+    /// </summary>
+    Task<PeopleResult> PeopleAsync(Guid? companyId, string? search, CancellationToken cancellationToken);
+
     Task<PeopleResult> ListAsync(RequisitionQuery query, CancellationToken cancellationToken);
 
     Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken);
