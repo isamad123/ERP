@@ -16,6 +16,8 @@ enrolled authenticator app is unreadable (each user then needs an MFA reset) and
 - Copy `ERP_SECRETS_FILE` to the operations vault after every change: after `M migrate`, `M tenant provision`,
   `M cluster add` and `M auth-key rotate`. The file is already encrypted with `ERP_SECRETS_KEY`; keep that key in the vault
   as well, but never in the same place as the file copies or the database backups.
+- The operator's store (`ERP_OPERATOR_SECRETS_FILE`, X2) holds only the credentials of the database servers' administrators. Keep it and its key in the vault; when it is lost, `M cluster add` with the
+  administrator's password makes it again.
 - A restore drill should also check that the restored customer's authenticator secrets can be read with the restored
   secret store (sign in with a test user that has an authenticator app enrolled).
 
