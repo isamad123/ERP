@@ -211,6 +211,8 @@ public sealed partial class PayGateTests
         ],
         ["Field tasks: titles, places, times, evidence and states."] =
         [
+            "GET /api/hrm/task-activities", "GET /api/hrm/task-recurrences", "POST /api/hrm/task-recurrences", "PUT /api/hrm/task-recurrences/{id:guid}",
+            "POST /api/hrm/task-recurrences/{id:guid}/stop",
             "GET /api/hrm/task-map", "GET /api/hrm/task-reports/{code}", "GET /api/hrm/task-setup/export", "POST /api/hrm/task-setup/import", "GET /api/hrm/task-templates",
             "POST /api/hrm/task-templates", "GET /api/hrm/task-templates/{id:guid}", "POST /api/hrm/task-templates/{id:guid}/retire", "POST /api/hrm/task-templates/{id:guid}/versions",
             "GET /api/hrm/task-types", "POST /api/hrm/task-types", "GET /api/hrm/task-types/{id:guid}", "POST /api/hrm/task-types/{id:guid}/retire",
@@ -245,6 +247,11 @@ public sealed partial class PayGateTests
             "GET /api/hrm/policy-publications/{id:guid}", "PUT /api/hrm/policy-publications/{id:guid}", "POST /api/hrm/policy-publications/{id:guid}/new-version",
             "POST /api/hrm/policy-publications/{id:guid}/publish", "GET /api/hrm/policy-publications/{id:guid}/report", "POST /api/hrm/policy-publications/{id:guid}/withdraw",
             "GET /api/hrm/service-requests/queue", "POST /api/hrm/service-requests/{id:guid}/status",
+            "PUT /api/hrm/engagement/polls/{id:guid}", "DELETE /api/hrm/engagement/polls/{id:guid}", "PUT /api/hrm/engagement/surveys/{id:guid}", "DELETE /api/hrm/engagement/surveys/{id:guid}",
+        ],
+        ["One's own pages (G14): a changed entry, colleagues' birthdays without a year and how dates show."] =
+        [
+            "GET /api/hrm/me/birthdays", "GET /api/hrm/me/date-display", "PUT /api/hrm/me/change-requests/{id:guid}",
         ],
         ["Things and rooms: tags, dates and states. The recovery value asks the gate."] =
         [
