@@ -52,7 +52,20 @@ internal sealed partial class YearCompany
     /// <summary>A salary from a date, in the structure the person is paid by.</summary>
     public Task SalaryAsync(Story s, PayFrom pay) => s.Abroad
         ? Pay.PayAsync(People[s.Key].Employment, AbroadStructure, pay.From, (Components[Parts.Abroad].Id, pay.Basic))
-        : Pay.PayAsync(People[s.Key].Employment, Structure, pay.From, (Components[Parts.Basic].Id, pay.Basic));
+        : pay.Corrects ? CorrectSalaryAsync(s, pay) : Pay.PayAsync(People[s.Key].Employment, Structure, pay.From, (Components[Parts.Basic].Id, pay.Basic));
+
+    /// <summary>The salary in force was typed wrong: corrected from its first day, by two people (G7, R-3768).</summary>
+    private async Task CorrectSalaryAsync(Story s, PayFrom pay)
+    {
+        Tick();
+        var asked = await PostAsync(Pay.Manager, $"/api/hrm/employments/{People[s.Key].Employment}/compensation", new
+        {
+            structureId = Structure, validFrom = Iso(pay.From), reasonCode = "correction", correction = true, reason = "TEST typed wrong", lines = new[] { new { componentId = Components[Parts.Basic].Id, amount = pay.Basic } },
+        }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var agreed = await PostAsync(Checker, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct);
+        Assert.True(agreed.Status == HttpStatusCode.OK, agreed.Body);
+    }
 
     /// <summary>HR of the first company records the move for a coming date: service, leave and loan go along (FR-XM-30).</summary>
     public async Task SendAsync(Story s, DateOnly on, YearCompany to)

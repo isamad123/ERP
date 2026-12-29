@@ -31,6 +31,7 @@
   "exp.file.help": "فائلیں {days} دن بعد حذف ہو جاتی ہیں۔",
   "exp.readOnly": "صارف کے صرف پڑھنے یا مقفل ہونے کی حالت میں بھی برآمدات کام کرتی ہیں۔",
   "exp.source.aud.change_log": "تبدیلیوں کا لاگ",
+  "exp.source.aud.exceptions": "نظرانداز کیے گئے اصول",
   "exp.source.iam.user_overview": "صارفین",
   "exp.button": "برآمد",
   "exp.button.help": "اس فہرست کی فائل بنائیں جیسی وہ ابھی نظر آ رہی ہے",

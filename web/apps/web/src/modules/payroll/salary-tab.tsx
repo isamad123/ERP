@@ -16,7 +16,7 @@ export default function SalaryPanel({ employmentId, companyId, startOn, onSaved,
   const { t, server } = useText();
   const { can, writable } = useShell();
   const shown = useShown();
-  const [giving, setGiving] = useState(false);
+  const [giving, setGiving] = useState<'new' | 'fix' | null>(null);
   const answer = useQuery({ queryKey: [...SALARY_KEY, 'employee', employmentId], queryFn: ({ signal }) => salaryApi.salary(employmentId, signal), ...CONFIDENTIAL });
   const structures = useQuery({ queryKey: [...SALARY_KEY, 'structures', companyId], queryFn: ({ signal }) => salaryApi.structures(companyId, signal), enabled: can('hrm.salary_structures.read', companyId) });
   if (answer.isPending) return <Loading />;
@@ -26,17 +26,19 @@ export default function SalaryPanel({ employmentId, companyId, startOn, onSaved,
   const structure = (id: string) => { const s = structures.data?.find((x) => x.id === id); return s ? `${s.code} ${shown.name(s.nameI18n)}`.trim() : ''; };
   const why = (r: SalaryRow) => (r.reasonCode ? server(`hrm.pay.reason.${r.reasonCode}`) ?? r.reasonCode : '');
   // The newest arrangement, not only the one in force: a change always follows the last one recorded.
-  const latest = a.history.at(-1) ?? null;
+  const latest = a.history.filter((r) => !r.replaced).at(-1) ?? null;
+  const may = a.mayChange && a.pending === 0 && writable && can('hrm.salary_structures.read', companyId);
   return (
     <div className="erp-stack">
       <h2 className="erp-emp-h3">{t('sal.tab')}</h2>
       {a.pending > 0 && <Banner tone="info" title={t('sal.waiting')}>{t('sal.waiting.salary')}</Banner>}
-      {a.mayChange && a.pending === 0 && writable && can('hrm.salary_structures.read', companyId) && <div><Button variant="primary" onPress={() => setGiving(true)}>{t(latest ? 'sal.give.change' : 'sal.give.first')}</Button></div>}
+      {may && <div className="erp-row erp-wrap"><Button variant="primary" onPress={() => setGiving('new')}>{t(latest ? 'sal.give.change' : 'sal.give.first')}</Button>
+        {latest && <Button variant="secondary" onPress={() => setGiving('fix')}>{t('sal.fix')}</Button>}</div>}
       {a.history.length === 0 ? <EmptyState title={t('sal.none')} /> : a.current === null && <Banner tone="info">{t('sal.none.now')}</Banner>}
       {[...a.history].reverse().map((r) => (
         <section key={r.id} className="erp-card erp-stack erp-sal-card" aria-labelledby={`erp-sal-${r.id}`}>
           <h3 id={`erp-sal-${r.id}`} className="erp-h4">
-            {t(r.validTo ? 'sal.fromTo' : 'sal.fromOn', { from: shown.day(r.validFrom), to: shown.day(r.validTo) })}{r.current && <> <StatusChip status="active" label={t('sal.now')} /></>}
+            {t(r.replaced ? 'sal.fromOn' : r.validTo ? 'sal.fromTo' : 'sal.fromOn', { from: shown.day(r.validFrom), to: shown.day(r.validTo) })}{r.current && <> <StatusChip status="active" label={t('sal.now')} /></>}{r.replaced && <> <StatusChip status="inactive" label={t('sal.replaced')} /></>}
           </h3>
           <dl className="erp-run-facts">
             <dt>{t('sal.structure')}</dt><dd>{structure(r.structureId)}</dd>
@@ -46,7 +48,7 @@ export default function SalaryPanel({ employmentId, companyId, startOn, onSaved,
           <Values row={r} label={t('sal.values', { day: shown.day(r.validFrom) })} />
         </section>
       ))}
-      {giving && <SalaryDialog employmentId={employmentId} companyId={companyId} inForce={latest} lockedUntil={a.lockedUntil ?? null} {...(startOn && !latest ? { startOn } : {})} onClose={() => setGiving(false)} onSaved={() => { setGiving(false); onSaved?.(); }} />}
+      {giving && <SalaryDialog employmentId={employmentId} companyId={companyId} inForce={latest} corrects={giving === 'fix'} lockedUntil={a.lockedUntil ?? null} {...(startOn && !latest ? { startOn } : {})} onClose={() => setGiving(null)} onSaved={() => { setGiving(null); onSaved?.(); }} />}
     </div>
   );
 }

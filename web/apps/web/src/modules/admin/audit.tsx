@@ -18,6 +18,7 @@ import './reports-messages';
 import './users.css';
 
 const LooksTab = lazy(() => import('./security-audit').then((m) => ({ default: m.LooksTab })));
+const ExceptionsTab = lazy(() => import('./audit-exceptions').then((m) => ({ default: m.ExceptionsTab })));
 const CompleteTab = lazy(() => import('./security-audit').then((m) => ({ default: m.CompleteTab })));
 const exportApi: EngineApi = { send: sendText };
 export const AUDIT_PATH = '/admin/audit';
@@ -36,6 +37,7 @@ export default function AuditScreen() {
   const all = [
     { id: 'changes', may: 'aud.changes.view', title: t('audit.tab.changes'), show: () => <Changes /> },
     { id: 'events', may: 'aud.security_events.view', title: t('audit.tab.events'), show: () => <Events /> },
+    { id: 'exceptions', may: 'aud.security_events.view', title: t('audit.tab.exceptions'), show: () => <ExceptionsTab /> },
     { id: 'looks', may: 'aud.access_log.view', title: t('audit.tab.looks'), show: () => <LooksTab /> },
     { id: 'complete', may: 'aud.verify', title: t('audit.tab.complete'), show: () => <CompleteTab /> },
   ].filter((x) => can(x.may));

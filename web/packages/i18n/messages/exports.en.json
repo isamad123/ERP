@@ -31,6 +31,7 @@
   "exp.file.help": "Files are deleted after {days} days.",
   "exp.readOnly": "Exports still work while the customer is read-only or locked.",
   "exp.source.aud.change_log": "Change log",
+  "exp.source.aud.exceptions": "Overridden rules",
   "exp.source.iam.user_overview": "Users",
   "exp.button": "Export",
   "exp.button.help": "Make a file of this list as you see it now",

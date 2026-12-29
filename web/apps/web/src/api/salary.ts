@@ -41,9 +41,9 @@ export interface StructureDetail extends StructureRow { assignRule: AssignRule |
 export interface StructureItem { componentId: string; evaluationOrder: number; defaultAmount: string | null; defaultPercent: string | null; isMandatory: boolean; currencyCode?: string }
 
 export interface SalaryLine { id: string; componentId: string; componentCode: string; kind: string; units: string | null; amount?: string | null; percent?: string | null }
-export interface SalaryRow { id: string; structureId: string; currencyCode: string; validFrom: string; validTo: string | null; current: boolean; reasonCode: string | null; grossAmount?: string | null; lines: SalaryLine[] }
+export interface SalaryRow { id: string; structureId: string; currencyCode: string; validFrom: string; validTo: string | null; current: boolean; /** Corrected from its first day: in force on no day (G7, R-3768). */ replaced: boolean; reasonCode: string | null; grossAmount?: string | null; lines: SalaryLine[] }
 export interface SalaryAnswer { employmentId: string; asOf: string; current: SalaryRow | null; history: SalaryRow[]; pending: number; mayChange: boolean; /** The last day of a month payroll locked without this employee: a salary from then or before pays nothing for it. */ lockedUntil?: string | null }
-export interface SalaryBody { structureId: string; validFrom: string; reasonCode: string; notes?: string; reason?: string; lines: { componentId: string; amount?: string; percent?: string; units?: string }[] }
+export interface SalaryBody { structureId: string; validFrom: string; reasonCode: string; notes?: string; reason?: string; correction?: true; lines: { componentId: string; amount?: string; percent?: string; units?: string }[] }
 /** A change that waits for a second person (202), or one in force at once. */
 export interface Saved { status?: 'pending' | 'applied'; requestId?: string }
 

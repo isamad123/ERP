@@ -32,12 +32,11 @@ internal sealed record TableCorrectionPlan(Guid TableId, int RowVersion, Diction
 /// </summary>
 internal static class TableCorrections
 {
-    private const string P = "errors.hrm.tax.table_correct_";
-    public const string NewerVersion = P + "newer_version";
-    public const string FinalRun = P + "final_run";
-    public const string OpenRun = P + "open_run";
-    public const string OfPack = P + "of_pack";
-    public const string Changed = P + "changed";
+    public const string NewerVersion = "errors.hrm.tax.table_correct_newer_version";
+    public const string FinalRun = "errors.hrm.tax.table_correct_final_run";
+    public const string OpenRun = "errors.hrm.tax.table_correct_open_run";
+    public const string OfPack = "errors.hrm.tax.table_correct_of_pack";
+    public const string Changed = "errors.hrm.tax.table_correct_changed";
 
     /// <summary>Why the version cannot be corrected now (a word of the database function), or null.</summary>
     public static async Task<string?> RefusalAsync(HrmDbContext db, Guid table, CancellationToken ct) =>

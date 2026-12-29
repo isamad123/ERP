@@ -191,7 +191,7 @@ internal sealed class CompensationService(
         }
 
         var day = asOf ?? await applier.TodayAsync(employment.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        var assignments = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employmentId).OrderBy(a => a.ValidFrom).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var assignments = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employmentId).OrderBy(a => a.ValidFrom).ThenBy(a => a.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = assignments.Select(a => a.Id).ToList();
         var lines = await (from l in db.Set<CompensationLine>().AsNoTracking()
                            join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id

@@ -3,7 +3,11 @@ using System.Globalization;
 namespace Erp.IntegrationTests.YearCycle;
 
 /// <summary>A basic salary from a date, and the day somebody enters it: entered after a month was locked, that month's difference is paid as arrears.</summary>
-internal sealed record PayFrom(DateOnly From, decimal Basic, DateOnly EnteredOn);
+internal sealed record PayFrom(DateOnly From, decimal Basic, DateOnly EnteredOn)
+{
+    /// <summary>Not a new salary: the one of the same first day was typed wrong and is corrected (G7, R-3768).</summary>
+    public bool Corrects { get; init; }
+}
 
 /// <summary>Leave asked for on a day: its first and last day (working days count), and whether the last day is a half day.</summary>
 internal sealed record LeaveAsk(string Type, DateOnly AskedOn, DateOnly First, DateOnly Last, bool LastIsHalf = false);
@@ -205,7 +209,7 @@ internal sealed partial class YearScript
     public static string Name(DateOnly month) => month.ToString("MMM yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>Fourteen months, everybody.</summary>
-    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. EarlySalary(), .. Crowd(seed, 6)])
+    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. EarlySalary(), .. Crowd(seed, 6), .. Corrections()])
     {
         Reopened = (Day(2031, 7, 1), "CROWD-1", 2_500m),
         BonusRunMonth = Day(2032, 4, 1),

@@ -102,6 +102,7 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
         foreach (var s in y.Script.People)
         {
             PlanPartTwo(s);
+            PlanCorrections(s);
             if (s.Joined >= YearScript.First && s.From is null)
             {
                 On(s.Joined, s.Key + " joins", () => y.HireAsync(s));
@@ -109,7 +110,7 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
 
             foreach (var raise in s.Pay.Skip(1))
             {
-                On(raise.EnteredOn, $"{s.Key}: basic {raise.Basic:0} from {Iso(raise.From)} is entered", () => y.SalaryAsync(s, raise));
+                On(raise.EnteredOn, $"{s.Key}: basic {raise.Basic:0} from {Iso(raise.From)} is {(raise.Corrects ? "corrected" : "entered")}", () => y.SalaryAsync(s, raise));
             }
 
             foreach (var ask in s.Leave)

@@ -71,7 +71,7 @@ public sealed partial class OffCycleTests
         var run = await p.Rig.RunAsync();
         await p.Rig.AskAsync(run);
         await p.Rig.RunJobsAsync();
-        var hold = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{run}/holds", new { employmentId = held, reason = "Inquiry" }, Ct);
+        var hold = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"{Runs}/{run}/holds", new { employmentId = held, reason = "Inquiry" }, Ct);
         Assert.True(hold.Status is HttpStatusCode.OK or HttpStatusCode.Created, hold.Body);
         run = await p.LockedRunWithAsync(run);
         var other = await _h.ScalarAsync<Guid>("select employment_id from hrm.pay_run_employees where pay_run_id = $1 and employment_id <> $2", Ct, run, held);

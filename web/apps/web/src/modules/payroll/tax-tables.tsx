@@ -1,15 +1,17 @@
 // Statutory table versions (slice S1.36b Build item 11; FR-HRM-PAY-21, AS-4): every version of every table code, its rows read only, why a version can no longer change (in force, or used by a
 // pay run), and a new version from a date. The product supplies no statutory value: tables come from the country pack once a tax professional validated them, or from the customer. A new
-// version may wait for a second payroll manager (202); a correction is always a new version, never a change of one in use.
+// version may wait for a second payroll manager (202). A version no calculated run reaches can be corrected or taken away from its first day, always by two people (G7, R-3764); one in use never
+// changes: its correction is a new version.
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, IconButton, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
 import { formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, unclear } from '../../api/client';
+import { useChange } from '../../app/answer';
 import { TABLE_KINDS, taxApi, type TableVersion } from '../../api/tax';
 import { companyName, useShell } from '../../shell/context';
-import { TABLE_CODE, byCode, checkRows, emptyRow, rowBodies, type RowDraft } from './tax-model';
+import { TABLE_CODE, byCode, checkRows, draftsOfRows, emptyRow, rowBodies, type RowDraft } from './tax-model';
 import { IsoDateField, isDenied, useDates, useTaxRefusal } from './tax-support';
 import './tax-messages';
 import './tax.css';
@@ -38,6 +40,9 @@ export function TablesTab() {
   const tables = useTables();
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [correcting, setCorrecting] = useState<TableVersion | null>(null);
+  const [removing, setRemoving] = useState<TableVersion | null>(null);
+  const mayChange = can('hrm.statutory_tables.create') && writable;
   const [held, setHeld] = useState<string | null>(null);
   const company = (id: string | null) => (id === null ? t('tax.tables.allCompanies') : (() => { const c = me.companies.find((x) => x.id === id); return c ? companyName(c, lang) : id; })());
   const chosen = tables.data?.items.find((v) => v.id === selected) ?? null;
@@ -45,7 +50,7 @@ export function TablesTab() {
     <div className="erp-stack">
       <Banner tone="info" title={t('tax.tables.noValues.title')}>{t('tax.tables.noValues')}</Banner>
       {held && <Banner tone="info" title={t('tax.tables.held.title')}>{t('tax.tables.held', { request: held })}</Banner>}
-      {can('hrm.statutory_tables.create') && writable && (
+      {mayChange && (
         <div><Button variant="primary" icon={<Plus size={16} aria-hidden="true" />} onPress={() => setAdding(true)}>{t('tax.tables.new')}</Button></div>
       )}
       {tables.isPending && <><Skeleton lines={5} /><span className="erp-visually-hidden" role="status">{t('tax.loading')}</span></>}
@@ -79,6 +84,12 @@ export function TablesTab() {
                         <Button variant={v.id === selected ? 'primary' : 'secondary'} aria-pressed={v.id === selected}
                           aria-label={t('tax.tables.show.aria', { code: v.code, date: dates.day(v.validFrom), count: v.rows.length })}
                           onPress={() => setSelected(v.id === selected ? null : v.id)}>{t('tax.tables.show', { count: v.rows.length })}</Button>
+                        {mayChange && v.correctable && (
+                          <>
+                            <Button variant="quiet" aria-label={t('tax.tables.correct.aria', { code: v.code, date: dates.day(v.validFrom) })} onPress={() => setCorrecting(v)}>{t('tax.tables.correct')}</Button>
+                            {v.source !== 'pack' && <Button variant="quiet" aria-label={t('tax.tables.remove.aria', { code: v.code, date: dates.day(v.validFrom) })} onPress={() => setRemoving(v)}>{t('tax.tables.remove')}</Button>}
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -89,7 +100,9 @@ export function TablesTab() {
           </section>
         ))
       ))}
-      {adding && <NewVersionDialog onClose={() => setAdding(false)} onHeld={setHeld} />}
+      {adding && <VersionDialog onClose={() => setAdding(false)} onHeld={setHeld} />}
+      {correcting && <VersionDialog corrects={correcting} onClose={() => setCorrecting(null)} onHeld={setHeld} />}
+      {removing && <RemoveDialog version={removing} onClose={() => setRemoving(null)} onHeld={setHeld} />}
     </div>
   );
 }
@@ -129,43 +142,87 @@ function RowsGrid({ version }: { version: TableVersion }) {
 
 const ALL_COMPANIES = 'all';
 
-function NewVersionDialog({ onClose, onHeld }: { onClose: () => void; onHeld: (requestId: string) => void }) {
+/** The words of a refusal; no clear answer is "not known", never "not done" (R-3080). */
+function useTableWords() {
+  const { t } = useText();
+  const refusal = useTaxRefusal();
+  return (e: unknown) => (unclear(e) ? t('ans.unsure') : refusal(e, 'rows'));
+}
+
+/** A version that should not exist is taken away; the one before it goes on. Always a second person (R-3764). */
+function RemoveDialog({ version, onClose, onHeld }: { version: TableVersion; onClose: () => void; onHeld: (requestId: string) => void }) {
+  const { t } = useText();
+  const toast = useToast();
+  const dates = useDates();
+  const queryClient = useQueryClient();
+  const change = useChange(useTableWords(), () => queryClient.refetchQueries({ queryKey: TABLES_KEY }));
+  const [reason, setReason] = useState('');
+  const [shown, setShown] = useState(false);
+  const send = () => {
+    setShown(true);
+    if (reason.trim() === '') return;
+    void change.run(() => taxApi.correctTable(version.id, { takeAway: true, reason: reason.trim(), rowVersion: version.rowVersion }), (answer) => {
+      onHeld(answer.requestId ?? ''); toast.success(t('tax.tables.held.title')); onClose();
+    });
+  };
+  return (
+    <Dialog title={t('tax.tables.remove.aria', { code: version.code, date: dates.day(version.validFrom) })} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => (
+        <>
+          <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('tax.cancel')}</Button>
+          <Button variant="danger" isPending={change.busy} onPress={send}>{t('tax.tables.remove')}</Button>
+        </>
+      )}>
+      <div className="erp-stack">
+        <p>{t('tax.tables.remove.help')}</p>
+        <TextField label={t('tax.tables.reason')} isRequired maxLength={500} value={reason} onChange={setReason} error={shown && reason.trim() === '' ? t('tax.tables.err.reason') : null} />
+        {change.problem && <Banner tone="danger">{change.problem}</Banner>}
+      </div>
+    </Dialog>
+  );
+}
+
+/** A new version from a date, or (with `corrects`) the right rows of a version nothing was calculated with, from its own first day. */
+function VersionDialog({ corrects, onClose, onHeld }: { corrects?: TableVersion; onClose: () => void; onHeld: (requestId: string) => void }) {
   const { t } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const refusal = useTaxRefusal();
   const { me } = useShell();
   const { locale } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const kindText = useKindText();
-  const [code, setCode] = useState('');
-  const [kind, setKind] = useState<string>('slab');
-  const [companyId, setCompanyId] = useState(ALL_COMPANIES);
-  const [validFrom, setValidFrom] = useState('');
-  const [en, setEn] = useState('');
-  const [ur, setUr] = useState('');
-  const [rows, setRows] = useState<RowDraft[]>([emptyRow(0)]);
-  const [next, setNext] = useState(1);
+  const dates = useDates();
+  const [code, setCode] = useState(corrects?.code ?? '');
+  const [kind, setKind] = useState<string>(corrects?.kind ?? 'slab');
+  const [companyId, setCompanyId] = useState(corrects?.companyId ?? ALL_COMPANIES);
+  const [validFrom, setValidFrom] = useState(corrects?.validFrom ?? '');
+  const [en, setEn] = useState(corrects?.description.en ?? '');
+  const [ur, setUr] = useState(corrects?.description.ur ?? '');
+  const [reason, setReason] = useState('');
+  const [rows, setRows] = useState<RowDraft[]>(() => (corrects && corrects.rows.length > 0 ? draftsOfRows(corrects.rows) : [emptyRow(0)]));
+  const [next, setNext] = useState(rows.length);
   const [shown, setShown] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const change = useChange(useTableWords(), () => queryClient.refetchQueries({ queryKey: TABLES_KEY }));
   const badRows = checkRows(rows);
   const codeBad = !TABLE_CODE.test(code.trim());
   const dateBad = !/^\d{4}-\d{2}-\d{2}$/.test(validFrom);
   const enBad = en.trim() === '' || en.length > 200;
-  const valid = !codeBad && !dateBad && !enBad && rows.length > 0 && badRows.size === 0;
-  const save = useMutation({
-    mutationFn: () => taxApi.addTable({
-      code: code.trim(), kind, ...(companyId === ALL_COMPANIES ? {} : { companyId }), validFrom,
-      description: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, rows: rowBodies(rows),
-    }),
-    onSuccess: async (answer) => {
-      if (answer.status === 'pending') { onHeld(answer.requestId ?? ''); toast.success(t('tax.tables.held.title')); }
-      else toast.success(t('tax.tables.saved'));
-      await queryClient.invalidateQueries({ queryKey: TABLES_KEY });
-      onClose();
-    },
-    onError: (e) => setProblem(refusal(e, 'rows')),
-  });
+  const reasonBad = corrects !== undefined && reason.trim() === '';
+  const valid = !codeBad && !dateBad && !enBad && !reasonBad && rows.length > 0 && badRows.size === 0;
+  const save = () => {
+    setShown(true);
+    if (!valid) return;
+    const written = { description: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, rows: rowBodies(rows) };
+    void change.run(
+      () => (corrects ? taxApi.correctTable(corrects.id, { ...written, reason: reason.trim(), rowVersion: corrects.rowVersion })
+        : taxApi.addTable({ code: code.trim(), kind, ...(companyId === ALL_COMPANIES ? {} : { companyId }), validFrom, ...written })),
+      async (answer) => {
+        if (answer.status === 'pending') { onHeld(answer.requestId ?? ''); toast.success(t('tax.tables.held.title')); } else toast.success(t('tax.tables.saved'));
+        await queryClient.invalidateQueries({ queryKey: TABLES_KEY });
+        onClose();
+      },
+    );
+  };
   const patch = (key: string, change: Partial<RowDraft>) => setRows((cur) => cur.map((r) => (r.key === key ? { ...r, ...change } : r)));
   const cell = (r: RowDraft, field: Exclude<keyof RowDraft, 'key'>, label: string, n: number) => (
     <td className="erp-tax-cell">
@@ -174,20 +231,23 @@ function NewVersionDialog({ onClose, onHeld }: { onClose: () => void; onHeld: (r
     </td>
   );
   return (
-    <Dialog title={t('tax.tables.new.title')} isOpen onOpenChange={(open) => { if (!open) onClose(); }} drawer
-      actions={(close) => (
+    <Dialog title={corrects ? t('tax.tables.correct.aria', { code: corrects.code, date: dates.day(corrects.validFrom) }) : t('tax.tables.new.title')} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }} drawer
+      actions={() => (
         <>
-          <Button variant="secondary" onPress={close}>{t('tax.cancel')}</Button>
-          <Button variant="primary" isPending={save.isPending} onPress={() => { setShown(true); if (valid) save.mutate(); }}>{t('tax.tables.new.save')}</Button>
+          <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('tax.cancel')}</Button>
+          <Button variant="primary" isPending={change.busy} onPress={save}>{corrects ? t('tax.tables.correct.send') : t('tax.tables.new.save')}</Button>
         </>
       )}>
       <div className="erp-stack">
-        <p className="erp-muted">{t('tax.tables.new.help')}</p>
+        <p className="erp-muted">{corrects ? t('tax.tables.correct.help') : t('tax.tables.new.help')}</p>
+        {!corrects && <>
         <TextField label={t('tax.col.code')} isRequired isCode maxLength={60} value={code} onChange={(v) => setCode(v.toLowerCase())} help={t('tax.tables.code.help')} error={shown && codeBad ? t('tax.tables.err.code') : null} />
         <SelectField label={t('tax.col.tableKind')} isRequired options={TABLE_KINDS.map((k) => ({ id: k, label: kindText(k) }))} value={kind} onChange={setKind} />
         <SelectField label={t('tax.col.company')} options={[{ id: ALL_COMPANIES, label: t('tax.tables.allCompanies') }, ...me.companies.map((c) => ({ id: c.id, label: companyName(c, lang), detail: c.code }))]}
           value={companyId} onChange={setCompanyId} />
         <IsoDateField label={t('tax.col.validFrom')} isRequired value={validFrom} onChange={setValidFrom} error={shown && dateBad ? t('tax.tables.err.date') : null} />
+        </>}
+        {corrects && <TextField label={t('tax.tables.reason')} isRequired maxLength={500} value={reason} onChange={setReason} error={shown && reasonBad ? t('tax.tables.err.reason') : null} />}
         <TextField label={t('tax.tables.descEn')} isRequired maxLength={200} value={en} onChange={setEn} error={shown && enBad ? t('tax.tables.err.desc') : null} />
         <TextField label={t('tax.tables.descUr')} maxLength={200} value={ur} onChange={setUr} />
         <h3 className="erp-h4">{t('tax.tables.rowsTitle')}</h3>
@@ -217,7 +277,7 @@ function NewVersionDialog({ onClose, onHeld }: { onClose: () => void; onHeld: (r
         </ScrollRegion>
         <div><Button variant="secondary" icon={<Plus size={16} aria-hidden="true" />} isDisabled={rows.length >= 200} onPress={() => { setRows([...rows, emptyRow(next)]); setNext(next + 1); }}>{t('tax.row.add')}</Button></div>
         {shown && !valid && <p className="erp-field-error" role="alert">{t('tax.tables.err.form')}</p>}
-        {problem && <Banner tone="danger">{problem}</Banner>}
+        {change.problem && <Banner tone="danger">{change.problem}</Banner>}
       </div>
     </Dialog>
   );
