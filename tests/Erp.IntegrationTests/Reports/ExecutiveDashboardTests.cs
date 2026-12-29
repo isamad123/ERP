@@ -411,6 +411,61 @@ public sealed class ExecutiveDashboardTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R3583_FR_HRM_WSP_33_a_place_nobody_was_paid_in_says_so_instead_of_0_and_names_only_the_pay_groups_of_its_own_people()
+    {
+        var r = await SetUpAsync();
+        var (office, small, plant) = (r.People[..6], r.People[6..8], r.People[8..]);
+        DateOnly D(int month, int day) => new(2026, month, day);
+        await PayGroupAsync(r, "Office", "PKR", office, (D(11, 1), D(11, 30), 1000m, office));
+        await PayGroupAsync(r, "Plant", "PKR", plant);
+        await PayGroupAsync(r, "Directors", "PKR", small);
+        var paid = await _h.UserAsync(Ct);
+        await _h.AssignAsync(paid, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, _h.Today.AddDays(-1), null, Ct);
+        string At(Guid unit) => $"{Exec}/dashboard?companyId={r.Org.Company}&codes=compensation&unitId={unit}";
+        static List<string?> Missing(JsonElement tile) => [.. tile.GetProperty("about").GetProperty("notYetPaid").EnumerateArray().Select(g => g.GetProperty("name").GetProperty("en").GetString())];
+
+        // Five people whose pay group has no finished payroll: no amount, no pay period, and the group by name.
+        var plantTile = Tile(await OkAsync(paid, At(r.UnitC)), "compensation");
+        Assert.False(plantTile.GetProperty("available").GetBoolean());
+        Assert.Equal("no_payroll", plantTile.GetProperty("reason").GetString());
+        Assert.False(plantTile.TryGetProperty("values", out _));
+        Assert.Equal(["Plant"], Missing(plantTile));
+        Assert.Equal(0, plantTile.GetProperty("about").GetProperty("periods").GetArrayLength());
+        Assert.Equal(0, plantTile.GetProperty("about").GetProperty("smallNotYetPaid").GetInt32()); // the two directors work elsewhere
+        WebAnswers.Same("executive-pay-none", plantTile, "available", "reason");
+        var drill = await OkAsync(paid, $"{Exec}/indicators/compensation?companyId={r.Org.Company}&unitId={r.UnitC}&level=location");
+        Assert.Equal("no_payroll", drill.GetProperty("reason").GetString());
+        Assert.False(drill.TryGetProperty("groups", out _));
+
+        // The office is paid: nothing of it is missing, and the groups of the other departments are not named here. The whole company names them.
+        var officeTile = Tile(await OkAsync(paid, At(r.UnitA)), "compensation");
+        Assert.Equal("6000", officeTile.GetProperty("values").GetProperty("gross").GetString());
+        Assert.Empty(Missing(officeTile));
+        Assert.Equal(0, officeTile.GetProperty("about").GetProperty("smallNotYetPaid").GetInt32());
+        var whole = Tile(await OkAsync(paid, $"{Exec}/dashboard?companyId={r.Org.Company}&codes=compensation"), "compensation");
+        Assert.Equal(["Plant"], Missing(whole));
+        Assert.Equal(1, whole.GetProperty("about").GetProperty("smallNotYetPaid").GetInt32());
+
+        // A second company in the same view, without a payroll of its own: named for all companies, never inside a department of the first.
+        var other = await SetUpAsync();
+        await PayGroupAsync(other, "Elsewhere", "PKR", other.People);
+        Assert.DoesNotContain("Elsewhere", (await OkAsync(paid, $"{Exec}/dashboard?codes=compensation&unitId={r.UnitA}")).GetRawText(), StringComparison.Ordinal);
+        Assert.Contains("Elsewhere", (await OkAsync(paid, $"{Exec}/dashboard?codes=compensation")).GetRawText(), StringComparison.Ordinal);
+
+        // Several currencies in the company, and nobody of the department paid: the same words, not those about currencies.
+        if (await _h.ScalarAsync<long>("select count(*) from ref.currencies where code = 'USD'", Ct) == 0)
+        {
+            await _h.RowAsync("ref.currencies", Guid.Empty, new Dictionary<string, object?> { ["code"] = "USD" }, Ct);
+        }
+
+        await PayGroupAsync(r, "Directors abroad", "USD", small, (D(11, 1), D(11, 30), 70m, small));
+        var mixed = Tile(await OkAsync(paid, At(r.UnitC)), "compensation");
+        Assert.Equal("no_payroll", mixed.GetProperty("reason").GetString());
+        Assert.False(mixed.TryGetProperty("byCurrency", out _));
+        Assert.Equal(["Plant"], Missing(mixed));
+    }
+
+    [Fact]
     public async Task G33_FR_HRM_WSP_33_pay_groups_of_different_currencies_are_two_figures_and_never_a_sum()
     {
         var r = await SetUpAsync();

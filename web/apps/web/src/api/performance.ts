@@ -1,5 +1,6 @@
 // Hand-written client of the performance services (slice S1.49a; FR-HRM-PRF-01, FR-HRM-PRF-02, GHR-02, FR-XM-32): review cycles with their participants, goals with versions, cascade and
 // progress. Weights and progress are fractions from 0 to 1 on the wire (the screens show percents); a change carries the row version it read. Texts in answers are server keys.
+import { byOffset } from './every-page';
 import { requestJson } from './client';
 
 const enc = encodeURIComponent;
@@ -73,13 +74,13 @@ export const performanceApi = {
   createCycle: (body: CycleBody) => requestJson<Cycle>('POST', `${base}/cycles`, { body }),
   updateCycle: (id: string, body: CycleBody) => requestJson<Cycle>('PUT', `${base}/cycles/${enc(id)}`, { body }),
   cycleAction: (id: string, action: 'open' | 'advance' | 'close', rowVersion: number) => requestJson<Cycle>('POST', `${base}/cycles/${enc(id)}/${action}`, { body: { rowVersion } }),
-  participants: async (cycleId: string, signal?: AbortSignal) => (await requestJson<{ items: Participant[] }>('GET', `${base}/cycles/${enc(cycleId)}/participants?limit=500`, { signal })).items,
+  participants: (cycleId: string, signal?: AbortSignal) => byOffset<Participant>((offset) => requestJson('GET', `${base}/cycles/${enc(cycleId)}/participants?limit=500&offset=${offset}`, { signal }), 500),
   generate: (cycleId: string, preview: boolean) => requestJson<GenerateAnswer>('POST', `${base}/cycles/${enc(cycleId)}/participants/generate`, { body: { preview } }),
   addParticipant: (cycleId: string, employmentId: string, reason: string) => requestJson<Participant>('POST', `${base}/cycles/${enc(cycleId)}/participants`, { body: { employmentId, reason } }),
   setParticipant: (id: string, action: 'exclude' | 'include', reason: string, rowVersion: number) =>
     requestJson<Participant>('POST', `${base}/participants/${enc(id)}/${action}`, { body: { reason, rowVersion } }),
   goals: async (params: { cycleId: string; view?: 'mine' | 'team' | 'shared'; employmentId?: string; orgUnitId?: string }, signal?: AbortSignal) =>
-    (await requestJson<{ items: Goal[] }>('GET', `${base}/goals${q({ ...params, limit: '500' })}`, { signal })).items,
+    byOffset<Goal>((offset) => requestJson('GET', `${base}/goals${q({ ...params, limit: '500', offset: String(offset) })}`, { signal }), 500),
   goal: (id: string, signal?: AbortSignal) => requestJson<GoalDetail>('GET', `${base}/goals/${enc(id)}`, { signal }),
   tree: async (cycleId: string, signal?: AbortSignal) => (await requestJson<{ items: Goal[] }>('GET', `${base}/cycles/${enc(cycleId)}/goal-tree`, { signal })).items,
   createGoal: (body: GoalBody) => requestJson<Goal>('POST', `${base}/goals`, { body }),

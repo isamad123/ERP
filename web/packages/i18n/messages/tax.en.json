@@ -1,4 +1,6 @@
 {
+  "tax.preview.rule.failed": "The rule versions could not be loaded.",
+  "tax.preview.rule.none": "No rule version",
  "tax.title": "Income tax",
  "tax.description": "Tax declarations to verify, the statutory tables payroll uses, and a preview of new tables or rules before they are used.",
  "tax.denied": "You do not have access to the income tax screens.",
@@ -181,8 +183,7 @@
  "tax.preview.noTablesRight": "You may not read the statutory tables; type a tax rule version below.",
  "tax.preview.version": "{code} from {date} ({kind}) {description}",
  "tax.preview.rule": "Tax rule version (optional)",
- "tax.preview.rule.help": "The identifier of a draft or later version of a tax rule policy, from the policy's versions.",
- "tax.preview.err.rule": "Type a version identifier (36 characters with dashes).",
+ "tax.preview.rule.help": "A draft or later version of a tax rule, to try on the run.",
  "tax.preview.err.versions": "Choose at least one table version or type a tax rule version.",
  "tax.preview.run.button": "Preview",
  "tax.preview.result": "Income tax of {run} with the chosen versions",

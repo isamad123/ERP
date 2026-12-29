@@ -29,6 +29,7 @@ public static class ReviewRules
     public const string ReviewerIsSubject = "errors.hrm.performance.reviewer_is_subject";
     public const string ReviewerDuplicate = "errors.hrm.performance.reviewer_duplicate";
     public const string GroupComplete = "errors.hrm.performance.group_complete";
+    public const string EndedByKind = "errors.hrm.performance.ended_by_kind";
     public const string TypeNotInCycle = "errors.hrm.performance.review_type_not_in_cycle";
     public const string ProposeOnlyPeers = "errors.hrm.performance.propose_only_peers";
     public const string AssignmentUnknown = "errors.hrm.performance.assignment_unknown";
@@ -82,21 +83,21 @@ public static class ReviewRules
     public static bool CombinedShown(bool stillAsked, int answered, int minimum) => !stillAsked && MinimumMet(answered, minimum);
 
     /// <summary>
-    /// Whether the group of an anonymous kind is complete (R-3557): its combined result is shown, so nobody else is asked or proposed for that kind and the result stays the one that was shown.
+    /// Whether the group of an anonymous kind is complete (R-3557): its combined result is shown or was shown before, so nobody else is asked or proposed for that kind.
     /// </summary>
-    public static bool GroupIsComplete(string reviewType, IReadOnlyCollection<string> statuses, int minimum)
+    public static bool GroupIsComplete(string reviewType, IReadOnlyCollection<string> statuses, int minimum, DateTimeOffset? shownAt = null)
     {
         ArgumentNullException.ThrowIfNull(statuses);
-        return IsAnonymous(reviewType) && CombinedShown(statuses.Any(StillAsked), statuses.Count(s => s == "submitted"), minimum);
+        return IsAnonymous(reviewType) && (shownAt is not null || CombinedShown(statuses.Any(StillAsked), statuses.Count(s => s == "submitted"), minimum));
     }
 
     /// <summary>
-    /// How many were invited to an anonymous kind (every approved assignment that was not cancelled), or null when the number would tell how many answered: nobody is asked any more and the result stays withheld.
+    /// How many were invited to an anonymous kind (every approved assignment that was not cancelled), or null when the number would tell how many answered: nobody is asked any more and the result stays withheld. 0 when nobody was ever asked.
     /// </summary>
     public static int? InvitedShown(IReadOnlyCollection<string> statuses, int minimum)
     {
         ArgumentNullException.ThrowIfNull(statuses);
-        return statuses.Any(StillAsked) || MinimumMet(statuses.Count(s => s == "submitted"), minimum) ? statuses.Count(s => s is "pending" or "submitted" or "declined") : null;
+        return statuses.Count == 0 || statuses.Any(StillAsked) || MinimumMet(statuses.Count(s => s == "submitted"), minimum) ? statuses.Count(s => s is "pending" or "submitted" or "declined") : null;
     }
 
     /// <summary>The smallest number as it is held to and said: 0 while the customer set none (then never shown), else at least <see cref="AbsoluteFloor"/> (G33: a page never promises "at least 0" or "at least 1").</summary>

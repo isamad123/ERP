@@ -62,7 +62,7 @@ public sealed class ReviewUnitTests
     [InlineData("submitted submitted declined", 3, false, null)] // all finished, too few: the number invited is not said either
     [InlineData("submitted cancelled cancelled", 2, false, null)]
     [InlineData("submitted submitted submitted", 0, false, null)] // no smallest number set
-    [InlineData("", 2, false, null)]
+    [InlineData("", 2, false, 0)] // nobody was ever asked: that is no secret (R-3586)
     public void R3571_FR_HRM_PRF_04_a_combined_result_opens_when_nobody_is_still_asked_and_no_number_gives_the_answers_away(string statuses, int minimum, bool shown, int? invited)
     {
         var all = statuses.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -73,6 +73,8 @@ public sealed class ReviewUnitTests
         Assert.Equal(shown, ReviewRules.GroupIsComplete("peer", all, minimum));
         Assert.Equal(shown, ReviewRules.GroupIsComplete("360", all, minimum));
         Assert.False(ReviewRules.GroupIsComplete("manager", all, minimum));
+        Assert.True(ReviewRules.GroupIsComplete("peer", all, minimum, DateTimeOffset.UnixEpoch));
+        Assert.False(ReviewRules.GroupIsComplete("manager", all, minimum, DateTimeOffset.UnixEpoch));
     }
 
     [Fact]

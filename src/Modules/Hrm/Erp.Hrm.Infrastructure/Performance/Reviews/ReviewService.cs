@@ -114,6 +114,35 @@ internal sealed partial class ReviewService(
         return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? ReviewRules.HeldMinimum(n) : 0;
     }
 
+    private static DateTimeOffset? ShownAt(ReviewParticipant p, string reviewType) => reviewType == "peer" ? p.PeerShownAt : p.AllRoundShownAt;
+
+    /// <summary>Keeps, before the answer leaves, when the combined result of an anonymous kind was first shown (R-3557). A signed-off review and a closed cycle ask nobody any more and take no change.</summary>
+    private async Task RecordShownAsync(ReviewParticipant p, ReviewCycle cycle, string reviewType, CancellationToken ct)
+    {
+        if (ShownAt(p, reviewType) is not null || p.SignedOffAt is not null || !OpenCycle.Contains(cycle.Status))
+        {
+            return;
+        }
+
+        var kept = await InTransactionAsync(cycle.Id, async () =>
+        {
+            var row = await db.Set<ReviewParticipant>().FirstAsync(x => x.Id == p.Id, ct).ConfigureAwait(false);
+            if (ShownAt(row, reviewType) is null && row.SignedOffAt is null && await db.Set<ReviewCycle>().AnyAsync(c => c.Id == cycle.Id && OpenCycle.Contains(c.Status), ct).ConfigureAwait(false))
+            {
+                var now = clock.UtcNow;
+                row.PeerShownAt = reviewType == "peer" ? now : row.PeerShownAt;
+                row.AllRoundShownAt = reviewType == "peer" ? row.AllRoundShownAt : now;
+                EmploymentApplier.Bump(row, now, actor.UserId);
+            }
+
+            return new PeopleResult(PeopleOutcome.Done);
+        }, ct).ConfigureAwait(false);
+        if (kept.Outcome != PeopleOutcome.Done)
+        {
+            throw new InvalidOperationException("The combined result was not kept as shown.");
+        }
+    }
+
     private async Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
 

@@ -31,7 +31,7 @@ export const reviewers = (extra: Partial<ParticipantReviews> = {}): ParticipantR
   participantId: 'p2', cycle: { id: 'cy1', name: 'Annual review 2026', status: 'in_progress' }, status: 'manager_review', subjectIsMe: false, canManage: true, canPropose: false, signedOffAt: null,
   groups: [
     { reviewType: 'manager', anonymous: false, reviewers: [{ assignmentId: 'm1', reviewerEmploymentId: 'e9', employeeNo: 'E-9', name: 'Boss Person', status: 'pending', dueDate: '2026-11-20' }] },
-    { reviewType: 'peer', anonymous: true, waiting: true, invited: 3, answered: null, minRespondents: 3 },
+    { reviewType: 'peer', anonymous: true, waiting: true, invited: 3, answered: null, minRespondents: 3, complete: false },
   ],
   proposals: [{ assignmentId: 'pr1', reviewType: 'peer', reviewerEmploymentId: 'e7', employeeNo: 'E-7', name: 'Pia Proposed', source: 'employee' }], ...extra,
 });
@@ -55,7 +55,7 @@ export function stub(own: (m: string, u: string, body: Record<string, unknown> |
       { id: 'cy0', companyId: 'c1', name: 'Annual review 2025', cycleType: 'annual', periodStart: '2025-01-01', periodEnd: '2025-12-31', formId: 'f1', eligibilityRule: { conditions: [] }, phases: {}, reviewTypes: ['self', 'manager'], status: 'closed', openedAt: null, closedAt: null, participants: 2, rowVersion: 1 },
     ] });
     if (u === '/api/hrm/performance/my') return json(ME);
-    if (u.startsWith('/api/hrm/employments')) return json({ items: [{ id: 'e5', employeeNo: 'E-5', status: 'active', companyId: 'c1' }, { id: 'e6', employeeNo: 'E-6', status: 'active', companyId: 'c1' }] });
+    if (u.startsWith('/api/hrm/employee-list')) return json({ items: [{ id: 'e5', employeeNo: 'E-5', status: 'active', companyId: 'c1' }, { id: 'e6', employeeNo: 'E-6', status: 'active', companyId: 'c1' }] });
     return json({});
   });
 }

@@ -48,6 +48,7 @@
   "exec.reason.too_large": "یہاں گننے کے لیے بہت زیادہ ریکارڈ ہیں؛ کمپنی یا مختصر مدت منتخب کریں۔",
   "exec.reason.no_data": "ابھی دکھانے کو کچھ نہیں۔",
   "exec.reason.unavailable": "دستیاب نہیں۔",
+  "exec.reason.no_payroll": "ان افراد کا ابھی کوئی پے رول مکمل نہیں ہوا، اس لیے دکھانے کے لیے کوئی رقم نہیں۔",
   "exec.reason.mixed_currency": "مختلف کرنسیوں کی تنخواہ کبھی جمع نہیں کی جاتی۔",
   "exec.value.people": "لوگ",
   "exec.value.active": "فعال",

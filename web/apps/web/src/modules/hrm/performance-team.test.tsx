@@ -117,7 +117,7 @@ describe('FR-HRM-PRF-02 the goal tree', () => {
       if (own) return own;
       if (u === '/api/hrm/performance/my') return json(MY);
       if (u === '/api/hrm/performance/cycles/cy1/goal-tree') return json({ items: tree });
-      if (u.startsWith('/api/hrm/employments')) return json({ items: [{ id: 'e2', employeeNo: 'E-2', status: 'active', companyId: 'c' }, { id: 'e3', employeeNo: 'E-3', status: 'active', companyId: 'c' }, { id: 'e5', employeeNo: 'E-5', status: 'active', companyId: 'c' }] });
+      if (u.startsWith('/api/hrm/employee-list')) return json({ items: [{ id: 'e2', employeeNo: 'E-2', status: 'active', companyId: 'c' }, { id: 'e3', employeeNo: 'E-3', status: 'active', companyId: 'c' }, { id: 'e5', employeeNo: 'E-5', status: 'active', companyId: 'c' }] });
       return json({});
     });
     show(<GoalTreeScreen />, shell(permissions), '/performance/tree', locale);

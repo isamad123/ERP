@@ -177,7 +177,7 @@ internal sealed partial class ReviewService
 
             // R-3557: the group whose combined result is shown takes nobody more. Submitting, declining and stopping hold the same lock of the cycle.
             var asked = await db.Set<ReviewAssignment>().AsNoTracking().Where(a => a.ParticipantId == p.Id && a.ReviewType == type).Select(a => a.Status).ToListAsync(cancellationToken).ConfigureAwait(false);
-            if (ReviewRules.GroupIsComplete(type, asked, await MinRespondentsAsync(p.CompanyId, cancellationToken).ConfigureAwait(false)))
+            if (ReviewRules.GroupIsComplete(type, asked, await MinRespondentsAsync(p.CompanyId, cancellationToken).ConfigureAwait(false), ShownAt(p, type)))
             {
                 return PeopleResult.Conflict(ReviewRules.GroupComplete);
             }
@@ -257,6 +257,12 @@ internal sealed partial class ReviewService
             if (!await scope.AllowsAsync(a, ReviewAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            // A request of an anonymous kind ends with its whole kind (StopAskingAsync); one by one only a proposal that still waits.
+            if (a.IsAnonymous && a.Status != "proposed")
+            {
+                return PeopleResult.Conflict(ReviewRules.EndedByKind);
             }
 
             if (a.Status is not ("proposed" or "pending") || a.ReviewType == "self")
@@ -366,7 +372,17 @@ internal sealed partial class ReviewService
             var statuses = rows.Where(a => a.ReviewType == type).Select(a => a.Status).ToList();
             var waiting = statuses.Exists(ReviewRules.StillAsked);
             var answered = (await AnswersAsync(p.Id, type, cancellationToken).ConfigureAwait(false)).Count;
-            groups.Add(new { reviewType = type, anonymous = true, waiting, invited = ReviewRules.InvitedShown(statuses, min), answered = ReviewRules.CombinedShown(waiting, answered, min) ? (int?)answered : null, minRespondents = min });
+            var shown = ReviewRules.CombinedShown(waiting, answered, min);
+            if (shown)
+            {
+                await RecordShownAsync(p, cycle, type, cancellationToken).ConfigureAwait(false);
+            }
+
+            groups.Add(new
+            {
+                reviewType = type, anonymous = true, waiting, invited = ReviewRules.InvitedShown(statuses, min), answered = shown ? (int?)answered : null, minRespondents = min,
+                complete = ReviewRules.GroupIsComplete(type, statuses, min, ShownAt(p, type)),
+            });
         }
 
         var canSeeProposals = subjectIsMe || hr || await scope.AllowsAsync(new ReviewAssignment { CompanyId = p.CompanyId, SubjectEmploymentId = p.EmploymentId }, ReviewAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false);
@@ -379,7 +395,7 @@ internal sealed partial class ReviewService
             canManage = !subjectIsMe && await scope.AllowsAsync(new ReviewAssignment { CompanyId = p.CompanyId, SubjectEmploymentId = p.EmploymentId }, ReviewAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false)
                 && await permissions.HasPermissionAsync(ReviewPermissions.ManageAssignments, cancellationToken).ConfigureAwait(false),
             canPropose = subjectIsMe && cycle.ReviewTypes.Contains("peer") && OpenCycle.Contains(cycle.Status) && p.SignedOffAt is null
-                && !ReviewRules.GroupIsComplete("peer", [.. rows.Where(a => a.ReviewType == "peer").Select(a => a.Status)], min),
+                && !ReviewRules.GroupIsComplete("peer", [.. rows.Where(a => a.ReviewType == "peer").Select(a => a.Status)], min, p.PeerShownAt),
             signedOffAt = p.SignedOffAt,
             groups,
             proposals = !canSeeProposals ? [] : proposals.Select(a => new

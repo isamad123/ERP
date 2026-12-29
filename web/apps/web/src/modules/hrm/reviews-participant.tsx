@@ -6,9 +6,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, TextAreaField, useToast, type Option } from '@erp/ui';
 import { useText } from '@erp/i18n';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { reviewsApi, type ParticipantReviews, type Proposal } from '../../api/reviews';
 import type { ReviewType } from '../../api/performance';
-import { directoryApi } from '../../api/talent';
+import { talentApi } from '../../api/talent';
 import { useShell } from '../../shell/context';
 import { EmploymentPicker } from './performance-pickers';
 import { ParticipantChip, isForbidden, isMissing, useFigure, usePerfMessage, usePerfRefusal, useWhen } from './performance-parts';
@@ -32,7 +33,7 @@ export function ParticipantPage() {
   const heading = <PageHeader title={t('rev.person.title')} actions={back} />;
   if (!allowed) return <div className="erp-page">{heading}<EmptyState title={t('perf.denied')}>{t('perf.denied.body')}</EmptyState></div>;
   const missing = isMissing(results.error) && isMissing(reviewers.error);
-  if (missing) return <div className="erp-page">{heading}<EmptyState title={t('rev.person.notFound')}>{t('rev.person.notFound.body')}</EmptyState></div>;
+  if (missing) return <div className="erp-page">{heading}<EmptyState title={t('rev.rate.notFound')}>{t('rev.person.notFound.body')}</EmptyState></div>;
   const subject = results.data?.subject;
   return (
     <div className="erp-page">
@@ -73,19 +74,17 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
     onSuccess: async (_a, v) => { setProblem(null); toast.success(t(v.approve ? 'rev.reviewers.approved' : 'rev.reviewers.rejected')); await refresh(); },
     onError: (e) => setProblem(refusal(e).message),
   });
+  // It cannot be taken back, so without a clear answer it is "not known", and the page is read again before the next press (R-3585).
+  const ending = useChange(useAnswerWords(t('perf.error.generic')), refresh);
   /** One request by its id, or all that is open of an anonymous kind. */
-  const cancel = useMutation({
-    mutationFn: (what: string) => (what === stopping ? reviewsApi.stopAsking(data.participantId, what as ReviewType) : reviewsApi.cancel(what)),
-    onSuccess: async () => { setProblem(null); toast.success(t('rev.reviewers.cancelled')); await refresh(); },
-    onError: (e) => setProblem(refusal(e).message),
-    onSettled: () => setStopping(null),
-  });
+  const cancel = (what: string) => ending.run(() => (what === stopping ? reviewsApi.stopAsking(data.participantId, what as ReviewType) : reviewsApi.cancel(what)),
+    async () => { toast.success(t('rev.reviewers.cancelled')); setStopping(null); await refresh(); });
   const manage = writable && data.canManage;
   return (
     <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-reviewers">
       <h2 id="erp-rev-reviewers">{t('rev.reviewers.title')}</h2>
       <p className="erp-small erp-muted">{t('rev.reviewers.help')}</p>
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {!stopping && (problem ?? ending.problem) && <Banner tone="danger">{problem ?? ending.problem}</Banner>}
       {data.groups.length === 0 && <p className="erp-muted">{t('rev.reviewers.none')}</p>}
       {data.groups.map((g, i) => (
         <section key={`${g.reviewType}-${i}`} className="erp-stack" aria-label={typeText(g.reviewType)}>
@@ -96,7 +95,7 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
               {g.answered !== null
                 ? <p>{t('rev.reviewers.answered', { count: figure(g.answered) })}</p>
                 : <p className="erp-muted">{heldBack(g)}</p>}
-              {manage && g.waiting && <div className="erp-row"><Button variant="secondary" onPress={() => setStopping(g.reviewType)}>{t('rev.stop')}</Button></div>}
+              {manage && g.waiting && <div className="erp-row"><Button variant="secondary" onPress={() => { ending.clear(); setStopping(g.reviewType); }}>{t('rev.stop')}</Button></div>}
             </>
           ) : (
             <>
@@ -105,10 +104,10 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
                 {g.reviewers.map((r) => (
                   <li key={r.assignmentId}>
                     <Who person={r} /><StatusWord status={r.status} />
-                    {r.dueDate && <span className="erp-small erp-muted">{t('rev.rate.due', { date: when.day(r.dueDate) })}</span>}
+                    {r.dueDate && <span className="erp-small erp-muted">{t('perf.goal.due', { date: when.day(r.dueDate) })}</span>}
                     {manage && (r.status === 'pending' || r.status === 'proposed') && (
                       <Button variant="quiet" aria-label={t('rev.reviewers.cancelFor', { person: `${r.employeeNo ?? ''} ${r.name ?? ''}`.trim() })}
-                        isPending={cancel.isPending && cancel.variables === r.assignmentId} onPress={() => cancel.mutate(r.assignmentId)}>{t('perf.cancel')}</Button>)}
+                        isDisabled={ending.busy} onPress={() => cancel(r.assignmentId)}>{t('perf.cancel')}</Button>)}
                   </li>))}
               </ul>
             </>)}
@@ -126,7 +125,7 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
                     <Button variant="primary" aria-label={t('rev.proposals.approveFor', { person: who })} isPending={decide.isPending && decide.variables?.id === p.assignmentId}
                       onPress={() => decide.mutate({ id: p.assignmentId, approve: true })}>{t('rev.proposals.approve')}</Button>
                     <Button variant="secondary" aria-label={t('rev.proposals.rejectFor', { person: who })} onPress={() => setRejecting(p)}>{t('rev.proposals.reject')}</Button>
-                    <Button variant="quiet" aria-label={t('rev.reviewers.cancelFor', { person: who })} onPress={() => cancel.mutate(p.assignmentId)}>{t('perf.cancel')}</Button>
+                    <Button variant="quiet" aria-label={t('rev.reviewers.cancelFor', { person: who })} isDisabled={ending.busy} onPress={() => cancel(p.assignmentId)}>{t('perf.cancel')}</Button>
                   </>}
                 </li>);
             })}
@@ -135,11 +134,12 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
       {writable && (data.canManage || data.canPropose) && <AddReviewer data={data} manage={data.canManage} />}
       {/* Peers are never named, so all that is open of the kind ends together, and nobody learns how many that were (R-3571). */}
       {stopping && (
-        <Dialog title={t('rev.stop')} isOpen onOpenChange={(o) => { if (!o) setStopping(null); }}
+        <Dialog title={t('rev.stop')} isOpen onOpenChange={(o) => { if (!o && !ending.busy) setStopping(null); }}
           actions={(close) => <>
-            <Button variant="quiet" onPress={close}>{t('perf.cancel')}</Button>
-            <Button variant="danger" isPending={cancel.isPending} onPress={() => cancel.mutate(stopping)}>{t('rev.stop')}</Button>
+            <Button variant="quiet" isDisabled={ending.busy} onPress={close}>{t('perf.cancel')}</Button>
+            <Button variant="danger" isPending={ending.busy} onPress={() => cancel(stopping)}>{t('rev.stop')}</Button>
           </>}>
+          {ending.problem && <Banner tone="danger">{ending.problem}</Banner>}
           <p>{t('rev.stop.body')}</p>
         </Dialog>)}
       {rejecting && <RejectDialog proposal={rejecting} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); void refresh(); }} />}
@@ -157,7 +157,7 @@ function AddReviewer({ data, manage }: { data: ParticipantReviews; manage: boole
   const refusal = usePerfRefusal();
   const { sorted } = useCycleList(true);
   // The kinds of the round, without one whose combined result is shown: nobody else is asked for it (R-3557).
-  const kinds = data.groups.filter((g) => g.reviewType !== 'self' && !(g.anonymous && g.answered !== null)).map((g) => g.reviewType);
+  const kinds = data.groups.filter((g) => g.reviewType !== 'self' && !(g.anonymous && g.complete)).map((g) => g.reviewType);
   const [chosen, setType] = useState<ReviewType>('peer');
   const type = kinds.find((k) => k === chosen) ?? kinds[0];
   const [person, setPerson] = useState<Option | null>(null);
@@ -174,10 +174,10 @@ function AddReviewer({ data, manage }: { data: ParticipantReviews; manage: boole
     },
     onError: (e) => setProblem(refusal(e).message),
   });
-  // HR finds everybody of the company in its own list. Everybody else reads only their own record or team there, so they look a colleague up in the staff directory, while the company keeps one (G33).
+  // HR finds everybody of the company in its own list. Everybody else reads only their own record or team there, so they look a colleague up as for feedback, by the rule of the staff directory, while the company keeps one (G33, R-3270).
   const hr = can('hrm.review_cycles.manage');
   const directory = useQuery({ queryKey: ['hrm', 'directory', 'open'], enabled: !hr, retry: false, queryFn: async ({ signal }) => {
-    try { return (await directoryApi.search('', signal)).enabled === true; } catch (e) { if (isForbidden(e)) return false; throw e; }
+    try { return (await talentApi.colleagues('', signal)).enabled === true; } catch (e) { if (isForbidden(e)) return false; throw e; }
   } });
   const colleagues = directory.data === true;
   const missing = tried && !person ? t('rev.add.needPerson') : null;

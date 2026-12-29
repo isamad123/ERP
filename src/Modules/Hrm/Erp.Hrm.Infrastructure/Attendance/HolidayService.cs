@@ -28,7 +28,8 @@ internal sealed class HolidayService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     IHolidayCalendars calendars,
-    AttendanceSettingReader settings) : IHolidayService
+    AttendanceSettingReader settings,
+    Employments.EmploymentApplier applier) : IHolidayService
 {
     public const string YearInvalid = "errors.hrm.holiday.year_invalid";
     public const string NotOptional = "errors.hrm.holiday.not_optional";
@@ -41,7 +42,8 @@ internal sealed class HolidayService(
 
     private DbContextScopeSource Source => new(db);
 
-    private DateOnly Today => DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+    /// <summary>The company's own day (setting <c>org.time_zone</c>): the last day to choose ends at midnight there, not at midnight UTC (CR-230, D25).</summary>
+    private Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct) => applier.TodayAsync(companyId, clock.UtcNow, ct);
 
     public async Task<PeopleResult> ListAsync(Guid companyId, Guid? locationId, Guid? calendarId, int year, CancellationToken cancellationToken)
     {
@@ -164,7 +166,8 @@ internal sealed class HolidayService(
         // Each change is judged on its own holiday: a choice already made stays even when its cut-off passed, a new or removed one must be early enough.
         var changedIds = add.Concat(remove.Select(r => r.HolidayId)).ToList();
         var changed = changedIds.Count == 0 ? [] : await calendars.FindAsync(changedIds, cancellationToken).ConfigureAwait(false);
-        if (changed.Any(h => Today > h.Date.AddDays(-cutoff)))
+        var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        if (changed.Any(h => today > h.Date.AddDays(-cutoff)))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["holidayIds"] = [CutoffPassed] });
         }
@@ -210,7 +213,8 @@ internal sealed class HolidayService(
     /// <summary>The calendar of the employment: its location's (the assignment in force today, else on the joining day) or the company's.</summary>
     private async Task<Guid?> CalendarAsync(Employment employment, CancellationToken cancellationToken)
     {
-        var day = Today < employment.JoiningDate ? employment.JoiningDate : Today;
+        var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        var day = today < employment.JoiningDate ? employment.JoiningDate : today;
         var location = await db.Set<EmploymentAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day))
             .Select(a => a.LocationId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
@@ -229,7 +233,7 @@ internal sealed class HolidayService(
             : [];
         var chosen = (await db.Set<OptionalHolidayChoice>().AsNoTracking().Where(c => c.EmploymentId == employment.Id && c.HolidayYear == year)
             .Select(c => c.HolidayId).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
-        var today = Today;
+        var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
         return new
         {
             employmentId = employment.Id,
@@ -239,6 +243,8 @@ internal sealed class HolidayService(
             optionalLimit = limit,
             optionalChosen = chosen.Count,
             cutoffDays = cutoff,
+            mayChoose = await permissions.HasPermissionAsync(HolidayPermissions.OptionalHolidaysChoose, cancellationToken).ConfigureAwait(false)
+                && await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, HolidayPermissions.OptionalHolidaysChoose, Source, cancellationToken).ConfigureAwait(false),
             holidays = holidays.Select(h => new ChoiceRow(View(h, offset, method), chosen.Contains(h.Id),
                 string.Equals(h.Kind, OptionalKind, StringComparison.Ordinal) && today <= h.Date.AddDays(-cutoff))),
         };

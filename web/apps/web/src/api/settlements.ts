@@ -1,6 +1,7 @@
 // Hand-written client of the final settlement (slice S1.43; FR-HRM-PAY-26, -27, FR-XM-29, FR-HRM-ONB-17): the settlement list and page, opening from an accepted separation,
 // calculation, HR's lines and unreturned assets, the resolution of each open item, sending for approval, cancelling, the statement and letter, and the employee's own settlement with
 // its acknowledgement. Amounts are salary-class and absent from an answer the person may not read (GHR-06); amounts sent are exact decimal strings.
+import { allNumbered } from './every-page';
 import { requestJson } from './client';
 
 const enc = encodeURIComponent;
@@ -27,7 +28,7 @@ export interface SettlementDetail {
   status: string; clearanceStatus: string; currencyCode: string; amountsShown: boolean; netAmount: number | null; mine: boolean;
   payRun: { id: string; runNo: string; status: string; periodStart: string | null; periodEnd: string | null } | null;
   result: { id: string; gross: number; deductions: number; net: number; lines: SettlementResultLine[] } | null;
-  lines: SettlementLine[]; items: SettlementItem[]; problems: string[];
+  lines: SettlementLine[]; items: SettlementItem[]; problems: string[]; /** Provident fund schemes that still hold money of the leaver (G6). */ fundsNotPaidOut?: string[];
   documents: { statementLetterId: string | null; finalLetterId: string | null; statementDocumentId: string | null; acknowledgedAt: string | null };
   workflowInstanceId: string | null; calculatedAt: string | null; submittedAt: string | null; approvedAt: string | null; paidAt: string | null; cancelledAt: string | null;
   cancelReason: string | null; rowVersion: number;
@@ -38,6 +39,8 @@ export interface MySettlement {
   paidAt: string | null; acknowledgedAt: string | null; canAcknowledge: boolean; rowVersion: number;
   documents: { letterId: string; letterNo: string; letterType: string; status: string; acknowledgedAt: string | null }[];
 }
+
+export interface AcceptedSeparation { id: string; employeeNo: string; employeeName: string | null; kind: string; status: string; lastWorkingDay: string | null }
 
 export const settlementApi = {
   list: (query: { status?: string; search?: string; page?: number }, signal?: AbortSignal) =>
@@ -59,5 +62,5 @@ export const settlementApi = {
   mine: (signal?: AbortSignal) => requestJson<{ items: MySettlement[] }>('GET', '/api/hrm/me/settlement', { signal }),
   acknowledge: (id: string, rowVersion: number) => requestJson<{ acknowledgedAt: string }>('POST', `/api/hrm/me/settlement/${enc(id)}/acknowledge`, { body: { rowVersion } }),
   separations: (signal?: AbortSignal) =>
-    requestJson<{ items: { id: string; employeeNo: string; employeeName: string | null; kind: string; status: string; lastWorkingDay: string | null }[] }>('GET', '/api/hrm/separations?status=accepted&pageSize=100', { signal }),
+    allNumbered<AcceptedSeparation, { total: number; items: AcceptedSeparation[] }>((ask) => requestJson('GET', `/api/hrm/separations?status=accepted&page=${ask.page}&pageSize=${ask.pageSize}`, { signal })),
 };

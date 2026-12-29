@@ -331,7 +331,7 @@ describe('FR-HRM-PRF-01 the participants', () => {
 
   it('adds a person by reason: the employment picker and the reason are required', async () => {
     server(cycle(), [], (m, u) => {
-      if (u.startsWith('/api/hrm/employments')) return json({ items: [{ id: 'e7', employeeNo: 'E-7', status: 'active', companyId: 'c' }, { id: 'e8', employeeNo: 'E-8', status: 'active', companyId: 'c' }] });
+      if (u.startsWith('/api/hrm/employee-list')) return json({ items: [{ id: 'e7', employeeNo: 'E-7', status: 'active', companyId: 'c' }, { id: 'e8', employeeNo: 'E-8', status: 'active', companyId: 'c' }] });
       if (m === 'POST' && u.endsWith('/participants')) return json(participant({ id: 'p9', employmentId: 'e7' }), 201);
       return undefined;
     });

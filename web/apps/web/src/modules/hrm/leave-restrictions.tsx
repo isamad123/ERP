@@ -139,7 +139,7 @@ function RestrictionForm({ companyId, row, onClose }: { companyId: string; row: 
     <Dialog title={t(row ? 'lrs.form.edit' : 'lrs.form.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
         <Button variant="quiet" onPress={close}>{t('lrs.cancel')}</Button>
-        <Button variant="primary" isPending={save.isPending} isDisabled={!ready} onPress={() => save.mutate()}>{t('lrs.save')}</Button>
+        <Button variant="primary" isPending={save.isPending} isDisabled={!ready} onPress={() => { if (from && to && to.compare(from) < 0) setProblem(server('errors.hrm.leave.report.range_order')); else save.mutate(); }}>{t('lrs.save')}</Button>
       </>)}>
       {problem && <Banner tone="danger">{problem}</Banner>}
       {!row && <TextField label={t('lrs.form.code')} isCode isRequired value={code} onChange={setCode} maxLength={40} />}

@@ -78,6 +78,7 @@ internal sealed partial class ReviewService
                         continue;
                     }
 
+                    await RecordShownAsync(p, cycle, type, cancellationToken).ConfigureAwait(false);
                     var aggregate = ReviewRules.Aggregate(schema, [.. answers.Select(x => FormRules.ReduceAnswers(schema, [FormRoles.Manager], x.Response.Answers.RootElement))], [.. answers.Select(x => x.Response.Score)]);
                     groups.Add(new
                     {

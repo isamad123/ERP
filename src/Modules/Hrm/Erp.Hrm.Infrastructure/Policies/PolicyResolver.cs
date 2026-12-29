@@ -188,6 +188,15 @@ internal static class PolicyAttributeReader
         });
     }
 
+    /// <summary>The attributes of the given employments on the date, as <see cref="CompanyAsync"/> reads a company's (no grade defaults; whatever their status).</summary>
+    public static async Task<List<PolicyAttributes>> OfAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, DateOnly asOf, CancellationToken ct)
+    {
+        var employments = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToListAsync(ct).ConfigureAwait(false);
+        var rows = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => employmentIds.Contains(a.EmploymentId) && a.ValidFrom <= asOf && (a.ValidTo == null || a.ValidTo > asOf)).ToListAsync(ct).ConfigureAwait(false);
+        var byEmployment = rows.GroupBy(r => r.EmploymentId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.ValidFrom).First());
+        return [.. employments.Select(e => Of(e, byEmployment.GetValueOrDefault(e.Id), null))];
+    }
+
     private static PolicyAttributes Of(Employment e, EmploymentAssignment? row, JsonElement? gradeDefaults) => new(
         e.Id, e.CompanyId, e.EmployeeType, e.Status, row is not null, row?.OrgUnitId, row?.BranchId, row?.LocationId, row?.GradeId,
         e.Custom.RootElement.Clone(), gradeDefaults);

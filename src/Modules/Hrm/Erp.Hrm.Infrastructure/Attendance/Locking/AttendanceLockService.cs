@@ -99,13 +99,15 @@ internal sealed class AttendanceLockService(
         var probe = period ?? new AttendancePeriod { Id = Guid.Empty, CompanyId = payPeriod.CompanyId, PayGroupId = payPeriod.PayGroupId, PayPeriodId = payPeriod.Id, PeriodStart = payPeriod.StartDate, PeriodEnd = payPeriod.EndDate, Status = "open" };
 
         // What a lock would accept now (FR-HRM-ATT-64: unresolved exceptions are shown at the lock); a locked period shows what it accepted.
-        var (unprocessed, exceptions) = probe.Status == "locked" ? (probe.UnprocessedAccepted ?? 0, probe.ExceptionsAccepted ?? 0) : await AttendancePeriodQueries.OpenItemsAsync(db, probe, cancellationToken).ConfigureAwait(false);
+        var (unprocessed, exceptions, waiting) = probe.Status == "locked"
+            ? (probe.UnprocessedAccepted ?? 0, probe.ExceptionsAccepted ?? 0, await AttendancePeriodQueries.WaitingAsync(db, services, probe, cancellationToken).ConfigureAwait(false))
+            : await AttendancePeriodQueries.OpenItemsAsync(db, services, probe, cancellationToken).ConfigureAwait(false);
         var today = await applier.TodayAsync(payPeriod.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var reopen = period is { Status: "locked" } ? await locks.ReopenRefusalAsync(db, period, null, cancellationToken).ConfigureAwait(false) : AttendancePeriodLocks.NotLocked;
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             period = row,
-            openItems = new { unprocessedDays = unprocessed, openExceptions = exceptions },
+            openItems = new { unprocessedDays = unprocessed, openExceptions = exceptions, waitingRequests = waiting }, // G6 (R-3286): of a locked period, what still waits today
             canRequestLock = period is not { Status: "locked" } && period?.LockWorkflowInstanceId is null && today > payPeriod.CutOffDate,
             lockRefusal = period is { Status: "locked" } ? AlreadyLocked : period?.LockWorkflowInstanceId is not null ? RequestWaiting : today > payPeriod.CutOffDate ? null : BeforeCutOff,
             canRequestReopen = reopen is null && period!.ReopenWorkflowInstanceId is null,
@@ -146,10 +148,10 @@ internal sealed class AttendanceLockService(
                 return (PeopleResult.Conflict(AlreadyLocked), false);
             }
 
-            var (unprocessed, exceptions) = await AttendancePeriodQueries.OpenItemsAsync(db, period, cancellationToken).ConfigureAwait(false);
-            if ((unprocessed > 0 || exceptions > 0) && !request.AcceptOpenItems)
+            var (unprocessed, exceptions, waiting) = await AttendancePeriodQueries.OpenItemsAsync(db, services, period, cancellationToken).ConfigureAwait(false);
+            if ((unprocessed > 0 || exceptions > 0 || waiting > 0) && !request.AcceptOpenItems)
             {
-                return (PeopleResult.Conflict(AttendancePeriodLocks.OpenItems, new Dictionary<string, object?> { ["unprocessedDays"] = unprocessed, ["openExceptions"] = exceptions }), false);
+                return (PeopleResult.Conflict(AttendancePeriodLocks.OpenItems, new Dictionary<string, object?> { ["unprocessedDays"] = unprocessed, ["openExceptions"] = exceptions, ["waitingRequests"] = waiting }), false);
             }
 
             if (await AttendancePeriodQueries.BlocksOnLocationAsync(db, services, period, cancellationToken).ConfigureAwait(false))

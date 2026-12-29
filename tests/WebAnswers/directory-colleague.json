@@ -1,24 +1,10 @@
 {
-  "companyId": "01a2bf91-3d13-7386-be72-3e212199dfc8",
   "enabled": true,
-  "more": false,
   "people": [
     {
-      "employmentId": "01a2bf91-3bc0-7ce2-a956-3979470ea520",
+      "employmentId": "01a2c13c-b558-7328-84cb-24f51998d5a4",
       "employeeNo": null,
-      "name": "t100101",
-      "nameLocal": null,
-      "title": "Officer",
-      "unit": {
-        "id": "01a2bf91-3dcf-7260-be71-fe43a82df061",
-        "code": "C100052",
-        "name": {
-          "en": "x"
-        }
-      },
-      "location": null,
-      "workPhone": null,
-      "workEmail": null
+      "name": "t101295"
     }
   ]
 }

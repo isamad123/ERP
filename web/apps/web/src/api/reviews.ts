@@ -33,7 +33,7 @@ export interface GenerateReviewsAnswer { participants: number; created: { self: 
 export interface Reviewer { assignmentId: string; reviewerEmploymentId: string; employeeNo: string | null; name: string | null; status: AssignmentStatus; dueDate: string | null }
 export type ReviewerGroup =
   | { reviewType: ReviewType; anonymous: false; reviewers: Reviewer[] }
-  | { reviewType: ReviewType; anonymous: true; waiting: boolean; invited: number | null; answered: number | null; minRespondents: number };
+  | { reviewType: ReviewType; anonymous: true; waiting: boolean; invited: number | null; answered: number | null; minRespondents: number; complete: boolean };
 export interface Proposal { assignmentId: string; reviewType: ReviewType; reviewerEmploymentId: string; employeeNo: string | null; name: string | null; source: string }
 export interface ParticipantReviews {
   participantId: string; cycle: { id?: string; name?: string; status?: CycleStatus }; status: ParticipantStatus; subjectIsMe: boolean; canManage: boolean; canPropose: boolean; signedOffAt: string | null;

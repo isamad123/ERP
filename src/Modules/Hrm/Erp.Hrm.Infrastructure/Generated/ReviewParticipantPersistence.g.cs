@@ -30,6 +30,8 @@ internal sealed class ReviewParticipantConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.SignoffRequestedAt).HasColumnName("signoff_requested_at").HasColumnType("timestamptz");
         builder.Property(e => e.SignoffInstanceId).HasColumnName("signoff_instance_id").HasColumnType("uuid");
         builder.Property(e => e.AcknowledgementComment).HasColumnName("acknowledgement_comment").HasColumnType("text");
+        builder.Property(e => e.PeerShownAt).HasColumnName("peer_shown_at").HasColumnType("timestamptz");
+        builder.Property(e => e.AllRoundShownAt).HasColumnName("all_round_shown_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

@@ -293,7 +293,7 @@ describe('FR-HRM-TFA-45, -67 the assigner’s list, form and assignment', () => 
   it('checks who an assignment reaches and warns about leave before assigning; assign stays off until it was checked', async () => {
     serve((method, url) => {
       if (url.endsWith('/api/hrm/tasks/t1') && method === 'GET') return json(detail({ status: 'draft' }));
-      if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: C1 }] });
+      if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: C1 }] });
       if (url.endsWith('/assignment-check')) return json({ people: [{ employmentId: 'e1', employeeNo: 'E-1', via: 'employee' }], warnings: [
         { employmentId: 'e1', kind: 'approved_leave', days: ['2026-12-17', '2026-12-18'] },
         { employmentId: 'e1', kind: 'rest_day', days: ['2026-12-20'] },
@@ -304,8 +304,8 @@ describe('FR-HRM-TFA-45, -67 the assigner’s list, form and assignment', () => 
       return json({ items: [] });
     });
     show(<Routes><Route path="/tasks/:id/assign" element={<TaskAssignScreen />} /></Routes>, shell(['hrm.tasks.assign']), '/tasks/t1/assign');
-    const input = await screen.findByRole('textbox', { name: /Employee number 1/ });
-    await userEvent.type(input, 'e-1');
+    await userEvent.type(await screen.findByRole('combobox', { name: /^Employee 1/ }), 'E-1');
+    await userEvent.click(await screen.findByRole('option', { name: 'E-1' }, { timeout: 3000 }));
     const assign = screen.getByRole('button', { name: 'Assign' }) as HTMLButtonElement;
     await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Check who it reaches' }) as HTMLButtonElement).disabled).toBe(false));
     expect(assign.disabled).toBe(true);

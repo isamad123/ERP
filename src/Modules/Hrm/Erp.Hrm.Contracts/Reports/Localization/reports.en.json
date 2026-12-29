@@ -31,6 +31,8 @@
   "reports.hr.att_location_weeks.description": "Phone punches and location exceptions per site and week with the share that raised an exception. Counts only, never a position or a person.",
   "reports.hr.att_device_sync.name": "Device sync",
   "reports.hr.att_device_sync.description": "Attendance devices, their state and last sync.",
+  "reports.hr.att_overtime.name": "Overtime",
+  "reports.hr.att_overtime.description": "Overtime worked, asked for, approved and not yet claimed.",
   "reports.hr.att_exception_ageing.name": "Exception ageing",
   "reports.hr.att_exception_ageing.description": "Open attendance exceptions by age.",
   "reports.hr.pay_register.name": "Payroll register",

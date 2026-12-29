@@ -8,6 +8,7 @@ import { formatMoney, serverTextsReady } from '@erp/i18n';
 import type { ExecDashboard, ExecDefinition, ExecTile } from '../../api/executive';
 import CURRENCIES from '../../../../../../tests/WebAnswers/executive-pay-currencies.json';
 import PAY from '../../../../../../tests/WebAnswers/executive-pay.json';
+import NONE_PAID from '../../../../../../tests/WebAnswers/executive-pay-none.json';
 import ExecutiveScreen, { individualHref } from './executive';
 import { COMPANY, UNIT, json, sent, serve, shell, showAt } from './hr-test-support';
 
@@ -146,6 +147,15 @@ describe('Executive dashboard', () => {
     expect(one.textContent).toMatch(/Pay period: .*Nov.*2026/);
     expect(within(one).getByText('2 small pay groups have no finished payroll yet and are not in these figures.')).toBeTruthy();
     expect(one.textContent).not.toMatch(/because no payroll is finished yet/);
+  });
+
+  it('R-3583 where nobody was paid yet the pay tile says so: no 0, no line about pay periods without one, and who is missing', async () => {
+    onlyPay(NONE_PAID);
+    await open();
+    const pay = await region('Compensation totals');
+    expect(within(pay).getByText('No payroll is finished yet for these people, so there is no amount to show.')).toBeTruthy();
+    expect(within(pay).getByText('Not in these figures, because no payroll is finished yet: Plant.')).toBeTruthy();
+    expect(pay.textContent).not.toMatch(/Gross|pay period|Pay period|: \./);
   });
 
   it('G33 (A42) different currencies are figures of their own, never a sum', async () => {

@@ -96,13 +96,16 @@
     - [signoff_requested_at, ts, opt, "when the manager asked for the sign-off of the review; with the instance below it is waiting (S1.49b, PRF-09)"]
     - [signoff_instance_id, uuid, opt, fk wf.workflow_instances]
     - [acknowledgement_comment, text, opt, "what the employee wrote when acknowledging the signed-off review (S1.49b)"]
+    - [peer_shown_at, ts, opt, "when the combined result of the peers was first shown (G33, R-3557)"]
+    - [all_round_shown_at, ts, opt, "when the combined result of the 360 review was first shown (G33, R-3557)"]
   unique: [[cycle_id, employment_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.49a (CR-104 S1.49a detail b): the cycle service writes; the final rating and score (S1.49b) are sensitive personal data (GHR-02): visible to the person after sign-off, the manager and HR.
   field_class: {final_rating: personal, final_score: personal}
   api_actions: [read]
-  added_in: {S1.49: [source, reason], S1.49b: [signoff_requested_at, signoff_instance_id, acknowledgement_comment]}
+  added_in: {S1.49: [source, reason], S1.49b: [signoff_requested_at, signoff_instance_id, acknowledgement_comment], S1.49b-r1: [peer_shown_at, all_round_shown_at]}
+  api_withheld: [peer_shown_at, all_round_shown_at] # the page of the reviewers says whether a group is complete (G33)
   reqs: [PRF-01, PRF-09]
 
 - table: hrm.review_assignments

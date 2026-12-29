@@ -3,7 +3,7 @@
 // the server's words, withdrawing goes through the approval endpoint, the exception queue filters and opens the form for its day, and a person without the
 // permission is told so and nothing is sent.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -107,12 +107,12 @@ describe('requests screen', () => {
 
   it('FR-HRM-ATT-11 the correction form cannot be sent until a time and a reason are given', async () => {
     requests({ reg: [] });
-    show(<RequestsScreen />, shell(READ));
+    show(<RequestsScreen />, shell([...READ, 'hrm.employments.read']));
     expect(await screen.findByText('No requests yet')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Ask for a correction' }));
     const send = await screen.findByRole('button', { name: 'Send request' });
     expect((send as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByLabelText(/Employee number/)).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: /^Employee/ })).toBeTruthy();
   });
 
   it('FR-HRM-ATT-11 a person without the permission is told so and nothing is sent', () => {
@@ -154,7 +154,7 @@ describe('exception queue screen', () => {
     show(<ExceptionsScreen />, shell(READ));
     await userEvent.click(await screen.findByRole('button', { name: 'Ask for a correction' }));
     expect(await screen.findByRole('button', { name: 'Send request' })).toBeTruthy();
-    expect(screen.queryByLabelText(/Employee number/)).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /^Employee/ })).toBeNull();
     expect(screen.queryByText('Day to correct')).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe('proof files of a request (R-161; FR-KRN-DOC-01)', () => {
     exceptionRig(() => json({ id: 'f1', fileName: 'ticket.pdf' }, 201));
     show(<ExceptionsScreen />, shell(READ));
     await fillAndSend();
-    expect(screen.getByText(/Images \(PNG, JPEG\) or PDF/)).toBeTruthy();
+    expect(screen.getByText(/Images, PDF or Office files/)).toBeTruthy();
     await userEvent.upload(screen.getByTestId('proof-input'), FILE());
     expect(screen.getByText('ticket.pdf')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
@@ -232,6 +232,18 @@ describe('proof files of a request (R-161; FR-KRN-DOC-01)', () => {
     const retry = sent.filter((c) => c.url === '/api/doc/attachments')[1]!.body as FormData;
     expect(retry.get('OwnerId')).toBe('new-request');
     expect(sent.filter((c) => c.url === '/api/hrm/attendance/regularization-requests').length).toBe(1);
+  });
+
+  it('FR-KRN-DOC-01 CR-230 two files of the same name each say why they were refused', async () => {
+    exceptionRig((n) => json({ title: n === 1 ? 'errors.document.too_large' : 'errors.document.type_not_allowed', status: 400 }, 400));
+    show(<ExceptionsScreen />, shell(READ));
+    await fillAndSend();
+    await userEvent.upload(screen.getByTestId('proof-input'), [FILE(), FILE()]);
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    await screen.findByRole('button', { name: 'Upload the failed files again' });
+    const [first, second] = screen.getAllByRole('listitem').map((x) => x.textContent);
+    expect(second).toContain('This kind of file is not allowed');
+    expect(first).not.toBe(second);
   });
 
   it('FR-KRN-DOC-01 a request lists its files with download through the signed-in client, and the maker can delete one while it waits', async () => {
@@ -265,5 +277,26 @@ describe('proof files of a request (R-161; FR-KRN-DOC-01)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Files' }));
     expect(await screen.findByText('order.pdf')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Delete order.pdf' })).toBeNull();
+  });
+});
+
+describe('several exceptions at once', () => {
+  it('FR-HRM-ATT-61 filters by department and site and accepts the ticked location exceptions, naming the one that was refused', async () => {
+    const rows = ['1', '2'].map((n) => ({ ...EXCEPTION, id: `x${n}`, employeeNo: `E-${n}`, kind: 'outside_fence', eventId: `ev${n}` }));
+    serve((method, url) => {
+      if (method === 'POST') return url.includes('/x2/') ? json({ title: 'errors.hrm.attendance.location.review_running', status: 409 }, 409) : json({}, 200);
+      if (url.includes('/api/org/org-units')) return json({ items: [{ id: 'u1', code: 'OPS', nameI18n: { en: 'Operations' } }] });
+      if (url.includes('/api/hrm/attendance/sites')) return json({ total: 1, items: [{ id: 'st1', locationCode: 'GATE', locationName: { en: 'North gate' } }] });
+      if (url.includes('/api/hrm/attendance/exceptions')) return json({ items: rows, more: false, unmapped: null });
+      return json({ items: [] });
+    });
+    show(<ExceptionsScreen />, shell([...READ, 'hrm.attendance_exceptions.decide', 'hrm.attendance_sites.read']));
+    await userEvent.click(await screen.findByRole('button', { name: /Site/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'GATE North gate' }));
+    await waitFor(() => expect(sent.some((c) => c.url.includes('siteId=st1'))).toBe(true));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Tick all 2/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Accept ticked (2)' }));
+    await waitFor(() => expect(sent.filter((c) => c.method === 'POST').map((c) => c.url)).toHaveLength(2));
+    expect(await screen.findByText(/E-2 2026-11-18:/)).toBeTruthy();
   });
 });

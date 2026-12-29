@@ -139,6 +139,11 @@ internal sealed partial class ExecutiveIndicatorService(
         }
 
         var shaped = await ShapeAsync(evaluated.Facts, v, ct).ConfigureAwait(false);
+        if (NobodyPaid(entry, shaped))
+        {
+            return new PeopleResult(PeopleOutcome.Done, Body: new { code, level, generatedAt = clock.UtcNow, cacheable = false, available = false, reason = Reasons.NoPayroll, about = evaluated.About?.Invoke([]) });
+        }
+
         var (groups, rest, truncated) = shaped.Suppressed ? new ExecutiveGroups([], null, 0) : GroupsOf(shaped, level, v);
         var names = await NamesAsync(level, groups.Select(g => g.Key), ct).ConfigureAwait(false);
         await LogPayAsync(entry, shaped.Suppressed ? 0 : shaped.Total.Count, ct).ConfigureAwait(false);
@@ -251,6 +256,14 @@ internal sealed partial class ExecutiveIndicatorService(
         }
 
         var shaped = await ShapeAsync(evaluated.Facts, v, ct).ConfigureAwait(false);
+        if (NobodyPaid(entry, shaped))
+        {
+            common["available"] = false;
+            common["reason"] = Reasons.NoPayroll;
+            common["about"] = evaluated.About?.Invoke([]);
+            return common;
+        }
+
         var shown = !shaped.Suppressed;
         var sums = ExecutiveRules.Sum(shaped.Total);
         common["available"] = true;
@@ -314,11 +327,22 @@ internal sealed partial class ExecutiveIndicatorService(
             figures.Add(new { currency, people = ExecutiveRules.People(shaped.Total), values = Values(entry, ExecutiveRules.Sum(shaped.Total)) });
         }
 
-        common["byCurrency"] = figures;
-        common["partial"] = partial;
-        common["about"] = shown.Count > 0 ? evaluated.About?.Invoke(shown) : null;
+        if (figures.Count == 0 && !partial)
+        {
+            common["reason"] = Reasons.NoPayroll; // nobody of the place asked for was paid: there are no currencies to speak of (R-3583)
+        }
+        else
+        {
+            common["byCurrency"] = figures;
+            common["partial"] = partial;
+        }
+
+        common["about"] = evaluated.About?.Invoke(shown);
         await LogPayAsync(entry, shown.Count, ct).ConfigureAwait(false);
     }
+
+    /// <summary>Whether a pay figure has nobody behind it in the place asked for: then nothing was paid yet, which is not an amount of 0 (R-3583). People who are hidden by the floor are not "nobody".</summary>
+    private static bool NobodyPaid(ExecutiveIndicator entry, ExecutiveShape shaped) => entry.FieldClass is not null && !shaped.Suppressed && !shaped.Partial && shaped.Total.Count == 0;
 
     // ------------------------------------------------------------------ the privacy pattern (R-1393, R-1399)
 
@@ -469,6 +493,7 @@ internal sealed partial class ExecutiveIndicatorService(
         public const string NoData = "no_data";
         public const string Unavailable = "unavailable";
         public const string MixedCurrency = "mixed_currency";
+        public const string NoPayroll = "no_payroll";
 
         /// <summary>The reasons a salary figure gives no sign of existing (the salary class is not proven, or nothing was paid): the tile is absent and its drill-down not found.</summary>
         public static bool Hides(ExecutiveIndicator entry, string reason) => entry.FieldClass is not null && reason is SalaryClass or NoData or Unavailable;

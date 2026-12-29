@@ -323,6 +323,13 @@ internal sealed class PaymentBatchService(
             body["paid"] = by.Where(s => s.Status == "paid").Sum(s => s.Total);
         }
 
+        // Gap part G2 (R-2944, R-3271): whoever may make the batches chooses the company's account and the bank file layout by name; no shipped payroll role reads either list.
+        if (await scope.AllowsActionAsync(run, PayRunAccess.Scope, PaymentPermissions.BatchesCreate, Source, cancellationToken).ConfigureAwait(false))
+        {
+            body["companyAccounts"] = await Choices.CompanyAccountChoices.ReadAsync(db, run.CompanyId, cancellationToken).ConfigureAwait(false);
+            body["bankTemplates"] = await files.BankTemplatesAsync(run.CompanyId, cancellationToken).ConfigureAwait(false);
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: body);
     }
 

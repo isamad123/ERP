@@ -29,6 +29,7 @@ public sealed class OvertimeEntryResponse
     public string? Reason { get; init; }
     public global::System.Guid? PolicyVersionId { get; init; }
     public int? CompOffMinutes { get; init; }
+    public int? AllowedMinutes { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -112,6 +113,7 @@ internal static class OvertimeEntryEndpoints
         Reason = row.Reason,
         PolicyVersionId = row.PolicyVersionId,
         CompOffMinutes = row.CompOffMinutes,
+        AllowedMinutes = row.AllowedMinutes,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

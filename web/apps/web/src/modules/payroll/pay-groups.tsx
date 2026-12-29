@@ -3,6 +3,7 @@
 // which checks the frequency, the cut-off and payment offsets and the periods already generated. The approval threshold is salary-class
 // data: without access to it the field is not shown. An employee's pay group is never set here: it changes through an employment event.
 import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
@@ -12,6 +13,9 @@ import schemaJson from '@erp/generated/validation/hrm.pay_groups.json';
 import { sendText } from '../../api/client';
 import { companyName, useShell } from '../../shell/context';
 import './pay-messages';
+import { payApi } from '../../api/pay';
+import { accountOptions } from './payment-accounts';
+import { recordEditor } from '../organization/org-record-picker';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;
@@ -60,6 +64,16 @@ function GroupList() {
   );
 }
 
+const GROUP_EDITORS = {
+  companyBankAccountId: recordEditor((values) => {
+    const { locale } = useLocaleSettings();
+    const company = typeof values.companyId === 'string' ? values.companyId : null;
+    const choices = useQuery({ queryKey: ['hrm', 'pay-group-accounts', company], enabled: company !== null, staleTime: 60_000, queryFn: ({ signal }) => payApi.bankAccounts(company as string, signal) });
+    const options = useMemo(() => accountOptions(choices.data?.accounts ?? [], locale), [choices.data, locale]);
+    return { options, isPending: choices.isPending && company !== null, failed: choices.isError };
+  }),
+};
+
 function GroupForm() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -75,7 +89,7 @@ function GroupForm() {
   return (
     <FormPage metadata={metadata} schema={creating ? newSchema : schema} id={id ?? null}
       fields={['companyId', 'code', 'nameI18n', 'frequency', 'currencyCode', 'taxYearStartMonth', 'cutOffDay', 'paymentDay', 'companyBankAccountId', 'approvalThreshold', 'earlyReleaseEnabled', 'roundingMode', 'isActive']}
-      defaults={defaults} companies={creating ? creatable : all}
+      defaults={defaults} companies={creating ? creatable : all} editors={GROUP_EDITORS}
       canCreate={writable && creatable.length > 0} canUpdate={writable && can('hrm.pay_groups.update')} canDelete={false}
       canHistory={can('aud.history.view')} recordTitle={title}
       help={{

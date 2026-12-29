@@ -28,7 +28,7 @@ export function CycleFormScreen() {
   const navigate = useNavigate();
   const message = usePerfMessage();
   const allowed = can('hrm.review_cycles.read');
-  const title = id ? t('perf.cycle.editTitle') : t('perf.cycle.newTitle');
+  const title = id ? t('perf.field.cycle') : t('perf.cycle.newTitle');
   useDocumentTitle(title);
   const back = <Button variant="quiet" onPress={() => { void navigate(`${PERF}/cycles`); }}>{t('perf.cycle.back')}</Button>;
   const heading = <PageHeader title={title} description={t('perf.cycle.description')} actions={back} />;

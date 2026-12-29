@@ -7475,6 +7475,7 @@ Requirements: ATT-12, LVE-08. Source: hrm-time.yaml.
 | reason | text | yes |  | why the overtime is asked for or claimed (S1.29b) |
 | policy_version_id | uuid | yes |  | fk hrm.policy_versions; the attendance policy version whose overtime rule gave the multiplier (S1.29b) |
 | comp_off_minutes | integer | yes |  | minutes converted to compensatory off: what the comp-off leave type can earn in its unit; the rest of the approved minutes is paid (S1.29b review) |
+| allowed_minutes | integer | yes |  | the most minutes the person deciding the overtime allows, set before approving (G10, FR-HRM-ATT-12); null allows what was asked or worked |
 
 Constraints:
 
@@ -10030,6 +10031,8 @@ Requirements: PRF-01, PRF-09. Source: hrm-talent.yaml.
 | signoff_requested_at | timestamp with time zone | yes |  | when the manager asked for the sign-off of the review; with the instance below it is waiting (S1.49b, PRF-09) |
 | signoff_instance_id | uuid | yes |  | fk wf.workflow_instances |
 | acknowledgement_comment | text | yes |  | what the employee wrote when acknowledging the signed-off review (S1.49b) |
+| peer_shown_at | timestamp with time zone | yes |  | when the combined result of the peers was first shown (G33, R-3557) |
+| all_round_shown_at | timestamp with time zone | yes |  | when the combined result of the 360 review was first shown (G33, R-3557) |
 
 Constraints:
 
@@ -11354,6 +11357,10 @@ Indexes:
 - `ix_task_recurrences_company_id_assigned_site_id` CREATE INDEX ix_task_recurrences_company_id_assigned_site_id ON hrm.task_recurrences USING btree (company_id, assigned_site_id)
 - `ix_task_recurrences_company_id_status_next_on` CREATE INDEX ix_task_recurrences_company_id_status_next_on ON hrm.task_recurrences USING btree (company_id, status, next_on)
 - `ix_task_recurrences_owner_user_id` CREATE INDEX ix_task_recurrences_owner_user_id ON hrm.task_recurrences USING btree (owner_user_id)
+
+Triggers:
+
+- `tg_task_recurrences_never_deleted` CREATE TRIGGER tg_task_recurrences_never_deleted BEFORE DELETE ON hrm.task_recurrences FOR EACH ROW EXECUTE FUNCTION hrm.tg_task_recurrences_never_deleted()
 
 ### hrm.task_reminders
 
@@ -16184,6 +16191,7 @@ Constraints:
 - `hrm.tg_site_applicability_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
 - `hrm.tg_talent_pool_members_rules` 
+- `hrm.tg_task_recurrences_never_deleted` 
 - `hrm.tg_tasks_never_deleted` 
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.tg_tax_election_years_frozen` 

@@ -363,6 +363,7 @@ internal sealed class PayRunService(
             ["attendancePeriodId"] = locked.PeriodId,
             ["unprocessedDays"] = locked.UnprocessedDays,
             ["openExceptions"] = locked.OpenExceptions,
+            ["waitingRequests"] = locked.WaitingRequests,
         };
         if (locked.Outcome == PeriodLockOutcome.Refused)
         {
