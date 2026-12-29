@@ -16,6 +16,10 @@ import TaskMapScreen from './task-map';
 import TaskReportsScreen from './task-reports';
 import TaskReviewCard from './task-approval-card';
 import { MyTasksWidget } from './tasks-widgets';
+import KIND from '../../../../../../tests/WebAnswers/task-kind.json';
+import STEP_MISSING from '../../../../../../tests/WebAnswers/task-step-missing.json';
+import DUE_REQUIRED from '../../../../../../tests/WebAnswers/task-due-required.json';
+import NAMES from '../../../../../../tests/WebAnswers/task-names.json';
 
 const C1 = '00000000-0000-7000-8000-000000000001';
 const row = (o: Record<string, unknown> = {}) => ({
@@ -574,5 +578,70 @@ describe('FR-HRM-TFA-08 repeating tasks and template evidence', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(posts().length).toBeGreaterThan(0));
     expect(posts()[0]!.body).toMatchObject({ evidenceRules: { photos: 2, signature: true } });
+  });
+});
+
+describe('G37: what a task takes from its kind, and names (the server’s own answers)', () => {
+  const answered = (body: { status: number }) => new Response(JSON.stringify(body), { status: body.status, headers: { 'content-type': 'application/problem+json' } });
+
+  it('FR-HRM-TFA-07: choosing a kind fills its steps, rule and reviewer, keeps what the person added, and shows a refused missing step by name', async () => {
+    serve((method, url) => {
+      if (url.includes('/api/hrm/task-types')) return json({ items: [KIND] });
+      if (method === 'POST' && url.endsWith('/api/hrm/tasks')) return answered(STEP_MISSING);
+      return json({ items: [] });
+    });
+    show(<TaskFormScreen />, shell(['hrm.tasks.create']), '/tasks/new');
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a checkpoint' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Checkpoint 1' }), 'Lock the door');
+    await userEvent.click(screen.getByRole('button', { name: /Type of task/ }));
+    await userEvent.click(await screen.findByRole('option', { name: KIND.name.en }));
+    expect((screen.getByRole('textbox', { name: 'Checkpoint 1' }) as HTMLInputElement).value).toBe(KIND.checkpoints[0]!.title);
+    expect((screen.getByRole('textbox', { name: 'Checkpoint 2' }) as HTMLInputElement).value).toBe('Lock the door');
+    expect(screen.getByText('Needed before the task can be given to anybody.')).toBeTruthy();
+    await userEvent.type(screen.getByRole('textbox', { name: /Title/ }), 'Check the gate');
+    await userEvent.click(screen.getByRole('button', { name: 'Save the draft' }));
+    await vi.waitFor(() => expect(posts().some((c) => c.url.endsWith('/api/hrm/tasks'))).toBe(true));
+    expect(posts().find((c) => c.url.endsWith('/api/hrm/tasks'))!.body).toMatchObject({
+      completionMode: KIND.completionMode, reviewerRule: KIND.reviewerRule,
+      checkpoints: [{ title: KIND.checkpoints[0]!.title, required: true, evidenceKinds: ['photo'] }, { title: 'Lock the door', required: true, evidenceKinds: [] }],
+    });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('compulsory steps');
+    expect(alert.textContent).toContain(STEP_MISSING.missingSteps[0]!);
+  });
+
+  it('FR-HRM-TFA-03: giving out without a due date says so in words and leads back to the form', async () => {
+    serve((method, url) => {
+      if (url.endsWith('/api/hrm/tasks/t1') && method === 'GET') return json(detail({ status: 'draft', dueAt: null }));
+      if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: C1 }] });
+      if (url.endsWith('/assignment-check')) return json({ people: [{ employmentId: 'e1', employeeNo: 'E-1', name: 'Sara Khan', via: 'employee' }], warnings: [] });
+      if (url.endsWith('/assign')) return answered(DUE_REQUIRED);
+      return json({ items: [] });
+    });
+    show(<Routes><Route path="/tasks/:id/assign" element={<TaskAssignScreen />} /></Routes>, shell(['hrm.tasks.assign', 'hrm.tasks.create']), '/tasks/t1/assign');
+    await userEvent.type(await screen.findByRole('combobox', { name: /^Employee 1/ }), 'E-1');
+    await userEvent.click(await screen.findByRole('option', { name: 'E-1' }, { timeout: 3000 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Check who it reaches' }));
+    expect(await screen.findByText('Sara Khan (E-1)')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    expect(await screen.findByText('Set a due date before assigning the task.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open the task and fill it in' }).getAttribute('href')).toContain('/tasks/t1/edit');
+  });
+
+  it('FR-HRM-TFA-17, -53: the task page names the assignees and who acted, and shows the number alone where no name is given', async () => {
+    serve((_m, url) => {
+      if (url.includes('/api/hrm/my/tasks')) return list([]);
+      if (url.endsWith('/history')) return json(NAMES.history);
+      if (url.endsWith('/api/hrm/tasks/t1')) return json(NAMES.task);
+      return json({ items: [] });
+    });
+    show(<Routes><Route path="/tasks/:id" element={<TaskPage />} /></Routes>, shell(MANAGER), '/tasks/t1');
+    const [one, two] = NAMES.task.assignees;
+    expect(await screen.findByText(`${one!.name} (${one!.employeeNo})`)).toBeTruthy();
+    expect(screen.getByText(`${two!.name} (${two!.employeeNo})`)).toBeTruthy();
+    await userEvent.click(screen.getByRole('tab', { name: 'History and comments' }));
+    const history = await screen.findByRole('region', { name: /history/i });
+    expect(within(history).getAllByText(`${one!.name} (${one!.employeeNo})`).length).toBeGreaterThan(0);
+    expect(within(history).getAllByText(NAMES.history.items[0]!.actor!.employeeNo).length).toBeGreaterThan(0); // the maker's name is not given to this reader
   });
 });

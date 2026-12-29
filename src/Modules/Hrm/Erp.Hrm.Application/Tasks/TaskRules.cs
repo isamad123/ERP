@@ -315,6 +315,13 @@ public static class TaskRules
         return (list, true);
     }
 
+    /// <summary>One step is another by its title; spaces around it and capitals do not count (R-3730).</summary>
+    public static bool SameStep(TaskCheckpointDefinition a, TaskCheckpointDefinition b) => string.Equals(a.Title.Trim(), b.Title.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The compulsory steps of a kind of task that <paramref name="steps"/> lack, or hold only as optional (FR-HRM-TFA-07).</summary>
+    public static IReadOnlyList<TaskCheckpointDefinition> MissingCompulsory(IReadOnlyList<TaskCheckpointDefinition> ofKind, IReadOnlyList<TaskCheckpointDefinition> steps) =>
+        [.. ofKind.Where(k => k.Required && !steps.Any(s => s.Required && SameStep(k, s)))];
+
     public static JsonArray CheckpointsJson(IEnumerable<TaskCheckpointDefinition> checkpoints) =>
         [.. checkpoints.Select(c => (JsonNode)new JsonObject
         {
