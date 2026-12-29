@@ -1,5 +1,6 @@
 using Erp.Hrm.Contracts.Letters;
 using Erp.Hrm.Contracts.Payroll;
+using Erp.Hrm.Contracts.Tasks;
 using Erp.Hrm.Infrastructure.Attendance.Location;
 using Erp.Hrm.Infrastructure.Compensation;
 using Erp.Hrm.Infrastructure.Employments.IdCards;
@@ -78,6 +79,7 @@ internal sealed class HrmDependencies : IDependencySource
         Rule("leave_restriction", "hrm.leave_restrictions.read", "applies_rule", "select name_i18n, company_id from hrm.leave_restrictions where is_active and not is_deleted and (to_date is null or to_date >= $4) and {0}"),
         Rule("site_rule", "hrm.site_applicability.read", "rule", "select null::jsonb, company_id from hrm.site_applicability where (valid_to is null or valid_to > $4) and {0}"),
         Rule("field_journey", "hrm.field_journeys.read", "rule", "select null::jsonb, company_id from hrm.field_journeys where withdrawn_at is null and (valid_to is null or valid_to > $4) and {0}"),
+        new(DependencyKinds.CustomField, "task_recurrence", TaskPermissions.TemplatesManage, "select null::jsonb, company_id from hrm.task_recurrences where status = 'active' and $3 = 'hrm.tasks' and jsonb_exists(custom_values, $2)"),
     ];
 
     /// <summary>A place that holds an assignment rule (<c>PolicyRules</c>): a condition on a custom field of the employment, at any depth of the column.</summary>

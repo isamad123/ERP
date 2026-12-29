@@ -58,6 +58,7 @@
   "uses.benefit_plan": "{count, plural, one {# مراعات کا منصوبہ} other {# مراعات کے منصوبے}}",
   "uses.leave_restriction": "{count, plural, one {# چھٹی کی پابندی} other {# چھٹی کی پابندیاں}}",
   "uses.site_rule": "{count, plural, one {# اصول کہ حاضری کی جگہ کس کے لیے ہے} other {# اصول کہ حاضری کی جگہ کس کے لیے ہے}}",
+  "uses.task_recurrence": "{count, plural, one {# دہرایا جانے والا کام} other {# دہرائے جانے والے کام}}",
   "uses.field_journey": "{count, plural, one {# فیلڈ سفر کی تفویض} other {# فیلڈ سفر کی تفویضات}}",
   "uses.trail_assignment": "{count, plural, one {# کام کے راستے کی تفویض} other {# کام کے راستوں کی تفویضات}}",
   "preview.tab": "پیش منظر",

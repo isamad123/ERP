@@ -144,6 +144,20 @@ internal static class LeaveYearEndPlanner
     public static List<YearEndType> Types(JsonDocument summary) =>
         summary.RootElement.TryGetProperty("types", out var t) ? t.Deserialize<List<YearEndType>>(JsonSerializerOptions.Web) ?? [] : [];
 
+    /// <summary>Whether a second person is still asked to approve the confirmation of the year's preview (R-3435): until then the preview is not replaced.</summary>
+    public static async Task<bool> ConfirmationWaitsAsync(HrmDbContext db, IHeldChanges held, Guid companyId, int leaveYear, CancellationToken ct)
+    {
+        foreach (var id in await db.Set<LeaveYearEndRun>().AsNoTracking().Where(r => r.CompanyId == companyId && r.LeaveYear == leaveYear && r.Status == "preview").Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false))
+        {
+            if ((await held.PendingAsync(LeaveYearEndService.HeldKind, id, ct).ConfigureAwait(false)).Count > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The last day of the latest leave year in the run: every line's and every type's year must be over before it is confirmed (review S1.32b finding 7).</summary>
     public static DateOnly LastDay(JsonDocument summary) =>
         Lines(summary).Select(l => l.YearEnd).Concat(Types(summary).Select(t => t.YearEnd)).DefaultIfEmpty(DateOnly.MinValue).Max();
@@ -154,7 +168,7 @@ internal static class LeaveYearEndPlanner
 /// <summary>
 /// The job <c>hrm.leave_year_end</c> (slice S1.32 Build item 12): for the run's company and the parameter <c>leave_year</c>, makes a preview run
 /// (<c>hrm.leave_year_end_runs</c>, status <c>preview</c>) with every line; it changes no balance. A newer preview replaces an older one of the same
-/// year (rolled back); a year already confirmed is refused.
+/// year (rolled back) unless its confirmation waits for a second person (R-3435); a year already confirmed is refused.
 /// </summary>
 internal sealed class LeaveYearEndJob(IClock clock) : IJobHandler
 {
@@ -180,6 +194,11 @@ internal sealed class LeaveYearEndJob(IClock clock) : IJobHandler
             if (await db.Set<LeaveYearEndRun>().AnyAsync(r => r.CompanyId == company && r.LeaveYear == leaveYear && r.Status == "applied", ct).ConfigureAwait(false))
             {
                 throw new JobFailedException("errors.hrm.leave.year_end.already_applied");
+            }
+
+            if (await LeaveYearEndPlanner.ConfirmationWaitsAsync(db, job.Services.GetRequiredService<IHeldChanges>(), company, leaveYear, ct).ConfigureAwait(false))
+            {
+                throw new JobFailedException(LeaveYearEndService.AlreadyHeld);
             }
 
             var (types, plan) = await LeaveYearEndPlanner.PlanAsync(db, job.Services, company, leaveYear, ct).ConfigureAwait(false);

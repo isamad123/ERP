@@ -2,6 +2,7 @@
 // the generated reads; making, changing, submitting and deciding goes through these endpoints, which check the rules again. Money is an exact decimal: amounts are written into
 // the request as JSON numbers from validated decimal strings and read back as strings (never through a floating-point number). Texts in answers are server keys.
 import { requestJson, sendText } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -67,6 +68,8 @@ const get = async <T>(path: string, signal?: AbortSignal): Promise<T> => exactJs
 const post = async <T>(method: string, path: string, body: unknown): Promise<T> => exactJson<T>((await sendText(method, path, decimalJson(body))) || '{}');
 
 export const expensesApi = {
+  /** The pay parts a category can be paid through, as names (gap part G2). */
+  categoryChoices: (companyId: string, signal?: AbortSignal) => requestJson<{ components: { id: string; code: string; name: Record<string, string> }[] }>('GET', `/api/hrm/expense-categories/choices?companyId=${enc(companyId)}`, { signal }),
   context: (employmentId?: string, signal?: AbortSignal) => requestJson<NewClaimContext>('GET', `/api/hrm/expense-claims/new-context${employmentId ? `?employmentId=${enc(employmentId)}` : ''}`, { signal }),
   create: (body: ClaimBody) => post<ClaimView | Submitted>('POST', '/api/hrm/expense-claims', body),
   update: (id: string, body: ClaimBody) => post<ClaimView | Submitted>('PUT', `/api/hrm/expense-claims/${enc(id)}`, body),
@@ -77,8 +80,8 @@ export const expensesApi = {
   /** A waiting claim is withdrawn through the shared approval endpoint. */
   withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${enc(instanceId)}/withdraw`, { body: { reason } }),
   categories: async (companyId: string, signal?: AbortSignal) =>
-    (await get<{ items: Category[] }>(`/api/hrm/expense-categories?companyId=${enc(companyId)}&limit=200&sort=code`, signal)).items,
-  claims: async (status: ClaimStatus, signal?: AbortSignal) => (await get<{ items: ClaimRow[] }>(`/api/hrm/expense-claims?status=${enc(status)}&limit=200&sort=-claimNo`, signal)).items,
+    everyRow<Category>(`/api/hrm/expense-categories?companyId=${enc(companyId)}&sort=code`, signal, exactJson),
+  claims: (status: ClaimStatus, signal?: AbortSignal) => everyRow<ClaimRow>(`/api/hrm/expense-claims?status=${enc(status)}&sort=-claimNo`, signal, exactJson),
 };
 
 export const AMOUNT = /^\d{1,15}(\.\d{1,4})?$/;

@@ -12,7 +12,10 @@ namespace Erp.Hrm.Application.Payroll;
 /// </summary>
 public static class PayPeriodRules
 {
-    public static readonly string[] Frequencies = ["monthly", "semi_monthly", "bi_weekly", "weekly"];
+    /// <summary>The one frequency whose period is what a statutory table calls a month.</summary>
+    public const string Monthly = "monthly";
+
+    public static readonly string[] Frequencies = [Monthly, "semi_monthly", "bi_weekly", "weekly"];
 
     public static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 

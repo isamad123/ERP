@@ -6,7 +6,7 @@ namespace Erp.Hrm.Application.Leave;
 public static class LeaveNames
 {
     /// <summary>What a balance is worked out from: the entries of the ledger, and the requests that wait.</summary>
-    private static readonly string[] Balance = ["balance", "after", "lowest", "balanceAfter"];
+    private static readonly string[] Balance = ["balance", "after", "lowest", "balanceAfter", "approvedAhead", "afterApproved", "returned"];
 
     public static PlainTable Requests { get; } = new("hrm.leave_requests")
     {

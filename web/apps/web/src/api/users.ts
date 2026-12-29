@@ -3,6 +3,7 @@
 // as confirmed, never assumed (spec 13 STA-06).
 import { requestJson } from './client';
 import type { Names } from './workflow';
+import { everyRow } from './every-page';
 
 export const USER_STATUSES = ['invited', 'active', 'locked', 'disabled', 'archived'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
@@ -163,7 +164,7 @@ export const users = {
     requestJson<{ outcome: string; id: string | null; requestId: string | null; warnings?: SodHit[] | null }>('POST', '/api/iam/user-roles', { body }),
   endRole: (assignmentId: string, endDate: string | null, reason: string) =>
     requestJson<{ outcome: string; id: string | null; requestId: string | null }>('POST', `/api/iam/user-roles/${id(assignmentId)}/end`, { body: { endDate, reason } }),
-  roles: async () => (await requestJson<{ items: RoleOption[] }>('GET', '/api/iam/roles?limit=200')).items,
+  roles: () => everyRow<RoleOption>('/api/iam/roles'),
   people: (search: string, signal?: AbortSignal) => requestJson<Person[]>('GET', `/api/iam/people-lookup${query({ search })}`, signal ? { signal } : {}),
   licence: () => requestJson<LicenceLimits>('GET', '/api/cfg/licence'),
   signIns: (subject: string, limit = 20) => requestJson<AuditPage<SecurityEvent>>('GET', `/api/aud/security-events${query({ subject, limit })}`),

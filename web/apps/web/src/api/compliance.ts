@@ -1,6 +1,7 @@
 // Hand-written client of the compliance calendar and registers (slice S1.46a; FR-HRM-CPL-01, CPL-02, CPL-04). Obligations, tasks, register templates and the register runs go through these
 // endpoints, which check access again. Texts in answers are server keys, shown through `useText().server(key)`. No statutory value is held here.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 export type TaskStatus = 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
 export const FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'half_yearly', 'annual'] as const;
@@ -78,14 +79,20 @@ export const complianceApi = {
   run: (templateId: string, filter: { from?: string; to?: string; payRunId?: string; search?: string }, page: { limit: number; offset: number }, signal?: AbortSignal) =>
     requestJson<RegisterRun>('GET', `${root}/registers/${templateId}/run${query({ ...filter, ...page })}`, { signal }),
   finalRuns: async (signal?: AbortSignal): Promise<RunOption[]> =>
-    (await requestJson<{ items: RunOption[] }>('GET', '/api/hrm/pay-runs?limit=100', { signal })).items.filter((r) => ['locked', 'paid', 'posted', 'closed'].includes(r.status)),
+    (await everyRow<RunOption>('/api/hrm/pay-runs?sort=-runNo', signal)).filter((r) => ['locked', 'paid', 'posted', 'closed'].includes(r.status)),
   packs: (signal?: AbortSignal) => requestJson<PackOverview>('GET', '/api/cfg/packs/', { signal }),
   impact: (packId: string, signal?: AbortSignal) => requestJson<Impact>('GET', `/api/cfg/packs/${encodeURIComponent(packId)}/impact?objectType=statutory_return_template`, { signal }),
 };
 
 /** S1.75c (FR-HRM-CPL-03): one risk category of the compliance dashboard; a category the caller may not read is `available: false` with no count (never zero). */
 export interface RiskItem { employmentId?: string; employeeNo?: string; flags?: string[]; endedOn?: string; taskId?: string; period?: string; dueDate?: string; daysOverdue?: number }
-export interface RiskCategory { code: string; available: boolean; count: number | null; items: RiskItem[] }
+export interface RiskCategory {
+  code: string; available: boolean; count: number | null; items: RiskItem[];
+  /** G6: why a count of zero is no good news (the check is off, nothing was validated yet, tax numbers are left out); null when it is. */
+  reason?: 'not_set_up' | 'not_set_up_somewhere' | 'not_checked' | 'tax_id_not_set_up' | null; payGroups?: number; uncheckedPayGroups?: number;
+  /** The companies where the check is off, while others have it on. */
+  notSetUpCompanies?: string[];
+}
 export const complianceRiskApi = {
   risk: (companyId: string | undefined, signal?: AbortSignal) =>
     requestJson<{ categories: RiskCategory[] }>('GET', `/api/hrm/compliance/risk${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`, { signal }),

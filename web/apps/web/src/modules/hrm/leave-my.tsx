@@ -6,11 +6,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { useDocumentTitle } from '@erp/engine';
 import { leaveRequests, type LeaveRequest } from '@erp/generated/api/hrm';
-import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, TextAreaField, useToast, ScrollRegion } from '@erp/ui';
-import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
+import { Banner, Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, TextAreaField, useToast, ScrollRegion } from '@erp/ui';
+import { useLocaleSettings, useText } from '@erp/i18n';
 import { leaveApi, type BalanceLine } from '../../api/leave';
 import { useShell } from '../../shell/context';
-import { EntryList, LeaveStatus, TypeLabel, typeNameOf, useLeaveRefusal, useLeaveTypes, useQuantity } from './leave-parts';
+import { EntryList, LeaveStatus, TypeLabel, typeNameOf, useDay, useLeaveRefusal, useLeaveTypes, useQuantity } from './leave-parts';
 import { nameOf } from '../../api/workflow';
 import './leave.css';
 
@@ -56,6 +56,7 @@ export default function MyLeaveScreen() {
                   <li key={b.leaveTypeId} className="erp-card erp-leave-card">
                     <TypeLabel name={nameOf(b.name, locale) || b.code} token={typeById.get(b.leaveTypeId)?.colorToken} />
                     <span className="erp-leave-balance" aria-label={t('leave.balance.aria', { name: nameOf(b.name, locale) || b.code, value: qty(b.balance, b.unit) })}>{qty(b.balance, b.unit)}</span>
+                    {!!b.approvedAhead && <span>{t('leave.balance.ahead', { value: qty(b.approvedAhead, b.unit), after: qty(b.afterApproved, b.unit) })}</span>}
                     <span className="erp-muted">{t('leave.balance.year', { year: b.leaveYear })}</span>
                     {b.noPolicy && <NoPolicy keyName={b.noPolicy.message} />}
                     <Button variant="quiet" onPress={() => setWhy(b)}>{t('leave.balance.why')}</Button>
@@ -90,8 +91,30 @@ function NoPolicy({ keyName }: { keyName: string }) {
   return <span className="erp-muted">{server(keyName) ?? t('leave.noPolicy')}</span>;
 }
 
+type Asked = Pick<LeaveRequest, 'id' | 'status' | 'workflowInstanceId' | 'rowVersion'>;
+
+/** A request an approver sent back is a draft again, but still with the approvals: it is finished or withdrawn there, not cancelled (CR-230, D4). */
+export const isSentBack = (r: Pick<LeaveRequest, 'status' | 'workflowInstanceId'>) => r.status === 'draft' && !!r.workflowInstanceId;
+
+/** What an approver sent back about this leave: the request itself, or the person's own wish to cancel it; null when nothing was. */
+function useSentBack(request: Asked): string | null {
+  const cancelling = request.status === 'cancel_requested';
+  const list = useQuery({ queryKey: ['wf', 'my-requests', 'returned'], queryFn: ({ signal }) => leaveApi.sentBack(signal), enabled: cancelling });
+  if (isSentBack(request)) return request.workflowInstanceId;
+  return (cancelling && list.data?.find((x) => x.documentType === 'hrm.leave_cancellation' && x.documentId === request.id)?.id) || null;
+}
+
+/** That it was sent back, and the approver's words. Whoever did not send it reads no words: they are between those two. */
+export function SentBack({ request }: { request: Asked }) {
+  const { t } = useText();
+  const id = useSentBack(request);
+  const detail = useQuery({ queryKey: ['wf', 'my-requests', id], queryFn: ({ signal }) => leaveApi.steps(id as string, signal), enabled: !!id, retry: false });
+  const words = detail.data?.tasks.filter((x) => x.status === 'returned').map((x) => x.comment).filter(Boolean).at(-1);
+  return id ? <Banner tone="warning" title={t('leave.status.returned')}>{words ? <bdi>{words}</bdi> : null}</Banner> : null;
+}
+
 /** The buttons a request offers, from its status (S1.32b): nothing the server would refuse is shown. */
-export function RequestActions({ request, onChanged }: { request: Pick<LeaveRequest, 'id' | 'status' | 'workflowInstanceId' | 'rowVersion'>; onChanged?: () => void }) {
+export function RequestActions({ request, onChanged }: { request: Asked; onChanged?: () => void }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const navigate = useNavigate();
@@ -107,34 +130,37 @@ export function RequestActions({ request, onChanged }: { request: Pick<LeaveRequ
     await queryClient.invalidateQueries({ queryKey: ['wf'] });
     onChanged?.();
   };
+  const back = useSentBack(request);
+  const { status } = request;
+  const cancelBack = status === 'cancel_requested' && !!back;
+  const instance = back ?? request.workflowInstanceId;
   const cancel = useMutation({
     mutationFn: async () => { const fresh = await leaveApi.details(request.id); return leaveApi.cancel(request.id, reason, fresh.rowVersion); },
     onSuccess: async (answer) => { setCancelOpen(false); setReason(''); await done(t(answer.status === 'cancel_requested' ? 'leave.cancel.asked' : 'leave.cancel.done')); },
     onError: (e) => setError(refusal(e)),
   });
   const withdraw = useMutation({
-    mutationFn: () => leaveApi.withdraw(request.workflowInstanceId as string, t('leave.withdraw.reason')),
+    mutationFn: () => leaveApi.withdraw(instance as string, t('leave.withdraw.reason')),
     onSuccess: async () => { await done(t('leave.withdraw.done')); },
     onError: (e) => toast.error(refusal(e)),
   });
-  const { status } = request;
-  const canCancel = (status === 'draft' || status === 'approved') && can('hrm.leave_requests.cancel');
-  const canWithdraw = status === 'submitted' && !!request.workflowInstanceId && can('hrm.leave_requests.update');
+  const canCancel = ((status === 'draft' && !back) || status === 'approved' || cancelBack) && can('hrm.leave_requests.cancel');
+  const canWithdraw = (status === 'submitted' || !!back) && !!instance && can('hrm.leave_requests.update');
   const canChange = status === 'approved' && can('hrm.leave_requests.update');
   const canFinish = status === 'draft' && can('hrm.leave_requests.update');
   return (
     <span className="erp-row erp-wrap">
       {canFinish && <Button variant="quiet" isDisabled={!writable} onPress={() => { void navigate(`/time/leave/apply?draft=${request.id}`); }}>{t('leave.action.finish')}</Button>}
       {canChange && <Button variant="quiet" isDisabled={!writable} onPress={() => { void navigate(`/time/leave/apply?change=${request.id}`); }}>{t('leave.action.change')}</Button>}
-      {canWithdraw && <Button variant="quiet" isDisabled={!writable} isPending={withdraw.isPending} onPress={() => withdraw.mutate()}>{t('leave.action.withdraw')}</Button>}
-      {canCancel && <Button variant="quiet" isDisabled={!writable} onPress={() => { setError(null); setCancelOpen(true); }}>{t('leave.action.cancel')}</Button>}
+      {canWithdraw && <Button variant="quiet" isDisabled={!writable} isPending={withdraw.isPending} onPress={() => withdraw.mutate()}>{t(cancelBack ? 'leave.cancel.keep' : 'leave.action.withdraw')}</Button>}
+      {canCancel && <Button variant="quiet" isDisabled={!writable} onPress={() => { setError(null); setCancelOpen(true); }}>{t(cancelBack ? 'leave.action.cancelAgain' : 'leave.action.cancel')}</Button>}
       {cancelOpen && (
         <Dialog title={t('leave.cancel.title')} isOpen onOpenChange={setCancelOpen}
           actions={(close) => <>
             <Button variant="quiet" onPress={close}>{t('leave.cancel.keep')}</Button>
             <Button variant="danger" isPending={cancel.isPending} isDisabled={reason.trim() === ''} onPress={() => cancel.mutate()}>{t('leave.cancel.confirm')}</Button>
           </>}>
-          <p>{t(status === 'approved' ? 'leave.cancel.approvedBody' : 'leave.cancel.draftBody')}</p>
+          <p>{t(status !== 'draft' ? 'leave.cancel.approvedBody' : 'leave.cancel.draftBody')}</p>
           <TextAreaField label={t('leave.cancel.reason')} isRequired value={reason} onChange={setReason} maxLength={500} />
           {error && <p role="alert" className="erp-field-error">{error}</p>}
         </Dialog>)}
@@ -143,18 +169,16 @@ export function RequestActions({ request, onChanged }: { request: Pick<LeaveRequ
 }
 
 function RequestRow({ request, typeName, token, unit }: { request: LeaveRequest; typeName: string; token: string | null | undefined; unit: string | undefined }) {
-  const { locale, timeZone, numbers } = useLocaleSettings();
-  const lang = locale === 'ur' ? 'ur' : 'en';
   const { t } = useText();
   const qty = useQuantity();
-  const day = (d: string) => formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers);
+  const day = useDay();
   return (
     <tr>
       <td><Link href={`/time/leave/requests/${request.id}`}><bdi>{request.requestNo}</bdi></Link></td>
       <td><TypeLabel name={typeName || t('leave.type.unknown')} token={token} /></td>
       <td><bdi>{request.startDate === request.endDate ? day(request.startDate) : t('leave.period', { from: day(request.startDate), to: day(request.endDate) })}</bdi></td>
       <td>{unit === 'hour' && request.hours !== null ? qty(request.hours, 'hour') : qty(request.days, unit)}</td>
-      <td><LeaveStatus status={request.status} /></td>
+      <td><LeaveStatus status={request.status} sentBack={isSentBack(request)} /></td>
       <td><RequestActions request={request} /></td>
     </tr>
   );

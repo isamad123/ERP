@@ -555,4 +555,50 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty(Codes(await ChecksAsync(o, roster.Id)));
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = version }, Ct)).Status);
     }
+
+    /// <summary>R-3239: nobody plans their own days. A group leaves the planner out and says so, naming oneself is refused in a draft and in a published roster, and another planner does it.</summary>
+    [Fact]
+    public async Task FR_HRM_ATT_07_FR_XM_32_CR_230_nobody_plans_their_own_days_and_another_planner_does_it()
+    {
+        var o = await OrgAsync();
+        var other = (await OrgAsync()).Planner; // the same rights for all companies
+        var shift = await ShiftAsync(o);
+        var mine = await HireAsync(o, userRef: o.Planner);
+        var colleague = await HireAsync(o);
+        var roster = await RosterAsync(o, "2026-07-06", "2026-07-07", name: "July");
+
+        var group = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/assign", new { shiftId = shift.Id, everyone = true }, Ct);
+        Assert.True(group.Status == HttpStatusCode.OK, group.Body);
+        Assert.Equal((1, 2, true), (group.Json.GetProperty("people").GetInt32(), group.Json.GetProperty("created").GetInt32(), group.Json.GetProperty("ownLeftOut").GetBoolean()));
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.roster_lines where employment_id = $1", mine));
+
+        async Task RefusedAsync(Task<Identity.Answer> call)
+        {
+            var answer = await call;
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.roster.own_days"), (answer.Status, answer.Json.GetProperty("title").GetString()));
+        }
+
+        object Day(string type) => new { reason = "Mine", changes = new[] { new { employmentId = mine, workDate = "2026-07-06", dayType = type, shiftId = type == "working" ? shift.Id : (Guid?)null } } };
+        await RefusedAsync(_h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/assign", new { shiftId = shift.Id, employmentIds = new[] { mine, colleague } }, Ct));
+        await RefusedAsync(_h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", Day("working"), Ct));
+
+        // The other planner adds the missing person; the first one publishes days that somebody else planned, and cannot change them afterwards.
+        var added = await _h.PostAsync(other, $"{Rosters}/{roster.Id}/assign", new { shiftId = shift.Id, everyone = true }, Ct);
+        Assert.Equal((2, 2, false), (added.Json.GetProperty("created").GetInt32(), added.Json.GetProperty("kept").GetInt32(), added.Json.GetProperty("ownLeftOut").GetBoolean()));
+        var copy = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/copy-forward", new { name = "Next" }, Ct);
+        Assert.Equal((HttpStatusCode.Created, 2, true), (copy.Status, copy.Json.GetProperty("lines").GetInt32(), copy.Json.GetProperty("ownLeftOut").GetBoolean()));
+        var version = await _h.ScalarAsync<long>("select row_version from hrm.rosters where id = $1", Ct, roster.Id);
+        var published = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = version }, Ct);
+        Assert.True(published.Status == HttpStatusCode.OK, published.Body);
+        await RefusedAsync(_h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", Day("weekly_off"), Ct));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(other, $"{Rosters}/{roster.Id}/days", Day("weekly_off"), Ct)).Status);
+
+        // A draft that still holds days of the planner's own hand (made before the rule) is published by somebody else.
+        var old = await RosterAsync(o, "2026-08-03", "2026-08-04", name: "August");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(other, $"{Rosters}/{old.Id}/assign", new { shiftId = shift.Id, employmentIds = new[] { mine } }, Ct)).Status);
+        await _h.ExecAsync("update hrm.roster_lines set updated_by = $2 where roster_id = $1", Ct, old.Id, o.Planner);
+        version = await _h.ScalarAsync<long>("select row_version from hrm.rosters where id = $1", Ct, old.Id);
+        await RefusedAsync(_h.PostAsync(o.Planner, $"{Rosters}/{old.Id}/publish", new { rowVersion = version }, Ct));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(other, $"{Rosters}/{old.Id}/publish", new { rowVersion = version }, Ct)).Status);
+    }
 }

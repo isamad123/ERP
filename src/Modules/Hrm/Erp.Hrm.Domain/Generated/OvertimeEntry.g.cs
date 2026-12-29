@@ -60,6 +60,9 @@ public sealed partial class OvertimeEntry : global::Erp.BuildingBlocks.Domain.En
     /// <summary>comp_off_minutes: minutes converted to compensatory off: what the comp-off leave type can earn in its unit; the rest of the approved minutes is paid (S1.29b review)</summary>
     public int? CompOffMinutes { get; set; }
 
+    /// <summary>allowed_minutes: the most minutes the person deciding the overtime allows, set before approving (G10, FR-HRM-ATT-12); null allows what was asked or worked</summary>
+    public int? AllowedMinutes { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

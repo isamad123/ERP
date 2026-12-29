@@ -53,12 +53,13 @@ internal sealed class MyLeaveService(
         var types = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == e.CompanyId && !t.IsDeleted).OrderBy(t => t.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
         var everUsed = (await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.EmploymentId == e.Id).Select(x => x.LeaveTypeId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
         var policy = await policies.AtAsync(e.Id, today, cancellationToken).ConfigureAwait(false);
+        var gender = await db.Set<Person>().AsNoTracking().Where(p => p.Id == e.PersonId).Select(p => p.Gender).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var canSeeRequests = await permissions.HasPermissionAsync(LeavePermissions.RequestsRead, cancellationToken).ConfigureAwait(false);
 
         var balances = new List<object>();
         foreach (var type in types)
         {
-            if (!type.IsActive && !everUsed.Contains(type.Id))
+            if (!everUsed.Contains(type.Id) && (!type.IsActive || policy?.IsFor(type.Code, gender) == false))
             {
                 continue;
             }
@@ -82,6 +83,8 @@ internal sealed class MyLeaveService(
             }
 
             var match = rules is null ? null : policy!.Resolution.Policy;
+            var balance = made.Sum(l => l.Quantity);
+            var ahead = LeaveAhead.Of(lines.Select(l => (l.Date, l.Kind, l.Quantity)), today);
             balances.Add(new
             {
                 leaveTypeId = type.Id,
@@ -94,7 +97,9 @@ internal sealed class MyLeaveService(
                 leaveYear = year.Year,
                 yearStart = year.Start,
                 yearEnd = year.End,
-                balance = made.Sum(l => l.Quantity),
+                balance,
+                approvedAhead = ahead,
+                afterApproved = balance - ahead,
                 pending = canSeeRequests ? pending : (decimal?)null,
                 pendingRequests = canSeeRequests ? waiting : (int?)null,
                 negativeLimit = rules?.NegativeAllowance ?? 0m,
@@ -190,7 +195,7 @@ internal sealed class MyLeaveService(
             files = x.r.FileIds.Length,
             modifiesRequestId = x.r.ModifiesRequestId,
             workflowInstanceId = x.r.WorkflowInstanceId,
-            actions = MyLeaveRules.Actions(x.r.Status, x.r.StartDate, today),
+            actions = MyLeaveRules.Actions(x.r.Status, x.r.StartDate, today, x.r.WorkflowInstanceId is not null),
             updatedAt = x.r.UpdatedAt,
             rowVersion = x.r.RowVersion,
         }).ToList();

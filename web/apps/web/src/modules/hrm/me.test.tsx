@@ -177,7 +177,7 @@ describe('FR-HRM-SSP-12 service requests', () => {
 });
 
 describe('FR-HRM-SSP-07 out of office', () => {
-  const delegation = (o: Record<string, unknown> = {}) => ({ id: 'd1', fromUserId: 'u1', toUserId: 'u2', from: '2026-12-01', to: '2026-12-10', validFrom: '2026-11-30T19:00:00Z', validTo: '2026-12-10T19:00:00Z', documentTypes: [], companyIds: [], reason: 'Leave', status: 'active', inForce: true, rowVersion: 1, ...o });
+  const delegation = (o: Record<string, unknown> = {}) => ({ id: 'd1', fromUserId: 'u1', toUserId: 'u2', toUserName: 'Sara Ahmed', from: '2026-12-01', to: '2026-12-10', validFrom: '2026-11-30T19:00:00Z', validTo: '2026-12-10T19:00:00Z', documentTypes: [], companyIds: [], reason: 'Leave', status: 'active', inForce: true, rowVersion: 1, ...o });
   const serveDelegations = (given: unknown[], received: unknown[] = []) => serve((method, url) => {
     if (url.includes('/api/iam/people-lookup')) return json([{ id: 'u2', displayName: 'Sara Ahmed', username: 'sara' }]);
     if (url.includes('/api/iam/me/delegations') && method === 'GET') return json({ given, received });
@@ -186,7 +186,7 @@ describe('FR-HRM-SSP-07 out of office', () => {
   const PERMS = ['iam.delegations.read', 'iam.delegations.create', 'iam.delegations.update'];
 
   it('lists what I handed over and what was handed to me, with the state of each', async () => {
-    serveDelegations([delegation()], [delegation({ id: 'd2', fromUserId: 'u2', toUserId: 'u1', status: 'revoked', inForce: false })]);
+    serveDelegations([delegation()], [delegation({ id: 'd2', fromUserId: 'u2', fromUserName: 'Sara Ahmed', toUserId: 'u1', toUserName: 'Me Myself', status: 'revoked', inForce: false })]);
     show(<MyDelegationScreen />, shell(PERMS));
     const given = await screen.findByRole('region', { name: 'I handed over' });
     expect(await within(given).findByText('Sara Ahmed')).toBeTruthy();

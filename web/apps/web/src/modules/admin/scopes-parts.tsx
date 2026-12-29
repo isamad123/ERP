@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { access, type AccessAnswer, type DataScopeRecord, type ScopeKind } from '../../api/access';
-import { requestJson } from '../../api/client';
 import type { Names } from '../../api/workflow';
+import { everyRow } from '../../api/every-page';
 
 export const SCOPES_PATH = '/admin/data-scopes';
 export const scopesKey = ['iam', 'data-scopes'] as const;
@@ -18,7 +18,7 @@ export interface OrgItem { id: string; code: string; nameI18n: Names }
 export function useOrgItems(kind: 'branches' | 'org-units', enabled: boolean) {
   return useQuery({
     queryKey: ['org', kind, 'options'],
-    queryFn: async () => (await requestJson<{ items: OrgItem[] }>('GET', `/api/org/${kind}?limit=200`)).items,
+    queryFn: () => everyRow<OrgItem>(`/api/org/${kind}`),
     enabled,
     staleTime: 60_000,
   });

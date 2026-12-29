@@ -49,7 +49,7 @@ public sealed partial class PlainFigureTests
         // Leave in days and hours, and the time the attendance engine works with
         ["LeaveCalendarService.cs"] = Listed, ["LeaveEntitlements.cs"] = Listed, ["LeaveLedgerService.cs"] = Listed, ["LeaveRecomputeService.cs"] = Listed, ["LeaveRequestPlanner.cs"] = Listed,
         ["LeaveRequestService.cs"] = Listed, ["LeaveTransfers.cs"] = Listed, ["MyLeaveService.cs"] = Listed,
-        ["EntitlementPlanner.cs"] = Works, ["LeaveFeeds.cs"] = Works, ["LeaveLedgerStore.cs"] = Works, ["LeavePenaltyUsage.cs"] = Works, ["LeaveRequestHandlers.cs"] = Works, ["LeaveRequestStore.cs"] = Works,
+        ["EntitlementPlanner.cs"] = Works, ["LeaveExpiries.cs"] = Works, ["LeaveFeeds.cs"] = Works, ["LeaveLedgerStore.cs"] = Works, ["LeavePenaltyUsage.cs"] = Works, ["LeaveRequestHandlers.cs"] = Works, ["LeaveRequestStore.cs"] = Works,
         ["LeaveRestrictionChecker.cs"] = Works, ["LeaveYearEnd.cs"] = Works,
         ["LeaveLiabilityCalculator.cs"] = Asks,
         ["AttendanceConsequenceHandlers.cs"] = Works, ["AttendanceConsequences.cs"] = Works, ["AttendanceEngineReaders.cs"] = Works, ["AttendanceAdjustments.cs"] = Listed,
