@@ -22,6 +22,7 @@
   "errors.hrm.attendance.qr_expired": "اس کیو آر کوڈ کی مدت ختم ہو گئی۔ جو کوڈ اب دکھایا جا رہا ہے اسے اسکین کریں۔",
   "errors.hrm.attendance.qr_invalid": "یہ کیو آر کوڈ درست نہیں۔ گیٹ پر دکھایا گیا کوڈ دوبارہ اسکین کریں۔",
   "errors.hrm.attendance.qr_other_company": "یہ کیو آر کوڈ ایسی کمپنی کا ہے جس میں آپ ملازم نہیں۔",
+  "errors.hrm.attendance.own_entry": "یہ آپ کی اپنی حاضری ہے۔ خود حاضری لگائیں، یا درستی کی درخواست دیں جسے کوئی اور منظور کرے۔",
   "errors.hrm.attendance.source_not_allowed": "یہاں صرف ایچ آر اندراج اور درآمد شامل ہو سکتے ہیں۔ ویب، کیو آر، کیوسک اور آلے کے اندراجات کے اپنے راستے ہیں۔",
   "errors.hrm.attendance.source_unknown": "اندراج کا یہ ذریعہ معلوم نہیں۔",
   "errors.hrm.attendance.supersedes_unknown": "جس اندراج کی یہ تصحیح ہے وہ اسی ملازمت کے لیے نہیں ملا۔",

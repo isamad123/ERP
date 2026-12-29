@@ -8,6 +8,8 @@ namespace Erp.Hrm.Application.Leave;
 /// signed-in employee's own leave in the leave type's company; with one, HR applies for that employee (their scope decides; the acting user is
 /// recorded, GHR-09). Parts default to <c>full</c> and the end to the start. <see cref="Hours"/> only for a type counted in hours.
 /// <see cref="Submit"/> (default true) sends it for approval at once; false keeps a draft, for instance to attach a document first.
+/// A preview names in <see cref="ModifiesRequestId"/> the approved leave it would change, or in <see cref="RequestId"/> the saved draft it is about (CR-230, D2): the
+/// days that leave holds itself are then no obstacle, exactly as when it is saved. Every other call has the request in its address and does not read them.
 /// </summary>
 public sealed record LeaveRequestInput(
     Guid? EmploymentId,
@@ -20,7 +22,9 @@ public sealed record LeaveRequestInput(
     string? Reason,
     bool? Submit = null,
     JsonElement? Custom = null,
-    long? RowVersion = null);
+    long? RowVersion = null,
+    Guid? ModifiesRequestId = null,
+    Guid? RequestId = null);
 
 /// <summary>Submit a draft (or a request returned for correction) with the row version read.</summary>
 public sealed record LeaveSubmitInput(long? RowVersion);
@@ -70,6 +74,28 @@ public interface ILeaveYearEndService
 
     /// <summary>Rolls back a preview: nothing was posted, nothing is.</summary>
     Task<PeopleResult> RollbackAsync(Guid runId, LeaveYearEndDecision decision, CancellationToken cancellationToken);
+}
+
+/// <summary>The preview of a leave year-end HR asks for (CR-230, R-3231): one company and its leave year.</summary>
+public sealed record LeaveYearEndPrepare(Guid? CompanyId, int? LeaveYear);
+
+/// <summary>What is due by the leave policy, posted now for one company (CR-230, R-3231): <c>grants</c> (grants and accruals) or <c>expiry</c> (leave past its date).</summary>
+public sealed record LeavePostingsStart(Guid? CompanyId, string? Kind);
+
+/// <summary>The leave jobs HR starts for one company with its own leave rights, and where a started one stands (CR-230, R-3231; FR-HRM-LVE-11).</summary>
+public interface ILeaveRunService
+{
+    /// <summary>Starts the preview of a year-end; no balance changes.</summary>
+    Task<PeopleResult> PrepareYearEndAsync(LeaveYearEndPrepare input, CancellationToken cancellationToken);
+
+    /// <summary>Starts the grants and accruals, or the expiry, that are due; each is posted once, however often it is started.</summary>
+    Task<PeopleResult> PostDueAsync(LeavePostingsStart input, CancellationToken cancellationToken);
+
+    /// <summary>Where a started preview stands.</summary>
+    Task<PeopleResult> PreparationAsync(Guid jobRunId, CancellationToken cancellationToken);
+
+    /// <summary>Where started postings stand.</summary>
+    Task<PeopleResult> PostingsAsync(Guid jobRunId, CancellationToken cancellationToken);
 }
 
 /// <summary>Which leave type of the new company receives the balance of a type of the old one (FR-XM-30).</summary>

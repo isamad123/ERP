@@ -340,6 +340,37 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>
+    /// CR-230, R-3234: a leaving recorded late. The nightly job had let 10 days lapse after the last day; the settlement pays 8 of them (TEST ONLY: 2,000 a day), so the lapse is taken back and the leave year ends
+    /// at what was never paid, never below zero. A lapse from before the last day stays.
+    /// </summary>
+    [Fact]
+    public async Task FR_HRM_PAY_26_FR_HRM_LVE_04_CR_230_days_that_lapsed_after_the_last_day_and_are_paid_by_the_settlement_leave_the_account_once()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(true);
+        var type = await PayableLeaveAsync(r, new { cap = 8, rateBasis = "basic" }, null);
+        var year = r.Today.Year - 1;
+        var leaver = (await r.HireAsync(new DateOnly(year - 1, 1, 1), 60_000m)).Employment;
+        await LeaveEntryAsync(r, leaver, type, 3m, new DateOnly(year, 5, 1), new DateOnly(year, 6, 30));
+        await LeaveEntryAsync(r, leaver, type, 10m, new DateOnly(year, 6, 1), new DateOnly(year, 8, 15), "grant");
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await jobs.QueueAsync("hrm.leave_expiry", ct: Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        Assert.Equal(0m, await BalanceAsync());
+        var id = await r.OpenAsync(await r.SeparationAsync(leaver, "retirement", new DateOnly(year, 7, 1), 0, new DateOnly(year, 7, 31), completed: true));
+        Assert.Equal(16_000m, SettlementRig.Line(await r.CalculateAsync(id), "leave_encashment").GetProperty("amount").GetDecimal());
+        await SettledAsync(r, id);
+        Assert.Equal(2m, await BalanceAsync()); // 13 in, 3 lapsed before the last day, 8 paid
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.leave_ledger where employment_id = $1 and reverses_entry_id is not null", Ct, leaver));
+
+        Task<decimal> BalanceAsync() => _h.ScalarAsync<decimal>("select sum(quantity) from hrm.leave_ledger where employment_id = $1 and leave_year = $2", Ct, leaver, year);
+    }
+
+    /// <summary>
     /// Re-check of S1.83b, M3 (R-2147): somebody leaves on 10 January with 15 days of the old leave year. TEST ONLY: up to 8 days paid out at 2,000 a day, up to 5 carried over. With the year end confirmed first the
     /// 5 carried days are 10,000 (the 8 are paid by payroll, 2 lapse). Settled before it, the line waits and names the year end: nothing can be sent, nothing is released, the old year's days stay owed; after the
     /// year end it pays the same 10,000.
@@ -497,9 +528,9 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         return type.Json.GetProperty("id").GetGuid();
     }
 
-    private async Task LeaveEntryAsync(SettlementRig r, Guid employment, Guid type, decimal days, DateOnly date)
+    private async Task LeaveEntryAsync(SettlementRig r, Guid employment, Guid type, decimal days, DateOnly date, DateOnly? expires = null, string kind = "opening")
     {
-        var entry = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{employment}/leave-ledger", new { leaveTypeId = type, kind = "opening", quantity = days, entryDate = Iso(date), reason = "TEST taken over" }, Ct);
+        var entry = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{employment}/leave-ledger", new { leaveTypeId = type, kind, quantity = days, entryDate = Iso(date), expiresOn = expires is { } e ? Iso(e) : null, reason = "TEST taken over" }, Ct);
         Assert.True(entry.Status == HttpStatusCode.Created, entry.Body);
     }
 

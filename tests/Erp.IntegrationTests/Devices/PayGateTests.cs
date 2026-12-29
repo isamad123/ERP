@@ -159,7 +159,7 @@ public sealed partial class PayGateTests
         ["Punches, corrections, duty, overtime in minutes, waivers, notices, trails and optional holidays."] =
         [
             "POST /api/hrm/attendance/duty-requests", "POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit", "POST /api/hrm/attendance/location-notice/acknowledge",
-            "POST /api/hrm/attendance/mobile-punches", "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim", "POST /api/hrm/attendance/overtime-requests",
+            "POST /api/hrm/attendance/mobile-punches", "POST /api/hrm/attendance/overtime-entries/{id:guid}/allow", "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim", "POST /api/hrm/attendance/overtime-requests",
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver", "POST /api/hrm/attendance/punch", "POST /api/hrm/attendance/qr-punch",
             "POST /api/hrm/attendance/regularization-requests", "POST /api/hrm/trails/my/decision", "POST /api/hrm/trails/points",
             "PUT /api/hrm/employments/{id:guid}/optional-holidays",

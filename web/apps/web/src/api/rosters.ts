@@ -18,14 +18,14 @@ export interface HijriDate { year: number; month: number; day: number }
 export interface HolidayRow { id: string; calendarId: string; date: string; name: Record<string, string>; kind: string; isTentative: boolean; isOptional: boolean; hijri: HijriDate | null }
 export interface HolidayList { companyId: string; calendarId: string | null; year: number; hijriOffsetDays: number; holidays: HolidayRow[] }
 export interface ChoiceRow { holiday: HolidayRow; chosen: boolean; open: boolean }
-export interface EmploymentHolidays { employmentId: string; calendarId: string | null; year: number; hijriOffsetDays: number; optionalLimit: number; optionalChosen: number; cutoffDays: number; holidays: ChoiceRow[] }
+export interface EmploymentHolidays { employmentId: string; calendarId: string | null; year: number; hijriOffsetDays: number; optionalLimit: number; optionalChosen: number; cutoffDays: number; mayChoose?: boolean; holidays: ChoiceRow[] }
 
 export const rosterApi = {
   create: (body: { companyId: string; name: string; orgUnitId?: string | null; periodStart: string; periodEnd: string }) => requestJson<{ id: string; rowVersion: number }>('POST', '/api/hrm/rosters', { body }),
   read: (id: string) => requestJson<Roster>('GET', `/api/hrm/rosters/${enc(id)}`),
   change: (id: string, body: RosterChange & { rowVersion: number }) => requestJson<unknown>('PUT', `/api/hrm/rosters/${enc(id)}`, { body }),
-  assign: (id: string, body: RosterAssign) => requestJson<{ people: number; created: number; kept: number }>('POST', `/api/hrm/rosters/${id}/assign`, { body }),
-  copyForward: (id: string, body: { name?: string; periodStart?: string }) => requestJson<{ id: string }>('POST', `/api/hrm/rosters/${id}/copy-forward`, { body }),
+  assign: (id: string, body: RosterAssign) => requestJson<{ people: number; created: number; kept: number; ownLeftOut?: boolean }>('POST', `/api/hrm/rosters/${id}/assign`, { body }),
+  copyForward: (id: string, body: { name?: string; periodStart?: string }) => requestJson<{ id: string; ownLeftOut?: boolean }>('POST', `/api/hrm/rosters/${id}/copy-forward`, { body }),
   changeDays: (id: string, body: { changes: DayChange[]; reason?: string }) => requestJson<{ changed: number }>('PUT', `/api/hrm/rosters/${id}/days`, { body }),
   removeDay: (id: string, employmentId: string, workDate: string) => requestJson<unknown>('PUT', `/api/hrm/rosters/${id}/days`, { body: { changes: [{ employmentId, workDate, remove: true }] } }),
   checks: (id: string, signal?: AbortSignal) => requestJson<RosterChecks>('GET', `/api/hrm/rosters/${id}/checks`, { signal }),

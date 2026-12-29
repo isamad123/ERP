@@ -117,6 +117,17 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (endpoint.Pattern is "/api/hrm/leave-year-end-runs/preparations/{id:guid}" or "/api/hrm/leave-postings/{id:guid}")
+        {
+            // CR-230: A starts the work for its own company (it waits in A's job queue; no worker runs here) and follows it; the other customer's calls name A's run.
+            var yearEnd = endpoint.Pattern.Contains("preparations", StringComparison.Ordinal);
+            var asked = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, yearEnd ? "/api/hrm/leave-year-end-runs/prepare" : "/api/hrm/leave-postings",
+                yearEnd ? Json(new { companyId = a.Org.Company, leaveYear = 2024 }) : Json(new { companyId = a.Org.Company, kind = "expiry" }), hints: false, ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var run = JsonDocument.Parse(asked.Body).RootElement.GetProperty("jobRunId").GetGuid();
+            markers.Add(run.ToString());
+            path = (yearEnd ? "/api/hrm/leave-year-end-runs/preparations/" : "/api/hrm/leave-postings/") + run;
+        }
         else if (endpoint.Pattern == "/api/hrm/pay-results/{id:guid}/trace")
         {
             // S1.35b: a result of A's run with its trace, written as the engine writes them (no worker runs here); the trace's id is A's result.
@@ -3183,6 +3194,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/leave/reports/{code}" => ($"/api/hrm/leave/reports/balance_summary?companyId={m.Org.Company}&leaveYear=2025", null),
             "POST /api/hrm/leave-year-end-runs/{id:guid}/confirm" => ($"/api/hrm/leave-year-end-runs/{m.YearEndRun}/confirm", Json(new { reason = "Probe confirm" })),
             "POST /api/hrm/leave-year-end-runs/{id:guid}/rollback" => ($"/api/hrm/leave-year-end-runs/{m.YearEndRun}/rollback", Json(new { reason = "Probe roll back" })),
+            "POST /api/hrm/leave-year-end-runs/prepare" => ("/api/hrm/leave-year-end-runs/prepare", Json(new { companyId = m.Org.Company, leaveYear = 2024 })), // CR-230
+            "GET /api/hrm/leave-year-end-runs/preparations/{id:guid}" => ("/api/hrm/leave-year-end-runs/preparations/", null), // the run is started in RunAsync
+            "POST /api/hrm/leave-postings" => ("/api/hrm/leave-postings", Json(new { companyId = m.Org.Company, kind = "expiry" })),
+            "GET /api/hrm/leave-postings/{id:guid}" => ("/api/hrm/leave-postings/", null),
             "GET /api/hrm/employments/{id:guid}/leave-transfer" => ($"/api/hrm/employments/{m.Mover}/leave-transfer", null),
             "POST /api/hrm/employments/{id:guid}/leave-transfer" => ($"/api/hrm/employments/{m.Mover}/leave-transfer", Json(new { maps = new[] { new { fromLeaveTypeId = m.LeaveType, toLeaveTypeId = m.ToLeaveType } } })),
             "POST /api/hrm/employments/{id:guid}/attendance-days/process" => ($"/api/hrm/employments/{m.Employment}/attendance-days/process", Json(new { from = "2024-06-03", to = "2024-06-04" })),

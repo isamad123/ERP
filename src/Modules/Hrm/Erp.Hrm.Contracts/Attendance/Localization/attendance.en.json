@@ -22,6 +22,7 @@
   "errors.hrm.attendance.qr_expired": "This QR code has expired. Scan the code that is shown now.",
   "errors.hrm.attendance.qr_invalid": "This QR code is not valid. Scan the code shown at the gate again.",
   "errors.hrm.attendance.qr_other_company": "This QR code belongs to a company you are not employed by.",
+  "errors.hrm.attendance.own_entry": "This is your own attendance. Punch yourself, or ask for a correction that somebody else approves.",
   "errors.hrm.attendance.source_not_allowed": "Only HR entries and imports can be added here. Web, QR, kiosk and device punches have their own ways in.",
   "errors.hrm.attendance.source_unknown": "This source of punch is not known.",
   "errors.hrm.attendance.supersedes_unknown": "The punch this one corrects was not found for the same employment.",

@@ -152,7 +152,8 @@ public sealed partial class PayGateTests
         ["Leave in days and hours: requests, balances, the calendar and its reports; its value in money (leave/liability) asks the gate."] =
         [
             "POST /api/hrm/leave-ledger/{id:guid}/reverse", "POST /api/hrm/leave-types", "PUT /api/hrm/leave-types/{id:guid}", "POST /api/hrm/leave-year-end-runs/{id:guid}/confirm",
-            "POST /api/hrm/leave-year-end-runs/{id:guid}/rollback", "GET /api/hrm/leave/reports", "GET /api/hrm/leave/reports/{code}",
+            "POST /api/hrm/leave-year-end-runs/{id:guid}/rollback", "POST /api/hrm/leave-year-end-runs/prepare", "GET /api/hrm/leave-year-end-runs/preparations/{id:guid}",
+            "POST /api/hrm/leave-postings", "GET /api/hrm/leave-postings/{id:guid}", "GET /api/hrm/leave/reports", "GET /api/hrm/leave/reports/{code}",
         ],
         ["The person's record and its catalogues: names, contacts, job, dates, papers by title; identity numbers and accounts are masked, and the full number asks its own gate."] =
         [

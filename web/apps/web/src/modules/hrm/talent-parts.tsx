@@ -67,11 +67,11 @@ export type PickFrom = 'employees' | 'team' | 'colleagues';
  * A person lookup. `team` searches the caller's team and falls back to the employee list when the team portal is not theirs; `colleagues` searches the staff directory and falls back the same way when
  * the directory is closed to them. The chosen option's id is the employment.
  */
-export function PersonPicker({ label, from, value, onChange, error, isRequired }: { label: string; from: PickFrom; value: Option | null; onChange: (option: Option | null) => void; error?: string | null; isRequired?: boolean }) {
+export function PersonPicker({ label, help, from, companyId, value, onChange, error, isRequired, isDisabled }: { label: string; help?: string; from: PickFrom; companyId?: string; value: Option | null; onChange: (option: Option | null) => void; error?: string | null; isRequired?: boolean; isDisabled?: boolean }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     const term = text.trim();
     if (term.length < 2) return [];
-    const employees = async () => (await employeesApi.list({ search: term, limit: 15 }, signal)).items
+    const employees = async () => (await employeesApi.list({ search: term, limit: 15, ...(companyId ? { companyId } : {}) }, signal)).items
       .map((r) => ({ id: r.id, label: personName(r) || r.employeeNo, detail: r.employeeNo }));
     try {
       if (from === 'team') return (await teamApi.members({ search: term, pageSize: 15 }, signal)).items.map((m) => ({ id: m.employmentId, label: m.name ?? m.employeeNo, detail: m.employeeNo }));
@@ -84,6 +84,6 @@ export function PersonPicker({ label, from, value, onChange, error, isRequired }
       if (from !== 'employees' && problem instanceof ApiProblem && (problem.status === 403 || problem.status === 404)) return employees();
       throw problem;
     }
-  }, [from]);
-  return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(isRequired ? { isRequired } : {})} />;
+  }, [from, companyId]);
+  return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(isRequired ? { isRequired } : {})} {...(help ? { help } : {})} {...(isDisabled ? { isDisabled } : {})} />;
 }
