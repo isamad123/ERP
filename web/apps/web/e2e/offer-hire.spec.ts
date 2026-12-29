@@ -186,7 +186,8 @@ test('FR-HRM-REC-02 FR-HRM-REC-10 HR writes the text, the recruiter makes the ad
   await dialog.getByRole('button', { name: 'Save questions' }).click();
   await dialog.getByRole('button', { name: 'Publish' }).click();
   await expect(dialog.getByText('Published · 0 applications')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Close panel' }).click(); // the button that was pressed is gone, so for a moment no key reaches the panel
+  await expect(dialog).toBeHidden();
 
   await page.getByRole('tab', { name: 'Offers' }).click();
   await page.getByRole('button', { name: 'New offer' }).click();

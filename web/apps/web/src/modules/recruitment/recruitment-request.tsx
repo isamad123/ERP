@@ -7,6 +7,7 @@ import { grades as gradeApi } from '@erp/generated/api/hrm';
 import { locations as locationApi } from '@erp/generated/api/org';
 import { Banner, Button, DateField, Dialog, SelectField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
+import { everyPage } from '../../api/every-page';
 import { ApiProblem } from '../../api/client';
 import { recruitmentApi, type Requisition, type RequisitionWrite } from '../../api/recruitment';
 import { useShell } from '../../shell/context';
@@ -46,8 +47,8 @@ function RequestForm({ companyId, row, onClose, onSaved }: { companyId: string; 
   const choices = useChoices();
   const mayGrades = can('hrm.grades.read', companyId);
   const mayPlaces = can('org.locations.read', companyId);
-  const grades = useQuery({ queryKey: ['hrm', 'pick', 'grades', companyId], enabled: mayGrades, queryFn: async () => (await gradeApi.list({ companyId, limit: 200, sort: 'code' })).items.filter((g) => g.isActive) });
-  const places = useQuery({ queryKey: ['hrm', 'pick', 'locations', companyId], enabled: mayPlaces, queryFn: async () => (await locationApi.list({ companyId, isActive: true, limit: 200, sort: 'code' })).items });
+  const grades = useQuery({ queryKey: ['hrm', 'pick', 'grades', companyId], enabled: mayGrades, queryFn: async () => (await everyPage((page) => gradeApi.list({ companyId, sort: 'code', ...page }))).filter((g) => g.isActive) });
+  const places = useQuery({ queryKey: ['hrm', 'pick', 'locations', companyId], enabled: mayPlaces, queryFn: () => everyPage((page) => locationApi.list({ companyId, isActive: true, sort: 'code', ...page })) });
   const named = (rows: { id: string; code: string; nameI18n: Record<string, string> }[] | undefined, id: string, shown: Record<string, string> | null | undefined): Option[] => {
     const list = (rows ?? []).map((x) => ({ id: x.id, label: nameOf(x.nameI18n, lang, x.code), detail: x.code }));
     return [{ id: NONE, label: t('rec.req.none') }, ...(id && !list.some((x) => x.id === id) ? [{ id, label: nameOf(shown, lang, t('rec.req.current')) }] : []), ...list];
