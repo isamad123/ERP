@@ -3,6 +3,7 @@ using System.Text;
 using Erp.CodeGen.Emit;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Kernel.Infrastructure.ControlPlane;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Npgsql;
 
 namespace Erp.IntegrationTests.Tenancy.Isolation;
