@@ -33,7 +33,11 @@ export interface TaskDetail {
   acknowledgedAt: string | null; startedAt: string | null; submittedAt: string | null; completedAt: string | null; closedAt: string | null; blockedReason: string | null; reassignFlaggedAt: string | null;
   assignees: TaskAssigneeRef[]; formerAssignees: { employmentId: string; employeeNo: string; endedAt: string | null }[]; checkpoints: Checkpoint[]; instances?: { id: string; taskNo: string; status: string; dueAt: string | null }[];
   locationEvents: string[]; rowVersion: number;
+  projectRef?: string | null; activityCode?: string | null; custom?: Record<string, unknown>;
+  orgUnit?: Named | null; location?: Named | null; activity?: { code: string; name: Label } | null; dependencies?: { id: string; taskNo: string; status: string; title: string | null; readable: boolean }[];
 }
+export type Label = Record<string, string>
+export interface Named { code: string; name: Record<string, string> }
 export interface HistoryRow {
   id: string; kind: string; actorUserId: string | null; capturedAt: string; receivedAt: string; fromStatus: string | null; toStatus: string | null; reason: string | null; comment: string | null; visibility: string;
   workMinutes: number | null; details: Record<string, unknown> | null; fromPhone: boolean;
@@ -56,10 +60,19 @@ export interface AssignmentCheck { people: { employmentId: string; employeeNo: s
 export interface TaskWriteBody {
   companyId?: string; typeCode?: string; templateCode?: string; title?: string; description?: string; instructions?: string; deliverables?: string; priority?: string; startDate?: string; dueAt?: string;
   expectedMinutes?: number; orgUnitId?: string; locationId?: string; reviewerRule?: string; reviewerEmploymentId?: string; completionMode?: string; checkpoints?: { title: string; required: boolean; evidenceKinds: string[] }[];
-  checkpointsOrdered?: boolean; assignedLocation?: { siteId?: string; latitude?: number; longitude?: number; radiusM?: number }; dependsOn?: string[]; blockStart?: boolean; rowVersion?: number;
+  checkpointsOrdered?: boolean; assignedLocation?: { siteId?: string; latitude?: number; longitude?: number; radiusM?: number }; dependsOn?: string[]; blockStart?: boolean; rowVersion?: number; activityCode?: string; projectRef?: string; custom?: Record<string, unknown>;
 }
 export interface AssigneeWrite { kind: 'employee' | 'team' | 'department'; id: string }
 export interface LocationReport { status: 'ok' | 'unavailable' | 'services_disabled'; latitude?: number; longitude?: number; accuracyM?: number; mockLocation?: boolean; reason?: string }
+
+export interface RecurrenceWriteBody {
+  companyId?: string; templateCode: string; assignees: AssigneeWrite[]; frequency: string; weekdays: number[]; monthDay?: number; startsOn: string; endsOn?: string; dueAfterDays: number; dueTime: string;
+  reviewerRule: string; assignedSiteId?: string; custom?: Record<string, unknown>; rowVersion?: number;
+}
+export interface Recurrence extends Required<Pick<RecurrenceWriteBody, 'templateCode' | 'assignees' | 'frequency' | 'weekdays' | 'startsOn' | 'dueAfterDays' | 'dueTime' | 'reviewerRule'>> {
+  id: string; companyId: string; monthDay: number | null; endsOn: string | null; assignedSiteId: string | null; custom: Record<string, unknown>; status: 'active' | 'stopped'; nextOn: string | null; lastOccurrenceOn: string | null;
+  lastError: string | null; mine: boolean; rowVersion: number;
+}
 
 export interface TaskType {
   id: string; companyId: string; code: string; versionNo: number; name: Record<string, string>; description: string | null; locationPolicy: LocationPolicy; evidenceRules: EvidenceRules;
@@ -124,6 +137,10 @@ export const tasksApi = {
   submit: (id: string, body: { summary?: string; workMinutes?: number; fileIds: string[]; signatureFileId?: string; recipientName?: string; location?: LocationReport; rowVersion: number }) => post<TaskDetail>(`/api/hrm/tasks/${id}/submit`, body),
   cannotPerform: (id: string, body: { blocker: string; comment?: string }) => post<TaskDetail>(`/api/hrm/tasks/${id}/cannot-perform`, body),
   blockers: async (signal?: AbortSignal) => (await requestJson<{ items: { code: string; label: { en?: string | null; ur?: string | null } }[] }>('GET', '/api/hrm/task-blockers', { signal })).items,
+  activities: async (signal?: AbortSignal) => (await requestJson<{ items: { code: string; label: Label }[] }>('GET', '/api/hrm/task-activities', { signal })).items,
+  repeats: async (companyId: string, signal?: AbortSignal) => (await requestJson<{ items: Recurrence[] }>('GET', '/api/hrm/task-recurrences' + query({ companyId }), { signal })).items,
+  saveRepeat: (id: string | null, body: RecurrenceWriteBody) => requestJson<Recurrence>(id ? 'PUT' : 'POST', id ? `/api/hrm/task-recurrences/${id}` : '/api/hrm/task-recurrences', { body }),
+  stopRepeat: (id: string, rowVersion: number) => post<Recurrence>(`/api/hrm/task-recurrences/${id}/stop`, { rowVersion }),
   myActivity: (from?: string, to?: string, signal?: AbortSignal) => requestJson<ActivityAnswer>('GET', '/api/hrm/my/task-activity' + query({ from, to }), { signal }),
   activityOf: (employmentId: string, from?: string, to?: string, signal?: AbortSignal) => requestJson<ActivityAnswer>('GET', `/api/hrm/employments/${employmentId}/task-activity` + query({ from, to }), { signal }),
   map: (filter: MapFilter, signal?: AbortSignal) => requestJson<MapAggregate | MapPoints>('GET', '/api/hrm/task-map' + query(filter as Record<string, string | boolean>), { signal }),

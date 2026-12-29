@@ -26,6 +26,7 @@ public static class TaskServices
         services.TryAddScoped<ITaskInsight>(sp => (TaskService)sp.GetRequiredService<ITaskService>());
         services.TryAddScoped<IFieldDutyService, FieldDutyService>();
         services.TryAddScoped<ITaskReportService, Reports.TaskReportService>(); // S1.67b item 14
+        services.TryAddScoped<ITaskRecurrenceService, TaskRecurrenceService>(); // G11, FR-HRM-TFA-08
         foreach (var code in TaskReportCodes.All)
         {
             services.AddScoped<Erp.Kernel.Contracts.Itg.IExportRowReader>(sp => new Reports.TaskReportExportReader(sp, code));
@@ -46,6 +47,8 @@ public static class TaskServices
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, TaskAutoCloseJob>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, TaskReminderJob>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, TaskEvidencePurgeJob>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, TaskRecurrenceJob>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, TaskRecurrenceRunJob>());
         return services;
     }
 }

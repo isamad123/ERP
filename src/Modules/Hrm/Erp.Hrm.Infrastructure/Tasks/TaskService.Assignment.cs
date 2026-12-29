@@ -363,6 +363,7 @@ internal sealed partial class TaskService
         OrgUnitId = group.OrgUnitId,
         LocationId = group.LocationId,
         ProjectRef = group.ProjectRef,
+        ActivityCode = group.ActivityCode,
         AssignerUserId = actor.UserId,
         ReviewerRule = group.ReviewerRule,
         ReviewerEmploymentId = group.ReviewerEmploymentId,

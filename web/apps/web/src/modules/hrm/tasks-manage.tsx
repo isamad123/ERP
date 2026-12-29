@@ -5,13 +5,14 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { useDocumentTitle } from '@erp/engine';
-import { Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, TextField } from '@erp/ui';
+import { Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, TextField } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import type { DateValue } from 'react-aria-components';
 import { taskSetupApi, tasksApi, TASK_PRIORITIES, TASK_STATUSES, type TaskFilter } from '../../api/tasks';
 import { useShell } from '../../shell/context';
 import { useCompanyChoice } from './live-parts';
-import { isDenied, People, TASKS_KEY, TaskStatusChip, useRefusal, useWhen } from './tasks-parts';
+import { isDenied, People, TASKS_KEY, TaskStatusChip, useRefusal, useWhen, WithEngine } from './tasks-parts';
+import { Repeats } from './task-repeats';
 import './tasks-messages';
 
 const ALL = 'all';
@@ -21,12 +22,26 @@ const day = (v: DateValue | null) => (v ? v.toString() : undefined);
 export default function TasksScreen() {
   const { t } = useText();
   const { can } = useShell();
+  useDocumentTitle(t('tf.list.title'));
+  const { company, setCompany, options } = useCompanyChoice();
+  // Tasks that repeat are set up by who may make and assign tasks, and stopped by who manages the templates (G11, FR-HRM-TFA-08).
+  const repeats = (can('hrm.tasks.create') && can('hrm.tasks.assign')) || can('hrm.task_templates.manage');
+  if (!can('hrm.tasks.read') || !repeats) return <TaskList company={company} setCompany={setCompany} options={options} />;
+  return (
+    <Tabs label={t('tf.list.title')} tabs={[
+      { id: 'tasks', title: t('tf.list.tab'), content: <TaskList company={company} setCompany={setCompany} options={options} /> },
+      { id: 'repeats', title: t('tf.repeat.tab'), content: <div className="erp-page"><WithEngine><Repeats company={company} /></WithEngine></div> },
+    ]} />
+  );
+}
+
+function TaskList({ company, setCompany, options }: ReturnType<typeof useCompanyChoice>) {
+  const { t } = useText();
+  const { can } = useShell();
   const navigate = useNavigate();
   const when = useWhen();
   const { numbers } = useLocaleSettings();
   const refusal = useRefusal();
-  useDocumentTitle(t('tf.list.title'));
-  const { company, setCompany, options } = useCompanyChoice();
   const [status, setStatus] = useState(ALL);
   const [priority, setPriority] = useState(ALL);
   const [type, setType] = useState(ALL);

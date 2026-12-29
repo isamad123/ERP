@@ -28,6 +28,12 @@ public interface IJobRequests
     /// </summary>
     Task<Guid> QueueAsync(JobRequest request, DbTransaction? transaction, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// For a scheduled job of a module (G11: tasks that repeat): queues a run that acts as the person who set the work up, not as the caller. Allowed only to the
+    /// system user (a job), only for a job that declares <c>runs_as: requester</c> and whose feature is licensed; the person's rights are checked when the run starts.
+    /// </summary>
+    Task<Guid> QueueForOwnerAsync(JobRequest request, DbTransaction? transaction, CancellationToken cancellationToken);
+
     /// <summary>Asks the runs to stop: a queued run is cancelled at once, a running one at its next chunk. Returns how many runs were asked.</summary>
     Task<int> CancelAsync(IReadOnlyCollection<Guid> runIds, Guid by, DbTransaction? transaction, CancellationToken cancellationToken);
 

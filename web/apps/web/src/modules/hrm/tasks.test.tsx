@@ -487,3 +487,92 @@ describe('FR-HRM-TFA-24, -46, -48 the review card, and the home tile', () => {
     expect(screen.queryByRole('link', { name: 'Open my tasks' })).toBeNull();
   });
 });
+
+describe('FR-HRM-TFA-03, -06, -65 the draft keeps and sends what the server holds', () => {
+  const field = { fieldKey: 'gate_no', label: { en: 'Gate number' }, dataType: 'text', validation: {}, isUnique: false, isRequired: true, access: 'editable', retired: false, options: [], seq: 1, section: null, help: null, defaultValue: null };
+  const draft = detail({ status: 'draft', startDate: '2026-12-10', activityCode: 'audit', projectRef: 'p1', custom: { gate_no: '7' }, dependsOn: ['t9'], blockStart: true,
+    dependencies: [{ id: 't9', taskNo: 'TSK-9', status: 'assigned', title: 'Open the site', readable: true }] });
+  const api = (method: string, url: string) => {
+    if (url.includes('/api/kernel/custom-fields/')) return json({ items: [field] });
+    if (url.includes('/api/hrm/task-activities')) return json({ items: [{ code: 'audit', label: { en: 'Audit work' } }] });
+    if (url.includes('/api/hrm/task-types')) return json({ items: [{ id: 'ty1', companyId: C1, code: 'visit', versionNo: 1, name: { en: 'Site visit' }, status: 'active', rowVersion: 1 }] });
+    if (url.includes('/api/hrm/task-templates')) return json({ items: [] });
+    if (url.endsWith('/api/hrm/tasks/t1') && method === 'GET') return json(draft);
+    if (url.endsWith('/api/hrm/tasks/t1') && method === 'PUT') return json(draft);
+    return json({ items: [] });
+  };
+
+  it('saving a draft again sends start date, activity, project, custom fields and the tasks it waits for', async () => {
+    serve(api);
+    show(<Routes><Route path="/tasks/:id/edit" element={<TaskFormScreen />} /></Routes>, shell(['hrm.tasks.create', 'hrm.tasks.read']), '/tasks/t1/edit');
+    expect(await screen.findByRole('textbox', { name: /Gate number/ })).toBeTruthy();
+    expect(screen.getByText('TSK-9 Open the site')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Business activity/ }).textContent).toContain('Audit work');
+    await userEvent.click(screen.getByRole('button', { name: 'Save the draft' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
+    expect(sent.find((c) => c.method === 'PUT')!.body).toMatchObject({ startDate: '2026-12-10', activityCode: 'audit', projectRef: 'p1', custom: { gate_no: '7' }, dependsOn: ['t9'] });
+  });
+
+  it('the task page shows where the work is, its activity, its custom fields and what it waits for', async () => {
+    serve((method, url) => {
+      if (url.includes('/api/kernel/custom-fields/')) return json({ items: [field] });
+      if (url.endsWith('/api/hrm/tasks/t1') && method === 'GET') return json(detail({ orgUnit: { code: 'OPS', name: { en: 'Operations' } }, location: { code: 'HQ', name: { en: 'Head office' } },
+        activity: { code: 'audit', name: { en: 'Audit work' } }, custom: { gate_no: '7' }, dependencies: [{ id: 't9', taskNo: 'TSK-9', status: 'assigned', title: null, readable: false }] }));
+      return json({ items: [] });
+    });
+    show(<Routes><Route path="/tasks/:id" element={<TaskPage />} /></Routes>, shell(WORKER), '/tasks/t1');
+    for (const text of ['Operations', 'Head office', 'Audit work', 'Gate number', '7', 'TSK-9']) expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: /TSK-9/ })).toBeNull(); // a task the reader may not open is not named by its title
+  });
+});
+
+describe('FR-HRM-TFA-55 completion month by month', () => {
+  it('shows a month grouping with month names', async () => {
+    serve(() => json({ code: 'completion_turnaround', group: 'month', groups: ['type', 'department', 'month'], columns: ['group', 'completed'], definitions: [], total: 1, offset: 0, items: [{ group: '2026-11', completed: 4 }] }));
+    show(<TaskReportsScreen />, shell(['hrm.tasks.reports.read']));
+    expect(await screen.findByText('November 2026')).toBeTruthy();
+  });
+});
+
+describe('FR-HRM-TFA-08 repeating tasks and template evidence', () => {
+  const rule = { id: 'r1', companyId: C1, templateCode: 'patrol', assignees: [{ kind: 'employee', id: 'e1' }], frequency: 'weekly', weekdays: [1], monthDay: null, startsOn: '2026-12-01', endsOn: null, dueAfterDays: 0,
+    dueTime: '17:00', reviewerRule: 'line_manager', assignedSiteId: null, custom: {}, status: 'active', nextOn: '2026-12-07', lastOccurrenceOn: null, lastError: null, mine: true, rowVersion: 2 };
+  const api = (method: string, url: string) => {
+    if (url.includes('/api/hrm/task-recurrences') && method === 'GET') return json({ items: [rule] });
+    if (url.includes('/api/hrm/task-templates')) return json({ items: [{ id: 'tp1', code: 'patrol', name: { en: 'Night patrol' }, status: 'active', rowVersion: 1 }] });
+    if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: C1 }] });
+    if (method === 'POST' || method === 'PUT') return json(rule);
+    return json({ items: [] });
+  };
+
+  it('lists the rules, sends a change with the row version and stops one', async () => {
+    serve(api);
+    show(<TasksScreen />, shell(['hrm.tasks.read', 'hrm.tasks.create', 'hrm.tasks.assign']));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Repeating tasks' }));
+    const table = await screen.findByRole('table', { name: 'Repeating tasks' });
+    expect(within(table).getByText('Monday')).toBeTruthy();
+    await vi.waitFor(() => expect((within(table).getByRole('button', { name: 'Change' }) as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(within(table).getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
+    expect(sent.find((c) => c.method === 'PUT')!.body).toMatchObject({ rowVersion: 2, templateCode: 'patrol', frequency: 'weekly', weekdays: [1], assignees: [{ kind: 'employee', id: 'e1' }], dueTime: '17:00' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    await vi.waitFor(() => expect(posts().some((c) => c.url.endsWith('/task-recurrences/r1/stop'))).toBe(true));
+  });
+
+  it('keeps the evidence rules of a template in its next version', async () => {
+    serve((method, url) => {
+      if (url.includes('/api/hrm/task-types') && method === 'GET') return json({ items: [{ id: 'ty1', code: 'visit', versionNo: 1, name: { en: 'Visit' }, status: 'active', rowVersion: 1 }] });
+      if (url.includes('/api/hrm/task-templates') && method === 'GET') return json({ items: [{ id: 'tp1', companyId: C1, code: 'patrol', versionNo: 1, name: { en: 'Night patrol' }, typeCode: 'visit', title: 'Patrol', instructions: null, deliverables: null,
+        priority: 'normal', expectedMinutes: null, checkpoints: [], evidenceRules: { photos: 2, documents: 0, signature: true, summaryRequired: false, workMinutesRequired: false }, reviewerRule: null, status: 'active', rowVersion: 4 }] });
+      return json({ items: [] });
+    });
+    show(<TaskSetupScreen />, shell(['hrm.task_templates.manage']));
+    await userEvent.click(await screen.findByRole('tab', { name: /Templates/ }));
+    await userEvent.click(within(await screen.findByRole('table', { name: /Task templates/ })).getByRole('button', { name: /Change/ }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(posts().length).toBeGreaterThan(0));
+    expect(posts()[0]!.body).toMatchObject({ evidenceRules: { photos: 2, signature: true } });
+  });
+});
