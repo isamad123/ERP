@@ -48,7 +48,7 @@ export interface TeamEnrolment {
 export interface TeamRecord { id: string; employmentId: string; employeeNo: string | null; name: string | null; title: string; completedOn: string; outcome: Outcome; expiresOn: string | null }
 export interface TeamView { enrolments: TeamEnrolment[]; recentRecords: TeamRecord[] }
 export interface RecordBody {
-  employmentId?: string; courseId?: string; title: string; completedOn: string; hours?: string; outcome: Outcome; score?: string; attendancePct?: string; result?: string; certificateFileId?: string; expiresOn?: string;
+  employmentId?: string; courseId?: string; title?: string; completedOn?: string; hours?: string; outcome?: Outcome; score?: string; attendancePct?: string; result?: string; certificateFileId?: string; expiresOn?: string;
 }
 export interface ResultLine { enrolmentId: string; outcome: Outcome; attendancePct?: string; score?: string; result?: string; certificateFileId?: string }
 

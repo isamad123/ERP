@@ -229,7 +229,7 @@ internal sealed partial class ExecutiveIndicatorService
 
     // ------------------------------------------------------------------ leave and tasks
 
-    /// <summary>Leave utilisation of the leave year (the calendar year of today, as the HR dashboard's leave tile): leave used against leave added, by leave type and unit of measure.</summary>
+    /// <summary>Leave utilisation of the leave years in force (R-3221: each company's and leave type's own, as the HR dashboard's leave tile): leave used against leave added, by leave type and unit of measure.</summary>
     private async Task<Evaluated> LeaveAsync(ViewOf v, CancellationToken ct)
     {
         if (services.GetService(typeof(ILeaveReportService)) is not LeaveReportService leave)
@@ -237,7 +237,12 @@ internal sealed partial class ExecutiveIndicatorService
             return Missing(Reasons.Unavailable);
         }
 
-        var (use, people) = await leave.ExecutiveBalancesAsync(v.Query.CompanyId, v.Today.Year, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
+        if (await leave.QuantitiesClosedAsync(ct).ConfigureAwait(false))
+        {
+            return Missing(Reasons.Unavailable); // R-3202
+        }
+
+        var (use, people) = await leave.ExecutiveBalancesAsync(v.Query.CompanyId, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
         var facts = people.Select(p => new ExecutiveFact(null, p.People, p.UnitId, p.LocationId, new Dictionary<string, decimal>(StringComparer.Ordinal))).ToList();
         // The totals are days (day and half-day types); hours are never added to days (R-1409): an hour-based type appears only in its own row of the leave types.
         facts.AddRange(use.Select(u => new ExecutiveFact(null, 0, u.UnitId, u.LocationId, new Dictionary<string, decimal>(StringComparer.Ordinal)

@@ -8,6 +8,9 @@ public static class CsvText
     /// <summary>A figure without trailing zeros and with a dot, whatever the culture (an FTE of 1.0000 is 1).</summary>
     public static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
+    /// <summary>The same; empty for a figure the caller may not read (R-3202).</summary>
+    public static string Number(decimal? value) => value is { } figure ? Number(figure) : string.Empty;
+
     /// <summary>
     /// One CSV field: quoted when it holds a comma, a quote or a line break, and a leading formula character (= + - @, tab, return) is
     /// neutralised with an apostrophe so a spreadsheet never runs a code or a name as a formula.

@@ -70,7 +70,7 @@
 - table: hrm.tasks
   purpose: "A unit of work assigned to employees: instructions, dates, reviewer, location and evidence rules and its status (TFA-01 to -04, -06, -11, -15 to -23)"
   traits: [std, co, cust]
-  added_in: S1.67a
+  added_in: {table: S1.67a, S1.67a-r1: [activity_code]}
   never_deleted: true
   status: [draft, assigned, acknowledged, in_progress, on_hold, submitted, returned, completed, rejected, closed]
   columns:
@@ -88,6 +88,7 @@
     - [org_unit_id, uuid, opt, "fk org.org_units; the department the task is for (TFA-03)"]
     - [location_id, uuid, opt, "fk org.locations; the location the task is about (TFA-03)"]
     - [project_ref, uuid, opt, "a Finance project dimension value once Finance is licensed (plain uuid, D-10)"]
+    - [activity_code, code, opt, "the business activity the task belongs to: an item of the customer's option list hrm.task_activities (TFA-03, G11)"]
     - [assigner_user_id, uuid, opt, "the person who assigned it (iam.users; plain uuid)"]
     - [reviewer_rule, "enum(named,line_manager,assigner)", req]
     - [reviewer_employment_id, uuid, opt, "fk hrm.employments; the named reviewer"]
@@ -256,3 +257,53 @@
   audit: false
   audit_reason: "append-only: the row itself is the record of a reminder raised and is never changed (S1.07 Q4)"
   reqs: [TFA-18, TFA-50, TFA-61]
+
+# G11 (CR-234; slice docs/slices/G11-field-tasks.md, data design addendum, D-35): tasks that repeat (FR-HRM-TFA-08). A rule names a template, who the tasks are for
+# (the choices of assigning, expanded anew each time) and on which days; the job hrm.task_recurrence queues one run as the person who set the rule up, which makes
+# and assigns the task through the ordinary services. The second table keeps what came of each day, so a day is made once. Expand-only: two tables.
+- table: hrm.task_recurrences
+  purpose: "A rule that makes and assigns a task from a template on chosen days, as the person who set it up (TFA-08)"
+  traits: [std, co]
+  added_in: S1.67a-r1
+  never_deleted: true
+  entitlement: hrm.tasks
+  status: [active, stopped]
+  columns:
+    - [template_code, code, req, "the task template by code; each task takes its version in force that day"]
+    - [assignees, json, req, "who the tasks are for: [{kind: employee|team|department, id}], expanded each time as when a task is assigned"]
+    - [frequency, "enum(daily,weekly,monthly)", req]
+    - [weekdays, json, req, "for weekly: the days of the week, 0 (Sunday) to 6, default []"]
+    - [month_day, int, opt, "for monthly: the day of the month; a shorter month takes its last day"]
+    - [starts_on, date, req]
+    - [ends_on, date, opt, "the last day a task is made; empty means until stopped"]
+    - [due_after_days, int, req, "the due day is this many days after the day the task is made"]
+    - [due_time, text, req, "company time of day the task is due, HH:mm"]
+    - [reviewer_rule, "enum(line_manager,assigner)", req]
+    - [assigned_site_id, uuid, opt, "fk hrm.attendance_sites; the assigned location of the tasks, when the type asks for one"]
+    - [custom_values, json, req, "values of the customer's custom task fields that each task gets, checked by the task itself each time, default {}"]
+    - [owner_user_id, uuid, req, "the person whose rights the tasks are made with (iam.users; plain uuid)"]
+    - [next_on, date, opt, "the next day a task is due to be made; empty when there is none"]
+    - [last_occurrence_on, date, opt, "the last day the job asked for a task"]
+    - [last_error, code, opt, "why the last day made no task (a localization key); empty when it did"]
+  checks: ["frequency <> 'monthly' or month_day between 1 and 31", "jsonb_typeof(assignees) = 'array' and jsonb_typeof(weekdays) = 'array' and jsonb_typeof(custom_values) = 'object'", "due_after_days between 0 and 366", "ends_on is null or ends_on >= starts_on"]
+  indexes: [[company_id, status, next_on], [owner_user_id], [assigned_site_id]]
+  scope: {company: company_id}
+  reqs: [TFA-08]
+
+- table: hrm.task_recurrence_runs
+  purpose: "What came of one day of a repeating task: the task made, or why none was (TFA-08); one row per rule and day"
+  traits: [app, co]
+  added_in: S1.67a-r1
+  entitlement: hrm.tasks
+  columns:
+    - [recurrence_id, uuid, req, fk hrm.task_recurrences]
+    - [occurrence_on, date, req]
+    - [task_id, uuid, opt, fk hrm.tasks]
+    - [error_key, code, opt]
+  unique: [[recurrence_id, occurrence_on]]
+  checks: ["(task_id is null) <> (error_key is null)"]
+  indexes: [[task_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the record of what came of a day and is never changed (G11)"
+  reqs: [TFA-08]

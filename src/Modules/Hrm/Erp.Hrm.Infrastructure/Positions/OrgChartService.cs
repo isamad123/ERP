@@ -45,12 +45,12 @@ internal sealed class OrgChartService(
 
     private StrengthData Data => new(db, scope, fields, org, accessLog);
 
-    private sealed record Box(string Id, string? ParentId, string Code, string Title, Guid? UnitId, Guid? GradeId, Guid? LocationId, decimal BudgetedFte, decimal FilledFte, bool Vacant, string Status, IReadOnlyList<HolderBox> Holders);
+    private sealed record Box(string Id, string? ParentId, string Code, string? Title, Guid? UnitId, Guid? GradeId, Guid? LocationId, decimal? BudgetedFte, decimal? FilledFte, bool? Vacant, string? Status, IReadOnlyList<HolderBox> Holders);
 
-    private sealed record HolderBox(Guid EmploymentId, string EmployeeNo, string? Name, string? NameLocal, Guid? PhotoFileId, decimal Fte, bool IsActing);
+    private sealed record HolderBox(Guid EmploymentId, string EmployeeNo, string? Name, string? NameLocal, Guid? PhotoFileId, decimal? Fte, bool IsActing);
 
     /// <summary>The chart as built; <paramref name="Shown"/> are the name fields its boxes show, logged by the caller once the answer is given (R-533 re-review RL3).</summary>
-    private sealed record Built(Guid CompanyId, DateOnly Day, string Model, List<Box> Boxes, bool Truncated, Dictionary<Guid, OrgRecord> Records, SortedSet<string> Shown)
+    private sealed record Built(Guid CompanyId, DateOnly Day, string Model, List<Box> Boxes, bool Truncated, Dictionary<Guid, OrgRecord> Records, SortedSet<string> Shown, JobFigures Open)
     {
         /// <summary>The people shown with a name in the boxes kept (a truncated chart counts only what it shows).</summary>
         public int NamedHolders => Boxes.SelectMany(b => b.Holders).Where(h => h.Name is not null || h.NameLocal is not null).Select(h => h.EmploymentId).Distinct().Count();
@@ -66,6 +66,7 @@ internal sealed class OrgChartService(
 
         // On screen the chart is a name list (R-600: once a day).
         await Data.LogShownAsync(built!.Shown, "view", built.NamedHolders, cancellationToken).ConfigureAwait(false);
+        await built.Open.LogAsync(accessLog, "view", built.Boxes.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             companyId = built!.CompanyId,
@@ -117,6 +118,8 @@ internal sealed class OrgChartService(
         var boxes = model == OrgModels.Position
             ? await PositionBoxesAsync(companyId, day, query, shown, ct).ConfigureAwait(false)
             : await ManagerBoxesAsync(companyId, day, query, shown, ct).ConfigureAwait(false);
+        var open = await JobFigures.OfAsync(fields, companyId, ct).ConfigureAwait(false);
+        boxes = [.. boxes.Select(b => Cut(b, open))];
         var truncated = boxes.Count > OrgChartLimits.ChartBoxes;
         if (truncated)
         {
@@ -126,8 +129,20 @@ internal sealed class OrgChartService(
         }
 
         var records = await Data.OrgRecordsAsync(boxes.Where(b => b.UnitId is not null).Select(b => b.UnitId!.Value), boxes.Where(b => b.LocationId is not null).Select(b => b.LocationId!.Value), ct).ConfigureAwait(false);
-        return (null, new Built(companyId, day, model, boxes, truncated, records, shown));
+        return (null, new Built(companyId, day, model, boxes, truncated, records, shown, open));
     }
+
+    /// <summary>The box without what the customer classed and the caller may not read (R-3202): a figure, and what follows from it. Used for the screen and both files.</summary>
+    private static Box Cut(Box b, JobFigures open) => b with
+    {
+        Title = open.Title ? b.Title : null,
+        GradeId = open.Grade ? b.GradeId : null,
+        BudgetedFte = open.Both ? b.BudgetedFte : null,
+        FilledFte = open.Fte ? b.FilledFte : null,
+        Vacant = open.Both ? b.Vacant : null,
+        Status = open.Both ? b.Status : null,
+        Holders = open.Fte ? b.Holders : [.. b.Holders.Select(h => h with { Fte = null })],
+    };
 
     private async Task<List<Box>> PositionBoxesAsync(Guid companyId, DateOnly day, OrgChartQuery query, SortedSet<string> shown, CancellationToken ct)
     {
@@ -198,6 +213,7 @@ internal sealed class OrgChartService(
         if (format == "csv")
         {
             await Data.LogShownAsync(built!.Shown, "export", built.NamedHolders, cancellationToken).ConfigureAwait(false);
+            await built.Open.LogAsync(accessLog, "export", built.Boxes.Count, cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: new ExportedFile($"org-chart-{built!.Day:yyyy-MM-dd}.csv", "text/csv; charset=utf-8", Encoding.UTF8.GetBytes(Csv(built))));
         }
 
@@ -209,6 +225,7 @@ internal sealed class OrgChartService(
         var language = string.Equals(request.Language, "ur", StringComparison.OrdinalIgnoreCase) ? "ur" : "en";
         var pdf = await pages.PdfAsync(Html(built, language, request.Labels), language, landscape: true, cancellationToken).ConfigureAwait(false);
         await Data.LogShownAsync(built.Shown, "print", built.NamedHolders, cancellationToken).ConfigureAwait(false);
+        await built.Open.LogAsync(accessLog, "print", built.Boxes.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new ExportedFile($"org-chart-{built.Day:yyyy-MM-dd}.pdf", "application/pdf", pdf));
     }
 
@@ -221,7 +238,7 @@ internal sealed class OrgChartService(
             csv.Append(string.Join(',',
                 CsvText.Field(b.Code), CsvText.Field(b.Title), CsvText.Field(b.ParentId is { } p ? codeOf.GetValueOrDefault(p) : null),
                 CsvText.Field(b.UnitId is { } u ? built.Records.GetValueOrDefault(u)?.Code : null),
-                CsvText.Number(b.BudgetedFte), CsvText.Number(b.FilledFte), b.Vacant ? "true" : "false", b.Status,
+                CsvText.Number(b.BudgetedFte), CsvText.Number(b.FilledFte), b.Vacant switch { true => "true", false => "false", null => string.Empty }, b.Status ?? string.Empty,
                 CsvText.Field(string.Join("; ", b.Holders.Select(h => h.Name ?? h.EmployeeNo))))).Append("\r\n");
         }
 
@@ -239,13 +256,13 @@ internal sealed class OrgChartService(
         html.Append("<h1>").Append(L("title")).Append("</h1><p>").Append(L("asOf")).Append(' ').Append(built.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)).Append("</p>");
         void Write(Box b)
         {
-            html.Append("<li><span class=\"box").Append(b.Vacant ? " vacant" : string.Empty).Append("\"><strong>").Append(WebUtility.HtmlEncode(b.Title)).Append("</strong> <small>").Append(WebUtility.HtmlEncode(b.Code)).Append("</small>");
+            html.Append("<li><span class=\"box").Append(b.Vacant == true ? " vacant" : string.Empty).Append("\"><strong>").Append(WebUtility.HtmlEncode(b.Title ?? string.Empty)).Append("</strong> <small>").Append(WebUtility.HtmlEncode(b.Code)).Append("</small>");
             foreach (var h in b.Holders)
             {
                 html.Append("<br>").Append(WebUtility.HtmlEncode(language == "ur" && !string.IsNullOrWhiteSpace(h.NameLocal) ? h.NameLocal : h.Name ?? h.EmployeeNo));
             }
 
-            if (b.Vacant)
+            if (b.Vacant == true)
             {
                 html.Append("<br><em>").Append(L("vacant")).Append("</em>");
             }

@@ -97,9 +97,17 @@ public sealed class AuditArchiveTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(check.Ok, $"{archive.Table} {archive.Month}: {string.Join(", ", check.Problems)}");
         }
 
+        var overnight = 0;
+        if (now.AddDays(-2).Month != now.Month)
+        {
+            // On the first two days of a month one month more has become old since the run of two days ago: the nightly job archives it first, and it waits for the operator (R-3220).
+            overnight = (await archives.RunAsync(BaselineSeed.SystemUserId, Ct)).Archived;
+            Assert.True(overnight > 0);
+        }
+
         var again = await archives.RunAsync(BaselineSeed.SystemUserId, Ct);
         Assert.Equal(0, again.Archived);
-        Assert.Equal(0, again.Ready);
+        Assert.Equal(overnight, again.Ready);
 
         // A removed month's archive is the only copy: a month later the job checks it again; a changed file is a critical event and the chain check names the month.
         var olderId = await AccessHarness.ScalarAsync<Guid>(rw, "select id from aud.archives where table_name = 'change_log' and month = $1", Ct, DateOnly.FromDateTime(older.UtcDateTime));

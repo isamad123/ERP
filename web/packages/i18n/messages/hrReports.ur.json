@@ -61,6 +61,7 @@
   "hrDash.leave.title": "چھٹیوں کی واجب الادا مقدار",
   "hrDash.leave.denied": "آپ چھٹیوں کے بیلنس نہیں دیکھ سکتے۔",
   "hrDash.leave.year": "چھٹیوں کا سال {year}",
+  "hrDash.leave.years": "چھٹی کے سال {years}: ہر کمپنی اور چھٹی کی قسم کا جاری سال",
   "hrDash.leave.chart": "چھٹی کی قسم کے لحاظ سے باقی چھٹیاں",
   "hrDash.leave.type": "چھٹی کی قسم",
   "hrDash.leave.people": "افراد",

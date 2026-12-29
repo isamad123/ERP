@@ -55,6 +55,7 @@ public static class TaskNames
     public const string OwnerType = "hrm.tasks";
 
     public const string BlockerList = "hrm.task_blockers";
+    public const string ActivityList = "hrm.task_activities";
     public const string AggregateType = "hrm.task";
 
     /// <summary>The sealed assigned point of a task (R-791 pattern: a workplace, no field class).</summary>

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, TextField, type Option } from '@erp/ui';
-import { formatDecimal, formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDecimal, formatInteger, formatMonth, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import type { DateValue } from 'react-aria-components';
 import { REPORT_CODES, tasksApi, type ReportCode } from '../../api/tasks';
 import { useShell } from '../../shell/context';
@@ -44,6 +44,7 @@ export default function TaskReportsScreen() {
     if (value === null || value === undefined || value === '') return '';
     if (RATE_COLUMNS.includes(column)) { const pct = fractionToPercent(String(value)); return pct === null ? <bdi>{String(value)}</bdi> : <bdi>{formatDecimal(pct, numbers, 1)}%</bdi>; }
     if (typeof value === 'number') return formatInteger(value, numbers);
+    if (column === 'group' && data?.group === 'month' && typeof value === 'string') return <bdi>{formatMonth(value, when.lang, numbers)}</bdi>;
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) return when.moment(value);
     if (typeof value === 'string' && ['status', 'priority', 'kind', 'fromStatus', 'toStatus'].includes(column)) return t(`tf.report.value.${value}` as MessageKey);
     if (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value) && MINUTE_COLUMNS.includes(column)) return <bdi>{formatDecimal(value, numbers, 1)}</bdi>;

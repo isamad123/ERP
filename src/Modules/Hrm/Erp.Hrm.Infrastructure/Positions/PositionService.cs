@@ -29,6 +29,7 @@ internal sealed class PositionService(
     IDataScopeFilter scope,
     ISettings settings,
     IFieldAccess fields,
+    ISensitiveAccessLog accessLog,
     ICustomFieldValidator customFields,
     Employments.EmploymentApplier applier) : IPositionService
 {
@@ -271,6 +272,8 @@ internal sealed class PositionService(
                 return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
             }
 
+            await db.KeepUnseenAsync("hrm.positions", old, next, cancellationToken).ConfigureAwait(false); // R-3198
+
             // The old row ends first, so the exclusion constraint never sees two rows on one day.
             PersonMerger.Touch(db, old, request.RowVersion.Value, clock.UtcNow, actor.UserId);
             old.ValidTo = date;
@@ -383,12 +386,14 @@ internal sealed class PositionService(
                           orderby e.EmployeeNo
                           select new { Assignment = a, e.EmployeeNo }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var filled = held.Sum(h => h.Assignment.Fte);
+        var open = await JobFigures.OfAsync(fields, chosen.CompanyId, cancellationToken).ConfigureAwait(false); // R-3202
+        await open.LogAsync(accessLog, "view", held.Count, cancellationToken).ConfigureAwait(false);
         var visible = new List<object>();
         foreach (var h in held)
         {
             if (await scope.AllowsAsync(h.Assignment, EmploymentAssignmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
             {
-                visible.Add(new { employmentId = h.Assignment.EmploymentId, employeeNo = h.EmployeeNo, fte = h.Assignment.Fte, isActing = h.Assignment.IsActing });
+                visible.Add(new { employmentId = h.Assignment.EmploymentId, employeeNo = h.EmployeeNo, fte = open.Fte ? h.Assignment.Fte : (decimal?)null, isActing = h.Assignment.IsActing });
             }
         }
 
@@ -396,11 +401,11 @@ internal sealed class PositionService(
         {
             position = Body(row),
             asOf = day,
-            status = PositionRules.EffectiveStatus(row.Status, row.ValidFrom, day, row.BudgetedFte, filled),
-            budgetedFte = row.BudgetedFte,
-            filledFte = filled,
-            vacantFte = Math.Max(0m, row.BudgetedFte - filled),
-            overFte = Math.Max(0m, filled - row.BudgetedFte),
+            status = open.Both ? PositionRules.EffectiveStatus(row.Status, row.ValidFrom, day, row.BudgetedFte, filled) : null,
+            budgetedFte = open.Budget ? row.BudgetedFte : (decimal?)null,
+            filledFte = open.Fte ? filled : (decimal?)null,
+            vacantFte = open.Both ? Math.Max(0m, row.BudgetedFte - filled) : (decimal?)null,
+            overFte = open.Both ? Math.Max(0m, filled - row.BudgetedFte) : (decimal?)null,
             holders = visible,
         });
     }

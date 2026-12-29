@@ -79,7 +79,7 @@ public sealed class BondTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(line.GetProperty("steps").EnumerateArray(), x => x.GetString()!.Contains("pro rata", StringComparison.Ordinal));
         await r.CalculateRunAsync(run);
         var days = DateTime.DaysInMonth(r.LastMonth.Year, r.LastMonth.Month);
-        var expected = decimal.Round(60_000m * 20m / days, 2, MidpointRounding.AwayFromZero) - 8_000m;
+        var expected = decimal.Round(60_000m * 20m / days, 4, MidpointRounding.AwayFromZero) - 8_000m; // four places, as the engine keeps an amount without a rounding rule: a month of 31 days shows it (R-3220)
         var ready = await r.DetailAsync(id);
         Assert.Equal(expected, ready.GetProperty("result").GetProperty("net").GetDecimal()); // the run recovers it through the policy's bond component, never around the engine
         Assert.True(LineOf(ready, "bond_recovery")!.Value.GetProperty("inRun").GetBoolean());

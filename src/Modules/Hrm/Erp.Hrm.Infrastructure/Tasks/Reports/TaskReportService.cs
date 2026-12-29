@@ -29,7 +29,8 @@ internal sealed class TaskReportService(
     IDataScopeFilter scope,
     ICallerAccess caller,
     IOrgStructure org,
-    EmploymentApplier applier) : ITaskReportService
+    EmploymentApplier applier,
+    Erp.Kernel.Contracts.Identity.IUserDirectory users) : ITaskReportService
 {
     public const string GroupUnknown = "errors.hrm.report.group_unknown";
     public const string EmployeeRequired = "errors.hrm.task.report_employee_required";
@@ -44,13 +45,13 @@ internal sealed class TaskReportService(
 
     private static readonly Dictionary<string, TaskReportColumn[]> Columns = new(StringComparer.Ordinal)
     {
-        [TaskReportCodes.AssignmentCompletion] = Cols("group", "groupId", "assigned", "completed", "pending", "overdue", "rejected", "returned"),
+        [TaskReportCodes.AssignmentCompletion] = Cols("group", "assigned", "completed", "pending", "overdue", "rejected", "returned"),
         [TaskReportCodes.Overdue] = Cols("taskNo", "typeCode", "employeeNo", "status", "priority", "dueAt", "ageDays", "reviewerEmployeeNo"),
         [TaskReportCodes.EmployeeActivity] = Cols("taskNo", "kind", "fromStatus", "toStatus", "capturedAt", "workMinutes"),
-        [TaskReportCodes.DepartmentPerformance] = Cols("group", "groupId", "assigned", "completed", "onTimeRate", "reworkRate", "avgTurnaroundMinutes"),
-        [TaskReportCodes.FieldActivityArea] = Cols("group", "groupId", "tasks", "completed", "inside", "outside", "otherResults"),
-        [TaskReportCodes.CompletionTurnaround] = Cols("group", "groupId", "completed", "avgTurnaroundMinutes"),
-        [TaskReportCodes.ReviewTurnaround] = Cols("group", "groupId", "submissions", "decided", "returned", "avgDecisionMinutes", "avgReworkCycles"),
+        [TaskReportCodes.DepartmentPerformance] = Cols("group", "assigned", "completed", "onTimeRate", "reworkRate", "avgTurnaroundMinutes"),
+        [TaskReportCodes.FieldActivityArea] = Cols("group", "tasks", "completed", "inside", "outside", "otherResults"),
+        [TaskReportCodes.CompletionTurnaround] = Cols("group", "completed", "avgTurnaroundMinutes"),
+        [TaskReportCodes.ReviewTurnaround] = Cols("group", "submissions", "decided", "returned", "avgDecisionMinutes", "avgReworkCycles"),
     };
 
     private DbContextScopeSource Source => new(db);
@@ -114,22 +115,22 @@ internal sealed class TaskReportService(
 
         var individual = await permissions.HasPermissionAsync(TaskPermissions.AnalyticsIndividual, ct).ConfigureAwait(false);
         var groups = TaskReportCodes.GroupsOf(code);
-        // Without a grouping the figures are by person only for somebody who sees the individuals of this company (S1.84c, R-2600).
+        // Without a grouping the figures are by person only for somebody who sees the individuals of this company (S1.84c, R-2600); an employee and a reviewer are persons.
         var byPerson = individual && (q.CompanyId is null || await caller.CoversCompanyAsync(TaskPermissions.AnalyticsIndividual, q.CompanyId, ct).ConfigureAwait(false));
-        var group = q.GroupBy is { Length: > 0 } g ? g : groups.Count > 0 ? (byPerson || groups[0] != "employee" ? groups[0] : groups[1]) : null;
+        var group = q.GroupBy is { Length: > 0 } g ? g : groups.Count > 0 ? (byPerson || !NamesPersons(groups[0]) ? groups[0] : groups[1]) : null;
         if (group is not null && !groups.Contains(group, StringComparer.Ordinal))
         {
             return Refused(PeopleResult.Fields(new Dictionary<string, string[]> { ["groupBy"] = [GroupUnknown] }));
         }
 
         // TFA-57: a report that names individuals is for the person's reporting line and authorised HR.
-        var namesPeople = code is TaskReportCodes.Overdue or TaskReportCodes.EmployeeActivity || group == "employee";
+        var namesPeople = code is TaskReportCodes.Overdue or TaskReportCodes.EmployeeActivity || (group is not null && NamesPersons(group));
         if (namesPeople && !individual)
         {
             return Refused(PeopleResult.Forbidden());
         }
 
-        var (from, to, range) = await RangeAsync(q, ct).ConfigureAwait(false);
+        var (from, to, zone, range) = await RangeAsync(q, ct).ConfigureAwait(false);
         if (range is not null)
         {
             return Refused(range);
@@ -139,9 +140,9 @@ internal sealed class TaskReportService(
         {
             TaskReportCodes.Overdue => await OverdueAsync(q, skip, take, ct).ConfigureAwait(false),
             TaskReportCodes.EmployeeActivity => await ActivityAsync(q, from, to, skip, take, ct).ConfigureAwait(false),
-            TaskReportCodes.AssignmentCompletion => Page(Aggregate(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), group!, AssignmentCompletion), skip, take),
-            TaskReportCodes.DepartmentPerformance => Page(Aggregate(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), group!, DepartmentPerformance), skip, take),
-            TaskReportCodes.CompletionTurnaround => Page(Aggregate(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), group!, CompletionTurnaround), skip, take),
+            TaskReportCodes.AssignmentCompletion => Page(Aggregate(Months(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), code, group!, zone), group!, AssignmentCompletion), skip, take),
+            TaskReportCodes.DepartmentPerformance => Page(Aggregate(Months(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), code, group!, zone), group!, DepartmentPerformance), skip, take),
+            TaskReportCodes.CompletionTurnaround => Page(Aggregate(Months(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), code, group!, zone), group!, CompletionTurnaround), skip, take),
             TaskReportCodes.FieldActivityArea => Page(await FieldAreaAsync(q, from, to, group!, ct).ConfigureAwait(false), skip, take),
             _ => Page(await ReviewTurnaroundAsync(q, from, to, group!, ct).ConfigureAwait(false), skip, take),
         };
@@ -158,18 +159,18 @@ internal sealed class TaskReportService(
         ? new Built(PeopleResult.Invalid(TooLarge), null, 0, [])
         : new Built(null, null, all.Count, [.. all.Skip(skip).Take(take)]);
 
-    private async Task<(DateTimeOffset? From, DateTimeOffset? To, PeopleResult? Refusal)> RangeAsync(TaskReportQuery q, CancellationToken ct)
+    private async Task<(DateTimeOffset? From, DateTimeOffset? To, TimeZoneInfo Zone, PeopleResult? Refusal)> RangeAsync(TaskReportQuery q, CancellationToken ct)
     {
         if (q.From is { } f && q.To is { } t && f > t)
         {
-            return (null, null, PeopleResult.Fields(new Dictionary<string, string[]> { ["from"] = [RangeInvalid] }));
+            return (null, null, TimeZoneInfo.Utc, PeopleResult.Fields(new Dictionary<string, string[]> { ["from"] = [RangeInvalid] }));
         }
 
         var company = q.CompanyId ?? await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => (Guid?)e.CompanyId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var zone = company is { } c ? await applier.ZoneAsync(c, ct).ConfigureAwait(false) : TimeZoneInfo.Utc;
         DateTimeOffset? from = q.From is { } a ? At(a, zone) : null;
         DateTimeOffset? to = q.To is { } b ? At(b.AddDays(1), zone) : null;
-        return (from, to, null);
+        return (from, to, zone, null);
     }
 
     private static DateTimeOffset At(DateOnly day, TimeZoneInfo zone)
@@ -192,7 +193,7 @@ internal sealed class TaskReportService(
     internal async Task<IReadOnlyList<ExecutiveTaskFact>?> ExecutiveTasksAsync(Guid? companyId, DateOnly from, DateOnly to, string resource, CancellationToken ct)
     {
         var q = new TaskReportQuery(companyId, from, to, null, null, null, null, null, null, null, null, null);
-        var (start, end, _) = await RangeAsync(q, ct).ConfigureAwait(false);
+        var (start, end, _, _) = await RangeAsync(q, ct).ConfigureAwait(false);
         var rows = await (await TaskQueryAsync(q, start, end, ct, resource: resource).ConfigureAwait(false))
             .Select(r => new { r.EmploymentId, r.OrgUnitId, r.LocationId, r.Status, r.ClosureReason, r.DueAt })
             .Take(MaxRows + 1).ToListAsync(ct).ConfigureAwait(false);
@@ -292,21 +293,41 @@ internal sealed class TaskReportService(
     {
         var rows = await (await TaskQueryAsync(q, from, to, ct, named).ConfigureAwait(false))
             .Select(r => new TaskFact(r.TaskId, r.EmploymentId, r.EmployeeNo, r.TypeCode, r.Status, r.ClosureReason, r.DueAt, r.AssignedAt, r.CompletedAt, r.ReworkCount,
-                r.OrgUnitId, r.BranchId, r.TaskLocationId ?? r.LocationId, r.ManagerEmploymentId))
+                r.OrgUnitId, r.BranchId, r.TaskLocationId ?? r.LocationId, r.ManagerEmploymentId, r.CreatedAt, null))
             .Take(MaxRows + 1).ToListAsync(ct).ConfigureAwait(false);
         return rows.Count > MaxRows ? null : rows;
     }
 
     private sealed record TaskFact(Guid TaskId, Guid EmploymentId, string EmployeeNo, string TypeCode, string Status, string? ClosureReason, DateTimeOffset? DueAt, DateTimeOffset AssignedAt,
-        DateTimeOffset? CompletedAt, int ReworkCount, Guid? UnitId, Guid? BranchId, Guid? LocationId, Guid? ManagerId)
+        DateTimeOffset? CompletedAt, int ReworkCount, Guid? UnitId, Guid? BranchId, Guid? LocationId, Guid? ManagerId, DateTimeOffset CreatedAt, string? Month)
     {
         public bool Completed => Status == TaskStatuses.Completed || (Status == TaskStatuses.Closed && ClosureReason == "completed_archived");
 
         public bool Rejected => Status == TaskStatuses.Rejected || (Status == TaskStatuses.Closed && ClosureReason == "rejected_closed");
     }
 
+    private static bool NamesPersons(string group) => group is "employee" or "reviewer";
+
+    /// <summary>
+    /// The company month of each fact when the report is grouped by month (FR-HRM-TFA-55, R-3294): the month the task was made in the assignment report, the month it was
+    /// completed in the completion report (only completed tasks count there).
+    /// </summary>
+    private static List<TaskFact>? Months(List<TaskFact>? facts, string code, string group, TimeZoneInfo zone)
+    {
+        if (facts is null || group != "month")
+        {
+            return facts;
+        }
+
+        static string Of(DateTimeOffset at, TimeZoneInfo z) => TimeZoneInfo.ConvertTime(at, z).ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        return code == TaskReportCodes.CompletionTurnaround
+            ? [.. facts.Where(f => f.Completed && f.CompletedAt is not null).Select(f => f with { Month = Of(f.CompletedAt!.Value, zone) })]
+            : [.. facts.Select(f => f with { Month = Of(f.CreatedAt, zone) })];
+    }
+
     private static (string? Text, Guid? Id) KeyOf(TaskFact f, string group) => group switch
     {
+        "month" => (f.Month, null),
         "employee" => (f.EmployeeNo, f.EmploymentId),
         "department" => (null, f.UnitId),
         "manager" => (null, f.ManagerId),
@@ -488,7 +509,7 @@ internal sealed class TaskReportService(
     private async Task<List<JsonObject>> ReviewTurnaroundAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, string group, CancellationToken ct)
     {
         var all = db.Database.SqlQueryRaw<SubmissionRow>("select * from hrm.rpt_tfa_submissions").AsNoTracking();
-        var scoped = await InReachAsync(all, People<SubmissionRow>(r => r.CompanyId, r => r.EmploymentId), group == "employee", ct).ConfigureAwait(false);
+        var scoped = await InReachAsync(all, People<SubmissionRow>(r => r.CompanyId, r => r.EmploymentId), group == "reviewer", ct).ConfigureAwait(false);
         if (q.CompanyId is { } company)
         {
             scoped = scoped.Where(r => r.CompanyId == company);
@@ -559,6 +580,14 @@ internal sealed class TaskReportService(
         {
             var kind = group switch { "department" => OrgRecordKind.OrgUnit, "branch" => OrgRecordKind.Branch, _ => OrgRecordKind.Location };
             var names = (await org.FindAsync(kind, ids, ct).ConfigureAwait(false)).ToDictionary(r => r.Id, r => r.Name.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en) ? en : r.Code);
+            foreach (var r in rows)
+            {
+                r["group"] = r["groupId"]?.GetValue<Guid>() is { } id && names.TryGetValue(id, out var n) ? n : null;
+            }
+        }
+        else if (group == "reviewer")
+        {
+            var names = await users.DisplayNamesAsync(ids, ct).ConfigureAwait(false);
             foreach (var r in rows)
             {
                 r["group"] = r["groupId"]?.GetValue<Guid>() is { } id && names.TryGetValue(id, out var n) ? n : null;
