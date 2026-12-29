@@ -6,7 +6,7 @@ namespace Erp.IntegrationTests.Attendance;
 
 /// <summary>
 /// Deductions for lateness of a closed month (G7, B25, R-3760, R-3761; FR-HRM-ATT-13, FR-XM-26, FR-XM-32): a correction counts the whole calendar month again and gives back what is no longer due, dated on
-/// the first day of the next open month; a deduction can be waived after closing, as an adjustment; the closed month itself never changes. Money: <c>PayRuns/RetroTests.Lateness.cs</c>.
+/// the first day of the next open month; a deduction can be waived after closing, as an adjustment; the closed month itself never changes. Money: the people CLOCK of the year simulation (<c>YearCycle/YearScript.Corrections.cs</c>) and <c>RetroUnitTests</c>.
 /// </summary>
 public sealed partial class AttendanceConsequenceTests
 {

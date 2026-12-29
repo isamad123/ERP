@@ -2694,6 +2694,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         "GET /api/hrm/tax-declaration-queue", "GET /api/hrm/tax-declaration-views/{id:guid}", "POST /api/hrm/tax-declarations/{id:guid}/lines/{lineId:guid}/decide",
         "GET /api/hrm/employments/{id:guid}/previous-employer-income", "POST /api/hrm/employments/{id:guid}/previous-employer-income",
         "POST /api/hrm/pay/tax/preview", "GET /api/hrm/pay-results/{id:guid}/tax-explanation", "GET /api/hrm/pay/tax/tables", "POST /api/hrm/pay/tax/tables",
+        "POST /api/hrm/pay/tax/tables/{id:guid}/correct", "POST /api/hrm/pay-groups/{id:guid}/periods/remove", "GET /api/hrm/pay/exceptions", // G7: corrections in payroll
     };
 
     /// <summary>
@@ -2817,6 +2818,30 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     code = "probe.rate_" + Guid.NewGuid().ToString("N")[..8], kind = "rate", validFrom = "2090-07-01", description = new { en = "Probe TEST rate" },
                     rows = new[] { new { seq = 1, rate = 0.1m } },
                 }), markers);
+            case "POST /api/hrm/pay/tax/tables/{id:guid}/correct":
+            {
+                var wrong = Guid.CreateVersion7();
+                await Exec("""
+                    insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+                    values ($1, $3, $4, 'tenant', 'slab', '{"en": "Probe TEST"}'::jsonb, '2090-07-01', now(), $2, now(), $2)
+                    """, wrong, by, "probe.wrong_" + Guid.NewGuid().ToString("N")[..8], m.Org.Company);
+                markers.Add(wrong.ToString());
+                return ($"/api/hrm/pay/tax/tables/{wrong}/correct", Json(new { takeAway = true, reason = "Probe", rowVersion = 1 }), markers);
+            }
+
+            case "POST /api/hrm/pay-groups/{id:guid}/periods/remove":
+                await PostAsync(fx.HostA, tokenA, $"/api/hrm/pay-groups/{m.PayGroup}/periods/generate", new { taxYear = 2031 }, ct);
+                return ($"/api/hrm/pay-groups/{m.PayGroup}/periods/remove", Json(new { taxYear = 2031 }), markers);
+
+            case "GET /api/hrm/pay/exceptions":
+            {
+                var why = "probe" + Guid.NewGuid().ToString("N")[..12];
+                await Exec("select aud.append_security_event($1, now(), 'hrm.pay_run.reopened', $2::text, 'probe', 'info', $3::jsonb, $4)", Guid.CreateVersion7(), by.ToString(),
+                    Json(new { payload = new { kind = "override", pay_run_id = m.PayRun, reason = why } }), by);
+                markers.Add(why);
+                return (endpoint.Pattern, null, markers);
+            }
+
             default: // the lists: B's own; A's own on its host
                 return (endpoint.Pattern, null, markers);
         }

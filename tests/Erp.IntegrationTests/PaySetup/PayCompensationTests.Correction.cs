@@ -3,7 +3,7 @@ using Erp.IntegrationTests.Identity;
 
 namespace Erp.IntegrationTests.PaySetup;
 
-/// <summary>The salary in force corrected from its first day (G7, B90, R-3768; FR-HRM-PAY-06, FR-XM-05, FR-XM-32). The difference of months already paid: <c>PayRuns/RetroTests.Corrections.cs</c>.</summary>
+/// <summary>The salary in force corrected from its first day (G7, B90, R-3768; FR-HRM-PAY-06, FR-XM-05, FR-XM-32). The difference of months already paid: the people RETYPED of the year simulation (<c>YearCycle/YearScript.Corrections.cs</c>) and <c>RetroUnitTests</c>.</summary>
 public sealed partial class PayCompensationTests
 {
     private Task<Answer> SalaryAsync(Rig rig, Guid employment, Guid structure, Guid basic, DateOnly from, decimal amount, bool? correction = null, string reasonCode = "increment") =>

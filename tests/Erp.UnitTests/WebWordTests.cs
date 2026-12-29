@@ -39,6 +39,8 @@ public sealed class WebWordTests
         ("My profile, my changes", "portal", "me.kind.", () => ChangeKinds.Accepted),
         ("Forms, mine", "forms", "form.context.", () => Constants(typeof(FormValues), "Context")),
         ("HR dashboard, leave", "hrReports", "hrDash.leave.unit.", () => Column("hrm-time.yaml", "hrm.leave_types", "unit")),
+        ("Attendance adjustments", "periods", "adj.kind.", () => Column("hrm-time.yaml", "hrm.attendance_adjustments", "kind")),
+        ("Attendance adjustments, given back", "periods", "adj.back.", () => Column("hrm-time.yaml", "hrm.attendance_penalties", "action").Concat(Column("hrm-time.yaml", "hrm.attendance_penalties", "kind"))),
         ("Packs", "packs", "packs.type.", PackObjectTypes),
     ];
 
