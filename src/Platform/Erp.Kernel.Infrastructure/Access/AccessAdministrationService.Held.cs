@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Access;
@@ -34,6 +35,10 @@ public sealed partial class AccessAdministrationService
         return kind is null ? null : HandlerOf(kind);
     }
 
+    /// <summary>Whether the person deciding is the one who asked, by whatever account of theirs (FR-XM-32; X4, R-3890).</summary>
+    private async Task<bool> IsRequesterAsync(Guid requester, Guid by, DbTransaction tx, CancellationToken ct) =>
+        requester == by || (services.GetService<IPersonAccounts>() is { } people && (await people.OfUsersAsync([requester], tx, ct).ConfigureAwait(false)).Contains(by));
+
     private Task<AccessResult> DecideHeldAsync(IHeldChangeHandler handler, Guid requestId, string? reason, bool approve, CancellationToken cancellationToken) =>
         RunAsync(handler.ApprovePermission, async (c, tx, now, by) =>
         {
@@ -52,7 +57,7 @@ public sealed partial class AccessAdministrationService
                 return AccessResult.Invalid(request.Status == "expired" ? Expired : NotPending);
             }
 
-            if (request.RequestedBy == by)
+            if (await IsRequesterAsync(request.RequestedBy, by, tx, cancellationToken).ConfigureAwait(false))
             {
                 return AccessResult.Forbidden(OwnRequest); // nobody decides their own request (FR-XM-32; also a database check)
             }

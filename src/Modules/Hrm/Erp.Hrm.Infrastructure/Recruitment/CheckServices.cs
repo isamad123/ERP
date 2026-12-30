@@ -48,6 +48,11 @@ internal sealed class AssessmentService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var rows = await db.Set<Assessment>().AsNoTracking().Where(a => a.ApplicationId == applicationId).OrderByDescending(a => a.ReceivedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var items = new List<JsonObject>();
         foreach (var r in rows)
@@ -139,6 +144,11 @@ internal sealed class AssessmentService(
                 return PeopleResult.NotFound;
             }
 
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, ct).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
+            }
+
             if (application.Status != RecruitmentCodes.Active)
             {
                 return PeopleResult.Conflict(RecruitmentErrors.NotActive);
@@ -223,6 +233,11 @@ internal sealed class ReferenceCheckService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var rows = await db.Set<ReferenceCheck>().AsNoTracking().Where(c => c.ApplicationId == applicationId).OrderByDescending(c => c.RequestedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var consent = await LatestConsentAsync(application.CandidateId, cancellationToken).ConfigureAwait(false);
         // The decision counts for the person, what somebody noted about it only where its application may be read (R-3160).
@@ -305,6 +320,11 @@ internal sealed class ReferenceCheckService(
                 return PeopleResult.NotFound;
             }
 
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
+            }
+
             var now = clock.UtcNow;
             var notice = (await settings.GetAsync(HrmSettingKeys.HrmRecPrivacyNoticeVersion, new SettingContext(application.CompanyId, null), cancellationToken).ConfigureAwait(false)).Value;
             var row = new CandidateConsent
@@ -360,6 +380,11 @@ internal sealed class ReferenceCheckService(
             if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.ReferenceChecksManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             // The latest decision counts whichever consent the caller names (R-3162); the named one must be the candidate's (the database looks at that).
@@ -430,6 +455,11 @@ internal sealed class ReferenceCheckService(
                 return PeopleResult.NotFound;
             }
 
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
+            }
+
             if (row.RowVersion != update.RowVersion)
             {
                 return PeopleResult.Conflict(PersonServiceKeys.Concurrency);
@@ -470,6 +500,11 @@ internal sealed class ReferenceCheckService(
         if (row is null || application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.ReferenceChecksManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
         }
 
         JsonNode? contact = null;

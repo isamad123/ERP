@@ -126,8 +126,8 @@ internal sealed partial class SettlementService(
         }
 
         // Review S1.43 finding 7 (FR-HRM-ONB-17, GHR-06): HR's list never shows a person their own settlement; they see it through /api/hrm/me/settlement only.
-        var caller = actor.UserId;
-        rows = rows.Where(s => !db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == caller));
+        var own = Access.OwnRows.OfPerson(db, actor.UserId);
+        rows = rows.Where(s => !own.Any(e => e.Id == s.EmploymentId));
 
         var joined = from s in rows
                      join e in db.Set<Employment>().AsNoTracking() on s.EmploymentId equals e.Id
@@ -201,7 +201,7 @@ internal sealed partial class SettlementService(
             return PeopleResult.NotFound;
         }
 
-        if (employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnSettlement);
         }
@@ -421,10 +421,10 @@ internal sealed partial class SettlementService(
             return PeopleResult.Forbidden();
         }
 
-        var user = actor.UserId;
+        // Every employment of the person, one without a sign-in of its own too: HR's pages never show it to them (R-3892).
         var rows = await (from s in db.Set<FinalSettlement>().AsNoTracking()
-                          join e in db.Set<Employment>().AsNoTracking() on s.EmploymentId equals e.Id
-                          where e.UserRef == user && s.Status != SettlementStatuses.Cancelled
+                          join e in Access.OwnRows.OfPerson(db, actor.UserId) on s.EmploymentId equals e.Id
+                          where s.Status != SettlementStatuses.Cancelled
                           orderby s.CreatedAt descending
                           select new { S = s, e.EmployeeNo }).ToListAsync(ct).ConfigureAwait(false);
         var letterIds = rows.SelectMany(x => new[] { x.S.StatementLetterId, x.S.FinalLetterId }).OfType<Guid>().ToList();
@@ -488,8 +488,8 @@ internal sealed partial class SettlementService(
 
         var user = actor.UserId;
         var row = await (from s in db.Set<FinalSettlement>().AsNoTracking()
-                         join e in db.Set<Employment>().AsNoTracking() on s.EmploymentId equals e.Id
-                         where s.Id == id && e.UserRef == user
+                         join e in Access.OwnRows.OfPerson(db, user) on s.EmploymentId equals e.Id
+                         where s.Id == id
                          select s).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (row is null)
         {
@@ -610,7 +610,7 @@ internal sealed partial class SettlementService(
 
     /// <summary>FR-XM-32: whether the employment is the caller's own.</summary>
     private Task<bool> OwnAsync(Guid employmentId, CancellationToken ct) =>
-        db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct);
+        OwnEmployment.IsAsync(db, employmentId, actor.UserId, ct);
 
     /// <summary>The settlements whose amounts the caller may read (the salary class of <c>net_amount</c> under their data scope; GHR-06).</summary>
     private async Task<HashSet<Guid>> SalaryOfAsync(IReadOnlyList<FinalSettlement> rows, CancellationToken ct)

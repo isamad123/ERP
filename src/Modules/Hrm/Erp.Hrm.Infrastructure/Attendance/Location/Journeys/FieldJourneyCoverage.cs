@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Generated;
@@ -97,7 +98,8 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org, A
             var open = Answerable(versions.FindAll(v => FieldJourneyRules.InForce(v, day)), day, today);
             var who = open.Exists(v => v.Rule is not null) ? await PolicyAttributeReader.OneAsync(db, person.Id, day, ct).ConfigureAwait(false) : null;
             var subtrees = await SubtreesAsync(open, day, ct).ConfigureAwait(false);
-            var found = open.FindAll(v => FieldJourneyRules.Covers(v, who ?? NoDetails(person.Id, person.CompanyId), person.UserRef, subtrees));
+            var made = await OwnEmployment.OfUsersAsync(db, open.SelectMany(v => new Guid?[] { v.Maker, v.Approver }), ct).ConfigureAwait(false);
+            var found = open.FindAll(v => FieldJourneyRules.Covers(v, who ?? NoDetails(person.Id, person.CompanyId), Signer(made, person.Id, person.UserRef, v), subtrees));
             foreach (var version in found.Where(FieldJourneyRules.MadeAlone).ToList())
             {
                 if ((await WaitingAsync(person.CompanyId, version, [(person.Id, person.UserRef)], day, ct).ConfigureAwait(false)).Count > 0)
@@ -161,8 +163,13 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org, A
         var rows = await people.Select(e => new { e.Id, e.UserRef }).ToListAsync(ct).ConfigureAwait(false);
         var attributes = version.Rule is not null ? await DetailsAsync(companyId, day, ct).ConfigureAwait(false) : [];
         var subtrees = await SubtreesAsync([version], day, ct).ConfigureAwait(false);
-        return [.. rows.Where(r => matches(version, attributes.GetValueOrDefault(r.Id) ?? NoDetails(r.Id, companyId), r.UserRef, subtrees)).Select(r => (r.Id, r.UserRef))];
+        var made = await OwnEmployment.OfUsersAsync(db, [version.Maker, version.Approver], ct).ConfigureAwait(false);
+        return [.. rows.Select(r => (r.Id, User: Signer(made, r.Id, r.UserRef, version))).Where(r => matches(version, attributes.GetValueOrDefault(r.Id) ?? NoDetails(r.Id, companyId), r.User, subtrees))];
     }
+
+    /// <summary>The sign-in by which the person of an employment made or approved the version, whatever employment of theirs carries it; else the employment's own (X4, R-3892).</summary>
+    private static Guid? Signer(ILookup<Guid, Guid> made, Guid employmentId, Guid? user, FieldJourneyVersion version) =>
+        made[employmentId].Where(u => u == version.Maker || u == version.Approver).Select(u => (Guid?)u).FirstOrDefault() ?? user;
 
     /// <summary>The details of everybody of a company on a day, read once by one instance.</summary>
     private async Task<Dictionary<Guid, PolicyAttributes>> DetailsAsync(Guid companyId, DateOnly day, CancellationToken ct)

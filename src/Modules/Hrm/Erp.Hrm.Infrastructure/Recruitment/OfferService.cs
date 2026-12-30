@@ -140,6 +140,11 @@ internal sealed partial class OfferService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var items = await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == application.CompanyId && !c.IsDeleted && c.IsActive && c.Kind == "earning").OrderBy(c => c.PayslipOrder).ThenBy(c => c.Code)
             .Select(c => new { c.Code, c.NameI18n }).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
@@ -169,6 +174,11 @@ internal sealed partial class OfferService(
             if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.OffersManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             if (application.Status != RecruitmentCodes.Active || (application.ReviewNeeded && application.ReviewedAt is null))
@@ -601,12 +611,13 @@ internal sealed partial class OfferService(
 
             // FR-XM-32: whoever made, approved or sent the offer, or is the application's recruiter, never countersigns it.
             var application = await db.Set<JobApplication>().AsNoTracking().FirstAsync(a => a.Id == offer.ApplicationId, cancellationToken).ConfigureAwait(false);
-            if (actor.UserId == offer.CreatedBy || actor.UserId == offer.SubmittedBy || actor.UserId == offer.SentBy || actor.UserId == offer.DecidedBy || actor.UserId == application.RecruiterUserId)
+            var accounts = await Access.OwnRows.SignInsOfAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+            if (new[] { offer.CreatedBy, offer.SubmittedBy, offer.SentBy, offer.DecidedBy, application.RecruiterUserId }.OfType<Guid>().Any(accounts.Contains))
             {
                 return PeopleResult.Forbidden("errors.hrm.offer.own_offer");
             }
 
-            if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+            if (await IsCandidateAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(OwnCandidate);
             }
@@ -801,6 +812,10 @@ internal sealed partial class OfferService(
         var employment = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == candidateId).Select(c => c.EmploymentId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return employment is null ? null : await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employment).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }
+
+    /// <summary>Whether the offer is made to the person who is signed in, whatever employment of theirs the application named (FR-XM-32).</summary>
+    private async Task<bool> IsCandidateAsync(Guid candidateId, CancellationToken ct) =>
+        (await OwnApplications.CandidatesAsync(db, actor.UserId, ct).ConfigureAwait(false)).Contains(candidateId);
 
     private async Task<Dictionary<Guid, string?>> ShapedNamesAsync(IEnumerable<Guid> candidateIds, CancellationToken ct)
     {

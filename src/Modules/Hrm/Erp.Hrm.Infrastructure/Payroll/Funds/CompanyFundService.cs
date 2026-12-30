@@ -330,7 +330,7 @@ internal sealed class CompanyFundService(
         }
 
         // Nobody approves (or works out again) a base they entered (FR-XM-32).
-        if (peek.EnteredBy == actor.UserId)
+        if (await OwnEmployment.SameAsync(db, peek.EnteredBy, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(CompanyFundRules.OwnBase);
         }
@@ -799,7 +799,7 @@ internal sealed class CompanyFundService(
             row = view,
             shares = shares.Select(x => new { region = x.RegionCode, share = x.Share.ToString("0.##########", CultureInfo.InvariantCulture), amount = Money(x.Amount) }).ToList(),
             steps,
-            canApprove = row.Status == CompanyFundRules.Draft && row.EnteredBy != actor.UserId,
+            canApprove = row.Status == CompanyFundRules.Draft && !await OwnEmployment.SameAsync(db, row.EnteredBy, actor.UserId, ct).ConfigureAwait(false),
         };
     }
 

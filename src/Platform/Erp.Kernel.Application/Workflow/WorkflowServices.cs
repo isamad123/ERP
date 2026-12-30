@@ -264,7 +264,6 @@ public sealed record WorkflowInstanceView(
     Guid CompanyId,
     string Status,
     Guid? RequesterUserId,
-    IReadOnlyList<Guid> SubjectUserIds,
     DateTimeOffset StartedAt,
     DateTimeOffset? CompletedAt,
     JsonElement Values,

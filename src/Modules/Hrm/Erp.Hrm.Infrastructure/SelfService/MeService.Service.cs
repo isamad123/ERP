@@ -297,7 +297,7 @@ internal sealed partial class MeService
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false);
-        if (employment.UserRef == actor.UserId)
+        if (await Employments.OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(SelfServiceErrors.OwnRequest); // nobody handles their own request (FR-XM-32)
         }

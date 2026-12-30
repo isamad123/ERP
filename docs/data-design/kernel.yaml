@@ -1273,7 +1273,8 @@
   field_class_no_subject: [context]
   # S1.93 (CR-219, R-2842): the values also hold amounts of pay, each with a rule of its own; only the request's own page applies it, so no generated list, record or export answers them.
   # S1.74d (R-2690): route_values holds what the request shows to nobody.
-  api_withheld: [context, route_values]
+  # X4 (R-3957): subject_user_ids holds every account of the people a request is about, for the engine alone.
+  api_withheld: [context, route_values, subject_user_ids]
   field_view: [context]
   reqs: [KRN-WFL-01, KRN-WFL-10]
 

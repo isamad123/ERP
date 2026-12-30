@@ -129,8 +129,10 @@ public sealed class RestructureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("cancelled", await StatusAsync(id));
     }
 
-    [Fact]
-    public async Task FR_HRM_POS_05_a_merge_with_a_move_shows_its_impact_is_approved_by_somebody_else_and_publishes_atomically()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_HRM_POS_05_a_merge_with_a_move_shows_its_impact_is_approved_by_somebody_else_and_publishes_atomically(bool elsewhere)
     {
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         var approver = await _h.UserAsync(Ct, null, "hr_admin");
@@ -141,7 +143,7 @@ public sealed class RestructureTests(TenancyFixture fx) : IAsyncLifetime
         await PositionAsync(hr, o, "RS-C", 1m, reportsTo: a);
         var e1 = await HireInAsync(hr, o, a);
         var e2 = await HireInAsync(hr, o, a);
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, moved, e1);
+        await _h.LinkAsync(e1, moved, elsewhere, Ct);
 
         // The merge alone leaves C reporting to a position that is closed: the impact lists it (information, it does not stop the publish).
         var id = await DraftAsync(hr, o, [Step("merge", new { from = "RS-A", into = "RS-B", addBudget = true })]);

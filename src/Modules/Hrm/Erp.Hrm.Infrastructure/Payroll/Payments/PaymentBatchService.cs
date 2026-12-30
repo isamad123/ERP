@@ -442,12 +442,15 @@ internal sealed class PaymentBatchService(
         }
 
         var waiting = await db.Set<PaymentLine>().AsNoTracking().CountAsync(l => l.BatchId == batch.Id && l.Status == "pending", ct).ConfigureAwait(false);
-        return waiting == 0 ? null : new { answer = await ConfirmAnswerAsync(roles, batch, actor.UserId, clock.UtcNow, null, ct).ConfigureAwait(false), waiting };
+        return waiting == 0 ? null : new { answer = await ConfirmAnswerAsync(db, roles, batch, actor.UserId, clock.UtcNow, null, ct).ConfigureAwait(false), waiting };
     }
 
     /// <summary>One of <see cref="PaymentConfirmations.All"/>: whoever made the batch answers for its payments, with or without a file of the bank, only when no other active person can (R-3636, review point R-3796).</summary>
-    internal static async Task<string> ConfirmAnswerAsync(Erp.Kernel.Contracts.Identity.IRoleDirectory roles, PaymentBatch batch, Guid caller, DateTimeOffset now, System.Data.Common.DbTransaction? tx, CancellationToken ct) =>
-        PaymentConfirmations.Decide(batch.CreatedBy, caller, batch.CreatedBy == caller && await roles.AnybodyElseHoldsAsync(PaymentPermissions.StatusImport, PaymentBatchAccess.Scope.Resource, batch.CompanyId, caller, now, tx, ct).ConfigureAwait(false));
+    internal static async Task<string> ConfirmAnswerAsync(HrmDbContext db, Erp.Kernel.Contracts.Identity.IRoleDirectory roles, PaymentBatch batch, Guid caller, DateTimeOffset now, System.Data.Common.DbTransaction? tx, CancellationToken ct)
+    {
+        var made = await OwnEmployment.SameAsync(db, batch.CreatedBy, caller, ct).ConfigureAwait(false); // the person, not one account of theirs (R-3958)
+        return PaymentConfirmations.Decide(made ? caller : batch.CreatedBy, caller, made && await roles.AnybodyElseHoldsAsync(PaymentPermissions.StatusImport, PaymentBatchAccess.Scope.Resource, batch.CompanyId, caller, now, tx, ct).ConfigureAwait(false));
+    }
 
     /// <summary>What was confirmed without a file of the bank, with the name of who did.</summary>
     private async Task<IReadOnlyList<Dictionary<string, object?>>> ConfirmationsAsync(PaymentBatch batch, CancellationToken ct)

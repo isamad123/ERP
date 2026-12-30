@@ -133,7 +133,7 @@ internal sealed class FieldJourneyWriter(HrmDbContext db, IOrgStructure org, Att
         var version = new FieldJourneyVersion(row.Id, FieldJourneyCoverage.RuleOf(row.TargetKind, row.Rule, row.OrgUnitId, row.IncludeSubUnits), members.ToHashSet(), row.ValidFrom, row.ValidTo, false,
             row.CreatedBy, row.ApprovedBy);
         var named = await _coverage.NamedAsync(row.CompanyId, version, row.ValidFrom > today ? row.ValidFrom : today, ct).ConfigureAwait(false);
-        return named.Exists(p => p.User == user);
+        return await OwnEmployment.AnyAsync(db, [.. named.Select(p => p.Id)], user, ct).ConfigureAwait(false);
     }
 
     /// <summary>Ends what runs and withdraws what has not started, from <paramref name="day"/> on (R-1916). True when something changed.</summary>

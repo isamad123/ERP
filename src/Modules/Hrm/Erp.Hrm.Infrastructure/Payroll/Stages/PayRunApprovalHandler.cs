@@ -107,9 +107,16 @@ internal sealed class PayRunApprovalHandler(IServiceProvider services, IClock cl
             throw new WorkflowException(PreparerApproved);
         }
 
+        // One person by whatever account (R-3954): every account is replaced by one that stands for the person.
+        var person = new Dictionary<Guid, Guid>();
+        foreach (var user in approvals.SelectMany(a => a.ActingFor is { } f ? new[] { a.ApprovedBy, f } : [a.ApprovedBy]).Distinct())
+        {
+            person[user] = (await Access.OwnRows.SignInsOfAsync(db, user, cancellationToken).ConfigureAwait(false)).Min();
+        }
+
         // FR-HRM-PAY-13: above the threshold two different people approve (one person approving two steps is one approval).
         var dual = review["dualApproval"]?.GetValue<bool>() == true;
-        if (dual && !PayApprovalRules.TwoDistinct(approvals))
+        if (dual && !PayApprovalRules.TwoDistinct([.. approvals.Select(a => (person[a.ApprovedBy], a.ActingFor is { } f ? person[f] : (Guid?)null))]))
         {
             throw new WorkflowException(SecondApprover);
         }

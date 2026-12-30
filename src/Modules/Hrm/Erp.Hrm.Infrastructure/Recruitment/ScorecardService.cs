@@ -197,6 +197,7 @@ internal sealed class ScorecardService(
         }
 
         var own = await OwnEmploymentsAsync(cancellationToken).ConfigureAwait(false);
+        var applied = await OwnPostingAsync(card.ApplicationId, cancellationToken).ConfigureAwait(false);
         var mine = own.Contains(card.InterviewerEmploymentId) && await permissions.HasPermissionAsync(RecruitmentPermissions.ScorecardsSubmit, cancellationToken).ConfigureAwait(false);
         if (!mine)
         {
@@ -212,7 +213,7 @@ internal sealed class ScorecardService(
             }
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: await CardJsonAsync(card, cancellationToken).ConfigureAwait(false));
+        return applied ?? new PeopleResult(PeopleOutcome.Done, Body: await CardJsonAsync(card, cancellationToken).ConfigureAwait(false));
     }
 
     public Task<PeopleResult> SaveAsync(Guid id, ScorecardWrite write, CancellationToken cancellationToken) => WriteAsync(id, write, submit: false, cancellationToken);
@@ -257,6 +258,11 @@ internal sealed class ScorecardService(
             if (card is null || !own.Contains(card.InterviewerEmploymentId))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnPostingAsync(card.ApplicationId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             if (card.RowVersion != write.RowVersion)
@@ -351,6 +357,11 @@ internal sealed class ScorecardService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         if (!readsAll)
         {
             var blind = ownCards.Any(c => c.Blind);
@@ -401,6 +412,11 @@ internal sealed class ScorecardService(
         if (posting is null || !await scope.AllowsActionAsync(posting, JobPostingAccess.Scope, RecruitmentPermissions.ScorecardsReadAll, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalAsync(db, posting.Id, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
         }
 
         var apps = await scope.ApplyAsync(db.Set<JobApplication>().AsNoTracking().Where(a => a.PostingId == query.PostingId), ApplicationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
@@ -463,6 +479,10 @@ internal sealed class ScorecardService(
 
     private async Task<List<Guid>> OwnEmploymentsAsync(CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && CurrentStatuses.Contains(e.Status)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+
+    /// <summary>The refusal when the caller applied for the posting of this application themselves (R-3959).</summary>
+    private async Task<PeopleResult?> OwnPostingAsync(Guid applicationId, CancellationToken ct) =>
+        await OwnApplications.RefusalAsync(db, await db.Set<JobApplication>().AsNoTracking().Where(a => a.Id == applicationId).Select(a => a.PostingId).FirstOrDefaultAsync(ct).ConfigureAwait(false), actor.UserId, ct).ConfigureAwait(false);
 
     private async Task<bool> ReadsAllAsync(JobApplication application, CancellationToken ct) =>
         await permissions.HasPermissionAsync(RecruitmentPermissions.ScorecardsReadAll, ct).ConfigureAwait(false)

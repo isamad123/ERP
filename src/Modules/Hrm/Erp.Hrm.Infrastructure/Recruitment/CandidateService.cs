@@ -281,6 +281,11 @@ internal sealed class CandidateService(
                 return PeopleResult.NotFound;
             }
 
+            if (await OwnApplications.RefusalAsync(db, row.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
+            }
+
             if (row.RowVersion != review.RowVersion)
             {
                 return PeopleResult.Conflict(PersonServiceKeys.Concurrency);

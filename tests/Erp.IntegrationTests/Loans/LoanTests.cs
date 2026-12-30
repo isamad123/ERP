@@ -641,6 +641,38 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_installments where loan_id in ($1, $2) and status = 'skipped'", Ct, older, newer));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    [Trait("Requirement", "FR-HRM-EMP-13")]
+    public async Task FR_HRM_LON_02_03_05_FR_XM_32_nobody_approves_pays_out_changes_or_settles_a_loan_of_their_own(bool elsewhere)
+    {
+        var rig = await RigAsync();
+        var type = await TypeAsync(rig);
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        var asked = await _h.PostAsync(staff.User, Loans, Ask(type, 12_000m, 4, null, rig.Period.Id), Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var loan = asked.Json.GetProperty("id").GetGuid();
+        await ApproveTaskAsync(staff.ManagerUser, loan);
+
+        var own = await _h.UserAsync(Ct, null, "finance_approver", "payroll_manager");
+        await _h.LinkAsync(staff.Employment, own, elsewhere, Ct);
+        var task = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id where i.document_id = $1 and t.status = 'pending'", Ct, loan);
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(own, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct)).Status);
+        Assert.Equal("applied", await StatusAsync(loan));
+        await ApproveTaskAsync(rig.Finance, loan);
+
+        void Refused(Answer answer) => Assert.True(answer.Status is HttpStatusCode.Conflict or HttpStatusCode.Forbidden && answer.Body.Contains("errors.hrm.loan.own_loan", StringComparison.Ordinal), answer.Body);
+        Refused(await _h.PostAsync(own, $"{Loans}/{loan}/disburse", new { date = Iso(Today), reference = "OWN" }, Ct));
+        await DisburseAsync(rig, loan);
+        var installment = await _h.ScalarAsync<Guid>("select id from hrm.loan_installments where loan_id = $1 and seq = 4", Ct, loan);
+        Refused(await _h.PostAsync(own, $"{Loans}/{loan}/installments/{installment}/adjust", new { action = "hold", reason = "mine" }, Ct));
+        Refused(await _h.PostAsync(own, $"{Loans}/{loan}/receipts", new { amount = 100m, date = Iso(Today), reference = "OWN-1" }, Ct));
+        var receipt = await _h.PostAsync(rig.Payroll, $"{Loans}/{loan}/receipts", new { amount = 100m, date = Iso(Today), reference = "RCPT-X" }, Ct);
+        Assert.True(receipt.Status == HttpStatusCode.Accepted, receipt.Body);
+        Refused(await _h.PostAsync(own, $"/api/iam/maker-checker-requests/{receipt.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "mine" }, Ct));
+    }
+
     // ------------------------------------------------------------------ receipts, the contract, the reports and GHR-06
 
     [Fact]

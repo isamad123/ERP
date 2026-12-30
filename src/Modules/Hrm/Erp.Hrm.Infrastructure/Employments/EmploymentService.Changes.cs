@@ -7,7 +7,6 @@ using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Domain.Generated;
-using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Hrm.Infrastructure.Positions;
 using Erp.Kernel.Contracts.Settings;
@@ -443,7 +442,7 @@ internal sealed partial class EmploymentService
             await StrengthGuard.UseAsync(db, changes, e.Id, now, actor.UserId, ct).ConfigureAwait(false);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, e.Id, employment.CompanyId,
-                await OwnRows.UsersOfAsync(db, employment.PersonId, ct).ConfigureAwait(false), RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
+                await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
             if (own && started.CannotAssign == WorkflowStarted.OnlyExcluded)
             {
                 return PeopleResult.Conflict(OwnEmployment.NobodyElse); // the request would only wait: nothing is saved, and the person is told who is missing (R-3903)
