@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import ROW from '../../../../../../tests/WebAnswers/training-compliance-row.json';
 import TrainingScreen from './training';
 import { MyTraining } from './training-my';
 import { checkRule, emptyRule, ruleBody, reasonOk } from './training-model';
@@ -194,6 +195,25 @@ describe('FR-HRM-LND-07 reports tab', () => {
     expect(within(compliance).getAllByText('87.5%').length).toBeGreaterThan(0);
     const expiring = await screen.findByRole('table', { name: 'Expiring certifications by unit' });
     expect(within(expiring).getByText('9')).toBeTruthy();
+  });
+});
+
+describe('G34 FR-HRM-LND-04 (B165) trained people and renewals ahead', () => {
+  it('shows the renewals that are not due yet in a column of their own beside the trained: 100 percent', async () => {
+    server((url) => {
+      if (url.startsWith('/api/hrm/learning/reports/compliance')) return json({ rows: [ROW], totals: ROW });
+      if (url.startsWith('/api/hrm/learning/reports/hours-cost')) return json({ from: '2026-01-01', to: '2026-12-01', rows: [], totals: { records: 0, hours: '0', cost: [] } });
+      if (url.startsWith('/api/hrm/learning/reports/expiring')) return json({ rows: { total: 0, certifications: [] }, byUnit: [] });
+      return null;
+    });
+    show(<TrainingScreen />, shell(READ));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Reports' }));
+    const table = await screen.findByRole('table', { name: 'Compliance by unit' });
+    const at = within(table).getAllByRole('columnheader').map((h) => h.textContent).indexOf('Of these, renewal ahead');
+    const cells = [...(within(table).getAllByRole('row')[1] as HTMLElement).children].map((c) => c.textContent);
+    expect(cells[at]).toBe('2');
+    expect(cells[at - 1]).toBe('2');
+    expect(cells.at(-1)).toBe('100%');
   });
 });
 

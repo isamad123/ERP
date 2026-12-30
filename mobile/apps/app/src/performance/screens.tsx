@@ -76,7 +76,7 @@ function Goals({ controller, onResult }: { controller: PerformanceController; on
   if (value === null) return <Body muted>{t('prf.loading')}</Body>;
   if (value.kind === 'offline') return <Card title={t('prf.title')}><Body muted>{t('prf.needs_connection')}</Body><Button label={t('prf.retry')} secondary onPress={reload} /></Card>;
   if (value.kind === 'error') return <Body>{performanceReasonText(t, value.code)}</Body>;
-  const cycles = value.value.filter((c) => c.status !== 'draft');
+  const cycles = value.value.filter((c) => c.status !== 'draft' && c.participantId); // the own rounds; the server also names those somebody leads (G34)
   if (cycles.length === 0) return <Card title={t('prf.goals.title')}><Body muted>{t('prf.cycles.none')}</Body></Card>;
   const current = cycles.find((c) => c.cycleId === cycleId) ?? cycles[0] as MyCycle;
   return (
@@ -85,7 +85,7 @@ function Goals({ controller, onResult }: { controller: PerformanceController; on
         {cycles.map((c) => <Button key={c.cycleId} label={c.name} secondary={c.cycleId !== current.cycleId} onPress={() => setCycleId(c.cycleId)} />)}
       </View>
       <Body muted>{`${formatDay(language, current.periodStart.slice(0, 10))} – ${formatDay(language, current.periodEnd.slice(0, 10))}`}</Body>
-      {current.participantId ? <Button label={t('prf.my_result')} secondary onPress={() => onResult(current)} /> : <Body muted>{t('prf.not_in_cycle')}</Body>}
+      <Button label={t('prf.my_result')} secondary onPress={() => onResult(current)} />
       <GoalList controller={controller} cycle={current} key={current.cycleId} />
     </View>
   );

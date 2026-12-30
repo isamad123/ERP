@@ -39,6 +39,7 @@
   "perf.field.target": "Target",
   "perf.field.targetValue": "Target value",
   "perf.field.unit": "Unit",
+  "perf.field.orgUnit": "Unit the goal belongs to",
   "perf.field.start": "Starting figure",
   "perf.field.start.help": "Where you start from (optional).",
   "perf.field.start.lower": "Required when lower is better: the figure you start from.",

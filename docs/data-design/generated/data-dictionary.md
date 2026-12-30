@@ -9973,6 +9973,8 @@ Who reviews whom in a cycle (self, manager, skip-level, peer, 360). Requirements
 | source | text | yes |  | who put the reviewer on: system (self, manager, skip-level), employee (proposed peer), manager or hr (S1.49b, Q2) |
 | subject_employment_id | uuid | yes |  | fk hrm.employments; the person being reviewed (the participant's employment), the data subject and scope locator of the row (S1.49b) |
 | decline_reason | text | yes |  | why the reviewer declined (S1.49b) |
+| announced_at | timestamp with time zone | yes |  | when the daily job told the reviewer that the review waits (G34, R-3868) |
+| reminder_stage | text | yes |  | the last reminder stage before the deadline that was sent or passed over: before:N (G34) |
 
 Constraints:
 

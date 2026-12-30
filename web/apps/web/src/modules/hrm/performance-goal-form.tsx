@@ -73,7 +73,7 @@ export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose:
       <div className="erp-perf-fields">
         {mode.kind === 'add' && !!mode.levels?.length && (
           <SelectField label={t('perf.goal.for')} isRequired value={level} onChange={(v) => setLevel(v as GoalLevel)} options={(['person', ...mode.levels] as const).map((l) => ({ id: l, label: t(`perf.level.${l}` as MessageKey) }))} />)}
-        {mode.kind === 'add' && level === 'unit' && <UnitPicker companyId={mode.companyId ?? ''} label={t('perf.field.unit')} value={unit} onChange={setUnit} error={tried && unitMissing ? t('perf.err.owner') : (problem?.fields.orgUnitId ?? null)} />}
+        {mode.kind === 'add' && level === 'unit' && <UnitPicker companyId={mode.companyId ?? ''} label={t('perf.field.orgUnit')} value={unit} onChange={setUnit} error={tried && unitMissing ? t('perf.err.owner') : (problem?.fields.orgUnitId ?? null)} />}
         {needsOwner && (
           <div className="erp-perf-wide">
             <SelectField label={t('perf.field.employee')} isRequired value={draft.ownerEmploymentId || null} onChange={(v) => patch({ ownerEmploymentId: v })} error={say('owner')}

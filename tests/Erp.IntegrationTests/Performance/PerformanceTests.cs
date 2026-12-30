@@ -795,7 +795,7 @@ public sealed class PerformanceTests(TenancyFixture fx) : IAsyncLifetime
 
     /// <summary>B161 (G34, R-3870): a percentage for a goal with a target figure changes nothing and is answered with a key an older phone says in words; the figure recorded before stays.</summary>
     [Fact]
-    public async Task G34_FR_HRM_PRF_02_FR_HRM_MOB_130_a_bare_percentage_for_a_goal_with_a_figure_is_refused_and_the_last_figure_stays()
+    public async Task G34_FR_HRM_PRF_02_FR_HRM_PRF_11_FR_HRM_MOB_130_a_bare_percentage_for_a_goal_with_a_figure_is_refused_and_the_last_figure_stays()
     {
         var o = await OrgAsync();
         var (manager, e1, _, _) = await TeamAsync(o);
