@@ -95,3 +95,23 @@ Read: the one commit after the join `b8ce0c3b`, and in the join a glance at the 
 **Faults put in on purpose:** two, both noticed (the people of a request missing from the answer; staff erasing without the new question).
 
 **Run on this head:** offers, hiring from an offer, pipeline, retention, checks and tools, internal jobs, the feed and the review of cases: 90 passed; the cases of X4 for R-3953 to R-3959 and the frozen calls of leave: 11 passed. No CI was started.
+
+---
+
+# Third re-check, head `1d07967367d9c93c48a2fbd96837ebe43cc6156c`
+
+Read: the one commit after `68ecf8a2`, and every route of recruitment one by one against the rule.
+
+**VERDICT: MERGE.** High 0; Medium 1, which goes beyond the ruling, stands in `main` and need not hold the merge; the rest is Low.
+
+| No | Now |
+|---|---|
+| R-3959 | **Repaired as ruled**, run: the last road and the two smaller gaps are closed. An approval of an offer is refused at every step, a rejection and a sending back too, also through a delegate; the bulk check never lets an offer through. Interviews, the waiting merge and the talent pools ask the same question. Nobody else is told anything. |
+| R-3959, beyond the ruling | Medium, run; stands in `main`. Details and the repair (one place) with the coordinator (R-2640). |
+| R-3955, the rest of R-3957 and R-3958, small rests of R-3959 | Low, may wait; details with the coordinator. |
+
+**The change in the kernel** (`IWorkflowApprovalCheck` with the person a delegate acts for) is additive: a module without it answers as before.
+
+**Faults put in on purpose:** two, both noticed (a waiting merge rejected without the question; a pool that shows whom it should leave out).
+
+**Run on this head:** offers, pipeline, checks and tools, interviews and scorecards, talent pools, recruitment, who sees a job, and its forms: 76 passed. No CI was started; the required checks must be green before the merge.
