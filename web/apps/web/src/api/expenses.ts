@@ -9,7 +9,7 @@ const enc = encodeURIComponent;
 export type ClaimStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
 export type PaymentStatus = 'none' | 'pending' | 'paid' | 'failed';
 export type ReimburseVia = 'payroll' | 'payment_batch';
-export type ExpenseFlag = 'over_limit' | 'duplicate' | 'missing_receipt' | 'out_of_policy';
+export type ExpenseFlag = 'over_limit' | 'duplicate' | 'missing_receipt' | 'out_of_policy' | 'receipt_reused' | 'receipt_split';
 export type CategoryKind = 'general' | 'per_diem' | 'mileage';
 
 export interface NewClaimContext { employmentId: string | null; employeeNo: string | null; companyId: string | null; currencyCode: string | null; onBehalf: boolean; today: string }
@@ -23,6 +23,8 @@ export interface ClaimLine {
   id: string; categoryId: string; categoryCode: string; categoryName: Record<string, string>; taxTreatment: string | null; expenseDate: string;
   originalCurrencyCode: string; originalAmount: string | null; exchangeRate: string | null; rateDate: string | null; amount: string | null; quantity: string | null;
   description: string | null; receiptFileId: string | null; project: string | null; costCentre: string | null; flags: ExpenseFlag[]; blocksSubmit: boolean;
+  /** G29: the other claims that hold the same receipt, by number; left out when the reader may not know them. */
+  receiptAlsoIn?: string[] | null;
   approvedAmount: string | null; decisionReason: string | null; decidedAt: string | null;
   /** The person may not see the days or kilometres of this line: nothing is sent for them and the stored figure stays. */
   quantityHidden?: boolean;

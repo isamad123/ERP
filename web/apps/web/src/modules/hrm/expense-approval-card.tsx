@@ -76,7 +76,7 @@ function Card({ view }: { view: ClaimView }) {
                 {l.originalCurrencyCode !== view.currencyCode && <> ({t('expc.card.claimedIn')} <Money value={l.originalAmount} currency={l.originalCurrencyCode} />{l.exchangeRate ? `, ${t('expc.line.rateShort', { rate: formatDecimal(l.exchangeRate, numbers) })}` : ''})</>}</span>
               {l.quantity && l.quantity !== '0' && <span>{t('expc.line.quantity', { value: formatDecimal(trimZeros(l.quantity), numbers) })}</span>}
               {l.description && <span><bdi>{l.description}</bdi></span>}
-              <Flags flags={l.flags} blocksSubmit={l.blocksSubmit} />
+              <Flags line={l} />
               <span><ReceiptLink claimId={view.id} fileId={l.receiptFileId} /></span>
               {decide && (
                 <div className="erp-exp-decide" role="group" aria-label={t('expc.decide.line', { n: i + 1 })}>

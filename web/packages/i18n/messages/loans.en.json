@@ -32,6 +32,7 @@
   "loan.preview.amountsHidden": "Amounts are hidden: you need access to salary data to see them.",
   "loan.schedule": "Installments",
   "loan.schedule.empty": "The installments are built when the loan is approved.",
+  "loan.schedule.planned": "These installments are built when the loan is approved as it stands.",
   "loan.ledger": "Ledger",
   "loan.ledger.empty": "Nothing is booked yet.",
   "loan.col.seq": "No.",

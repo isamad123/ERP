@@ -69,7 +69,7 @@ export function LinesEditor({ lines, onChange, categories, claimCurrency, today,
                 {result && (
                   <div className="erp-stack" aria-live="polite">
                     {converted && <p className="erp-small">{t('expc.line.convertedAs', { rate: result.exchangeRate ? formatDecimal(result.exchangeRate, numbers) : '', date: result.rateDate ? day(result.rateDate) : '' })} <Money value={result.amount} currency={claimCurrency} /></p>}
-                    <Flags flags={result.flags} blocksSubmit={result.blocksSubmit} />
+                    <Flags line={result} />
                   </div>)}
                 <div className="erp-row">
                   <IconButton label={t('expc.line.remove', { n: i + 1 })} icon={<Trash2 size={16} aria-hidden="true" />} onPress={() => onChange(lines.filter((l) => l.key !== line.key))} />
@@ -122,7 +122,7 @@ export function LinesTable({ claimId, lines, currency, showDecision }: { claimId
                       {(l.project || l.costCentre) && <div className="erp-small erp-muted"><bdi>{[l.project, l.costCentre].filter(Boolean).join(' / ')}</bdi></div>}
                     </td>
                     <td><ReceiptLink claimId={claimId} fileId={l.receiptFileId} /></td>
-                    <td><Flags flags={l.flags} blocksSubmit={l.blocksSubmit} />{l.flags.length === 0 && <span className="erp-muted">{t('expc.flags.none')}</span>}</td>
+                    <td><Flags line={l} />{l.flags.length === 0 && <span className="erp-muted">{t('expc.flags.none')}</span>}</td>
                     {showDecision && (
                       <td>
                         {l.decidedAt === null ? <span className="erp-muted">{t('expc.decision.open')}</span> : (

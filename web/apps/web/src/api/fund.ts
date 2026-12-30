@@ -24,7 +24,9 @@ export interface FundStatement {
 export interface Share { accountId: string; employmentId: string; balance: number | null; amount: number | null }
 /** An account with money on the day that is closed now: it gets no profit (R-2650). */
 export interface LeftOut { accountId: string; employeeNo: string; name: string; balance: number | null; currencyCode: string }
-export interface AllocationPreview { leftOut?: LeftOut[]; companyId: string; schemeCode: string; ratePercent: number; date: string; accounts: number; shares: Share[]; total: number | null }
+/** G29: the profit of this scheme that was shared for the same day before. */
+export interface SharedBefore { on: string; rate: string; accounts: number }
+export interface AllocationPreview { leftOut?: LeftOut[]; earlier?: SharedBefore[]; companyId: string; schemeCode: string; ratePercent: number; date: string; accounts: number; shares: Share[]; total: number | null }
 export interface AllocationInput { companyId: string; schemeCode: string; ratePercent: number; date: string; reason: string | null }
 export interface EntryInput { kind: EntryKind; amount: number; date: string; reason: string | null }
 

@@ -32,7 +32,10 @@ export interface LoanDetail {
   loanType: { id: string; code: string; kind: string; nameI18n: Record<string, string> };
   currencyCode: string; interestMethod: string | null; interestRate: number; installments: number; startPeriodId: string | null; guarantorEmploymentId: string | null;
   disbursedOn: string | null; workflowInstanceId: string | null; reason: string | null; rowVersion: number;
-  principal?: number; balance?: number; schedule: LoanInstallmentView[]; ledger: LoanLedgerView[]; pendingReceipts: number;
+  principal?: number; balance?: number; schedule: LoanInstallmentView[];
+  /** G29: while the loan waits for its approval, the installments the approval would build; and whether the reader sees the loan only because they are asked to decide it. */
+  plannedSchedule?: LoanScheduleLine[]; onlyToDecide?: boolean;
+  ledger: LoanLedgerView[]; pendingReceipts: number;
   /** S1.75b: the borrower went to another company of the group; the loan carries on one of their earlier company. */
   borrowerMoved?: boolean; adjustmentNames?: { people: { userId: string; employeeNo: string }[]; periods: { id: string; start: string; end: string }[] }; transferredFromLoanId?: string | null;
 }

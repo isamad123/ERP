@@ -6,7 +6,8 @@ import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/loans.en.json';
 import ur from '@erp/i18n/messages/loans.ur.json';
 import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
-import LoansScreen, { addDecimal } from './loans';
+import LoansScreen from './loans';
+import { addDecimal } from './loan-parts';
 import LoanReportsScreen from './loan-reports';
 
 const TYPE = { id: 't1', companyId: 'c', code: 'ADV', nameI18n: { en: 'Salary advance', ur: 'تنخواہ کی پیشگی' }, kind: 'advance', isActive: true };

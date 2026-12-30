@@ -168,7 +168,7 @@ describe('FR-HRM-CMP-03 the allowances report', () => {
   const REPORT = {
     companyId: COMPANY, asOf: '2027-03-01',
     rows: [{ employmentId: 'e1', employeeNo: 'E-001', name: 'Amna Khan', componentId: 'a1', componentCode: 'HOUSE', componentName: 'House', kind: 'earning', currencyCode: 'PKR', amount: 5000.25, percent: null }],
-    totals: [{ componentId: 'a1', componentCode: 'HOUSE', kind: 'earning', currencyCode: 'PKR', people: 1, total: 5000.25 }],
+    totals: [{ componentId: 'a1', componentCode: 'HOUSE', kind: 'earning', currencyCode: 'PKR', people: 1, total: 5000.25 }], undecided: [],
   };
 
   it('shows each person with the allowance and the total per component', async () => {

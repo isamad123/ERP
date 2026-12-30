@@ -29,12 +29,13 @@ export function FlagBadge({ flag, blocks = false }: { flag: ExpenseFlag; blocks?
   return <StatusChip status={blocks ? 'blocked' : 'pending'} label={t(`expc.flag.${flag}` as MessageKey)} />;
 }
 
-export function Flags({ flags, blocksSubmit }: { flags: ExpenseFlag[]; blocksSubmit: boolean }) {
+export function Flags({ line: { flags, blocksSubmit, receiptAlsoIn } }: { line: { flags: ExpenseFlag[]; blocksSubmit: boolean; receiptAlsoIn?: string[] | null | undefined } }) {
   const { t } = useText();
   if (flags.length === 0) return null;
   return (
     <ul className="erp-exp-flags" aria-label={t('expc.flags')}>
       {flags.map((f) => <li key={f}><FlagBadge flag={f} blocks={blocksSubmit} /></li>)}
+      {!!receiptAlsoIn?.length && <li><span>{t('expc.flag.alsoIn')} {receiptAlsoIn.map((no, i) => <bdi key={no}>{i > 0 && ', '}{no}</bdi>)}</span></li>}
       {blocksSubmit && <li><span className="erp-exp-blocks">{t('expc.flag.blocks')}</span></li>}
     </ul>
   );

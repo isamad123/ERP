@@ -18,6 +18,8 @@ export interface TripView {
   id: string; requestNo: string; status: TripStatus; employmentId: string; employeeNo: string | null; purpose: string; startDate: string; endDate: string; currencyCode: string; hasAdvance: boolean;
   amountsHidden: boolean; estimatedCost: string | null; advanceRequested: string | null; advanceApproved: string | null; advanceOpen: string | null; submittedAt: string | null; instanceId: string | null;
   returned: boolean; canEdit: boolean; canDecide: boolean; canSettle: boolean; rowVersion: number; legsHidden: boolean; legs: TripLeg[]; entries: TripEntry[]; claims: TripClaim[];
+  /** G29: a write-off of what is left waits for a second person. */
+  writeOffWaiting?: boolean;
 }
 export interface TripRow { id: string; requestNo: string; employmentId: string; purpose: string; startDate: string; endDate: string; currencyCode: string; status: TripStatus }
 
@@ -30,6 +32,7 @@ export const travelApi = {
   close: (id: string) => send<TripView>('POST', `${T}/${enc(id)}/close`, {}),
   allow: (id: string, amount: string) => send<TripView>('POST', `${T}/${enc(id)}/advance-decision`, { amount }),
   record: (id: string, body: { kind: 'paid' | 'returned'; amount: string; date: string; reference: string }) => send<TripView>('POST', `${T}/${enc(id)}/advance-entries`, body),
+  writeOff: (id: string, reason: string) => send<{ requestId: string }>('POST', `${T}/${enc(id)}/advance-write-off`, { reason }),
   /** The approved trips of one person that a claim can settle. */
   open: async (employmentId: string, signal?: AbortSignal) =>
     (await everyRow<TripRow>(`${T}?status=approved&employmentId=${enc(employmentId)}&sort=-requestNo`, signal, exactJson)).filter((r) => r.employmentId === employmentId),

@@ -65,10 +65,10 @@ function ComponentForm() {
   return (
     <>
       <FormPage metadata={metadata} schema={schema} id={id ?? null}
-        fields={id ? ['companyId', 'nameI18n', 'payslipOrder', 'isRecurring', 'isOneTimeAllowed', 'isActive'] : ['companyId', 'code', 'nameI18n', 'kind', 'payslipOrder', 'isRecurring', 'isOneTimeAllowed', 'isActive']}
+        fields={id ? ['companyId', 'nameI18n', 'payslipOrder', 'isRecurring', 'isOneTimeAllowed', 'allowance', 'isActive'] : ['companyId', 'code', 'nameI18n', 'kind', 'payslipOrder', 'isRecurring', 'isOneTimeAllowed', 'allowance', 'isActive']}
         defaults={{ companyId: creatable.inHand, isActive: true, isRecurring: true, isOneTimeAllowed: false, nameI18n: {} }} companies={id ? readable.options : creatable.options}
         canCreate={writable && creatable.options.length > 0} canUpdate={writable && can('hrm.pay_components.update')} canDelete={false} canHistory={can('aud.history.view')} recordTitle={title}
-        help={{ code: t('sal.comp.help.code'), payslipOrder: t('sal.comp.help.order'), isRecurring: t('sal.comp.help.recurring'), isOneTimeAllowed: t('sal.comp.help.oneTime') }}
+        help={{ code: t('sal.comp.help.code'), payslipOrder: t('sal.comp.help.order'), isRecurring: t('sal.comp.help.recurring'), isOneTimeAllowed: t('sal.comp.help.oneTime'), allowance: t('sal.comp.help.allowance') }}
         onSaved={(row, created) => { toast.success(t(created ? 'sal.comp.created' : 'sal.saved')); if (created) void navigate(`${COMPONENTS_PATH}/${row.id}`, { replace: true }); }}
         onDeleted={() => { void navigate(COMPONENTS_PATH); }} onCancel={() => { void navigate(COMPONENTS_PATH); }} />
       {id && <Versions id={id} />}

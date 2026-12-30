@@ -2,7 +2,7 @@
 // without access to it the server refuses and this screen says so; the numbers are the server's, shown through the money formatter. The export is the same report as a file.
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton } from '@erp/ui';
+import { Banner, Button, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton } from '@erp/ui';
 import { EngineProvider, ExportButton, useDocumentTitle, type EngineApi } from '@erp/engine';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, sendText } from '../../api/client';
@@ -37,7 +37,7 @@ export default function AllowancesScreen() {
             <ExportButton source="hrm.rpt_comp_allowances" title={t('alw.export')} companyId={companyId} query={{ companyId, kind }}
               columns={[
                 { field: 'employeeNo', label: t('alw.col.employee') }, { field: 'name', label: t('ben.col.name') }, { field: 'componentCode', label: t('alw.col.component') },
-                { field: 'kind', label: t('alw.col.kind') }, { field: 'currencyCode', label: t('ben.col.employer') }, { field: 'amount', label: t('alw.col.amount') },
+                { field: 'kind', label: t('alw.col.kind') }, { field: 'currencyCode', label: t('ben.col.employer') }, { field: 'amount', label: t('alw.col.amount') }, { field: 'allowance', label: t('alw.col.allowance') },
               ]} />
           </EngineProvider>
         )}
@@ -52,6 +52,11 @@ export default function AllowancesScreen() {
         : (
           <div className="erp-stack">
             <p className="erp-muted">{t('alw.asOf')} {shown.day(report.data.asOf)}</p>
+            {report.data.undecided.length > 0 && (
+              <Banner tone="info">
+                {t('alw.undecided')} {report.data.undecided.map((x, i) => <bdi key={x.componentId} className="erp-code">{i > 0 && ', '}{x.componentCode}</bdi>)}
+              </Banner>
+            )}
             <ScrollRegion label={t('alw.totals')}>
               <table className="erp-table erp-run-table">
                 <caption className="erp-visually-hidden">{t('alw.totals')}</caption>
@@ -73,7 +78,7 @@ export default function AllowancesScreen() {
                   {report.data.rows.map((r) => (
                     <tr key={`${r.employmentId}-${r.componentId}`}>
                       <th scope="row">{r.employeeNo}<span className="erp-muted"> · {r.name}</span></th>
-                      <td>{r.componentCode}</td><td>{t(`alw.kind.${r.kind}` as MessageKey)}</td><td>{shown.money(r.amount, r.currencyCode)}</td><td>{r.percent ?? ''}</td>
+                      <td>{r.componentCode}</td><td>{t(`alw.kind.${r.kind}` as MessageKey)}</td><td>{r.amount === null && r.variable ? <span className="erp-muted">{t('alw.variable')}</span> : shown.money(r.amount, r.currencyCode)}</td><td>{r.percent ?? ''}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -79,6 +79,7 @@
   "sal.comp.help.order": "The place on the payslip; smaller comes first.",
   "sal.comp.help.recurring": "Paid or deducted every period.",
   "sal.comp.help.oneTime": "One-time pay inputs may use it, for example a bonus.",
+  "sal.comp.help.allowance": "Whether this part is an allowance on top of the basic salary. The report of allowances and the salary letters go by it. Left empty, the report keeps showing it and says that nobody has decided.",
   "sal.ver.title": "How it is calculated",
   "sal.ver.facts": "Code {code}, {kind}. These two never change.",
   "sal.ver.incomplete": "Payroll cannot use this component yet",

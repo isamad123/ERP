@@ -74,6 +74,8 @@
  "fnd.alloc.total": "Total to allocate",
  "fnd.alloc.accounts": "Accounts",
  "fnd.alloc.none": "No account has a balance on that date.",
+ "fnd.alloc.again": "The profit of this scheme was already shared for this day. Say why it is shared again; the second person sees the reason.",
+ "fnd.alloc.again.one": "Shared on {day}: {rate}, {count, plural, one {# account} other {# accounts}}",
  "fnd.my.title": "My provident fund",
  "fnd.my.description": "Your provident fund accounts with the balance and the statement of each.",
  "fnd.my.empty": "You have no provident fund account.",

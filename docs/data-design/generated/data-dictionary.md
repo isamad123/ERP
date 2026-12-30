@@ -7855,9 +7855,11 @@ Requirements: PAY-02, PAY-03, PAY-05, PAY-08, PAY-18, CMP-03. Source: hrm-pay.ya
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| allowance | text | yes |  | whether the customer calls it an allowance; null: nobody said so yet (G29, R-3938) |
 
 Constraints:
 
+- `ck_pay_components_allowance` CHECK ((allowance = ANY (ARRAY['yes'::text, 'no'::text])))
 - `ck_pay_components_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
 - `ck_pay_components_kind` CHECK ((kind = ANY (ARRAY['earning'::text, 'deduction'::text, 'employer_contribution'::text, 'reimbursement'::text, 'informational'::text])))
 - `ck_pay_components_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
