@@ -4,7 +4,9 @@ Fresh review, class B, Opus, high effort. Reviewed head `1e0a950b275a324c49fbc0c
 Measured against `docs/slices/X3-personal-details.md`, the rulings R-3346 to R-3355, GHR-02, GHR-05, GHR-06, FR-XM-05, FR-XM-32, FR-HRM-PRV-04 and BR-12.
 **Run** means tried through the API on a real PostgreSQL 16, with the shipped roles unless said otherwise. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**VERDICT: DO NOT MERGE YET.** High 0, Medium 4, Low 6. What was built is sound and most of it holds; the repairs are small.
+**VERDICT after the re-check (2026-12-30): MERGE `434c5e9b9694749b07d11f8472517e9307bafaf2`.** High 0, Medium 0; two Low wishes that may wait. See "Re-check" at the end. What follows is the first round.
+
+**First verdict (on `1e0a950b`): DO NOT MERGE YET.** High 0, Medium 4, Low 6. What was built is sound and most of it holds; the repairs are small.
 
 The repository is public (R-2640): a point about protection that is still open is only named here as "details with the coordinator".
 
@@ -52,3 +54,32 @@ Not caught, and worth a case:
 ## Run here
 
 Build of the solution (0 warnings); unit tests 3,090 and architecture tests 102, none failed; the year simulation 98, none failed; the 26 X3 cases (25 pass, M1). Of the namespaces Employments, Separations, Expenses, Recruitment (retention), Access, Metadata, Generated, Privacy and Relations 339 cases passed and none failed until the time limit of 25 minutes; the rest of them was not reached, and `Employments` ran with the line of M1 left out. Not run here: the web and phone tests, the browser tests, the tenant isolation suite and the checks of GitHub.
+
+## Re-check of `434c5e9b9694749b07d11f8472517e9307bafaf2`
+
+Looked at: what this part changed between `1e0a950b` and `434c5e9b`, the points added after the first review included. What came in from `main` was not judged again. No product code was changed; faults were planted in a copy that is gone.
+
+| No | State | Evidence |
+|---|---|---|
+| M1 (R-3900) | Repaired | The test reads with a role that holds the right, and is green with all other X3 cases. |
+| M2 (R-3901) | Not judged here | Belongs to another part. |
+| M3 (R-3902) | Repaired | The files of a schedule and of a file exchange leave the name columns out by themselves, also where one was set up before; the form and the release notes say so; `migrate` names them. One set up with names alone has no column left and is refused, which is right: it is among those named. |
+| M4 (R-3903) | Repaired | Where nobody else may decide, the change of one's own employment is refused with a sentence and nothing is saved. The same for a transfer (read). |
+| L1 (R-3904) | Repaired | The month of a claim only moves forward; the same month only in a new pay group. |
+| L2 (R-3905) | Repaired | The cases exist. Those for the transfer, the main employment, the location exception and the device number were each red without their rule; those for the register and the liability page were read and are green. |
+| L3 to L5 (R-3906 to R-3908) | Repaired | Run, and each red without its rule. Details with the coordinator. |
+| L6 (R-3909) | Repaired | The release notes have a section of their own. |
+
+**Points added after the first review.** All were looked at; none needs a repair.
+
+- Files at an erasure: a file on a hold a person set stops the whole erasure with the reason `legal_hold`, and nothing is destroyed (run, with a photo and a leave paper on hold).
+- What a person is not told of yet: read by the person with three administrators' and auditors' roles at once, over 25 addresses (messages, change log, access log, security events, requests, tasks, checklists, reports, job runs): no number, no request and no record of it is in any answer.
+- The shared check-in screen, decisions about one's own pay and deductions through another employment, the claims a run leaves out, and the names on the attendance dashboard: the cases are green.
+
+**Planted faults: sixteen, all caught.** Name columns of unattended files, maker of a trip, dates without separators under the mask, the reason after an erasure, names of the dashboard, the refusal of R-3903, the month of a claim, the papers of leave at an erasure; the transfer of oneself, the approver of a main employment,
+the location exception through its task, the confirmation of a removed device number, the message log, the change log, the waiver of a deduction, the salary hold.
+
+**Low, may wait.** (1) No test in the repository holds a file while an erasure is asked for, now that more files go; the behaviour is right today. (2) That an own transfer is refused where nobody else may decide it has no case of its own; the case of R-3903 covers the change.
+
+**Run here on `434c5e9b`:** build of the solution (0 warnings); unit tests 3,366, architecture tests 104; the 38 X3 cases; 40 more cases (schedules, exits, ready-made roles, named people, benefit claims in a run, one's own pay): none failed. Text gate 28,893 texts, 0 failures.
+Not run here: web and phone tests, browser tests, tenant isolation, the year simulation (run in the first round) and the checks of GitHub, which decide as always.
