@@ -54,3 +54,28 @@ Eighteen faults, one at a time, against the tests of rosters, field duty and loc
 - When a draft is thrown away, a copy HR made of it gets a new version, also when it is published (run). Harmless.
 - The plan of days still ahead can be changed while their period is locked (R-3782). The engine leaves these days alone, so nothing paid changes. No objection.
 - Days copied by their place in the month move to another weekday unless the person has a rule of days off. That is R-3784 as ruled.
+
+# Re-check of `37e71eb63121cc20158af389bff5c2bf9c933e60`
+
+**VERDICT: DO NOT MERGE YET.** High 0, Medium 1 (the second part of R-3810, with the coordinator), one new low point. Everything else is repaired. What is left is small.
+
+Compared with the reviewed head `058369e5`: the repairs are in `5bbe0f59`, `cf871c75` and `37e71eb6` and were read in full. The joint merge that came with them (R-3806) is reviewed elsewhere.
+
+| No | State | How I know |
+|---|---|---|
+| R-3807 | Repaired | A copied day keeps its place and its reason only when it differs from the person's rule. Somebody added with a reason has the Sundays off in May; a day set by hand is repeated once (tests run). |
+| R-3808 | Repaired | Groups take whoever belongs to them on any day of the stretch, from that day, also in a section; the days before are said (tests run). |
+| R-3809 | Repaired | Every change of days raises the version. Throwing away and publishing with an older one are 409 (tests run). |
+| **R-3810** | **Partly** | Details with the coordinator (R-2640). |
+| R-3811 | Repaired | Days that wait to be worked out again count among the open items of the lock and go when they are done (tests run). |
+| R-3812 | Repaired, one new low point below | Whoever left the team is named and can be taken out; the copy says who is missing (tests run). |
+| R-3813 | Repaired | The approval of a closed place is refused with the reason while check-ins could still come; the request can still be rejected (tests run). |
+| R-3814 | Repaired | The manager of the first day concerned is told; the phone opens the shifts of the person the message names (tests run). |
+| R-3815 | Repaired as ruled | Approved leave is named in the checks and in the answer, only to whoever may read it. The leave itself stays as it is. |
+| R-3816 | Repaired | The scenario waits for the checks and takes the day out; the day another roster has got words of its own. |
+
+**New, low, run (belongs to R-3812): a publisher who is also a line manager cannot publish other people's rosters.** "You do not plan this person any more" is asked of everybody who may change *some* draft, not *this* one. Somebody with the ready-made role Line Manager and a role of the company's own that only publishes gets this error for every person outside their team in HR's draft, and publishing is refused. Without the role Line Manager the same person publishes it. The ready-made HR role is not touched, because it plans everybody. Repair: ask the right to change for the roster in hand first, and leave this finding out when publishing.
+
+## Run in this round
+
+The other suites are still running; their results follow here before the verdict is posted on the pull request.
