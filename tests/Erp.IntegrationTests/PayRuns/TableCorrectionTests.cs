@@ -1,6 +1,7 @@
 using System.Net;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Identity;
+using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Npgsql;
@@ -84,6 +85,13 @@ public sealed class TableCorrectionTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.hrm.tax.table_correct_open_run", (await CorrectAsync(maker, first, Slabs(0.20m))).Text("title"));
         await _h.ExecAsync("update hrm.pay_runs set status = 'locked', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'locked', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
         Assert.Equal("errors.hrm.tax.table_correct_final_run", (await CorrectAsync(maker, first, Slabs(0.20m))).Text("title"));
+
+        // Opened again it is still a payroll somebody was paid from (R-3822): not "cancel that run first".
+        await _h.ExecAsync("""
+            update hrm.pay_runs set status = 'calculated', reopened_reason = 'TEST by hand', workflow_instance_id = null,
+                   stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'reopened', 'at', now(), 'by', created_by, 'reason', 'TEST by hand')) where id = $1
+            """, Ct, run);
+        Assert.Equal("errors.hrm.tax.table_correct_final_run", (await CorrectAsync(maker, first, Slabs(0.20m))).Text("title"));
         listed = await _h.GetAsync(maker, $"/api/hrm/pay/tax/tables?code={code}&companyId={t.Rig.Company}", Ct);
         Assert.False(listed.Json.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == first).GetProperty("correctable").GetBoolean());
         foreach (var login in new[] { TenantLogins.Owner, TenantLogins.ReadWrite })
@@ -129,5 +137,101 @@ public sealed class TableCorrectionTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.tax.table_correct_changed"), (stale.Status, stale.Text("title")));
         var officer = await _h.UserAsync(Ct, null, "employee");
         Assert.Equal(HttpStatusCode.Forbidden, (await CorrectAsync(officer, first, Slabs(0.10m))).Status);
+    }
+
+    /// <summary>
+    /// A payroll run of the months the table reaches, and the decision about the table, at the same moment (R-3821, R-3822): what a run writes about itself never blocks the decision (it did, and the two could
+    /// wait for each other); a run that is being calculated is waited for, and then the correction is refused.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task G7_R_3821_R_3822_FR_HRM_PAY_17_a_correction_waits_for_a_run_that_is_being_calculated_and_for_nothing_else(bool calculated)
+    {
+        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var (table, _) = await TaxTestSupport.SlabAsync(_h, t.Rig.Company, t.Periods[0].Start);
+        var maker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var held = await CorrectAsync(maker, table, Slabs(0.10m));
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var run = await t.Rig.RunAsync(t.Periods[0].Id);
+
+        await using var c = await _h.OwnerAsync(null, Ct);
+        var tx = await c.BeginTransactionAsync(Ct);
+        await AccessHarness.ExecAsync(c, calculated ? "update hrm.pay_runs set status = 'calculated' where id = $1" : "select 1 from hrm.pay_runs where id = $1 for key share", Ct, run); // the second: what a row naming the run takes
+        var deciding = _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Checked" }, Ct);
+        if (!calculated)
+        {
+            var decided = await deciding.WaitAsync(TimeSpan.FromMinutes(2), Ct); // only so that a wait for ever ends the test
+            Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+            Assert.Equal("0,0.1", await RatesAsync(table));
+            await tx.DisposeAsync();
+            return;
+        }
+
+        await _h.UntilBlockedByAsync(c, deciding, Ct);
+        await tx.CommitAsync(Ct);
+        var refused = await deciding;
+        Assert.Contains("errors.hrm.tax.table_correct_open_run", refused.Body, StringComparison.Ordinal);
+        Assert.Equal("0,0.05,0.15", await RatesAsync(table));
+    }
+
+    /// <summary>R-3825: a company fund year that was approved or locked was worked out with the table of its day, so the version it read stays; one that only waits for a decision, or that used another table, holds nothing.</summary>
+    [Fact]
+    public async Task G7_R_3825_FR_HRM_PAY_17_FR_HRM_PAY_20_a_table_an_approved_company_fund_was_worked_out_with_is_not_corrected()
+    {
+        var rig = await PayRunRig.CreateAsync(_h, fx);
+        var maker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var start = new DateOnly(rig.Today.Year - 2, 7, 1);
+        var end = start.AddYears(1).AddDays(-1);
+        var (rate, rateCode) = await TaxTestSupport.SingleAsync(_h, rig.Company, end.AddDays(-10), "rate", 0.05m);
+        var (other, _) = await TaxTestSupport.SingleAsync(_h, rig.Company, end.AddDays(-10), "rate", 0.05m);
+        var fund = "test_fund_" + Guid.NewGuid().ToString("N")[..6];
+        var (_, version) = await _h.ActivePolicyAsync(rig.Hr, rig.Company, "company_fund", new
+        {
+            baseKinds = Kinds, tableDate = "period_end", rateTable = rateCode, rounding = new { unit = 1, mode = "half_up" },
+        }, start.AddYears(-1), Ct, fund);
+        var year = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.company_contributions (id, company_id, fund_code, period_start, period_end, base_kind, base_amount, currency_code, base_source, file_ids, entered_by, status, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, $4, $5, 'test_profit', 1000, 'PKR', 'TEST', array[$1]::uuid[], $1, 'draft', now(), $1, now(), $1, 1)
+            """, Ct, year, rig.Company, fund, start, end);
+        Assert.Equal("", await WordAsync(rate));
+        await _h.ExecAsync("update hrm.company_contributions set status = 'approved', policy_version_id = $2, approved_by = $2, approved_at = now(), rate = 0.05, liability = 50, distributed = 0, undistributed = 50, eligible_workers = 0, calculation = '[]' where id = $1", Ct, year, version);
+        Assert.Equal(("company_fund", ""), (await WordAsync(rate), await WordAsync(other)));
+        var refused = await CorrectAsync(maker, rate, new object[] { new { seq = 1, rate = 0.04m } });
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.tax.table_correct_company_fund"), (refused.Status, refused.Text("title")));
+    }
+
+    private static readonly string[] Kinds = ["test_profit"];
+
+    private Task<string> WordAsync(Guid table) => _h.ScalarAsync<string>("select coalesce(hrm.statutory_table_correction_refusal($1), '')", Ct, table);
+
+    /// <summary>R-3822: payroll of one company sees on its report the corrected tables of its own companies, never another company's.</summary>
+    [Fact]
+    public async Task G7_R_3822_FR_XM_32_payroll_sees_the_corrected_tables_of_its_own_companies_only()
+    {
+        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var since = _h.Clock.UtcNow;
+        var (own, ownCode) = await TaxTestSupport.SlabAsync(_h, t.Rig.Company, t.Periods[0].Start);
+        var (shared, sharedCode) = await TaxTestSupport.SlabAsync(_h, null, t.Rig.Today.AddDays(400));
+        var maker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        await DecideAsync(checker, await CorrectAsync(maker, own, Slabs(0.10m)));
+        await DecideAsync(checker, await CorrectAsync(maker, shared, Slabs(0.10m)));
+
+        string[] rights = ["hrm.pay_reports.read", "hrm.pay_runs.read"];
+        async Task<string> SeenAsync(Guid? company)
+        {
+            var reader = await _h.UserAsync(Ct);
+            await _h.AssignAsync(reader, await _h.RoleAsync(Ct, rights, [("*", "all")], []), company, t.Rig.Today.AddDays(-1), null, Ct);
+            var page = await _h.GetAsync(reader, "/api/hrm/pay/exceptions?limit=200&from=" + Uri.EscapeDataString(since.ToString("O")), Ct);
+            Assert.True(page.Status == HttpStatusCode.OK, page.Body);
+            return (page.Body.Contains(ownCode, StringComparison.Ordinal) ? "own" : "-") + "," + (page.Body.Contains(sharedCode, StringComparison.Ordinal) ? "shared" : "-");
+        }
+
+        Assert.Equal("own,-", await SeenAsync(t.Rig.Company));
+        Assert.Equal("-,-", await SeenAsync(await _h.CompanyAsync(Ct)));
+        Assert.Equal("own,shared", await SeenAsync(null)); // a table of the whole customer is for who reads the reports of all companies
     }
 }

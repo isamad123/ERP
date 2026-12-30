@@ -1,25 +1,25 @@
 {
-  "id": "01a2c1d3-7330-73a4-a2c2-b2e3287e03c7",
-  "companyId": "01a2c1d3-74b2-7a8b-8c60-568c81aae627",
-  "employmentId": "01a2c1d3-7330-744c-bd4a-48a08a9f9461",
+  "id": "01a2c530-ee40-79e7-82a5-a6e092d9c917",
+  "companyId": "01a2c530-f19f-7c8f-b638-a653170e87ca",
+  "employmentId": "01a2c530-ee40-7ded-9440-8fd3a01dea97",
   "employeeNo": "EMP-00001",
-  "periodId": "01a2c1d3-7330-74e1-95f4-606f79a0ee9b",
+  "periodId": "01a2c530-ee40-7a27-bae1-48dd9f9a9677",
   "kind": "penalty_waiver",
   "fromDate": "2026-12-22",
   "toDate": "2026-12-22",
   "leaveRequestId": null,
   "reason": "Flood on the road",
   "status": "submitted",
-  "instanceId": "01a2c1d3-7330-7c3d-b04e-001e64350506",
+  "instanceId": "01a2c530-ee40-7fa1-9111-52470172aac1",
   "leaveReversalId": null,
   "appliedInRunId": null,
   "targetPayPeriod": {
-    "id": "01a2c1d3-7330-7d23-8d21-61c2a00c73bd",
+    "id": "01a2c530-ee40-75f7-af46-a18f58249bf1",
     "startDate": "2027-01-01",
     "endDate": "2027-01-31"
   },
   "originalPayPeriod": {
-    "id": "01a2c1d3-7330-7825-bd11-ae9eb82ab65f",
+    "id": "01a2c530-ee40-7b1e-b5e1-3901a0eca64e",
     "startDate": "2026-12-01",
     "endDate": "2026-12-31"
   },
@@ -52,7 +52,7 @@
   ],
   "givenBack": [
     {
-      "penaltyId": "01a2c1d3-7330-7aec-88c4-20c5e504176f",
+      "penaltyId": "01a2c530-ee40-7094-8253-0315e0dbba7d",
       "workDate": "2026-12-22",
       "kind": "late",
       "action": "leave",
@@ -63,15 +63,17 @@
       "possible": true
     }
   ],
+  "ended": false,
+  "takenAgain": [],
   "history": [
     {
-      "at": "2026-12-29T12:43:10.000000Z",
-      "by": "01a2c1d3-78b5-7407-87cf-65081e0230f2",
+      "at": "2026-12-30T04:24:08.000000Z",
+      "by": "01a2c530-f3c4-7adf-9433-a806e09e4b84",
       "status": "submitted",
       "comment": null
     }
   ],
-  "createdAt": "2026-12-29T12:43:10+00:00",
-  "createdBy": "01a2c1d3-78b5-7407-87cf-65081e0230f2",
+  "createdAt": "2026-12-30T04:24:08+00:00",
+  "createdBy": "01a2c530-f3c4-7adf-9433-a806e09e4b84",
   "rowVersion": 1
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Erp.IntegrationTests.Payments;
+using Erp.IntegrationTests.Policies;
 
 namespace Erp.IntegrationTests.PayRuns;
 
@@ -100,6 +101,51 @@ public sealed partial class OffCycleTests
         Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
         Assert.Equal("closed", await StatusAsync(run));
         Assert.Contains("\"paid\"", await _h.ScalarAsync<string>("select stage_log::text from hrm.pay_runs where id = $1", Ct, run), StringComparison.Ordinal); // the step is on record, not skipped
+    }
+
+    /// <summary>
+    /// A bonus taken back for good (R-3762, R-3822): nobody is owed its month again, so no correction run is asked for. While its amount still waits the month stays open; once that is cancelled it closes.
+    /// </summary>
+    [Fact]
+    public async Task G7_R_3822_FR_HRM_PAY_08_FR_HRM_PAY_26_a_bonus_taken_back_and_cancelled_does_not_hold_its_month_open()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        await p.Rig.SettingAsync("hrm.pay.journal_required", false);
+        var employee = await p.EmployeeAsync(80_000m, p.Offline("cash"));
+        var from = p.Rig.Period.Start.AddDays(-400);
+        var bonus = await p.Rig.ComponentAsync("earning", 5, PayRunRig.Version(from, "manual"), oneTime: true);
+        var (policy, _) = await _h.ActivePolicyAsync(p.Rig.Hr, p.Rig.Company, "bonus", new
+        {
+            bonusKind = "annual", componentCode = bonus.Code, basis = "percent_of_component", percent = 50, basisComponentCode = p.Basic.Code, runKind = "off_cycle",
+        }, from, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await _h.ActivateSetAsync(p.Rig.Hr, p.Rig.Company, "bonus", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]))).Status);
+        var regular = await p.LockedRunAsync();
+        var marker = await MarkerAsync(p);
+        Assert.True((await p.BatchesAsync(regular)).Status == HttpStatusCode.OK);
+        await PayAllAsync(p, regular, marker);
+
+        var asked = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), "/api/hrm/bonus-batches", new { policyId = policy, payPeriodId = p.Rig.Period.Id, asOf = PayRunRig.Iso(p.Rig.Period.End) }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Rig.Hr, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Reviewed" }, Ct)).Status);
+        var run = await _h.ScalarAsync<Guid>("select id from hrm.pay_runs where pay_period_id = $1 and kind = 'bonus'", Ct, p.Rig.Period.Id);
+        await p.Rig.AskAsync(run);
+        await p.Rig.RunJobsAsync();
+        await LockAsync(p, run);
+        var (officer, _) = await TakeBackAsync(run, employee, "Bonus was a mistake");
+        Assert.Equal("paid", await StatusAsync(run));
+
+        // The amount waits again: neither the bonus run nor the month is finished.
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(officer, $"{Runs}/{regular}/close", null, Ct)).Status);
+        var input = await _h.ScalarAsync<Guid>("select id from hrm.pay_inputs where employment_id = $1 and source_type = 'bonus' and status = 'pending'", Ct, employee);
+        var cancelled = await _h.PostAsync(p.Rig.Manager, $"/api/hrm/pay-inputs/{input}/cancel", null, Ct);
+        Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
+        foreach (var each in new[] { run, regular })
+        {
+            var closed = await _h.PostAsync(officer, $"{Runs}/{each}/close", null, Ct);
+            Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
+        }
+
+        Assert.Equal("closed", await _h.ScalarAsync<string>("select status from hrm.pay_periods where id = $1", Ct, p.Rig.Period.Id));
     }
 
     [Fact]

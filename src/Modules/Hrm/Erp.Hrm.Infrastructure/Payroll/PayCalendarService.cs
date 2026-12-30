@@ -50,6 +50,10 @@ internal sealed class PayCalendarService(
     public const string NoPeriods = "errors.hrm.pay.periods_none";
     public const string PeriodsOpened = "errors.hrm.pay.periods_opened";
     public const string PeriodsUsed = "errors.hrm.pay.periods_used";
+
+    /// <summary>The word for a use the list of <see cref="UsesAsync"/> does not know: the database knows more tables than it (R-3826).</summary>
+    public const string UsedOtherwise = "other";
+
     public const int CalendarLimit = 400;
 
     private DbContextScopeSource Source => new(db);
@@ -244,7 +248,7 @@ internal sealed class PayCalendarService(
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
         {
             db.ChangeTracker.Clear();
-            return PeopleResult.Conflict(PeriodsUsed, new Dictionary<string, object?> { ["uses"] = Array.Empty<string>() }); // something not named above, or that came in meanwhile
+            return PeopleResult.Conflict(PeriodsUsed, new Dictionary<string, object?> { ["uses"] = new[] { UsedOtherwise } }); // something not named above, or that came in meanwhile (R-3826)
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {
@@ -275,6 +279,7 @@ internal sealed class PayCalendarService(
         await AskAsync("claims", db.Set<ExpenseClaim>().Where(x => x.PayPeriodId != null && ids.Contains(x.PayPeriodId.Value)).Select(x => x.Id)).ConfigureAwait(false);
         await AskAsync("loans", db.Set<LoanInstallment>().Where(x => ids.Contains(x.PayPeriodId)).Select(x => x.Id)
             .Concat(db.Set<Loan>().Where(x => x.StartPeriodId != null && ids.Contains(x.StartPeriodId.Value)).Select(x => x.Id))).ConfigureAwait(false);
+        await AskAsync("loan_changes", db.Set<LoanAdjustment>().Where(x => (x.FromPeriodId != null && ids.Contains(x.FromPeriodId.Value)) || (x.ToPeriodId != null && ids.Contains(x.ToPeriodId.Value))).Select(x => x.Id)).ConfigureAwait(false);
         await AskAsync("rates", db.Set<PayPeriodRate>().Where(x => ids.Contains(x.PayPeriodId)).Select(x => x.Id)).ConfigureAwait(false);
         return [.. uses.Distinct(StringComparer.Ordinal)];
     }

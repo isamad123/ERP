@@ -467,5 +467,6 @@
   "hrm.policy.param.leave.gender.female": "Female",
   "hrm.policy.param.leave.gender.other": "Other",
   "hrm.policy.param.leave.gender.unspecified": "Not specified",
-  "errors.hrm.policy.review_form_unknown": "There is no published form of this company with this code and the purpose \"Probation review\"."
+  "errors.hrm.policy.review_form_unknown": "There is no published form of this company with this code and the purpose \"Probation review\".",
+  "errors.hrm.policy.exit_reason_unknown": "A reason named here is not on your list \"Exit reasons\". Nobody could leave with it, so it would exclude nobody. Use the codes of that list, or add the reason there first."
 }

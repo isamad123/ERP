@@ -76,6 +76,8 @@
   "pay.remove.use.inputs": "کسی دور کے لیے درج رقوم",
   "pay.remove.use.claims": "اخراجات کے دعوے",
   "pay.remove.use.loans": "قرض کی قسطیں",
+  "pay.remove.use.loan_changes": "قرض کی قسطوں میں تبدیلیاں",
+  "pay.remove.use.other": "نظام میں کوئی اور چیز",
   "pay.remove.use.rates": "شرح مبادلہ",
   "pay.change.title": "{group} کے دور {period} کی تاریخیں",
   "pay.change.explain": "تاریخیں دور کھلنے تک ہی بدلی جا سکتی ہیں۔ کٹ آف دور کے آغاز سے پہلے اور ادائیگی کٹ آف سے پہلے نہیں ہو سکتی۔",

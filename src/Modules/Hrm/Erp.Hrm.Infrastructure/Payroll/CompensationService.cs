@@ -64,7 +64,7 @@ internal sealed class CompensationService(
         }
 
         // Nobody sets their own pay (FR-XM-32; the approval handler refuses it as well, review S1.34b L7).
-        if (employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(CompensationChangeHandler.OwnPay);
         }
@@ -156,7 +156,7 @@ internal sealed class CompensationService(
             return PeopleResult.Conflict(OfferService.NotAccepted);
         }
 
-        if (employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(CompensationChangeHandler.OwnPay);
         }
@@ -393,7 +393,7 @@ internal sealed class CompensationService(
     /// </summary>
     private async Task<bool> MayChangeAsync(Employment employment, CancellationToken ct)
     {
-        if ((employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false)
             || !await permissions.HasPermissionAsync(PayPermissions.CompensationCreate, ct).ConfigureAwait(false)
             || !await permissions.HasPermissionAsync(PayPermissions.CompensationLinesCreate, ct).ConfigureAwait(false)
             || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationCreate, Source, ct).ConfigureAwait(false)) // for this employee, as the change asks (S1.84c)

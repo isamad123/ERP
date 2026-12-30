@@ -354,7 +354,8 @@ function AdjustmentDialog({ id, onClose }: { id: string; onClose: () => void }) 
                 <tbody>{a.days.map((d) => <tr key={d.date}><td>{f.day(d.date)}</td><td>{summary(d.old)}</td><td>{d.new ? summary(d.new) : ''}</td></tr>)}</tbody>
               </table>
             </ScrollRegion>
-            <Back items={a.givenBack} />
+            <Back items={a.givenBack} ended={a.ended} />
+            <Again items={a.takenAgain} ended={a.ended} />
             <section className="erp-stack" aria-label={t('adj.detail.history')}>
               <h2 className="erp-section-title">{t('adj.detail.history')}</h2>
               <ul className="erp-stack">{a.history.map((h) => <li key={`${h.status}-${h.at}`}>{t(`adj.status.${h.status}`)} · {f.at(h.at)}{h.comment ? ` · ${h.comment}` : ''}</li>)}</ul>
@@ -497,24 +498,46 @@ function ImpactPanel({ impact, server }: { impact: Impact; server: (key: string)
       )}
       {impact.overtime.length > 0 && <p>{t('adj.impact.overtime', { count: f.int(impact.overtime.length) })}</p>}
       {impact.penalties.length > 0 && <p>{t('adj.impact.penalties', { count: f.int(impact.penalties.length) })}</p>}
-      <Back items={impact.givenBack} />
+      <Back items={impact.givenBack} ended={impact.ended} />
+      <Again items={impact.takenAgain} ended={impact.ended} />
     </section>
   );
 }
 
 /** The deductions for lateness a correction takes back or lowers (G7, R-3760): the whole calendar month is counted again. */
-function Back({ items }: { items: GivenBack[] }) {
+function Back({ items, ended }: { items: GivenBack[]; ended: boolean }) {
   const { t } = useText();
   const f = useDay();
   if (items.length === 0) return null;
   return (
     <section className="erp-stack" aria-label={t('adj.back.title')}>
       <h2 className="erp-section-title">{t('adj.back.title')}</h2>
+      {ended && <p>{t('adj.back.ended')}</p>}
       <ul className="erp-stack">{items.map((g) => (
         <li key={g.penaltyId}>
           {t(`adj.back.${g.kind}`, { day: f.day(g.workDate), minutes: f.int(g.minutes) })}{' '}
           {!g.possible ? t('adj.back.yearClosed') : g.minutesLeft > 0 ? t('adj.back.lowered', { minutes: f.int(g.minutesLeft) })
             : g.action === 'leave' ? t('adj.back.leave', { quantity: f.qty(g.leaveQuantity ?? 0), type: g.leaveTypeCode ?? '' }) : t(`adj.back.${g.action}`)}
+        </li>
+      ))}</ul>
+    </section>
+  );
+}
+
+/** Deductions that were taken back and would apply again (R-3823): said before the correction is sent, and to the person who decides. */
+function Again({ items, ended }: { items: GivenBack[]; ended: boolean }) {
+  const { t } = useText();
+  const f = useDay();
+  if (items.length === 0) return null;
+  return (
+    <section className="erp-stack" aria-label={t('adj.again.title')}>
+      <h2 className="erp-section-title">{t('adj.again.title')}</h2>
+      {ended && <p>{t('adj.back.ended')}</p>}
+      <ul className="erp-stack">{items.map((g) => (
+        <li key={g.penaltyId}>
+          {t(`adj.back.${g.kind}`, { day: f.day(g.workDate), minutes: f.int(g.minutes) })}{' '}
+          {!g.possible ? t('adj.again.yearClosed') : g.action === 'leave' ? t('adj.again.leave', { quantity: f.qty(g.leaveQuantity ?? 0), type: g.leaveTypeCode ?? '' })
+            : t(`adj.again.${g.action}`, { minutes: f.int(g.minutesLeft) })}
         </li>
       ))}</ul>
     </section>

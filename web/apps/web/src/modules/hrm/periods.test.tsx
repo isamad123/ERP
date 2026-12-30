@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import IMPACT from '../../../../../../tests/WebAnswers/adjustment-impact.json';
+import AGAIN from '../../../../../../tests/WebAnswers/adjustment-impact-again.json';
 import WAIVER from '../../../../../../tests/WebAnswers/adjustment-waiver.json';
 import PeriodsScreen, { AdjustmentsScreen } from './periods';
 import type { AdjustmentRow, Impact, LockPeriod, LockPeriodDetail } from '../../api/periods';
@@ -158,7 +159,7 @@ describe('FR-XM-26 GHR-04 attendance adjustments', () => {
   const impact: Impact = {
     employmentId: 'm1', employeeNo: 'E-1', kind: 'attendance', fromDate: '2026-09-14', toDate: '2026-09-16', canSubmit: true, refusal: null,
     days: ['2026-09-14', '2026-09-15', '2026-09-16'].map((date) => ({ date, locked: true, payPeriodId: 'p2', old: { result: 'absent', workedMinutes: 0, lateMinutes: 0, earlyMinutes: 0, overtimeMinutes: 0, unpaidLeave: 0, paidLeave: 0 }, new: { result: 'present', workedMinutes: 480, lateMinutes: 0, earlyMinutes: 0, overtimeMinutes: 0, unpaidLeave: 0, paidLeave: 0 } })),
-    leave: null, overtime: [], givenBack: [], penalties: [],
+    leave: null, overtime: [], givenBack: [], takenAgain: [], ended: false, penalties: [],
     payPeriods: [{ payPeriodId: 'p2', startDate: '2026-09-01', endDate: '2026-09-30', payStatus: 'open', role: 'locked' }, { payPeriodId: 'p1', startDate: '2026-10-01', endDate: '2026-10-31', payStatus: 'open', role: 'target' }],
     modules: ['attendance', 'payroll'],
   };
@@ -203,6 +204,20 @@ describe('FR-XM-26 GHR-04 attendance adjustments', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Show the impact' }));
     const back = await within(dialog).findByRole('region', { name: 'Deductions for lateness' });
     expect(within(back).getByRole('listitem').textContent).toMatch(/25 minutes late: 0\.5 of CLP comes back to the balance on the first day of the next open month\./);
+  });
+
+  it('G7 R-3823 FR-HRM-ATT-13 says before it is sent which deduction would apply again, and says so when the employment has ended', async () => {
+    serve({ sent: [], impact: { ...AGAIN, ended: true } as unknown as Impact });
+    const user = userEvent.setup();
+    open('/time/adjustments');
+    await user.click(await screen.findByRole('button', { name: 'New adjustment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New adjustment' });
+    await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Late after all');
+    await user.click(within(dialog).getByRole('button', { name: 'Show the impact' }));
+    const again = await within(dialog).findByRole('region', { name: 'Deductions that would apply again' });
+    expect(within(again).getByRole('listitem').textContent).toMatch(/25 minutes late: 0\.5 of CLP is taken from the balance again on the first day of the next open month\./);
+    expect(again.textContent).toContain('This employment has ended.');
+    expect(within(dialog).queryByRole('region', { name: 'Deductions for lateness' })).toBeNull();
   });
 
   it('G7 FR-HRM-ATT-13 shows a waiver given after the month was closed as a correction of its own kind', async () => {

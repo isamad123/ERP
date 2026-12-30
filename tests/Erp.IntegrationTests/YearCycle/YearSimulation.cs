@@ -264,6 +264,7 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
         foreach (var s in y.Script.People.Where(p => p.Clock && p.Joined <= month))
         {
             await DoAsync($"{name}: rosters, punches and overtime of {s.Key}", () => y.ClockMonthAsync(Of(s), month));
+            await ClosedByHandAsync(s, month, name);
         }
 
         foreach (var one in y.Script.People.SelectMany(s => s.OneTimes.Where(o => o.Month == month).Select(o => (Story: s, Input: o))))

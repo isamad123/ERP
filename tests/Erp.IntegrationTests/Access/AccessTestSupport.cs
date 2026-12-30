@@ -330,6 +330,17 @@ public sealed class AccessHarness
     /// </summary>
     public Task<Guid> DefaultCompanyAsync(CancellationToken ct) => ScalarAsync<Guid>("select id from org.companies where lower(code) = lower($1) and not is_deleted", ct, Code);
 
+    /// <summary>Waits until <paramref name="one"/> waits for a lock this connection holds (the server says so; no time is guessed), or is over without.</summary>
+    public async Task UntilBlockedByAsync(NpgsqlConnection holder, Task one, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(holder);
+        ArgumentNullException.ThrowIfNull(one);
+        while (!one.IsCompleted && await ScalarAsync<long>("select count(*) from pg_stat_activity where datname = current_database() and $1 = any(pg_blocking_pids(pid))", ct, holder.ProcessID) == 0)
+        {
+            await Task.Delay(20, ct);
+        }
+    }
+
     /// <summary>One committed row of a table with chosen values; company-scoped rows belong to <paramref name="company"/>.</summary>
     public async Task<IReadOnlyDictionary<string, object?>> RowAsync(string table, Guid company, IReadOnlyDictionary<string, object?>? overrides, CancellationToken ct)
     {
