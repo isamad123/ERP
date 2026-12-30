@@ -110,3 +110,32 @@ For later:
 | Text gate, integration shards, syntax of the changed scripts | no failure |
 
 Not run here: the browser tests, the install and upgrade tests (their scripts were changed: run the manual `release` workflow before the next release), the full isolation suite, real S3.
+
+---
+
+# Third look: `0e89af7f6867320bf35442773300e3c474635ae0`
+
+Reviewed: the repair (`589a94b50`), the scope list after it (`0e89af7f6`) and the join with #532 (`71bdd692`; it holds #516). The join brings in nothing that is neither in #532 nor in the repair (compared file by file). #532 itself was not reviewed here.
+
+**Verdict: MERGE `0e89af7f6867320bf35442773300e3c474635ae0`**, after #532 and once the full CI is green on it. High 0, Medium 0, Low 0 among the points named here.
+
+| Point of the second look | Now | How known |
+|---|---|---|
+| (a) and (b), what was left of R-3721 | **Both repaired as proposed.** Details with the coordinator | Builder's tests, read, three faults put in on purpose: each noticed |
+| (c) three people, not two | **Repaired.** Closing form, page of the copy and runbook say it, in English and Urdu; the test now also shows that who gets the role cannot approve it | Builder's test, read |
+| (d) an old approval shown as approved | **Repaired.** One rule for what a person sees and for what counts as open, on the page of the requests and on the customer's page. It covers the approvals that are good only for a time (deletion, move, resetting the clock of a licence); the others are unchanged | Builder's tests, two faults put in on purpose: each noticed |
+
+## Suites run on this head
+
+| Suite | Result |
+|---|---|
+| Unit, architecture | 3,112 and 103 passed |
+| Closing, deletion, move, mark (`Offboarding`) | 21 passed |
+| Copy of all data (`PortableExports`) | 43 passed |
+| Vendor's console | 46 passed |
+| Moves, rights of the logins, licences, releases on the console | 19 passed |
+| Test copies and restore drill | 14 passed |
+| Web: the console's folder, the pages of the copy, texts of the pages | 116 passed |
+| Text gate, integration shards | no failure |
+
+Not run here: the browser tests, the full isolation suite, the install test (the builder ran it on this state, SaaS profile), the upgrade test, two installations on one machine, real S3. The scripts of the installation are part of this change: run the manual `release` workflow before the next release.
