@@ -1,0 +1,261 @@
+{
+  "participantId": "01a2bf8f-5b48-7cf8-860e-f63e0dacbfd6",
+  "released": false,
+  "status": "manager_review",
+  "cycle": {
+    "id": "01a2bf8f-5b48-768f-a558-8cefb8a2429c",
+    "name": "FYC45F909C",
+    "status": "in_progress",
+    "cycleType": "annual",
+    "periodStart": "2026-12-19",
+    "periodEnd": "2027-12-14",
+    "reviewTypes": [
+      "self",
+      "manager",
+      "skip_level",
+      "peer"
+    ]
+  },
+  "subject": {
+    "employmentId": "01a2bf8f-5b48-78b9-b59c-9c69ff0b4e05",
+    "employeeNo": "EMP-00003",
+    "name": "t100199"
+  },
+  "subjectIsMe": false,
+  "minRespondents": 3,
+  "form": {
+    "id": "01a2bf8f-5b48-7f8e-955e-8e8fb0d5a423",
+    "formId": "01a2bf8f-5b48-7562-85d9-b5c6ec26c160",
+    "code": "APP9FB758B9",
+    "nameI18n": {
+      "en": "Annual appraisal",
+      "ur": "سالانہ جائزہ"
+    },
+    "purpose": "appraisal",
+    "version": 1,
+    "status": "active",
+    "roles": [
+      "employee",
+      "manager",
+      "hr"
+    ],
+    "scales": [
+      {
+        "code": "five",
+        "name": {
+          "en": "Five points",
+          "ur": "پانچ درجے"
+        },
+        "min": 1,
+        "max": 5
+      }
+    ],
+    "blocks": [
+      {
+        "id": "s_self",
+        "kind": "section",
+        "label": {
+          "en": "Self assessment",
+          "ur": "اپنا جائزہ"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "employee"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "self_notes",
+        "kind": "long_text",
+        "label": {
+          "en": "Your notes",
+          "ur": "آپ کے نوٹس"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "employee"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "s_mgr",
+        "kind": "section",
+        "label": {
+          "en": "Assessment",
+          "ur": "جائزہ"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "manager"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "c_quality",
+        "kind": "competency",
+        "label": {
+          "en": "Quality of work",
+          "ur": "کام کا معیار"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "manager"
+        ],
+        "scale": "five",
+        "weight": 3,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "c_team",
+        "kind": "competency",
+        "label": {
+          "en": "Teamwork",
+          "ur": "ٹیم ورک"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "manager"
+        ],
+        "scale": "five",
+        "weight": 1,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "feedback",
+        "kind": "long_text",
+        "label": {
+          "en": "Feedback",
+          "ur": "رائے"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "manager"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      }
+    ]
+  },
+  "final": null,
+  "managerScore": 4.250000,
+  "signoff": {
+    "requestedAt": null,
+    "waiting": false,
+    "signedOffAt": null,
+    "acknowledgedAt": null,
+    "comment": null,
+    "rowVersion": 3
+  },
+  "groups": [
+    {
+      "reviewType": "self",
+      "anonymous": false,
+      "items": [
+        {
+          "assignmentId": "01a2bf8f-5b48-7cdc-b007-2ce1d1a93cf7",
+          "reviewerEmploymentId": "01a2bf8f-5b48-78b9-b59c-9c69ff0b4e05",
+          "name": "t100199",
+          "submittedAt": "2026-12-29T02:09:33+00:00",
+          "score": null,
+          "answersHidden": false,
+          "answers": {
+            "self_notes": "My own words"
+          }
+        }
+      ]
+    },
+    {
+      "reviewType": "manager",
+      "anonymous": false,
+      "items": [
+        {
+          "assignmentId": "01a2bf8f-5b48-778c-87ab-ffb171b7ccbd",
+          "reviewerEmploymentId": "01a2bf8f-5b48-7d6c-86ed-63e63a36bae3",
+          "name": "t100187",
+          "submittedAt": "2026-12-29T02:09:33+00:00",
+          "score": 4.250000,
+          "answersHidden": false,
+          "answers": {
+            "c_team": {
+              "rating": 5
+            },
+            "feedback": "Words of the manager",
+            "c_quality": {
+              "rating": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "reviewType": "skip_level",
+      "anonymous": false,
+      "items": []
+    },
+    {
+      "reviewType": "peer",
+      "anonymous": true,
+      "withheld": false,
+      "invited": 3,
+      "answered": 3,
+      "minRespondents": 3,
+      "answersHidden": false,
+      "averageScore": 3.0000,
+      "blocks": [
+        {
+          "blockId": "c_quality",
+          "kind": "competency",
+          "count": 3,
+          "average": 3,
+          "counts": null
+        },
+        {
+          "blockId": "c_team",
+          "kind": "competency",
+          "count": 3,
+          "average": 3,
+          "counts": null
+        }
+      ],
+      "comments": [
+        {
+          "blockId": "feedback",
+          "text": "Words of a peer 1"
+        },
+        {
+          "blockId": "feedback",
+          "text": "Words of a peer 2"
+        },
+        {
+          "blockId": "feedback",
+          "text": "Words of a peer 3"
+        }
+      ]
+    }
+  ]
+}

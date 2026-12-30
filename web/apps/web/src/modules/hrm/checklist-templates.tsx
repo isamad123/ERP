@@ -126,7 +126,7 @@ function Form({ row, roles, company: defaultCompany, companies, writable, t, ser
   return (
     <Dialog title={t(row ? 'ck.tpl.form.title.edit' : 'ck.tpl.form.title.add')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('ck.dialog.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={save.isPending} isDisabled={!writable || nameEn.trim() === '' || (!row && code.trim() === '') || rows.length === 0} onPress={() => save.mutate()}>{t('ck.tpl.form.save')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}

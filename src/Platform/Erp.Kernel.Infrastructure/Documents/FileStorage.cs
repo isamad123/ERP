@@ -20,6 +20,9 @@ public interface IFileStore
     Task DeleteAsync(string key, CancellationToken cancellationToken);
 
     Task<bool> ExistsAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>G31: removes every object whose key begins with <paramref name="folder"/>, which ends with a slash. Only for the files of a removed UAT or sandbox copy.</summary>
+    Task DeleteFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This file store cannot remove a folder.");
 }
 
 /// <summary>Host settings of the file store: <c>Files:Store</c> (<c>local</c> or <c>s3</c>) and <c>Files:Root</c> for the local folder.</summary>
@@ -60,6 +63,18 @@ public sealed class LocalFolderFileStore(string root) : IFileStore
 
     public Task<bool> ExistsAsync(string key, CancellationToken cancellationToken) => Task.FromResult(File.Exists(PathOf(key)));
 
+    public Task DeleteFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        FileFolders.Check(folder);
+        var path = PathOf(folder[..^1]);
+        if (Directory.Exists(path))
+        {
+            Directory.Delete(path, recursive: true);
+        }
+
+        return Task.CompletedTask;
+    }
+
     private string PathOf(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -70,6 +85,19 @@ public sealed class LocalFolderFileStore(string root) : IFileStore
         }
 
         return path;
+    }
+}
+
+/// <summary>What a folder of the file store looks like: at least two parts and a slash at the end, so "a customer's folder" never means a neighbour whose name begins alike.</summary>
+internal static class FileFolders
+{
+    public static void Check(string folder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        if (!folder.EndsWith('/') || folder.StartsWith('/') || folder.TrimEnd('/').Split('/') is not { Length: >= 2 } parts || parts.Any(p => p is "" or "." or ".."))
+        {
+            throw new ArgumentException("A folder of the file store has at least two parts and ends with a slash.", nameof(folder));
+        }
     }
 }
 
@@ -112,11 +140,17 @@ public sealed class FileEncryption(ITenantContext tenant, ISecretStore secrets)
     private async Task<IFieldEncryptor> EncryptorAsync(CancellationToken cancellationToken)
     {
         var code = tenant.TenantCode;
-        if (!Keys.TryGetValue(code, out var key))
+
+        // G31: a test copy that is made again has a new key under the same name, so a copy's key is not kept in this process.
+        if (tenant.EnvironmentType != Application.ControlPlane.Tenancy.EnvironmentTypes.Production || !Keys.TryGetValue(code, out var key))
         {
             var stored = await secrets.GetAsync(TenantFileKeys.Reference(code), cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"No file key for customer {code}; run the migrator (it creates the key).");
-            key = Keys.GetOrAdd(code, Convert.FromBase64String(stored));
+            key = Convert.FromBase64String(stored);
+            if (tenant.EnvironmentType == Application.ControlPlane.Tenancy.EnvironmentTypes.Production)
+            {
+                key = Keys.GetOrAdd(code, key);
+            }
         }
 
         return new AesGcmFieldEncryptor(key, TenantFileKeys.KeyVersion);

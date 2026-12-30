@@ -40,6 +40,23 @@ public sealed class S3FileStore(IAmazonS3 client, string bucket) : IFileStore
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken) => client.DeleteObjectAsync(bucket, key, cancellationToken);
 
+    public async Task DeleteFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        FileFolders.Check(folder);
+        string? next = null;
+        do
+        {
+            var page = await client.ListObjectsV2Async(new ListObjectsV2Request { BucketName = bucket, Prefix = folder, ContinuationToken = next }, cancellationToken).ConfigureAwait(false);
+            foreach (var found in page.S3Objects ?? [])
+            {
+                await client.DeleteObjectAsync(bucket, found.Key, cancellationToken).ConfigureAwait(false);
+            }
+
+            next = page.IsTruncated == true ? page.NextContinuationToken : null;
+        }
+        while (next is not null);
+    }
+
     public async Task<bool> ExistsAsync(string key, CancellationToken cancellationToken)
     {
         try

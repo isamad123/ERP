@@ -1,0 +1,55 @@
+{
+  "offerId": "01a2c11f-9c20-7a90-8e8d-ea6d7321b3a4",
+  "candidateId": "01a2c11f-a17f-78c1-9d38-dd30b665c82c",
+  "rowVersion": 7,
+  "ready": true,
+  "hire": {
+    "person": {
+      "firstName": "Ayesha",
+      "lastName": "Khan"
+    },
+    "contacts": [
+      {
+        "kind": "email",
+        "value": "cand-22f310ca1f@probe.test"
+      }
+    ],
+    "companyId": "01a2c11f-9f17-7483-b768-66409899feb7",
+    "joiningDate": "2027-02-04",
+    "employeeType": null,
+    "assignment": {
+      "orgUnitId": "01a2c11f-9f2f-7e02-b948-8c735cce0174",
+      "positionId": null,
+      "gradeId": null,
+      "locationId": null,
+      "title": "Accounts officer",
+      "managerEmploymentId": null
+    }
+  },
+  "city": null,
+  "nationalId": null,
+  "profile": null,
+  "pay": {
+    "items": 1,
+    "structures": [
+      {
+        "id": "01a2c11f-9c20-7a13-a803-8df7d2e1a78c",
+        "code": "S23d48348",
+        "name": {
+          "en": "Structure",
+          "ur": "ڈھانچہ"
+        },
+        "problem": null
+      }
+    ],
+    "later": false,
+    "laterFrom": null
+  },
+  "own": {
+    "employmentId": "01a2c11f-9c20-7159-9ea1-3985d66a19ea",
+    "personId": "01a2c11f-9fe6-74cd-93be-43f009be9a2a",
+    "employeeNo": "EMP-00001",
+    "current": true,
+    "sameCompany": true
+  }
+}

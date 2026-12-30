@@ -38,7 +38,7 @@ public sealed class PlatformEntitlements(ControlPlaneOptions options, IClock clo
         var tenantId = built.TenantId;
         if (error is null)
         {
-            await PlatformDb.ExecuteAsync(c, tx, "select 1 from cp.tenants where id = $1 for update", cancellationToken, tenantId).ConfigureAwait(false);
+            await PlatformRequestStore.LockCustomerAsync(c, tx, tenantId, cancellationToken).ConfigureAwait(false); // G31 (A34)
             if (await PlatformDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from cp.platform_requests where tenant_id = $1 and kind = 'entitlement_change' and (status = 'approved' or (status = 'pending' and expires_at > $2)))",
                     cancellationToken, tenantId, clock.UtcNow).ConfigureAwait(false))
             {
@@ -53,13 +53,16 @@ public sealed class PlatformEntitlements(ControlPlaneOptions options, IClock clo
             return new PlatformEntitlementDraftResult(false, error, built.Errors);
         }
 
+        // G31 (A35): the file's licence number (FR-KRN-ENT-10) is part of what is approved. `entitlement sign` keeps a number the payload has and gives one only to a
+        // payload without, so the signed file carries exactly the approved text. Every asked change gets a number of its own; a preview has none.
         var now = clock.UtcNow;
-        var id = await PlatformRequestStore.InsertAsync(c, tx, now, caller.UserId, PlatformRequestKinds.EntitlementChange, tenantId, null, change.Reason!.Trim(), built.Payload!.ToJson(), cancellationToken).ConfigureAwait(false);
-        await PlatformAudit.WriteAsync(c, tx, clock, caller.UserId, "platform.entitlements.ask", tenantId, new { request = id, code = change.Code, version = built.Payload.Version, effective_from = Day(built.Payload.EffectiveFrom), reason = change.Reason.Trim() },
+        var payload = built.Payload! with { LicenceId = Guid.CreateVersion7(now) };
+        var id = await PlatformRequestStore.InsertAsync(c, tx, now, caller.UserId, PlatformRequestKinds.EntitlementChange, tenantId, null, change.Reason!.Trim(), payload.ToJson(), cancellationToken).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(c, tx, clock, caller.UserId, "platform.entitlements.ask", tenantId, new { request = id, code = change.Code, version = payload.Version, licence_id = payload.LicenceId, effective_from = Day(payload.EffectiveFrom), reason = change.Reason.Trim() },
             PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         var row = await PlatformRequestStore.GetAsync(c, null, id, now, false, cancellationToken).ConfigureAwait(false);
-        return new PlatformEntitlementDraftResult(true, Payload: JsonSerializer.SerializeToElement(built.Payload.ToJson()), Differences: built.Differences, Request: row);
+        return new PlatformEntitlementDraftResult(true, Payload: JsonSerializer.SerializeToElement(payload.ToJson()), Differences: built.Differences, Request: row);
     }
 
     private sealed record Built(string? Error, IReadOnlyList<string>? Errors, Guid TenantId, EntitlementPayload? Payload, IReadOnlyList<PlatformEntitlementDiffLine>? Differences);

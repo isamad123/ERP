@@ -90,7 +90,14 @@ public static class TemplateKinds
 public sealed record TemplateFieldDefinition(string Path, string Type, string FieldClass);
 
 /// <summary>The data of one record for a template: its company and the values of the declared fields (nested by path).</summary>
-public sealed record TemplateData(Guid CompanyId, IReadOnlyDictionary<string, object?> Values, string? Status = null);
+public sealed record TemplateData(Guid CompanyId, IReadOnlyDictionary<string, object?> Values, string? Status = null)
+{
+    /// <summary>
+    /// What the module knows about this very record (G9, CR-235, R-3302; additive). False: it holds no value of the salary class, so a template that could print one needs no salary right for it. True: it does, so its document
+    /// asks for the right, is kept as sensitive and is logged, however the template reaches the value. Null: the fields the template names decide.
+    /// </summary>
+    public bool? HoldsSalary { get; init; }
+}
 
 /// <summary>The status a record may report for the mark printed on its documents (FR-KRN-DOC-07).</summary>
 public static class DocumentMarks

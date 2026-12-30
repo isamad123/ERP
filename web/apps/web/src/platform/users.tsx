@@ -60,7 +60,7 @@ export default function UsersPage() {
                   { id: 'role', label: t('pc.users.action.role') },
                   u.status === 'active' ? { id: 'disable', label: t('pc.users.action.disable') } : { id: 'enable', label: t('pc.users.action.enable') },
                   ...(u.status === 'active' ? [{ id: 'reset', label: t('pc.users.action.reset') }] : []),
-                  ...(u.status === 'active' && !u.activated ? [{ id: 'link', label: t('pc.users.action.link') }] : []),
+                  ...(u.status === 'active' && !u.activated && !u.linkOnServer ? [{ id: 'link', label: t('pc.users.action.link') }] : []),
                 ];
                 return (
                   <tr key={u.id}>
@@ -69,7 +69,7 @@ export default function UsersPage() {
                     <td>{roleName(u.role)}</td>
                     <td>{u.locked ? <StatusChip status="blocked" label={t('pc.users.status.locked')} />
                       : <StatusChip status={u.status === 'active' ? 'active' : 'inactive'} label={t(u.status === 'active' ? 'pc.users.status.active' : 'pc.users.status.disabled')} />}</td>
-                    <td>{u.activated ? t('pc.users.yes') : t('pc.users.no')}</td>
+                    <td>{u.activated ? t('pc.users.yes') : t('pc.users.no')}{u.linkOnServer && <div className="erp-muted">{t('errors.platform.link_on_server')}</div>}</td>
                     <td>{u.lastSignInAt ? formatDateTime(u.lastSignInAt, lang, 'UTC', numbers) : t('pc.users.never')}</td>
                     <td>{actions.length > 0 && (
                       <ActionMenu label={t('pc.users.actions', { name: u.displayName })} actions={actions} onAction={(id) => {

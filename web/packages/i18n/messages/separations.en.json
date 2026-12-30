@@ -179,5 +179,19 @@
   "sep.prob.dialog.comments": "Comments",
   "sep.prob.dialog.comments.required": "Say why the probation is not confirmed.",
   "sep.prob.dialog.send": "Send the proposal",
-  "sep.prob.sent": "The proposal was sent. It waits for HR's sign-off."
+  "sep.prob.dialog.waits": "A proposal for this probation waits for HR's sign-off now. Close this and look at the list; there is nothing to send again.",
+  "sep.prob.dialog.close": "Close",
+  "sep.prob.sent": "The proposal was sent. It waits for HR's sign-off.",
+  "sep.prob.sentBack": "HR sent it back",
+  "sep.form.name": "Review form",
+  "sep.form.state.not_started": "not begun yet",
+  "sep.form.state.draft": "begun, required questions are open",
+  "sep.form.state.sent": "signed by the manager with the proposal",
+  "sep.form.state.signed": "signed by the manager and HR",
+  "sep.form.complete": "complete, the outcome can be proposed",
+  "sep.form.hrOpen": "(HR's questions are open)",
+  "sep.form.fill": "Open the review form",
+  "sep.form.read": "Read the form",
+  "sep.form.goesWith": "The review form goes to HR with this proposal. After that your part cannot be changed unless HR sends it back.",
+  "sep.form.hrFirst": "Open the form and answer HR's questions first. The approval signs the form."
 }

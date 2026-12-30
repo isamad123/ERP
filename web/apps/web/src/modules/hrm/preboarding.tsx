@@ -2,20 +2,16 @@
 // bank details, a form or survey, a check-in) and whether it is really done, the buddy, and, for a buddy, the new colleagues with counts and dates only. The server decides what is shown and
 // refuses a task whose action is not done; a refusal is shown in the server's words.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, StatusChip, useToast } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
 import { checklistsApi, type PreboardingItem, type Preboarding } from '../../api/checklists';
 import { useShell } from '../../shell/context';
 import { textIn } from './checklists-model';
-import { TONE, useRefusal } from './my-tasks';
+import { ActionButton, TONE, useRefusal } from './my-tasks';
 import './checklists-messages';
 
 const KEY = ['hrm', 'preboarding'] as const;
-/** Where the person does what an action kind asks for (forms and surveys are started by the page itself). */
-const WHERE: Record<string, string> = { document: '/me/documents', policy: '/me/letters', bank_details: '/me/profile' };
 
 export default function PreboardingScreen() {
   const { t } = useText();
@@ -24,7 +20,6 @@ export default function PreboardingScreen() {
   const lang = locale === 'ur' ? 'ur' : 'en';
   const toast = useToast();
   const refusal = useRefusal();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   useDocumentTitle(t('ck.pre.title'));
   const page = useQuery({ queryKey: KEY, queryFn: ({ signal }) => checklistsApi.preboarding(signal), enabled: can('hrm.checklist_items.read') });
@@ -33,11 +28,6 @@ export default function PreboardingScreen() {
     mutationFn: (x: PreboardingItem) => checklistsApi.done(x.id, x.rowVersion),
     onSuccess: async () => { toast.success(t('ck.doneOk')); await queryClient.invalidateQueries({ queryKey: KEY }); },
     onError: (e) => toast.error(refusal(e)),
-  });
-  const open = useMutation({
-    mutationFn: (x: PreboardingItem) => checklistsApi.startForm(x.id),
-    onSuccess: (r) => navigate(`/people/forms/responses/${r.responseId}`),
-    onError: (e) => toast.error(e instanceof ApiProblem ? refusal(e) : t('ck.error.generic')),
   });
   if (!can('hrm.checklist_items.read')) return <div className="erp-page"><PageHeader title={t('ck.pre.title')} /><EmptyState title={t('ck.my.denied')} /></div>;
   const date = (d: string) => <bdi>{formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers)}</bdi>;
@@ -54,8 +44,6 @@ export default function PreboardingScreen() {
       <p>{e.buddy ? t('ck.pre.buddy', { name: e.buddy.name, no: e.buddy.employeeNo }) : t('ck.pre.noBuddy')}</p>
       <ul className="erp-stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
         {e.items.map((x) => {
-          const link = x.actionKind ? WHERE[x.actionKind] : undefined;
-          const asks = x.actionKind === 'form' || x.actionKind === 'survey';
           return (
             <li key={x.id} className="erp-card erp-stack" aria-label={textIn(x.title, lang)}>
               <div className="erp-row erp-wrap">
@@ -67,8 +55,7 @@ export default function PreboardingScreen() {
               {x.actionKind && <div>{t(`ck.action.${x.actionKind}` as MessageKey)}{x.actionDone === null ? '' : ` — ${x.actionDone ? t('ck.pre.actionDone') : t('ck.pre.actionOpen')}`}</div>}
               {x.status === 'pending' && (
                 <div className="erp-row erp-wrap">
-                  {link && !x.actionDone && <Button variant="secondary" onPress={() => navigate(link)}>{t('ck.pre.goDo')}</Button>}
-                  {asks && !x.actionDone && <Button variant="secondary" isPending={open.isPending} onPress={() => open.mutate(x)}>{t('ck.pre.openForm')}</Button>}
+                  {x.actionKind && !x.actionDone && <ActionButton id={x.id} kind={x.actionKind} />}
                   {can('hrm.checklist_items.update') && (x.actionDone !== false) && <Button variant="primary" isPending={done.isPending} onPress={() => done.mutate(x)}>{t('ck.act.done')}</Button>}
                 </div>
               )}

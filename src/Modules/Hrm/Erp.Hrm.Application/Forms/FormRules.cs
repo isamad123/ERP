@@ -29,6 +29,13 @@ public static class FormRoles
     public static readonly IReadOnlyList<string> All = [Employee, Manager, Hr];
 }
 
+/// <summary>Purposes of a form a rule of the product asks for.</summary>
+public static class FormPurposes
+{
+    /// <summary>The form the probation policy may name (G30).</summary>
+    public const string ProbationReview = "probation_review";
+}
+
 /// <summary>A named rating scale of the customer (no default scales exist: AS-4). Whole steps from <see cref="Min"/> to <see cref="Max"/>.</summary>
 public sealed record FormScale(string Code, IReadOnlyDictionary<string, string> Name, int Min, int Max);
 
@@ -120,6 +127,17 @@ public static class FormRules
         ArgumentNullException.ThrowIfNull(roles);
         return [.. schema.Blocks.Where(b => b.Access.Any(roles.Contains))];
     }
+
+    /// <summary>The part HR answers beside the manager (G30): the blocks a section opens to HR and not to the manager.</summary>
+    public static FormSchemaDocument HrPart(FormSchemaDocument schema)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        return schema with { Blocks = [.. schema.Blocks.Where(b => b.Access.Contains(FormRoles.Hr) && !b.Access.Contains(FormRoles.Manager))] };
+    }
+
+    /// <summary>Whether every required question open to <paramref name="roles"/> has an answer that fits; answers to other roles' questions are left aside.</summary>
+    public static bool IsComplete(FormSchemaDocument schema, IReadOnlyCollection<string> roles, JsonElement answers) =>
+        CheckAnswers(schema, roles, ReduceAnswers(schema, roles, answers), submit: true).Count == 0;
 
     /// <summary>Reads and checks a version's schema document. A schema with any issue is never stored.</summary>
     public static (FormSchemaDocument? Schema, IReadOnlyList<FormIssue> Issues) ParseSchema(JsonElement root)

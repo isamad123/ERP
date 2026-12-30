@@ -1,0 +1,25 @@
+{
+  "participantId": "01a2bf8f-5b48-7cf8-860e-f63e0dacbfd6",
+  "released": false,
+  "status": "manager_review",
+  "cycle": {
+    "id": "01a2bf8f-5b48-768f-a558-8cefb8a2429c",
+    "name": "FYC45F909C",
+    "status": "in_progress",
+    "cycleType": "annual",
+    "periodStart": "2026-12-19",
+    "periodEnd": "2027-12-14",
+    "reviewTypes": [
+      "self",
+      "manager",
+      "skip_level",
+      "peer"
+    ]
+  },
+  "subject": {
+    "employmentId": "01a2bf8f-5b48-78b9-b59c-9c69ff0b4e05",
+    "employeeNo": "EMP-00003",
+    "name": "t100199"
+  },
+  "subjectIsMe": true
+}

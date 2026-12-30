@@ -1,53 +1,19 @@
-// What staff could only do by calling the server (slice S1.96): change a hiring request while it is a draft (FR-HRM-REC-01), put a candidate in a talent pool (REC-12, the
+// What staff could only do by calling the server (slice S1.96): put a candidate in a talent pool (REC-12, the
 // consent rule is the server's) and see what the interviewers already have that day (REC-06). Every refusal is shown in the server's words.
 import { useCallback, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
-import { Banner, Button, ComboBoxField, DateField, Dialog, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
+import { Banner, Button, ComboBoxField, DateField, TextField, useToast, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { recruitmentApi, type Requisition } from '../../api/recruitment';
+import { recruitmentApi } from '../../api/recruitment';
 import { flowApi } from '../../api/recruitment-flow';
 import { offersApi } from '../../api/recruitment-offers';
-import { UnitPicker } from '../hrm/performance-pickers';
-import { wholeNumber } from '../payroll/salary-model';
 import './recruitment-messages';
 
 function useRefusal() {
   const { t, server } = useText();
   return (e: unknown): string => (e instanceof ApiProblem ? server(Object.values(e.fieldErrors)[0]?.[0] ?? e.key) ?? t('rec.err.other') : t('rec.err.other'));
-}
-
-export function ChangeRequisition({ row }: { row: Requisition }) {
-  const { t } = useText();
-  const toast = useToast();
-  const refusal = useRefusal();
-  const client = useQueryClient();
-  const [isOpen, setOpen] = useState(false);
-  const [unit, setUnit] = useState(row.orgUnitId);
-  const [title, setTitle] = useState(row.jobTitle);
-  const [headcount, setHeadcount] = useState(String(row.headcount));
-  const [justification, setJustification] = useState(row.justification ?? '');
-  const count = wholeNumber(headcount);
-  const save = useMutation({
-    mutationFn: () => recruitmentApi.updateRequisition(row.id, { orgUnitId: unit, jobTitle: title, headcount: count ?? 0, justification, rowVersion: row.rowVersion }),
-    onSuccess: async () => { setOpen(false); toast.success(t('rec.saved')); await client.invalidateQueries({ queryKey: ['hrm', 'recruitment'] }); },
-  });
-  return (
-    <>
-      <Button variant="secondary" onPress={() => setOpen(true)}>{t('rec.chg.requisition')}</Button>
-      <Dialog title={t('rec.chg.requisition')} isOpen={isOpen} onOpenChange={setOpen}
-        actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!unit || !title.trim() || count === null} onPress={() => save.mutate()}>{t('rec.save')}</Button>}>
-        <div className="erp-stack">
-          <UnitPicker companyId={row.companyId} label={t('rec.req.unit')} value={unit} onChange={setUnit} />
-          <TextField label={t('rec.req.jobTitle')} isRequired value={title} onChange={setTitle} maxLength={200} />
-          <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} error={count === null ? t('rec.err.whole') : null} />
-          <TextAreaField label={t('rec.req.justification')} value={justification} onChange={setJustification} maxLength={2000} />
-          {save.isError && <Banner tone="danger">{refusal(save.error)}</Banner>}
-        </div>
-      </Dialog>
-    </>
-  );
 }
 
 export function AddPoolMember({ companyId, poolId }: { companyId: string; poolId: string }) {

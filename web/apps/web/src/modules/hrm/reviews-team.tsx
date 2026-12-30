@@ -48,7 +48,7 @@ export function TeamReviews() {
   });
   const canGenerate = writable && can('hrm.review_cycles.manage') && !!cycle && cycle.status !== 'closed';
   const used = (type: ReviewType) => reviews.data?.cycle.reviewTypes.includes(type) ?? true;
-  const mark = (type: ReviewType, done: boolean) => (used(type) ? (done ? t('rev.team.submitted') : t('rev.team.notYet')) : <span className="erp-muted">{t('rev.team.notUsed')}</span>);
+  const mark = (type: ReviewType, done: boolean) => (used(type) ? (done ? t('rev.status.submitted') : t('rev.team.notYet')) : <span className="erp-muted">{t('rev.team.notUsed')}</span>);
   return (
     <div className="erp-stack">
       <p className="erp-muted">{t('rev.team.help')}</p>
@@ -86,7 +86,7 @@ export function TeamReviews() {
                       <td>{mark('self', row.selfSubmitted)}</td>
                       <td>{mark('manager', row.managerSubmitted)}</td>
                       <td>{mark('skip_level', row.skipLevelSubmitted)}</td>
-                      <td>{figure(row.peersInvited)}</td>
+                      <td>{used('peer') && row.peersInvited !== null ? figure(row.peersInvited) : <span className="erp-muted">{t(used('peer') ? 'rev.team.hidden' : 'rev.team.notUsed')}</span>}</td>
                       <td>{figure(row.proposals)}</td>
                       <td><SignoffWord row={row} /></td>
                     </tr>))}
@@ -159,7 +159,7 @@ export function OutcomesTab() {
                             <td>{o.finalScore === null ? <span className="erp-muted">{t('perf.none')}</span> : figure(o.finalScore)}</td>
                             <td>{o.suggestion ? t(`rev.suggestion.${o.suggestion}` as MessageKey) : <span className="erp-muted">{t('rev.suggestion.none')}</span>}</td>
                             <td>{o.eligible ? t('rev.out.yes') : <><span>{t('rev.out.no')}</span> <ReasonText reason={o.notEligibleReason} /></>}
-                              {o.signedOffAt && <span className="erp-small erp-muted"> {t('rev.out.signedOff', { date: when.day(o.signedOffAt) })}</span>}</td>
+                              {o.signedOffAt && <span className="erp-small erp-muted"> {t('rev.team.signedOff', { date: when.day(o.signedOffAt) })}</span>}</td>
                           </tr>);
                       })}
                     </tbody>
@@ -215,7 +215,7 @@ function BandEditor({ cycleId, bands, rulesSet, closed }: { cycleId: string; ban
             error={tried && !isNumber(r.max) ? t('rev.bands.needNumber') : null} />
           <SelectField label={t('rev.out.suggestion')} isDisabled={!edit} value={r.suggestion} onChange={(id) => update(i, { suggestion: id as Suggestion })}
             options={SUGGESTIONS.map((s) => ({ id: s, label: t(`rev.suggestion.${s}` as MessageKey) }))} />
-          {edit && <Button variant="quiet" aria-label={t('rev.bands.removeRow', { number: i + 1 })} onPress={() => { setSaved(false); setRows((all) => all.filter((_, n) => n !== i)); }}>{t('rev.bands.remove')}</Button>}
+          {edit && <Button variant="quiet" aria-label={t('rev.bands.removeRow', { number: i + 1 })} onPress={() => { setSaved(false); setRows((all) => all.filter((_, n) => n !== i)); }}>{t('perf.cascade.remove')}</Button>}
         </div>))}
       {edit && (
         <div className="erp-row erp-wrap">

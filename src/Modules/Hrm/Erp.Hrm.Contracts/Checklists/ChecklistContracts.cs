@@ -172,7 +172,7 @@ public sealed record TaskDecision(string? Note, long? RowVersion);
 /// <summary>One item as the owner or HR sees it.</summary>
 public sealed record TaskView(
     Guid Id, Guid ChecklistId, Guid EmploymentId, string EmployeeNo, string Kind, int Seq, IReadOnlyDictionary<string, string> Title, string OwnerKind, Guid? OwnerUserId,
-    bool Unclaimed, bool Mine, DateOnly DueDate, bool IsClearance, string Status, bool Overdue, string? Notes, DateTimeOffset? CompletedAt, long RowVersion, string? ActionKind = null, string? ActionRef = null);
+    bool Unclaimed, bool Mine, DateOnly DueDate, bool IsClearance, string Status, bool Overdue, string? Notes, DateTimeOffset? CompletedAt, long RowVersion, string? ActionKind = null, string? ActionRef = null, bool? ActionDone = null);
 
 public sealed record ChecklistProgress(int Total, int Closed, int Overdue);
 

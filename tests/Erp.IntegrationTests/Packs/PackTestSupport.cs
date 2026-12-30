@@ -79,6 +79,13 @@ public static class PackTestSupport
         return folder;
     }
 
+    private static readonly ConcurrentDictionary<TenancyFixture, Lazy<Task>> Pakistan = new();
+
+    /// <summary>The shipped Pakistan pack as it is, published once for the fixture: every signature differs, and a published version is never replaced.</summary>
+    public static Task PublishPakistanAsync(TenancyFixture fx) =>
+        Pakistan.GetOrAdd(fx, f => new Lazy<Task>(async () => await PackCatalog.PublishAsync(f.Options.ConnectionString, f.Admin,
+            await SignedAsync(f, Path.Combine(Erp.CodeGen.RepositoryRoot.Find(AppContext.BaseDirectory), "packs", "country-pk")), f.Clock, CancellationToken.None))).Value;
+
     /// <summary>Builds and signs a pack (signed by the fixture's pack key unless another key is given).</summary>
     public static async Task<byte[]> SignedAsync(TenancyFixture fx, string folder, ECDsa? key = null, string? keyId = null)
     {

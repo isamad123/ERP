@@ -54,6 +54,9 @@ public sealed partial class JobPosting : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>internal_only: shown to employees only (part d), never on the public careers page</summary>
     public bool InternalOnly { get; set; }
 
+    /// <summary>public_from: an internal posting is also on the careers page from this moment on (own people first; G15, R-3530); empty means never</summary>
+    public global::System.DateTimeOffset? PublicFrom { get; set; }
+
     /// <summary>published_at</summary>
     public global::System.DateTimeOffset? PublishedAt { get; set; }
 

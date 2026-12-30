@@ -610,11 +610,22 @@ internal sealed class ChecklistService(
 
             var unclaimed = i.OwnerUserId is null && i.OwnerRoleId is not null;
             views.Add(new TaskView(i.Id, i.ChecklistId, e.Id, e.EmployeeNo, c.Kind, i.Seq ?? 0, ChecklistTemplateService.TextFrom(i.TitleI18n), i.OwnerKind ?? string.Empty, i.OwnerUserId, unclaimed, mine, i.DueDate,
-                i.IsClearance, i.Status, i.Status == ChecklistStatuses.Pending && i.DueDate < today, IsInterview(i, c) && !exitNotes.Contains(e.Id) ? null : i.Notes, i.CompletedAt, i.RowVersion, i.ActionKind, i.ActionRef));
+                i.IsClearance, i.Status, i.Status == ChecklistStatuses.Pending && i.DueDate < today, IsInterview(i, c) && !exitNotes.Contains(e.Id) ? null : i.Notes, i.CompletedAt, i.RowVersion, i.ActionKind, i.ActionRef,
+                await OwnActionDoneAsync(i, c, e, today, cancellationToken).ConfigureAwait(false)));
         }
 
         return views;
     }
+
+    /// <summary>
+    /// Whether what the person's own open task asks for is really there (G30, FR-HRM-ONB-05): said to that person only. For everybody else it is empty, so nobody learns from a list whether a
+    /// leaver has written the exit form (R-1742).
+    /// </summary>
+    private async Task<bool?> OwnActionDoneAsync(ChecklistItem item, Checklist checklist, Employment employment, DateOnly today, CancellationToken cancellationToken) =>
+        item.Status == ChecklistStatuses.Pending && item.OwnerKind == ChecklistOwnerKinds.Employee && employment.UserRef == actor.UserId
+        && item.ActionKind is { } kind && ChecklistActionKinds.Checkable.Contains(kind)
+            ? await ChecklistActions.IsDoneAsync(db, checklist.EmploymentId, item.Id, kind, item.ActionRef, today, cancellationToken).ConfigureAwait(false)
+            : null;
 
     /// <summary>The leaver's own exit form, survey or interview of an offboarding checklist: its note is theirs to HR (review S1.71c M4, R-1755).</summary>
     private static bool IsInterview(ChecklistItem item, Checklist checklist) => checklist.Kind == ChecklistStatuses.Offboarding && item.OwnerKind == ChecklistOwnerKinds.Employee

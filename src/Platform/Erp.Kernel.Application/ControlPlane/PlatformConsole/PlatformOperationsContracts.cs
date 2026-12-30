@@ -112,9 +112,10 @@ public sealed record PlatformClusterRow(string Name, string Region, string Statu
 public sealed record PlatformEditionDraft(string Edition, JsonElement Payload);
 
 /// <summary>Progress of a background operation (provisioning or a backup): steps done, the running step, and on failure the step and its words.</summary>
+/// <remarks>G31: <c>Places</c> names the tables and columns that stopped the masking of a test copy (at most 50), never a value.</remarks>
 public sealed record PlatformOperationState(
     string Kind, string Code, string Status, IReadOnlyList<string> Steps, IReadOnlyList<string> Done, string? Current, string? FailedStep, string? Error,
-    DateTimeOffset StartedAt, DateTimeOffset? EndedAt, JsonElement? Smoke);
+    DateTimeOffset StartedAt, DateTimeOffset? EndedAt, JsonElement? Smoke, IReadOnlyList<string>? Places = null);
 
 /// <summary>The smoke test after provisioning (ruling Q6): every domain resolves to the customer, its health answers, its sign-in page answers, the invitation is queued.</summary>
 public sealed record PlatformSmokeCheck(string Name, bool Passed, string? Detail);

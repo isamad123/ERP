@@ -418,7 +418,7 @@ public sealed partial class WorkflowEngine
             {
                 while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    requests.Add(new OpenApprovalRequest(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetGuid(3), r.GetString(4), r.GetGuid(5), r.GetGuid(5) == userId));
+                    requests.Add(new OpenApprovalRequest(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetGuid(3), r.GetString(4), r.GetGuid(5), r.GetGuid(5) == userId, r.GetGuid(5) == userId || catalog.Find(r.GetString(1)) is not { TellSubjects: false }));
                 }
             }
 

@@ -244,7 +244,7 @@ public static partial class PlatformEndpoints
     private static int ErrorStatus(string? error) => error switch
     {
         PlatformErrors.Forbidden or PlatformRequestErrors.OwnRequest or PlatformRequestErrors.MayNotApprove or PlatformRequestErrors.AskerMadeApprover => StatusCodes.Status403Forbidden,
-        PlatformErrors.TenantState or PlatformErrors.BackupBusy or PlatformRequestErrors.NotPending or PlatformRequestErrors.Expired or PlatformRequestErrors.AlreadyOpen or PlatformRequestErrors.NotApproved => StatusCodes.Status409Conflict,
+        PlatformErrors.TenantState or PlatformErrors.BackupBusy or PlatformErrors.EnvironmentBusy or PlatformRequestErrors.NotPending or PlatformRequestErrors.Expired or PlatformRequestErrors.AlreadyOpen or PlatformRequestErrors.NotApproved => StatusCodes.Status409Conflict,
         PlatformErrors.BackupNotConfigured => StatusCodes.Status503ServiceUnavailable,
         PlatformErrors.TenantUnknown => StatusCodes.Status404NotFound,
         _ => StatusCodes.Status400BadRequest,

@@ -84,6 +84,8 @@ public static class OfferAccess
         new("hired_at", "HiredAt", null),
         new("hired_by", "HiredBy", null),
         new("wrong_codes", "WrongCodes", null),
+        new("move_event_id", "MoveEventId", null),
+        new("pay_request_id", "PayRequestId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

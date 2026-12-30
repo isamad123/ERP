@@ -5,6 +5,7 @@ using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
@@ -86,10 +87,11 @@ internal sealed class SeparationStarter(HrmDbContext db, EmploymentApplier appli
             values["line_manager"] = JsonSerializer.SerializeToElement(line.ToString());
         }
 
-        var started = await workflow.StartAsync(new WorkflowStartRequest(SeparationEvents.DocumentType, row.Id, row.CompanyId, employment.UserRef is { } u ? [u] : [], values), transaction, ct).ConfigureAwait(false);
+        var users = await OwnRows.UsersOfAsync(db, employment.PersonId, ct).ConfigureAwait(false);
+        var started = await workflow.StartAsync(new WorkflowStartRequest(SeparationEvents.DocumentType, row.Id, row.CompanyId, users, values), transaction, ct).ConfigureAwait(false);
         row.WorkflowInstanceId = started.InstanceId;
         var payload = SeparationLifecycle.Payload(row, employment);
-        SeparationLifecycle.KeepFromPerson(payload, row, employment);
+        SeparationLifecycle.KeepFromPerson(payload, row, employment, users);
         applier.RaiseFor(SeparationEvents.Submitted, SeparationEvents.AggregateType, row.Id, now, actor, payload);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return (row, true);
