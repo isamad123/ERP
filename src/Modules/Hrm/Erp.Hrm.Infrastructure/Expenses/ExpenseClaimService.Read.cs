@@ -61,11 +61,7 @@ internal sealed partial class ExpenseClaimService
         var amounts = seat.AmountsOpen;
 
         // The rate and the quantity have no class of the product's own. Once the customer gives them one, they are shown to whom the amounts are: the person, the one who decides, and whoever may read them (R-3251).
-        var closed = await fields.ClosedAsync(ExpenseClaimLineAccess.Fields, ExpenseClaimLineAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
-        var ratesClosed = await fields.ClosedAsync(ExchangeRateAccess.Fields, ExchangeRateAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
-        var theirs = seat.Party || seat.Approver;
-        var showsRate = theirs || (!closed.Contains("exchange_rate") && !ratesClosed.Contains("rate"));
-        var showsQuantity = theirs || !closed.Contains("quantity");
+        var (showsRate, showsQuantity) = await ShowsFiguresAsync(seat.Party || seat.Approver, ct).ConfigureAwait(false);
         var maker = claim.Status == "draft" && (seat.Party || await permissions.HasPermissionAsync(ExpensePermissions.Create, ct).ConfigureAwait(false) && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "create", Source, ct).ConfigureAwait(false));
         // Review S1.75d L1: whoever decides a claim sees the person's other open advances; a claim that names no trip is paid in full.
         var advances = !seat.Approver ? [] : await (from r in db.Set<TravelRequest>().AsNoTracking()
@@ -117,6 +113,7 @@ internal sealed partial class ExpenseClaimService
                 rateDate = l.RateDate,
                 amount = amounts ? l.Amount : (decimal?)null,
                 quantity = showsQuantity ? l.Quantity : null,
+                quantityHidden = !showsQuantity, // the form then sends nothing and the stored figure stays (R-3486)
                 description = l.Description,
                 receiptFileId = l.ReceiptFileId,
                 project = Coding(l.CostAllocation, "project"),
@@ -129,6 +126,19 @@ internal sealed partial class ExpenseClaimService
                 companyPaid = l.CompanyPaid,
             }).ToList(),
         };
+    }
+
+    /// <summary>Whether the rate and the quantity of a line are shown: to the person and whoever decides always, to everybody else as the field rules of the customer say.</summary>
+    private async Task<(bool Rate, bool Quantity)> ShowsFiguresAsync(bool theirs, CancellationToken ct)
+    {
+        if (theirs)
+        {
+            return (true, true);
+        }
+
+        var closed = await fields.ClosedAsync(ExpenseClaimLineAccess.Fields, ExpenseClaimLineAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        var rates = await fields.ClosedAsync(ExchangeRateAccess.Fields, ExchangeRateAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        return (!closed.Contains("exchange_rate") && !rates.Contains("rate"), !closed.Contains("quantity"));
     }
 
     private static string? Coding(JsonDocument coding, string name) =>

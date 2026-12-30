@@ -904,6 +904,18 @@
         "ur": "جانشینی کے لیے تیاری"
       },
       "items": []
-    }
+    },
+    {"code": "hrm.employee_types", "name": {"en": "Kinds of employee you add", "ur": "آپ کے شامل کردہ ملازم کی اقسام"}, "items": []},
+    {"code": "hrm.reasons_hire", "name": {"en": "Your reasons for hiring", "ur": "بھرتی کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_rehire", "name": {"en": "Your reasons for rehiring", "ur": "دوبارہ بھرتی کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_promotion", "name": {"en": "Your reasons for promotion", "ur": "ترقی کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_demotion", "name": {"en": "Your reasons for demotion", "ur": "تنزلی کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_transfer", "name": {"en": "Your reasons for a transfer within the company", "ur": "کمپنی کے اندر تبادلہ کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_grade_change", "name": {"en": "Your reasons for a grade change", "ur": "گریڈ میں تبدیلی کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_acting", "name": {"en": "Your reasons for an acting charge", "ur": "قائم مقام ذمہ داری کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_secondment", "name": {"en": "Your reasons for a secondment", "ur": "عارضی تعیناتی کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_confirmation", "name": {"en": "Your reasons for a confirmation", "ur": "مستقلی کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_data_correction", "name": {"en": "Your reasons for a data correction", "ur": "ڈیٹا کی درستی کی آپ کی وجوہات"}, "items": []},
+    {"code": "hrm.reasons_salary_revision", "name": {"en": "Your reasons for a salary revision", "ur": "تنخواہ پر نظرثانی کی آپ کی وجوہات"}, "items": []}
   ]
 }

@@ -13,6 +13,8 @@ import { IsoDateField, nameOf } from './employee-pickers';
 import { useRefusal } from './employees-common';
 import './employees-messages';
 
+const NOT_SET = '__none';
+
 type Row = Record<string, unknown> & { id: string; rowVersion: number };
 export interface FieldDef {
   name: string;
@@ -25,6 +27,9 @@ export interface FieldDef {
   catalogue?: 'relations' | 'identifierKinds' | 'maritalStatuses';
   /** Only when adding (an identifier's value is not changed by typing over a mask). */
   addOnly?: boolean;
+  /** A detail the server can empty (gap part G3, B16): emptying a filled one is sent as `clear`. */
+  clearable?: boolean;
+  maxLength?: number;
 }
 export interface SectionDef {
   id: string;
@@ -157,11 +162,17 @@ function RowDialog({ def, row, catalogues, onClose, onSaved }: { def: SectionDef
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = row ? { rowVersion: row.rowVersion } : {};
+      const emptied: string[] = [];
       for (const f of fields) {
         const v = values[f.name];
-        if (v === '' || v === undefined || (v === null)) continue;
+        if (v === '' || v === undefined || (v === null)) {
+          const before = row ? dotted(row, f.name) : undefined;
+          if (f.clearable && before !== undefined && before !== null && before !== '') emptied.push(f.name);
+          continue;
+        }
         setDotted(body, f.name, v);
       }
+      if (emptied.length > 0) body.clear = emptied;
       return row ? def.change(row, body) : def.add(body);
     },
     onSuccess: onSaved,
@@ -192,9 +203,10 @@ function RowDialog({ def, row, catalogues, onClose, onSaved }: { def: SectionDef
           if (f.type === 'date') return <IsoDateField key={f.name} label={label(f)} value={String(value ?? '')} onChange={set} error={err(f)} {...(f.required ? { isRequired: true } : {})} />;
           if (f.type === 'choice') {
             const options = f.options ?? (f.catalogue ? catalogues(f.catalogue).map((c) => ({ id: c.code, label: nameOf(c.name, lang, c.code) })) : (f.choices ?? []).map((c) => ({ id: c, label: t(`emp.choice.${c}` as MessageKey) })));
-            return <SelectField key={f.name} label={label(f)} options={options} value={String(value ?? '')} onChange={set} error={err(f)} {...(f.required ? { isRequired: true } : {})} />;
+            const offered = f.clearable ? [{ id: NOT_SET, label: t('emp.choice.notSet') }, ...options] : options;
+            return <SelectField key={f.name} label={label(f)} options={offered} value={f.clearable && !value ? NOT_SET : String(value ?? '')} onChange={(v) => set(v === NOT_SET ? '' : v)} error={err(f)} {...(f.required ? { isRequired: true } : {})} />;
           }
-          return <TextField key={f.name} label={label(f)} value={String(value ?? '')} onChange={set} error={err(f)} {...(f.required ? { isRequired: true } : {})} {...(f.addOnly ? { isCode: true, autoComplete: 'off' } : {})} />;
+          return <TextField key={f.name} label={label(f)} value={String(value ?? '')} onChange={set} error={err(f)} {...(f.required ? { isRequired: true } : {})} {...(f.addOnly ? { isCode: true, autoComplete: 'off' } : {})} {...(f.maxLength ? { maxLength: f.maxLength } : {})} />;
         })}
       </div>
     </Dialog>
@@ -240,11 +252,11 @@ export function registrationSection(employmentId: string, schemes: Option[] = []
 export function personalSection(personId: string): SectionDef {
   return {
     id: 'personal', title: 'emp.tab.personal', permission: 'hrm.persons', single: true, rowName: (r) => String(r.firstName ?? ''),
-    columns: ['firstName', 'middleName', 'lastName', 'nameLocal', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'maritalStatus'],
+    columns: ['firstName', 'middleName', 'lastName', 'nameLocal', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'maritalStatus', 'nationalityCode'],
     load: async () => ({ items: [await employeesApi.person(personId)] }),
     add: () => Promise.reject(new Error('not offered')), remove: () => Promise.reject(new Error('not offered')),
     change: (_row, body) => employeesApi.updatePerson(personId, body),
-    fields: [{ name: 'firstName', type: 'text', required: true }, { name: 'middleName', type: 'text' }, { name: 'lastName', type: 'text' }, { name: 'nameLocal', type: 'text' }, { name: 'fatherOrSpouseName', type: 'text' },
-      { name: 'gender', type: 'choice', choices: ['male', 'female', 'other', 'unspecified'] }, { name: 'dateOfBirth', type: 'date' }, { name: 'maritalStatus', type: 'choice', catalogue: 'maritalStatuses' }],
+    fields: [{ name: 'firstName', type: 'text', required: true }, { name: 'middleName', type: 'text', clearable: true }, { name: 'lastName', type: 'text', clearable: true }, { name: 'nameLocal', type: 'text', clearable: true }, { name: 'fatherOrSpouseName', type: 'text', clearable: true },
+      { name: 'gender', type: 'choice', choices: ['male', 'female', 'other', 'unspecified'] }, { name: 'dateOfBirth', type: 'date', clearable: true }, { name: 'maritalStatus', type: 'choice', catalogue: 'maritalStatuses', clearable: true }, { name: 'nationalityCode', type: 'text', clearable: true, maxLength: 2 }],
   };
 }

@@ -14,6 +14,7 @@ import { isUnclear } from '../kernel/self-answer';
 import { IsoDateField } from './employee-pickers';
 import { useRefusal } from './employees-common';
 import './contracts-messages';
+import './employees-messages';
 
 const key = (employmentId: string) => ['hrm', 'contracts', employmentId];
 const PERMISSION = 'hrm.contracts.create';
@@ -141,6 +142,7 @@ function ContractForm({ employmentId, renews, isFirst, onClose }: { employmentId
     try {
       const saved = await (renews ? contractsApi.renew(renews.id, body) : contractsApi.create(employmentId, body));
       toast.success(`${t('con.saved', { no: isolate(saved.contractNo) })} ${t('con.paper')}`);
+      if (saved.expectedEnd === 'waiting' || saved.expectedEnd === 'not_recorded') toast.info(t(`emp.contractEnd.${saved.expectedEnd}`));
       onClose();
     } catch (e) {
       const fields = e instanceof ApiProblem ? Object.entries(e.fieldErrors) : [];
@@ -151,6 +153,7 @@ function ContractForm({ employmentId, renews, isFirst, onClose }: { employmentId
       setPending(false);
     }
     await client.invalidateQueries({ queryKey: key(employmentId) });
+    for (const read of ['as-of', 'employment', 'timeline']) void client.invalidateQueries({ queryKey: ['hrm', read] });
     const made = lost && rows().find((c) => !before.has(c.id) && c.startDate === body.startDate);
     if (made) setFailed(t('con.unsure.found', { no: isolate(made.contractNo) }));
   };

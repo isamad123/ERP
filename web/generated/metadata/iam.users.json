@@ -164,6 +164,17 @@
       "labelKey": "fields.iam.users.access_valid_to"
     },
     {
+      "column": "mfa_required",
+      "field": "mfaRequired",
+      "kind": "Bool",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.iam.users.mfa_required",
+      "createOnly": true
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

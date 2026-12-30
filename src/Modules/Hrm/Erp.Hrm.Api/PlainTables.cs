@@ -75,6 +75,9 @@ public static class PlainTables
             new PlainTable("hrm.session_enrollments") { Names = Names(("cost_amount", ["cost", "actual", "amount", "remaining", "committed"]), ("assessment_score", ["score"])) },
             new PlainTable("hrm.learning_records")),
 
+        // The times and minutes of a shift, in the answers of the pages that write one.
+        new("/api/hrm/shifts", new PlainTable("hrm.shifts")) { Record = "hrm.shifts" },
+
         // Rates and tables of the company or the law.
         new("/api/hrm/pay/tax/tables", new PlainTable("hrm.statutory_tables"), new PlainTable("hrm.statutory_table_rows")),
         new("/api/hrm/pay/tax/classes", new PlainTable("hrm.taxpayer_class_records", "threshold")),

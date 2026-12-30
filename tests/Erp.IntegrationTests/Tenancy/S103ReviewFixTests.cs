@@ -46,6 +46,11 @@ public sealed class S103ReviewFixTests(TenancyFixture fx)
         await fx.ProvisionAsync(code, ct);
         var key = RandomNumberGenerator.GetBytes(32);
         var file = fx.TempFile(code + ".drill.enc");
+        await using (var own = await fx.OpenTenantAsync(code, TenantLogins.Owner, ct))
+        {
+            await OwnWork.AskedForAsync(own, ct); // review point R-3771
+        }
+
         await Backup().BackupAsync(fx.Admin, code, file, key, ct);
 
         // A write after the backup (the worker does this every minute): the live database now differs from the backup.

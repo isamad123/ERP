@@ -64,8 +64,8 @@ if [ "$REBUILD" = yes ]; then
   [ "$(pg psql -d postgres -qAtXc "select count(*) from pg_database where not datistemplate and datname <> 'postgres'")" = 0 ] || fail "the database server holds databases already: a rebuild is for an empty place only"
   [ ! -e "$SECRETS" ] || fail "$STATE holds an installation already"
 fi
-cleanup() { systemctl stop "erp-restore-$I" 2> /dev/null || true; rm -rf "$WORK"; }
-trap cleanup EXIT
+cleanup() { instance_guest_end; systemctl stop "erp-restore-$I" 2> /dev/null || true; rm -rf "$WORK"; }
+GUEST=""; trap cleanup EXIT
 install -d -m 711 "$WORK"; install -m 600 /dev/null "$WORK/server.log"
 # The server beside the running one. What came back can hold rules that start programs, so it has the limits of the real one, and no network at all: only its socket.
 server_start() { # further settings of the server
@@ -150,10 +150,12 @@ for f in take: print(f[0], f[1])' "$from" < "$WORK/copies" > "$WORK/take"
   fi
   echo "  ok    the log was replayed until $MOMENT; $([ -n "$(replayed)" ] && echo "the last work in it was confirmed at $(replayed) UTC" || echo "nothing was written after the base copy")"
   CONTROL="$(about control)"
+  instance_guest_begin
   instance_databases "$CONTROL" "$BRING" > "$WORK/databases" || fail "a database that is needed cannot be opened as of $MOMENT; take a moment before or after it"
   while read -r db; do
     [[ "$db" =~ ^[a-z_][a-z0-9_]*$ ]] || fail "a database has an unusual name"
-    pg pg_dump -d "$db" -Fc -Z0 < /dev/null > /dev/null || fail "$db cannot be read in full"
+    instance_guest_for "$db" || fail "$db: nobody may read it"
+    as_guest pg_dump -d "$db" -Fc -Z0 < /dev/null > /dev/null || fail "$db cannot be read in full"
     echo "  ok    $db: read in full"
   done < "$WORK/databases"
 else
@@ -179,10 +181,17 @@ fi
 grep -vE "^(CREATE|ALTER) ROLE (postgres|\"$DBUSER\")[ ;]" "$FROM/globals.sql" | pg psql -d postgres -qX -v ON_ERROR_STOP=1 > /dev/null
 ROWS="select n.nspname || '.' || c.relname || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from only %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
   from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') order by 1"
+instance_guest_begin
 while read -r db; do
   [[ "$db" =~ ^[a-z_][a-z0-9_]*$ ]] || fail "a database has an unusual name"
-  pg pg_restore -d postgres --create --exit-on-error < "$FROM/$db.dump" || fail "$db could not be restored"
-  pg psql -d "$db" -qAtX -v ON_ERROR_STOP=1 -c "$ROWS" > "$WORK/rows"
+  # The administrator makes the empty database with its owner, settings and rights to connect; what is in it is brought back with its owner's rights.
+  pg pg_restore -l --create < "$FROM/$db.dump" > "$WORK/list" || fail "$db: the backup cannot be read"
+  sed -nE '/^[0-9]+; [0-9]+ [0-9]+ (DATABASE|DATABASE PROPERTIES|(COMMENT|ACL|SECURITY LABEL) - DATABASE) /p' "$WORK/list" > "$WORK/list.database"
+  [ -s "$WORK/list.database" ] || fail "$db: the backup names no database"
+  pg pg_restore -d postgres --create --exit-on-error -L "$WORK/list.database" < "$FROM/$db.dump" || fail "$db could not be made"
+  instance_guest_for "$db" || fail "$db: nobody may work in it"
+  as_guest pg_restore -d "$db" --role="$GUEST_OWNER" --exit-on-error < "$FROM/$db.dump" || fail "$db could not be restored"
+  as_guest psql -d "$db" -qAtX -v ON_ERROR_STOP=1 -c "$ROWS" > "$WORK/rows"
   cmp -s "$WORK/rows" "$FROM/$db.rows" || { diff "$FROM/$db.rows" "$WORK/rows" | head -5 >&2; fail "$db: the numbers of rows differ from the ones noted at the backup"; }
   echo "  ok    $db: $(wc -l < "$WORK/rows") tables, $(awk -F'|' '{s += $2} END {print s + 0}' "$WORK/rows") rows, as noted at the backup"
 done < "$FROM/databases"
@@ -190,7 +199,8 @@ done < "$FROM/databases"
 fi
 
 # The secret store must open with the key of the settings file, and hold something of every customer: without it the files and the encrypted fields cannot be read.
-pg psql -d "$CONTROL" -qAtXc "select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id where d.env_type = 'production' and d.status <> 'provisioning' order by 1" > "$WORK/customers"
+instance_guest_for "$CONTROL" || fail "the control database cannot be read"
+as_guest psql -d "$CONTROL" -qAtXc "select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id where d.env_type = 'production' and d.status <> 'provisioning' order by 1" > "$WORK/customers"
 ERP_SECRETS_KEY="$(setting ERP_SECRETS_KEY)" python3 -I - "$FROM/secret-store.json" "$WORK/customers" <<'P' || fail "the secret store of the backup does not open with this installation's key, or a customer is missing in it"
 import base64, json, os, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -207,6 +217,7 @@ echo "  ok    $(find "$WORK/out$(about files)" -type f 2>/dev/null | wc -l) file
 if [ -n "$AT" ]; then
   # Every page of every table once more, with the server at rest.
   if [ -z "$BRING" ]; then
+    instance_guest_end # not among the logins that come back
     systemctl stop "erp-restore-$I" && pg "$BIN/pg_checksums" --check -D "$WORK/server" > /dev/null || fail "a page of the restored server is damaged"
     echo "  ok    every page has the right checksum"
   fi
@@ -217,7 +228,13 @@ if [ -n "$BRING" ]; then
   copy="erp_r_${BRING#erp_t_}"; copy="${copy:0:45}_$(date -u +%Y%m%d%H%M%S)"
   owner="$(pg psql -d postgres -qAtXc "select pg_get_userbyid(datdba) from pg_database where datname = '$BRING'")"
   live psql -d postgres -qX -v ON_ERROR_STOP=1 -v copy="$copy" -v owner="$owner" <<< 'create database :"copy" owner :"owner" template template0; revoke all on database :"copy" from public;'
-  pg pg_dump -d "$BRING" -Fc -Z1 | live pg_restore -d "$copy" --exit-on-error || { live psql -d postgres -qXc "drop database \"$copy\""; fail "$BRING could not be brought back; nothing was left behind"; }
+  instance_guest_for "$BRING" || fail "$BRING: nobody may read it"
+  # Two servers, two logins: the one of the restored server reads, one of the server in service writes.
+  bring() { (
+    export PGHOST="$LIVE" PGPORT="$PORT"; GUEST="" GUEST_OWNER=""; trap instance_guest_end EXIT
+    instance_guest_begin && instance_guest_for "$copy" < /dev/null && as_guest pg_restore -d "$copy" --role="$GUEST_OWNER" --exit-on-error
+  ); }
+  as_guest pg_dump -d "$BRING" -Fc -Z1 | bring || { live psql -d postgres -qXc "drop database \"$copy\""; fail "$BRING could not be brought back; nothing was left behind"; }
   echo "$BRING as of $MOMENT stands beside the one in service as $copy. The customer still works on the present one; to change over: docs/runbooks/single-server-ubuntu.md, step 8b"
 fi
 if [ "$TRIAL" = yes ]; then
@@ -230,7 +247,7 @@ else
     sync -f "$WORK"; systemctl stop "postgresql@16-$I"; rm -rf "/srv/erp-$I/db"; mv "$WORK/server" "/srv/erp-$I/db"; systemctl start "postgresql@16-$I"
     export PGHOST="$LIVE" PGPORT="$PORT"
     for _ in $(seq 1 60); do pg psql -d postgres -qAtXc "select 1" > /dev/null 2>&1 && break; sleep 1; done
-    [ "$(pg psql -d "$CONTROL" -qAtXc "select 1")" = 1 ] || fail "the restored database server does not start: /srv/erp-$I/log/postgresql.log"
+    instance_guest_begin; { instance_guest_for "$CONTROL" && [ "$(as_guest psql -d "$CONTROL" -qAtXc "select 1")" = 1 ]; } || fail "the restored database server does not start: /srv/erp-$I/log/postgresql.log"
     pw="$(setting ERP_PG_ADMIN_PASSWORD)"; pg psql -d postgres -qX -v ON_ERROR_STOP=1 <<< "alter role postgres password '${pw//\'/\'\'}';" # the settings file is newer than the copy, perhaps
   fi
   id "erp-$I" > /dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$STATE" --shell /usr/sbin/nologin "erp-$I"

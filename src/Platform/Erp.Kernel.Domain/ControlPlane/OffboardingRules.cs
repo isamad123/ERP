@@ -98,6 +98,9 @@ public static class OffboardingErrors
 public static class OffboardingStops
 {
     public const string ServerUnreachable = "server_unreachable";
+
+    /// <summary>The console's login of a server may not remove what is there; the operator command <c>cluster credentials</c> gives it the customers' logins (R-3340).</summary>
+    public const string ServerRights = "server_rights";
     public const string ForeignDatabase = "foreign_database";
     public const string FilesUnreachable = "files_unreachable";
     public const string SecretsUnreachable = "secrets_unreachable";

@@ -1460,6 +1460,25 @@
    }
   },
   {
+   "code": "identity.account_closed",
+   "direct": true,
+   "group": "system",
+   "mandatory": true,
+   "audited": false,
+   "fields": [],
+   "audience": {},
+   "texts": {
+    "en": {
+     "title": "Your administrator account was closed",
+     "body": "An administrator locked or disabled your account, so you cannot sign in at present. Your account decides over security settings: a change that loosens one of them goes on waiting for a second administrator for some days. If you did not expect this, speak to the management of your company at once."
+    },
+    "ur": {
+     "title": "آپ کا ایڈمنسٹریٹر اکاؤنٹ بند کر دیا گیا",
+     "body": "ایک ایڈمنسٹریٹر نے آپ کا اکاؤنٹ مقفل یا غیر فعال کر دیا ہے، اس لیے آپ فی الحال سائن ان نہیں کر سکتے۔ آپ کا اکاؤنٹ سیکیورٹی سیٹنگز کا فیصلہ کرتا ہے: انہیں نرم کرنے والی تبدیلی کچھ دن تک دوسرے ایڈمنسٹریٹر کی منتظر رہتی ہے۔ اگر آپ کو اس کی توقع نہیں تھی تو فوراً اپنی کمپنی کی انتظامیہ سے بات کریں۔"
+    }
+   }
+  },
+  {
    "code": "document.expiring",
    "source": "kernel.document.expiring",
    "group": "documents",

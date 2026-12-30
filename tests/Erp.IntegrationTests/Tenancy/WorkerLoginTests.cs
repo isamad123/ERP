@@ -230,11 +230,11 @@ public sealed class WorkerLoginTests(TenancyFixture fx)
 
         // The worker host's start-up service logs a warning for the broad login and none for the narrow one; it never stops the host.
         var broadLog = new ListLogger<Erp.Host.Worker.ControlPlaneLoginCheckService>();
-        await new Erp.Host.Worker.ControlPlaneLoginCheckService(fx.Options, broadLog).StartAsync(Ct);
+        await new Erp.Host.Worker.ControlPlaneLoginCheckService(fx.Options, fx.Secrets, broadLog).StartAsync(Ct);
         Assert.Contains(broadLog.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.Message.Contains("broader than the role cp_worker", StringComparison.Ordinal));
 
         var narrowLog = new ListLogger<Erp.Host.Worker.ControlPlaneLoginCheckService>();
-        await new Erp.Host.Worker.ControlPlaneLoginCheckService(fx.WorkerOptions, narrowLog).StartAsync(Ct);
+        await new Erp.Host.Worker.ControlPlaneLoginCheckService(fx.WorkerOptions, new Erp.Kernel.Infrastructure.ControlPlane.Secrets.HostSecretStore(new Erp.Kernel.Infrastructure.ControlPlane.Secrets.EncryptedFileSecretStore(fx.TempFile("x2-empty.bin"), new byte[32])), narrowLog).StartAsync(Ct);
         Assert.DoesNotContain(narrowLog.Entries, e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Warning);
         Assert.Contains(narrowLog.Entries, e => e.Message.Contains(fx.WorkerLogin + " is narrow", StringComparison.Ordinal));
     }

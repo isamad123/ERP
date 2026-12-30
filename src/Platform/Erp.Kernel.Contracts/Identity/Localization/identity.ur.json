@@ -53,6 +53,7 @@
   "errors.iam.device.not_licensed": "موبائل ایپ آپ کے ادارے کے لائسنس میں شامل نہیں۔",
   "errors.iam.device.not_trusted": "اس فعل کے لیے ایسا فون درکار ہے جس پر آپ کے منتظم نے اعتماد کیا ہو۔",
   "errors.iam.device.not_allowed": "فون کی موجودہ حالت میں یہ تبدیلی ممکن نہیں۔",
+  "errors.iam.device.request_outdated": "یہ درخواست دیے جانے کے بعد فون کو بلاک کیا گیا یا اس پر فیصلہ ہوا۔ اگر اس پر اعتماد کرنا ہو تو دوبارہ درخواست دیں۔",
   "errors.iam.device.own_device": "آپ اپنے فون پر خود اعتماد نہیں دے سکتے؛ کسی دوسرے منتظم کو فیصلہ کرنا ہوگا۔",
   "errors.iam.device.reason_required": "وجہ درج کریں۔",
   "errors.iam.session.ended": "آپ کا سیشن ختم ہو گیا ہے۔ دوبارہ سائن ان کریں۔",

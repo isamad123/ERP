@@ -351,8 +351,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     }
 
     /// <summary>
-    /// Registers (or updates) a PostgreSQL server for customer databases. The administrator credential goes to the secret
-    /// store; the table keeps only its reference (KRN-TEN-02). The address of a server that already holds customer
+    /// Registers (or updates) a PostgreSQL server for customer databases. The administrator credential goes to the operator's
+    /// store (slice X2, R-3340); the table keeps only its reference (KRN-TEN-02). The address of a server that already holds customer
     /// databases changes only with <paramref name="allowAddressChange"/>: it moves every customer on it (S1.03 review finding 6).
     /// </summary>
     public async Task<Guid> AddClusterAsync(PlatformActor actor, string name, string regionCode, string host, int port, int maxDatabases, DatabaseCredential admin, CancellationToken cancellationToken, bool allowAddressChange = false)
@@ -377,7 +377,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         }
 
         // The secret is written only once the change is known to be allowed; the reference never points at nothing.
-        var secretRef = "cluster/" + name + "/admin";
+        var secretRef = ClusterSecretRefs.Administrator(name);
         await secrets.PutAsync(secretRef, admin.ToSecret(), cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         var id = await Sql.ScalarAsync<Guid>(connection, transaction, """

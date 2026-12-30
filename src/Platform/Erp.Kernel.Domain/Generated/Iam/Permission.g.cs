@@ -33,6 +33,9 @@ public sealed partial class Permission : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>is_api_client: S1.27c: the manifest flag api_client: an API client may be given this permission as a scope</summary>
     public bool IsApiClient { get; set; }
 
+    /// <summary>everyday_scope: G28 (R-3450): the reach with which the shipped role Employee gives this right (own or all); a role that gives no more is not a powerful one. Empty: a sensitive right that always makes a role powerful</summary>
+    public string? EverydayScope { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

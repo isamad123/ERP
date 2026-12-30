@@ -192,3 +192,4 @@
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: var(--space-3);
 }
+.erp-emp-photo { object-fit: cover; border-radius: var(--radius-card); }

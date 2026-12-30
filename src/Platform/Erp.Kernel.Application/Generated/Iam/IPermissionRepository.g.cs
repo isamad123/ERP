@@ -41,6 +41,7 @@ public static class PermissionAccess
         new("is_sensitive", "IsSensitive", null),
         new("retired_at", "RetiredAt", null),
         new("is_api_client", "IsApiClient", null),
+        new("everyday_scope", "EverydayScope", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

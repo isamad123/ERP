@@ -177,7 +177,8 @@ shows with the one on the provider's page before you say `yes` (a wrong one mean
 
 **2. The first backup of each:** `sudo deploy/server/backup.sh --instance prod --init yes`, then `test`.
 
-**3. The settings and keys go into the vault: now, as the last act, when all of them exist.** The command refuses while a key is missing.
+**3. The settings and keys go into the vault: now, as the last act, when all of them exist.** The command refuses while a key is missing. (`operator.store`, X2: the credential of the database administrator, which the
+hosts do not get; the first upgrade to a release with it makes it and its key, so make a new copy then: the daily check asks for one.)
 ```bash
 sudo deploy/server/settings-copy.sh prod test      # makes one file in your home folder, for you alone, and names it
 ```

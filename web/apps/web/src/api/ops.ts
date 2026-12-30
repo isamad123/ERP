@@ -64,6 +64,8 @@ export interface SyncHealth {
 export interface Delivery {
   id: string; createdAt: string; channel: string; status: 'queued' | 'sent' | 'failed' | 'dead'; recipient: string; userId: string | null; eventCode: string | null;
   companyId: string | null; subject: string; attempts: number; nextAttemptAt: string | null; error: string | null; providerRef: string | null; updatedAt: string; resendable: boolean;
+  /** A message of a confidential matter: no recipient, subject or link is ever answered. */
+  confidential?: boolean;
 }
 export interface DeliveryDetail { message: Delivery; body: string; link: string | null; language: string; resendOf: string | null; bodyWithheld: boolean }
 export interface DeliverySummary { queued: number; retrying: number; sent24h: number; failed24h: number; dead24h: number; oldestQueuedAt: string | null }

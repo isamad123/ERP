@@ -38,7 +38,12 @@ function bulkServer(state: { batch: ReturnType<typeof batch> }, extra: (method: 
   });
 }
 const open = (permissions: string[], path: string) => show(<Routes><Route path="/people/employees/*" element={<EmployeesScreen />} /></Routes>, shell(permissions), `/people/employees${path}`);
-const pick = async (name: RegExp, option: string | RegExp) => { await userEvent.click(await screen.findByRole('button', { name })); await userEvent.click(await screen.findByRole('option', { name: option })); };
+const pick = async (name: RegExp, option: string | RegExp) => {
+  const found = await screen.findAllByRole('button', { name });
+  const label = (b: HTMLElement) => (b.getAttribute('aria-labelledby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent ?? '').join(' ') || (b.textContent ?? '');
+  await userEvent.click((found.length === 1 ? found[0] : found.find((b) => !/What changes/.test(label(b)))) as HTMLElement);
+  await userEvent.click(await screen.findByRole('option', { name: option }));
+};
 
 describe('S1.87b FR-HRM-EMP-12 FR-HRM-PAY-01 one pay group for many employees', () => {
   it('asks for a pay group and a day, sends who has no pay group, and shows by name who would change and who cannot with the reason', async () => {
@@ -67,12 +72,22 @@ describe('S1.87b FR-HRM-EMP-12 FR-HRM-PAY-01 one pay group for many employees', 
     expect(posts()).toHaveLength(0);
   });
 
-  it('lists only the changes of a pay group and opens one', async () => {
+  it('G3 B2 changes another field with pickers: the unit, by the people of one unit', async () => {
+    bulkServer({ batch: batch() });
+    open(MAKER, '/bulk');
+    await pick(/What changes/, 'Unit');
+    await pick(/New unit/, /Finance/);
+    await userEvent.click(screen.getByRole('button', { name: 'Show who would change' }));
+    expect(await screen.findByText('Choose a unit or a manager, so that not everybody is changed by accident.')).toBeTruthy();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('lists the changes of every field and opens one', async () => {
     bulkServer({ batch: batch({ status: 'applied', plannedCount: 0, appliedCount: 3, blockedCount: 0 }) });
     open(MAKER, '/bulk');
     const list = await screen.findByRole('table', { name: 'Earlier changes' });
-    expect(within(list).getAllByRole('row')).toHaveLength(2);
-    expect(within(list).getByRole('link').getAttribute('href')).toBe('/people/employees/bulk/b1');
+    expect(within(list).getAllByRole('row')).toHaveLength(3);
+    expect(within(list).getAllByRole('link')[0]?.getAttribute('href')).toBe('/people/employees/bulk/b1');
     expect(within(list).getByText('Applied')).toBeTruthy();
   });
 

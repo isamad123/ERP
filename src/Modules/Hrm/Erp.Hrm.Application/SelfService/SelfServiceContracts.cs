@@ -1,3 +1,4 @@
+using Erp.Kernel.Contracts.Documents;
 using System.Text.Json;
 using Erp.Hrm.Application.People;
 
@@ -29,6 +30,11 @@ public static class PersonPhotoNames
 
     /// <summary>The image types a profile photo may have.</summary>
     public static IReadOnlyList<string> ImageTypes { get; } = ["image/jpeg", "image/png"];
+
+    /// <summary>What stops a file of this owner from being the person's photo, or null. <paramref name="file"/> is null when it is not one of the person's photo files.</summary>
+    public static string? ProblemOf(RecordFileInfo? file) => file is null ? SelfServiceErrors.PhotoFileMissing
+        : file.Status is FileStatuses.Infected or FileStatuses.Quarantined ? SelfServiceErrors.PhotoFileRefused
+        : ImageTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase) ? null : SelfServiceErrors.PhotoNotImage;
 }
 
 /// <summary>Error keys of the portal.</summary>

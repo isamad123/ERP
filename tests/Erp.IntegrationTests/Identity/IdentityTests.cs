@@ -112,6 +112,35 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("locked", await h.OutcomesAsync(A, locked, ct));
     }
 
+    /// <summary>X2 (R-3770): the automatic lock shuts the sign-in; the person at work goes on and renews the session. An administrator's lock ends it at the next request.</summary>
+    [Trait("Requirement", "FR-KRN-IAM-04")]
+    [Fact]
+    public async Task X2_R3770_wrong_passwords_leave_an_open_session_at_work_and_an_administrators_lock_ends_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (userId, username, _) = await h.ActiveUserAsync(A, ct);
+        var tokens = await h.SignInAsync(A, username, IdentityHarness.Password, ct);
+        for (var i = 0; i < 5; i++)
+        {
+            h.Clock.Advance(TimeSpan.FromSeconds(1));
+            await h.SignInAsync(A, username, "Wrong-Password-1", ct);
+        }
+
+        Assert.Equal("locked", await h.StatusAsync(A, userId, ct));
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(A, "/api/iam/me/sessions", tokens.Text("accessToken"), ct)).Status);
+        var renewed = await h.RefreshAsync(A, tokens.Text("refreshToken")!, ct);
+        Assert.Equal(HttpStatusCode.OK, renewed.Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(A, "/api/iam/me/sessions", renewed.Text("accessToken"), ct)).Status);
+
+        Assert.True((int)(await h.PostAsync(A, $"/api/iam/users/{userId}/unlock", new { reason = "known" }, h.AdminToken(A), ct)).Status is >= 200 and < 300);
+        await using (var owner = await h.OwnerAsync(A, ct))
+        {
+            await IdentityHarness.ExecAsync(owner, "update iam.users set status = 'locked' where id = $1", ct, userId); // the lock alone, without the end of the sessions that comes with it
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetAsync(A, "/api/iam/me/sessions", renewed.Text("accessToken"), ct)).Status);
+    }
+
     [Fact]
     public async Task FR_KRN_IAM_01_five_wrong_passwords_lock_the_account_until_the_lock_ends_or_an_admin_unlocks()
     {
@@ -337,14 +366,16 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(A, tokens.Text("refreshToken")!, ct)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(A, rotated.Text("refreshToken")!, ct)).Status);
 
-        // Self-service revocation; the access token itself lives at most 5 minutes (ruling Q3).
+        // Self-service revocation: the access token of the ended session is refused at the next request (X2, R-3342).
         var other = await h.ActiveUserAsync(A, ct);
         var otherAccess = other.Tokens.Text("accessToken")!;
         var sessionId = other.Tokens.Text("sessionId")!;
         Assert.Equal(HttpStatusCode.NoContent, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + sessionId, otherAccess, ct)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(A, other.Tokens.Text("refreshToken")!, ct)).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + sessionId, otherAccess, ct)).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + tokens.Text("sessionId"), otherAccess, ct)).Status); // not the caller's
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + sessionId, otherAccess, ct)).Status);
+        var again = (await h.SignInAsync(A, other.Username, IdentityHarness.Password, ct)).Text("accessToken")!;
+        Assert.Equal(HttpStatusCode.NotFound, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + sessionId, again, ct)).Status); // ended already
+        Assert.Equal(HttpStatusCode.NotFound, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + tokens.Text("sessionId"), again, ct)).Status); // not the caller's
     }
 
     [Fact]

@@ -176,6 +176,8 @@ public static partial class PortableExportRules
         ["wf.workflow_history"] = ("instance_id not in (select id from wf.workflow_instances where document_type = 'hrm.case_decision')", Confidential),
         // Rows a service hides from readers of the table (review R1): the same rule for everybody, the stricter reading of it.
         ["hrm.feedback_entries"] = ("visibility = 'shared' or kind = 'recognition'", Confidential),
+        // A requester never reads the internal notes on their own request (R-3479): the same rule for everybody.
+        ["hrm.helpdesk_messages"] = ("kind <> 'internal'", Confidential),
         ["hrm.task_activity"] = ("visibility = 'all'", Confidential),
         // S1.90 (R-2732): a week that was not sent, or a correction given up, is seen by its person only.
         ["hrm.timesheets"] = ("status not in ('draft', 'cancelled')", Confidential),

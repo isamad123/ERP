@@ -137,6 +137,8 @@
   "ntl.detail.event": "Event",
   "ntl.detail.resendOf": "Sent again from an earlier message",
   "ntl.detail.withheld": "The text of this message is not shown here because it carries a sign-in link, a code or pay details.",
+  "ntl.confidential": "Confidential message",
+  "ntl.confidential.body": "Who gets a confidential message, about which matter and where it leads is not shown to anybody. You see only whether it was sent.",
   "ntl.detail.notResendable": "This message cannot be sent again. Send a new link from the user console instead.",
   "ntl.resend": "Send again",
   "ntl.resend.done": "The message is queued to be sent again.",

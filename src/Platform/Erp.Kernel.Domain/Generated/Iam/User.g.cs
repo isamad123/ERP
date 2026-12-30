@@ -45,6 +45,15 @@ public sealed partial class User : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>access_valid_to: automatic disable date</summary>
     public global::System.DateOnly? AccessValidTo { get; set; }
 
+    /// <summary>mfa_required: G28: the box 'needs an authenticator app': true = ticked by an administrator, false = unticked with a second person's approval, empty = the start value (roles and settings decide)</summary>
+    public bool? MfaRequired { get; set; }
+
+    /// <summary>mfa_decided_at: G28: when the box was last ticked or unticked by hand; the time to set the app up counts from here</summary>
+    public global::System.DateTimeOffset? MfaDecidedAt { get; set; }
+
+    /// <summary>mfa_waived_for: G28: the reasons the box was unticked against (everybody, role:&lt;id&gt;); a reason that is not here ticks it again</summary>
+    public string[]? MfaWaivedFor { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

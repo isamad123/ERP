@@ -66,6 +66,7 @@ export interface CaseExport {
 }
 export interface CaseFile { id: string; fileName: string; contentType: string; sizeBytes: number; status: string; uploadedAt: string }
 export interface Invitation { caseId: string; caseNo: string; type: { id: string; name: Names }; kind: string; confidentiality: string; roles: string[]; parties: Party[] }
+export interface HrPerson { employmentId: string; employeeNo: string; name: string }
 export interface RaisedCase { id: string; caseNo: string; type: { id: string; code: string; name: Names }; kind: string; status: string; stage: { code: string; name: Names | null }; openedAt: string; closedAt: string | null }
 export interface Verification { intact: boolean; notes: number; firstBrokenSeq: number | null; problem: string | null; findings: string[] }
 export interface RecordAnswer { note: { id: string }; document: { fileId: string } | null; documentError: string | null }
@@ -123,6 +124,8 @@ export const casesApi = {
   invitations: (signal?: AbortSignal) => items(requestJson<{ items: Invitation[] }>('GET', '/api/hrm/my/case-invitations', { ...(signal ? { signal } : {}) })),
   declare: (caseId: string, body: { noConflict: boolean; reason?: string }) => write<unknown>(caseId, '/declaration', body),
   raised: (signal?: AbortSignal) => items(requestJson<{ items: RaisedCase[] }>('GET', '/api/hrm/my/cases', { ...(signal ? { signal } : {}) })),
+  /** Who works in HR or looks after such matters, to say whom a matter is about. */
+  hrPeople: (employmentId: string, signal?: AbortSignal) => items(requestJson<{ items: HrPerson[] }>('GET', `/api/hrm/my/cases/hr-people?employmentId=${encodeURIComponent(employmentId)}`, { ...(signal ? { signal } : {}) })),
   raise: (body: { typeId: string; employmentId?: string; respondentEmploymentId?: string; summary: string }) => requestJson<RaisedCase>('POST', '/api/hrm/my/cases', { body }),
 };
 
