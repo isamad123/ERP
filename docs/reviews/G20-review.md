@@ -1,5 +1,65 @@
 # Review of G20: continuous backup copy (CR-240)
 
+# Re-check of 2026-12-29, head `1cea5e044322085fd641b2b51fd38422072d86d2`
+
+**Verdict: do not merge yet.** All ten findings are repaired as described below, each tried again. One repair (R-3748, point 1) opened a new hole of medium weight. It is small to close. One low finding is new, too.
+
+## New finding (Medium): a restore passes, although work before the moment asked for is missing
+(Belongs to R-3748; the numbers up to R-3749 are used up, the coordinator gives it one.)
+- **Cause.** When the log ends before the moment asked for, `restore.sh` now asks `whole`: was the last piece that is there replayed? If yes, it takes the moment as reached ("nothing was written in between"). But a copy can itself lack the end of the log, and then the last piece that is *there* is not the last one *written*:
+  1. log was thrown away at the end of a long outage, or because the disk was nearly full (the first copy afterwards);
+  2. the last piece was not handed over within a minute. That copy goes out all the same and is reported as failed, but the restore uses it like any other.
+
+  Neither the gap nor the missing piece is noted in the copy (`about`), so the restore cannot know.
+- **How I know: run,** both cases, with `--bring-back`:
+
+| Case | Asked for | Written until then | Came back | Answer |
+| --- | --- | --- | --- | --- |
+| Limit reached, storage back, one copy | a moment inside the gap | rows 1, 2 | row 1 | code 0, "as of <the moment asked for>" |
+| The same | `latest` | rows 1, 2, 3 | row 1 | code 0, "as of latest" |
+| Last piece not handed over | a moment after row 2 | rows 1, 2 | row 1 | code 0, "as of <the moment asked for>" |
+
+  The only trace is the line "the last work in it was confirmed at …" with an earlier time. The first head refused the first and the third case ("the log reaches until … only"); `latest` was wrong there, too (read).
+- **What it means.** Step 8b then puts a customer's database into service that lacks confirmed work, and says the opposite. This happens just after a fault, when restores are needed.
+- **Repair.** Write into `about` whether the copy is complete, and the gap when there was one. When the log ends before the goal and the copy is not complete: take the next complete copy if it holds the log without a hole, else refuse and name the moment it does reach. `--at latest` must say
+  that moment, not "latest". Test: leave the limit low, ask for a moment inside the gap; stop the archiver, copy, ask for a moment after the last commit.
+
+## New finding (Low): one invalid database stops every restore and every daily backup
+- **Cause.** PostgreSQL marks a database invalid before it drops it. When the moment asked for lies inside a drop, or a drop was cut short in the running server, that database stays with `datconnlimit = -2` and lets nobody in. `restore.sh` reads every database in full and `backup.sh` counts the rows
+  of each: both then fail as a whole.
+- **How I know: run.** `two-instances-test.sh` itself failed on it: "erp_r_acme_… cannot be read in full … Use DROP DATABASE to drop invalid databases", in section 10a, where the database brought back is dropped in the same second as the next copy. So the release test fails at random. With an invalid database in the
+  running server: trial, `--bring-back` of another database and daily backup all refused.
+- **Repair.** Leave databases with `datconnlimit = -2` out, with a line that names them; refuse only when it is the control database, the one asked for, or one a customer uses. In the test, two seconds between the drop and the copy.
+
+## The findings again
+| No. | State | How it was tried |
+| --- | --- | --- |
+| R-3740 | Repaired | Tried again; details with the coordinator |
+| R-3741 | Repaired | Limit left low, storage away, folder full, storage back, only the timers' units: the folder is emptied, a new base copy and a complete copy follow by themselves |
+| R-3742 | Repaired | The share stopped during a copy: no lock left. After a kill, also of a run that has the place alone: the next runs work and clean. The lock of a living program stays. The daily check asks when the place was last cleaned |
+| R-3743 | Repaired | Older place, on and off: `archive_command = /bin/true`, no piece waits |
+| R-3744 | Repaired | The folder belongs to root; the database user can lay no link there |
+| R-3745 | Repaired | Endless file: refused, nothing left behind, on the installation's own disk. A pipe nobody writes into: ended |
+| R-3746 | Repaired | First copy cut short: timers and watch are there, no lock, no false alarm in the first six hours, an e-mail after eight; the timer's next run completes it |
+| R-3747 | Repaired | New place as the runbook says: works. Wrong password: one sentence. Steps 13 and 14 read |
+| R-3748 | Point 2 repaired, point 1 see above | Two base copies within the hour, thinned to one copy an hour: the moment comes back. Also with more than half of the limit waiting |
+| R-3749 | Repaired | A production without a copy counts once a place is filled in or a customer works there. Section 10b notices all six faults I put in (below) |
+
+## What was run for the re-check
+| What | Result |
+| --- | --- |
+| Package of this commit | built |
+| Release run 52536867567 on this commit (not mine; looked at) | all seven jobs green, 233 checks on a real virtual machine |
+| `two-instances-test.sh` with it, in a container | first run: stopped in section 10a by the low finding above. Second run, with two seconds of pause after that drop and nothing else changed: 231 checks passed in 22 minutes |
+| Sections 10a and 10b alone, unchanged and with six faults of my own | unchanged 53 checks pass; each of these is noticed: moment noted too late, incomplete copy counts as complete, log dropped too early, base copies deleted at once, no hourly copies, and the one for R-3740 |
+| `TenantDomainTests`, `PlatformCommandLineTests`; architecture tests | 11 of 11; 102 of 102 |
+
+Small and no reason to wait: the scripts now refuse the same storage login twice, the daily backup included. Where both installations share one today, the daily backup stops with that sentence after the update until step 8 is done. It belongs in the release notes.
+
+---
+
+# First review
+
 **Reviewed:** pull request #525, head `1c328775e597019c2afb45e5d12c9f5d9b10394a` against `main` (`ba07a7f1`), 2026-12-29. Fresh review (class B: keys, logins, backups); the reviewer built none of it. No product code was changed.
 **Verdict: do not merge yet.** Two high findings (R-3740, R-3741) and six medium ones (R-3742 to R-3747). The design is sound (PostgreSQL's own log and base copy, carried by restic); what fails is mostly what happens after a fault.
 
