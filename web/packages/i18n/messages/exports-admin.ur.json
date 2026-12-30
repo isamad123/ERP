@@ -124,6 +124,7 @@
   "sched.form.columns": "کالم",
   "sched.form.columns.all": "سب چنیں",
   "sched.form.columns.sensitive": "شیڈول میں ممکن نہیں، کیونکہ ایسی فائل کے لیے ہر بار ایک فرد اور وجہ چاہیے: {names}۔",
+  "sched.form.columns.names": "فائلوں میں لوگوں کے نام شامل نہیں ہوتے، کیونکہ ناموں والی فائل کے لیے ہر بار ایک فرد اور وجہ چاہیے: {names}۔ ملازم نمبر بتاتا ہے کہ بات کس کی ہے۔",
   "sched.form.column.other": "اب تک شیڈول میں ہے، مگر آپ کو پیش نہیں کیا جاتا۔",
   "sched.form.format": "فائل کی قسم",
   "sched.form.people": "کسے ملے گی",

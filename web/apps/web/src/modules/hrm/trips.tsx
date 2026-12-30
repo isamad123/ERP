@@ -227,8 +227,9 @@ function TripRead({ view }: { view: TripView }) {
         </ScrollRegion>)}
       {view.claims.length > 0 && <section aria-label={t('trip.claims')}><h2>{t('trip.claims')}</h2><ul>{view.claims.map((c) => <li key={c.id}><Link href={`/expenses/claims/${c.id}`}><bdi>{c.claimNo}</bdi></Link> {t(`trip.claimStatus.${c.status}` as MessageKey)}</li>)}</ul></section>}
       {view.status === 'approved' && !view.canSettle && <p className="erp-muted">{t('trip.next')} {can('hrm.expense_claims.create') && <Link href={`/expenses/new?trip=${view.id}`}>{t('trip.next.claim')}</Link>}</p>}
+      {settle && view.hasAdvance && !view.canPayOut && <p className="erp-muted" role="note">{t('trip.pay.other')}</p>}
       <div className="erp-row erp-wrap">
-        {settle && view.hasAdvance && <Button variant="primary" onPress={() => setRecord('paid')}>{t('trip.pay')}</Button>}
+        {settle && view.hasAdvance && view.canPayOut && <Button variant="primary" onPress={() => setRecord('paid')}>{t('trip.pay')}</Button>}
         {settle && view.entries.length > 0 && <Button variant="secondary" onPress={() => setRecord('returned')}>{t('trip.return')}</Button>}
         {settle && !view.writeOffWaiting && isPositive(view.advanceOpen ?? '') && <Button variant="secondary" onPress={() => setRecord('written_off')}>{t('trip.writeOff')}</Button>}
         {(settle || view.status === 'approved') && <Ending view={view} />}

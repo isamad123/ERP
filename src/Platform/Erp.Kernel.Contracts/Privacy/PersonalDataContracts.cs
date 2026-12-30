@@ -143,6 +143,18 @@ public interface IOutboundErasure
     Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken, string? eventPrefix = null);
 }
 
+/// <summary>
+/// Takes a person's own values out of what the kernel keeps beside a module's records (additive, X3, R-3346): the values an approval request repeats (the fields of its document type with the class
+/// personal or restricted, in the request and in its history), and the content of changes held for a second person. The requests themselves stay: who asked, who decided, when and how. It runs in the
+/// caller's transaction, so the record and its copies are erased together or not at all; a held change that still waits ends, because nothing is left to apply. Returns how many rows changed; a second
+/// call changes nothing.
+/// </summary>
+public interface IRequestErasure
+{
+    /// <summary><c>documentIds</c> are the documents whose approval requests lose the person's values, <c>heldSubjectIds</c> the records whose held changes lose their content.</summary>
+    Task<int> EraseAsync(IReadOnlyCollection<Guid> documentIds, IReadOnlyCollection<Guid> heldSubjectIds, Guid actorId, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
+}
+
 /// <summary>One message the system sent to an address, as a person may be told of it: the event, the way it went, how it ended and when (never its content, link or code).</summary>
 public sealed record OutboundMessageSummary(string? EventCode, string Channel, string Status, DateTimeOffset At);
 

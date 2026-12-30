@@ -30,9 +30,13 @@ public sealed record IndexRule(string Column, string Purpose, string Input);
 /// What the masking pass does with one table: <c>mask</c> its columns (the default) or <c>clear</c> every row (secrets, logs, the audit). <see cref="Except"/> names a
 /// boolean column whose true rows are not people and stay as they are (the system user). <see cref="Scan"/> false leaves a catalogue of the product's own
 /// texts (setting names, role names, templates) out of the scan for production values, with the reason: such texts hold ordinary words a name can share.
+/// <see cref="Shipped"/> true sets every text the customer wrote back to the one the product or a pack shipped (X3, R-3354): what people write into a template can name somebody.
 /// </summary>
-public sealed record TableRule(string Table, string Action, string? Reason, IReadOnlyList<ColumnRule> Columns, bool Files, string? Except = null, bool Scan = true)
+public sealed record TableRule(string Table, string Action, string? Reason, IReadOnlyList<ColumnRule> Columns, bool Files, string? Except = null, bool Scan = true, bool Shipped = false)
 {
+    /// <summary>The tables whose shipped texts the engine knows.</summary>
+    public static IReadOnlyList<string> WithShippedTexts { get; } = ["doc.template_versions", "ntf.templates"];
+
     public bool Clears => Action == MaskingStrategies.Clear;
 }
 
@@ -131,6 +135,7 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
             var files = table.Value.TryGetProperty("files", out var f) && f.GetBoolean();
             var except = table.Value.TryGetProperty("except", out var x) ? x.GetString() : null;
             var scan = !table.Value.TryGetProperty("scan", out var sc) || sc.GetBoolean();
+            var shipped = table.Value.TryGetProperty("shipped", out var sh) && sh.GetBoolean();
             var columns = new List<ColumnRule>();
             if (table.Value.TryGetProperty("columns", out var cols))
             {
@@ -157,7 +162,7 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
                 }
             }
 
-            tables.Add(new TableRule(table.Name, action, reason, columns, files, except, scan));
+            tables.Add(new TableRule(table.Name, action, reason, columns, files, except, scan, shipped));
         }
 
         var nobody = NobodyColumns.None;
@@ -189,6 +194,11 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
             if ((table.Clears || !table.Scan) && string.IsNullOrWhiteSpace(table.Reason))
             {
                 problems.Add($"{table.Table}: a cleared table, or one left out of the scan, says why");
+            }
+
+            if (table.Shipped && !TableRule.WithShippedTexts.Contains(table.Table))
+            {
+                problems.Add($"{table.Table}: the product ships no texts for this table");
             }
 
             var derived = table.Columns.Where(c => c.Strategy == MaskingStrategies.Derived).Select(c => c.Column).ToHashSet(StringComparer.Ordinal);

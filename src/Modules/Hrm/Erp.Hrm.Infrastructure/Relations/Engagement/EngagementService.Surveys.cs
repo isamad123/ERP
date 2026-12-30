@@ -243,7 +243,7 @@ internal sealed partial class EngagementService
         {
             // one transaction from the row lock to the commit: an answer that arrives after the lock waits for it and is then refused, never left in the holds (second re-check S1)
             await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
-            await EngagementClose.CloseSurveyAsync(db, row, Now(), actor.UserId, await keys.GetAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+            await EngagementClose.CloseSurveyAsync(db, row, Now(), actor.UserId, await keys.GetAsync(cancellationToken).ConfigureAwait(false), await MinGroupAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }

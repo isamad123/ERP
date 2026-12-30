@@ -186,6 +186,11 @@ public sealed partial class PaymentRunTests
         var refused = await _h.PostAsync(payer, Runs, body, Ct);
         Assert.Contains("errors.hrm.pay.run.own_pay", refused.Body, StringComparison.Ordinal);
 
+        // Nor through the sign-in of another employment of the same person (X3, R-3348).
+        var second = await _h.UserAsync(Ct, null, "payroll_manager");
+        await _h.ExecAsync("update hrm.employments set user_ref = $2, is_primary = false, person_id = (select person_id from hrm.employments where id = $3) where id = $1", Ct, await p.EmployeeAsync(20_000m, p.Offline("cash")), second, own);
+        Assert.Contains("errors.hrm.pay.run.own_pay", (await _h.PostAsync(second, Runs, body, Ct)).Body, StringComparison.Ordinal);
+
         var other = await _h.UserAsync(Ct, null, "payroll_manager");
         var run = (await _h.PostAsync(other, Runs, body, Ct)).Json.GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(other, $"{Runs}/{run}/cancel", new { reason = "made by mistake" }, Ct)).Status);
@@ -515,13 +520,14 @@ public sealed partial class PaymentRunTests
                 return user;
             }
 
-            string[] claims = ["hrm.expense_claims.read", "hrm.benefit_enrollments.read"];
+            string[] benefits = ["hrm.benefit_enrollments.read", "hrm.benefit_claims.read"];
+            const string Expenses = "hrm.expense_claims.read";
             var expenseNo = await _h.ScalarAsync<string>("select claim_no from hrm.expense_claims where id = $1", Ct, expense);
             var benefitNo = "BEN-" + claim.ToString("N")[^8..].ToUpperInvariant();
             foreach (var (reader, seen) in new[]
                      {
-                         (await ReaderAsync("unit", claims), new[] { benefitNo, expenseNo }), (await ReaderAsync("unit", claims[0]), [expenseNo]), (await ReaderAsync("unit", claims[1]), [benefitNo]),
-                         (await ReaderAsync("all"), []),
+                         (await ReaderAsync("unit", [Expenses, .. benefits]), new[] { benefitNo, expenseNo }), (await ReaderAsync("unit", Expenses), [expenseNo]), (await ReaderAsync("unit", benefits), [benefitNo]),
+                         (await ReaderAsync("all"), []), (await ReaderAsync("unit", benefits[0]), []), // who is in a plan is not what they claim (X3)
                      })
             {
                 foreach (var answer in new[] { await _h.PostAsync(reader, $"{Runs}/{run}/validate", null, Ct), await _h.GetAsync(reader, $"{Runs}/{run}/flags", Ct) })

@@ -713,6 +713,10 @@
   indexes: [[application_id, at]]
   audit: false
   audit_reason: "append-only: the row is the record of the move and is never changed or deleted; the application's own change log shows its status (S1.66b)"
+  updatable_added_in:
+    S1.141:
+      columns: [reason]
+      note: "From S1.141 the erasure of a candidate empties the reason somebody typed (rule hrm.tg_application_stage_history_erasure); the move, its kind and its reason code stay (R-3346)."
   scope: {via: application_id}
   field_class: {reason: personal}
   api_actions: [read]

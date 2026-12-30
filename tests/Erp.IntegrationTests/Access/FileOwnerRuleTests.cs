@@ -119,6 +119,71 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    /// <summary>The requests one person may make for another: their files, the right to make one and the column that names the employment (a benefit claim names it through its enrolment).</summary>
+    public static TheoryData<string, string> Requested => new()
+    {
+        { "hrm.regularization_requests", "hrm.regularization_requests.create" }, { "hrm.duty_requests", "hrm.duty_requests.create" }, { "hrm.leave_requests", "hrm.leave_requests.create" },
+        { "hrm.benefit_claims", "hrm.benefit_claims.create" }, { "hrm.expense_claims", "hrm.expense_claims.create" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Requested))]
+    public async Task X3_FR_KRN_DOC_01_the_files_of_a_request_made_for_somebody_else_are_the_maker_s_while_it_waits_and_they_could_still_make_it(string type, string right)
+    {
+        var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var elsewhere = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var (first, person) = await org.HireAsync();
+        var (second, _) = await elsewhere.HireAsync(); // the same person's second employment, in another company and without a sign-in of its own
+        await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = null, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, first, second);
+        string[] reads = type switch { "hrm.leave_requests" => ["hrm.leave_requests.read"], "hrm.benefit_claims" => ["hrm.benefit_enrollments.read", "hrm.benefit_claims.read"], _ => [] };
+        var maker = await ReaderAsync([right, .. reads], Masks); // may make such a request for everybody; reading opens no file to them
+        var former = await ReaderAsync(["hrm.employments.read"]); // made one while they could
+
+        async Task<(Guid Row, Guid File)> RequestAsync(Guid creator, string status)
+        {
+            var values = new Dictionary<string, object?> { ["created_by"] = creator, ["status"] = status };
+            if (type == "hrm.benefit_claims")
+            {
+                values["enrollment_id"] = (await _h.RowAsync("hrm.benefit_enrollments", elsewhere.Company, new Dictionary<string, object?> { ["employment_id"] = second }, Ct))["id"];
+            }
+            else
+            {
+                values["employment_id"] = second;
+            }
+
+            if (type == "hrm.benefit_claims")
+            {
+                values["status"] = "submitted"; // the database takes a new claim only undecided (G8)
+            }
+
+            var row = (Guid)(await _h.RowAsync(type, elsewhere.Company, values, Ct))["id"]!;
+            if (type == "hrm.benefit_claims" && status != "submitted")
+            {
+                await _h.ExecAsync("update hrm.benefit_claims set status = $2, decided_by = $3, decided_at = now(), decision_reason = 'TEST' where id = $1", Ct, row, status, org.Approver);
+            }
+
+            var file = await FileAsync(type, row, elsewhere.Company, sensitive: true);
+            await _h.ExecAsync("update doc.files set created_by = $2 where id = $1", Ct, file, creator);
+            return (row, file);
+        }
+
+        var waiting = await RequestAsync(maker, "submitted");
+        Assert.Equal([waiting.File], (await FilesAsync(maker, type, waiting.Row)).Files);
+        Assert.Equal([waiting.File], (await FilesAsync(person, type, waiting.Row)).Files); // theirs, whichever employment it is for
+        var decided = await RequestAsync(maker, "rejected");
+        Assert.Equal(HttpStatusCode.NotFound, (await FilesAsync(maker, type, decided.Row)).Status);
+        Assert.Equal([decided.File], (await FilesAsync(person, type, decided.Row)).Files);
+        var left = await RequestAsync(former, "submitted");
+        Assert.Equal(HttpStatusCode.NotFound, (await FilesAsync(former, type, left.Row)).Status);
+
+        // A paper is taken away by the person who added it and by nobody else.
+        foreach (var (user, file) in new[] { (person, waiting.File), (former, left.File), (maker, decided.File) })
+        {
+            Assert.NotEqual(HttpStatusCode.NoContent, (await _h.DeleteAsync(user, $"/api/doc/attachments/{file}", Ct)).Status);
+            Assert.Equal("clean", await _h.ScalarAsync<string>("select status from doc.files where id = $1", Ct, file));
+        }
+    }
+
     [Fact]
     public async Task R2295_FR_HRM_EXP_02_GHR_06_a_receipt_counts_as_sensitive_whoever_uploaded_it_and_whenever()
     {

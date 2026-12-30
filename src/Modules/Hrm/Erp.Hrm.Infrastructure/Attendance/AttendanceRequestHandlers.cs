@@ -6,6 +6,7 @@ using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Policies;
@@ -170,7 +171,7 @@ internal sealed class DutyRequestHandler(IServiceProvider services, IClock clock
 /// data scope covers it (HR's company) and whose role shows personal fields of a request (S1.84a, R-2280) may read; the parties and the people who may make requests for this person (data scope) may add or
 /// delete while the request waits for a decision, and read after it (a manager for the team); sensitive files are for the same people. Nobody else, and nothing in another company's scope.
 /// </summary>
-internal sealed class RegularizationAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
+internal sealed class RegularizationAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner, IOwnFileChangesOwner
 {
     public string OwnerType => AttendanceRequestEvents.RegularizationOwnerType;
 
@@ -191,8 +192,8 @@ internal sealed class RegularizationAttachmentOwner(HrmDbContext db, ICurrentAct
         var maker = await permissions.HasPermissionAsync(AttendanceRequestPermissions.RegularizationCreate, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(r, RegularizationRequestAccess.Scope, "create", source, cancellationToken).ConfigureAwait(false);
         var reader = inScope && (maker || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.RegularizationRequests, RegularizationRequestAccess.Scope, "read", r, cancellationToken).ConfigureAwait(false)); // S1.84a, R-2280
-        var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == r.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        var party = employee == actor.UserId || r.CreatedBy == actor.UserId;
+        var party = await RequestFiles.IsPersonAsync(db, actor.UserId, r.EmploymentId, cancellationToken).ConfigureAwait(false)
+            || RequestFiles.IsMaker(actor.UserId, r.CreatedBy, r.Status == "submitted", maker);
         var approver = !party && (await approvals.OpenApprovalsOfAsync(actor.UserId, null, cancellationToken).ConfigureAwait(false)).TasksToDecide
             .Any(t => t.DocumentId == r.Id && t.DocumentType == AttendanceRequestEvents.RegularizationDocumentType);
         return new AttachmentOwnerAccess(r.CompanyId, party || reader || approver, (party || maker) && r.Status == "submitted", party || approver || maker || reader);
@@ -200,7 +201,7 @@ internal sealed class RegularizationAttachmentOwner(HrmDbContext db, ICurrentAct
 }
 
 /// <summary>Proof files of a duty request (slice S1.30b, R-161; owner type <c>hrm.duty_requests</c>): the same rules as <see cref="RegularizationAttachmentOwner"/>.</summary>
-internal sealed class DutyRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
+internal sealed class DutyRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner, IOwnFileChangesOwner
 {
     public string OwnerType => AttendanceRequestEvents.DutyOwnerType;
 
@@ -221,8 +222,8 @@ internal sealed class DutyRequestAttachmentOwner(HrmDbContext db, ICurrentActor 
         var maker = await permissions.HasPermissionAsync(AttendanceRequestPermissions.DutyCreate, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(r, DutyRequestAccess.Scope, "create", source, cancellationToken).ConfigureAwait(false);
         var reader = inScope && (maker || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.DutyRequests, DutyRequestAccess.Scope, "read", r, cancellationToken).ConfigureAwait(false)); // S1.84a, R-2280
-        var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == r.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        var party = employee == actor.UserId || r.CreatedBy == actor.UserId;
+        var party = await RequestFiles.IsPersonAsync(db, actor.UserId, r.EmploymentId, cancellationToken).ConfigureAwait(false)
+            || RequestFiles.IsMaker(actor.UserId, r.CreatedBy, r.Status == "submitted", maker);
         var approver = !party && (await approvals.OpenApprovalsOfAsync(actor.UserId, null, cancellationToken).ConfigureAwait(false)).TasksToDecide
             .Any(t => t.DocumentId == r.Id && t.DocumentType == AttendanceRequestEvents.DutyDocumentType);
         return new AttachmentOwnerAccess(r.CompanyId, party || reader || approver, (party || maker) && r.Status == "submitted", party || approver || maker || reader);

@@ -45,6 +45,9 @@ public sealed partial class TravelRequest : global::Erp.BuildingBlocks.Domain.En
     /// <summary>advance_approved: what the approvers allow, at most what was asked for; set when the request is approved</summary>
     public decimal? AdvanceApproved { get; set; }
 
+    /// <summary>advance_decided_by: who set the advance while deciding their step; somebody else records its payout (R-3349)</summary>
+    public global::System.Guid? AdvanceDecidedBy { get; set; }
+
     /// <summary>submitted_at</summary>
     public global::System.DateTimeOffset? SubmittedAt { get; set; }
 

@@ -16,7 +16,7 @@ public sealed partial class BenefitTests
         {
             var made = await _h.PostAsync(rig.Officer, "/api/hrm/pay-components", new
             {
-                companyId = rig.Company, code = Code("P"), nameI18n = new { en = "Part " + order, ur = "حصہ " + order }, kind = "earning", payslipOrder = order,
+                companyId = rig.Company, code = Code("P" + order), nameI18n = new { en = "Part " + order, ur = "حصہ " + order }, kind = "earning", payslipOrder = order,
                 version = new { validFrom = Iso(Today.AddYears(-1)), method, proRataRule = "none", statutoryFlags = new { }, baseComponentIds = bases ?? [], formula },
             }, Ct);
             Assert.True(made.Status == HttpStatusCode.Created, made.Body);

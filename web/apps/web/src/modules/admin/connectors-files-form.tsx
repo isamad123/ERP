@@ -51,8 +51,10 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
   const named = (sources.data ?? []).filter((s) => !s.alwaysHeld && label(`entities.${s.code}`) !== `entities.${s.code}`).map((s) => ({ id: s.code, label: listName(s.code, s.area) }));
   const lists = named.map((s) => (named.some((o) => o.id !== s.id && o.label === s.label) ? { ...s, label: `${s.label} ${s.id}` } : s)).sort((a, b) => a.label.localeCompare(b.label, locale));
   const offered = (columns.data ?? []).filter((c) => !KEEPING.includes(c.key));
+  const personal = offered.filter((c) => c.personName); // the server leaves them out of the files (R-3902)
+  const sent = v.columns.filter((c) => !personal.some((o) => o.field === c));
   // What the exchange already sends and this person is not offered: it is named, so it can be taken out, and never dropped in silence.
-  const others = columns.data ? v.columns.filter((c) => !offered.some((o) => o.field === c && o.fieldClass === null)) : [];
+  const others = columns.data ? sent.filter((c) => !offered.some((o) => o.field === c && o.fieldClass === null)) : [];
   // The server says which lists can be limited to a company: a column alone does not mean that the list knows the filter.
   const limited = sources.data?.find((s) => s.code === v.source)?.limitedToCompany ?? false;
   const everywhere = outgoing && v.source !== '' && sources.data !== undefined && !(limited && only);
@@ -61,7 +63,7 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
   const mayRun = new Set(types.data?.filter((x2) => x2.canRun).map((x2) => x2.code));
   const sftp = servers.data?.flatMap((g) => g.connectors).find((c) => c.code === 'sftp')?.instances.filter((i) => i.id !== null) ?? [];
   const problem = (): MessageKey | null => (v.name.trim() === '' || v.companyId === '' ? 'fex.need.name' : v.content === 'import' && v.templateId === '' ? 'fex.need.template' : !outgoing && v.filePattern.trim() === '' ? 'fex.need.pattern'
-    : v.content === 'exchange_rates' && !v.autoCommit ? 'fex.need.rates' : outgoing && v.source === '' ? 'fex.need.list' : outgoing && !can('itg.exports.run') ? 'fex.list.denied' : outgoing && (!sources.data || !columns.data) ? 'fex.need.read' : outgoing && v.columns.length === 0 ? 'fex.need.columns' : outgoing && v.fileName.trim() === '' ? 'fex.need.fileName' : v.transport === 'sftp' && v.connectorId === '' ? 'fex.need.server' : !TIME.test(v.runTime) ? 'fex.need.time' : null);
+    : v.content === 'exchange_rates' && !v.autoCommit ? 'fex.need.rates' : outgoing && v.source === '' ? 'fex.need.list' : outgoing && !can('itg.exports.run') ? 'fex.list.denied' : outgoing && (!sources.data || !columns.data) ? 'fex.need.read' : outgoing && sent.length === 0 ? 'fex.need.columns' : outgoing && v.fileName.trim() === '' ? 'fex.need.fileName' : v.transport === 'sftp' && v.connectorId === '' ? 'fex.need.server' : !TIME.test(v.runTime) ? 'fex.need.time' : null);
   const save = async () => {
     const missing = problem();
     setFailure(missing ? t(missing) : null);
@@ -71,7 +73,7 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
     const filter = Object.fromEntries(Object.entries((list.query ?? {}) as Record<string, unknown>).filter(([k]) => k.toLowerCase() !== 'companyid'));
     const query = limited && only ? { ...filter, companyId: v.companyId } : filter;
     const known = offered.map((c) => c.field);
-    const chosen = [...v.columns.filter((c) => !known.includes(c)), ...known.filter((c) => v.columns.includes(c))];
+    const chosen = [...sent.filter((c) => !known.includes(c)), ...known.filter((c) => sent.includes(c))];
     const body: ExchangeWrite = {
       name: v.name.trim(), companyId: v.companyId, content: v.content, direction: outgoing ? 'outbound' : 'inbound', transport: v.transport, connectorId: v.transport === 'sftp' ? v.connectorId : null, folder: v.folder.trim(),
       frequency: v.frequency, runTime: v.runTime, timeZone: v.timeZone, weekday: v.frequency === 'weekly' ? Number(v.weekday) : null, monthDay: v.frequency === 'monthly' ? Number(v.monthDay) : null, rowVersion: x?.rowVersion ?? null,
@@ -120,7 +122,8 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
                 onChange={(on) => set({ columns: on ? [...v.columns, c.field] : v.columns.filter((f) => f !== c.field) })} />
             ))}
             {others.map((c) => <CheckboxField key={c} label={c} help={t('fex.column.other')} isSelected onChange={() => set({ columns: v.columns.filter((f) => f !== c) })} />)}
-            {offered.some((c) => c.fieldClass !== null) && <p className="erp-small erp-muted">{t('fex.columns.sensitive', { names: offered.filter((c) => c.fieldClass !== null).map(columnName).join(locale === 'ur' ? '، ' : ', ') })}</p>}
+            {personal.length > 0 && <p className="erp-small">{t('fex.columns.names', { names: personal.map(columnName).join(locale === 'ur' ? '، ' : ', ') })}</p>}
+            {offered.some((c) => c.fieldClass !== null && !c.personName) && <p className="erp-small erp-muted">{t('fex.columns.sensitive', { names: offered.filter((c) => c.fieldClass !== null && !c.personName).map(columnName).join(locale === 'ur' ? '، ' : ', ') })}</p>}
           </fieldset>
         )}
         {outgoing && <RadioGroupField label={t('fex.format')} value={v.format} onChange={(c) => set({ format: c === 'xlsx' ? 'xlsx' : 'csv' })} options={[{ id: 'csv', label: 'CSV' }, { id: 'xlsx', label: 'Excel' }]} />}

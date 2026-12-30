@@ -1,13 +1,13 @@
 {
-  "companyId": "01a2c76e-0920-7f47-a8f6-9005bc497093",
+  "companyId": "01a2c793-24a5-7344-ad9e-75ba5f7a1685",
   "asOf": "2026-12-30",
   "rows": [
     {
-      "employmentId": "01a2c76e-0530-789a-a4c4-ab2822cac873",
+      "employmentId": "01a2c793-2130-790a-a687-7686bb63ca73",
       "employeeNo": "EMP-00001",
       "name": "t100044",
-      "componentId": "01a2c76e-0530-7ed1-ac78-4f995be4a5c7",
-      "componentCode": "CC8674E5A",
+      "componentId": "01a2c793-2130-7e69-b0ae-ada6bdecf9fc",
+      "componentCode": "CDC28AC92",
       "componentName": "Component earning",
       "kind": "earning",
       "currencyCode": "RYF",
@@ -17,25 +17,11 @@
       "variable": false
     },
     {
-      "employmentId": "01a2c76e-0530-789a-a4c4-ab2822cac873",
+      "employmentId": "01a2c793-2130-790a-a687-7686bb63ca73",
       "employeeNo": "EMP-00001",
       "name": "t100044",
-      "componentId": "01a2c76e-0530-7512-9957-55944c3a173a",
-      "componentCode": "P76EC17C3",
-      "componentName": "Part 5",
-      "kind": "earning",
-      "currencyCode": "RYF",
-      "amount": 7000.0000,
-      "percent": null,
-      "allowance": "yes",
-      "variable": false
-    },
-    {
-      "employmentId": "01a2c76e-0530-789a-a4c4-ab2822cac873",
-      "employeeNo": "EMP-00001",
-      "name": "t100044",
-      "componentId": "01a2c76e-0530-7691-a290-3bd1f14c4c2b",
-      "componentCode": "P9C816316",
+      "componentId": "01a2c793-2130-7395-ba2a-6b3912a9d1af",
+      "componentCode": "P441D5907F",
       "componentName": "Part 4",
       "kind": "earning",
       "currencyCode": "RYF",
@@ -45,11 +31,25 @@
       "variable": false
     },
     {
-      "employmentId": "01a2c76e-0530-789a-a4c4-ab2822cac873",
+      "employmentId": "01a2c793-2130-790a-a687-7686bb63ca73",
       "employeeNo": "EMP-00001",
       "name": "t100044",
-      "componentId": "01a2c76e-0530-7693-b5c5-2a02ebbcd1dd",
-      "componentCode": "PD964FB17",
+      "componentId": "01a2c793-2130-7da1-825e-cb74c5cc4a18",
+      "componentCode": "P550FF361D",
+      "componentName": "Part 5",
+      "kind": "earning",
+      "currencyCode": "RYF",
+      "amount": 7000.0000,
+      "percent": null,
+      "allowance": "yes",
+      "variable": false
+    },
+    {
+      "employmentId": "01a2c793-2130-790a-a687-7686bb63ca73",
+      "employeeNo": "EMP-00001",
+      "name": "t100044",
+      "componentId": "01a2c793-2130-799a-af9e-db1632df20d9",
+      "componentCode": "P6B05037BD",
       "componentName": "Part 6",
       "kind": "earning",
       "currencyCode": "RYF",
@@ -61,34 +61,34 @@
   ],
   "totals": [
     {
-      "componentId": "01a2c76e-0530-7ed1-ac78-4f995be4a5c7",
-      "componentCode": "CC8674E5A",
+      "componentId": "01a2c793-2130-7e69-b0ae-ada6bdecf9fc",
+      "componentCode": "CDC28AC92",
       "kind": "earning",
       "currencyCode": "RYF",
       "people": 1,
       "total": 5000.0000
     },
     {
-      "componentId": "01a2c76e-0530-7512-9957-55944c3a173a",
-      "componentCode": "P76EC17C3",
-      "kind": "earning",
-      "currencyCode": "RYF",
-      "people": 1,
-      "total": 7000.0000
-    },
-    {
-      "componentId": "01a2c76e-0530-7691-a290-3bd1f14c4c2b",
-      "componentCode": "P9C816316",
+      "componentId": "01a2c793-2130-7395-ba2a-6b3912a9d1af",
+      "componentCode": "P441D5907F",
       "kind": "earning",
       "currencyCode": "RYF",
       "people": 1,
       "total": 45000.4500
+    },
+    {
+      "componentId": "01a2c793-2130-7da1-825e-cb74c5cc4a18",
+      "componentCode": "P550FF361D",
+      "kind": "earning",
+      "currencyCode": "RYF",
+      "people": 1,
+      "total": 7000.0000
     }
   ],
   "undecided": [
     {
-      "componentId": "01a2c76e-0530-7ed1-ac78-4f995be4a5c7",
-      "componentCode": "CC8674E5A",
+      "componentId": "01a2c793-2130-7e69-b0ae-ada6bdecf9fc",
+      "componentCode": "CDC28AC92",
       "componentName": "Component earning"
     }
   ]

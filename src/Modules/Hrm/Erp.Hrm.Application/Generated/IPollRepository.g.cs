@@ -48,6 +48,7 @@ public static class PollAccess
         new("audience_rule", "AudienceRule", null),
         new("closes_on", "ClosesOn", null),
         new("opened_at", "OpenedAt", null),
+        new("min_group", "MinGroup", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

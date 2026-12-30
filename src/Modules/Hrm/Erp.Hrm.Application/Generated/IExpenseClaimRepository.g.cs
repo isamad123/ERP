@@ -71,6 +71,8 @@ public static class ExpenseClaimAccess
         new("travel_request_id", "TravelRequestId", null),
         new("company_paid_total", "CompanyPaidTotal", "salary"),
         new("advance_applied_total", "AdvanceAppliedTotal", "salary"),
+        new("payment_moved_at", "PaymentMovedAt", null),
+        new("payment_moved_by", "PaymentMovedBy", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

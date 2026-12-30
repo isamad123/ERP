@@ -44,12 +44,11 @@ internal static class ClaimsMovingOn
         }
 
         // Where each person's next salary is, once for all their claims of a currency.
-        var start = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.StartDate).FirstAsync(ct).ConfigureAwait(false);
         var next = new Dictionary<(Guid, string), Guid>();
         foreach (var key in waiting.Select(w => (w.EmploymentId, w.CurrencyCode)).Distinct())
         {
-            if ((await ExpensePayrollInputs.NextPeriodAsync(db, key.EmploymentId, key.CurrencyCode, today, ct).ConfigureAwait(false)).PeriodId is { } period
-                && await ComesAsync(db, key.EmploymentId, period, start, ct).ConfigureAwait(false))
+            if ((await ExpensePayrollInputs.NextPeriodAsync(db, key.EmploymentId, key.CurrencyCode, today, ct, from: run.PayPeriodId).ConfigureAwait(false)).PeriodId is { } period
+                && await ComesAsync(db, key.EmploymentId, period, ct).ConfigureAwait(false))
             {
                 next[key] = period;
             }
@@ -115,11 +114,11 @@ internal static class ClaimsMovingOn
         return written.Count;
     }
 
-    /// <summary>Whether that salary comes: the month does not lie before the one just locked, and the person has not left before it begins.</summary>
-    private static async Task<bool> ComesAsync(HrmDbContext db, Guid employmentId, Guid periodId, DateOnly locked, CancellationToken ct)
+    /// <summary>Whether that salary comes: the person has not left before the month begins.</summary>
+    private static async Task<bool> ComesAsync(HrmDbContext db, Guid employmentId, Guid periodId, CancellationToken ct)
     {
-        var start = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == periodId).Select(p => p.StartDate).FirstAsync(ct).ConfigureAwait(false);
-        return start >= locked && !await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && (e.SeparationDate < start
+        var start = await ExpensePayrollInputs.StartOfAsync(db, periodId, ct).ConfigureAwait(false);
+        return !await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && (e.SeparationDate < start
             || db.Set<Separation>().Any(s => s.EmploymentId == e.Id && (s.Status == "accepted" || s.Status == "completed") && s.LastWorkingDay < start)), ct).ConfigureAwait(false);
     }
 }

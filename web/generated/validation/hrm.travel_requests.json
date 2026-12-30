@@ -55,6 +55,11 @@
       "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
       "nullable": true
     },
+    "advanceDecidedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "submittedAt": {
       "type": "string",
       "format": "date-time",

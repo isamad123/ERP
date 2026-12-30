@@ -72,6 +72,46 @@ public sealed partial class LetterSalaryTests
 
     // ------------------------------------------------------------------ cancelling (R-3521)
 
+    /// <summary>A type of letter says who handles it (X3, R-3353): the letters about discipline are HR's, whatever roles payroll holds.</summary>
+    [Theory]
+    [InlineData("warning")]
+    [InlineData("show_cause")]
+    public async Task X3_FR_HRM_DOC_05_a_letter_about_discipline_is_made_and_read_by_HR_and_by_no_payroll_role(string type)
+    {
+        var r = await SetUpAsync();
+        var made = await _h.PostAsync(r.Hr, Letters, new { employmentId = r.Employment, letterType = type, language = "en", text = "TEST-DISCIPLINE" }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var id = made.Json.GetProperty("id").GetGuid();
+        Assert.Contains("TEST-DISCIPLINE", await PdfAsync(r.Hr, id), StringComparison.Ordinal);
+        foreach (var role in new[] { "payroll_manager", "payroll_officer", "payroll_approver", "finance_approver", "line_manager" })
+        {
+            var user = await _h.UserAsync(Ct, null, role);
+            Assert.NotEqual(HttpStatusCode.Created, (await _h.PostAsync(user, Letters, new { employmentId = r.Employment, letterType = type, language = "en", text = "x" }, Ct)).Status);
+            foreach (var path in new[] { $"{Letters}/{id}", $"{Letters}/{id}/preview" })
+            {
+                Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(user, path, Ct)).Status);
+            }
+
+            Assert.DoesNotContain(id.ToString(), (await _h.GetAsync(user, $"{Letters}?employmentId={r.Employment}", Ct)).Body, StringComparison.Ordinal);
+            Assert.NotEqual(HttpStatusCode.OK, (await CancelAsync(user, made.Json)).Status);
+        }
+
+        // One that stated a salary before the type became HR's stays closed to payroll; HR, who does not see salaries, may only cancel it (R-3521). Such a type never states one again.
+        await _h.ExecAsync("update hrm.employee_letters set contains_salary = true where id = $1", Ct, id);
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(r.Payroll, $"{Letters}/{id}", Ct)).Status);
+        Assert.True((await _h.GetAsync(r.Hr, $"{Letters}?employmentId={r.Employment}", Ct)).Json.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == id).GetProperty("cancelOnly").GetBoolean());
+        var row = (await _h.GetAsync(r.Hr, "/api/hrm/letter-types", Ct)).Json.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == type);
+        Assert.Equal("hr", row.GetProperty("handledBy").GetString());
+        if (type == "warning")
+        {
+            Web.WebAnswers.Same("letter-type-warning", row, "code", "handledBy", "salary"); // the page is tested with this very answer (R-3441)
+        }
+
+        var stated = await _h.PutAsync(r.Hr, "/api/hrm/letter-types/" + type, new { salary = "optional", rowVersion = row.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, stated.Status);
+        Assert.Contains("errors.hrm.letters.hr_only_no_salary", stated.Body, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task R3521_FR_HRM_DOC_08_HR_cancels_a_draft_that_is_no_longer_true_without_reading_it()
     {

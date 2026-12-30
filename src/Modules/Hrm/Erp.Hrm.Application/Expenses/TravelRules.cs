@@ -67,6 +67,8 @@ public static class TravelRules
     public const string NotApproved = K + "not_approved";
     public const string NotApprover = K + "not_approver";
     public const string OwnRequest = K + "own_request";
+    public const string NotYourStep = K + "not_your_step";
+    public const string ApproverPays = K + "approver_pays";
     public const string UseWithdraw = K + "use_withdraw";
     public const string AdvanceOpen = K + "advance_open";
     public const string ClaimsWaiting = K + "claims_waiting";
@@ -82,7 +84,8 @@ public static class TravelRules
 
     public static IReadOnlyList<string> Keys { get; } =
         [DatesOrder, LegOutside, ModeInvalid, AmountInvalid, AdvanceAboveEstimate, AdvanceAboveAsked, NoAdvance, TooManyLegs, TextTooLong, NotDraft, NotWaiting, NotApproved, NotApprover,
-         OwnRequest, UseWithdraw, AdvanceOpen, ClaimsWaiting, AdvanceBalance, KindInvalid, DateInFuture, DateBeforeApproval, NotUsable, NothingOpen, WriteOffWaiting, RestChanged, ApproverCannotSee];
+         OwnRequest, NotYourStep, ApproverPays, UseWithdraw, AdvanceOpen, ClaimsWaiting, AdvanceBalance, KindInvalid, DateInFuture, DateBeforeApproval, NotUsable,
+         NothingOpen, WriteOffWaiting, RestChanged, ApproverCannotSee];
 
     public static IReadOnlyList<string> Modes { get; } = ["air", "rail", "road", "sea", "other"];
 

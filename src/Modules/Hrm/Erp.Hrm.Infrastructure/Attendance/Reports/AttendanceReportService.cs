@@ -27,7 +27,8 @@ internal sealed class AttendanceReportService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     EmploymentApplier applier,
-    IOrgStructure org) : IAttendanceReportService
+    IOrgStructure org,
+    Erp.Hrm.Infrastructure.Reports.NamedRows names) : IAttendanceReportService
 {
     public const string RangeOrder = "errors.hrm.attendance.report.range_order";
     public const string RangeTooLong = "errors.hrm.attendance.report.range_too_long";
@@ -142,6 +143,8 @@ internal sealed class AttendanceReportService(
         };
     }
 
+    public Task<string> ColumnAccessAsync(Guid? companyId, string column, CancellationToken cancellationToken) => names.ColumnAccessAsync(companyId, column, cancellationToken);
+
     public IReadOnlyList<(string Key, string JsonName)>? ColumnsOf(string code) => Reports.FirstOrDefault(r => r.Code == code)?.Columns;
 
     public async Task<PeopleResult> CatalogueAsync(CancellationToken cancellationToken)
@@ -179,7 +182,8 @@ internal sealed class AttendanceReportService(
 
         var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
         var skip = Math.Max(0, offset ?? 0);
-        var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value!, skip, take, summary: true, cancellationToken).ConfigureAwait(false);
+        var page = await report.RunAsync(new ReportContext(db, scope, Source, names), filters.Value!, skip, take, summary: true, cancellationToken).ConfigureAwait(false);
+        await names.LogAsync(page.Rows.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             code,
@@ -193,7 +197,7 @@ internal sealed class AttendanceReportService(
         });
     }
 
-    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next)?> ReadRowsAsync(string code, AttendanceReportQuery query, int offset, int limit, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next, IReadOnlyList<string> Shown)?> ReadRowsAsync(string code, AttendanceReportQuery query, int offset, int limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (!await permissions.HasPermissionAsync(AttendanceReportPermissions.Reports, cancellationToken).ConfigureAwait(false))
@@ -214,8 +218,8 @@ internal sealed class AttendanceReportService(
         }
 
         var take = Math.Clamp(limit, 1, MostRows);
-        var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
-        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
+        var page = await report.RunAsync(new ReportContext(db, scope, Source, names), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
+        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null, [.. names.Shown]);
     }
 
     /// <summary>
@@ -231,7 +235,7 @@ internal sealed class AttendanceReportService(
             return [];
         }
 
-        var rows = await report.RowsAsync(new ReportContext(db, scope, Source), filters.Value, resource, ct).ConfigureAwait(false);
+        var rows = await report.RowsAsync(new ReportContext(db, scope, Source, names), filters.Value, resource, ct).ConfigureAwait(false);
         return await rows.Select(r => new MonthlyFact(r.EmploymentId, r.OrgUnitId, r.LocationId, r.PresentDays, r.AbsentDays, r.LateDays, r.HalfDays, r.LeaveDays, r.DutyDays, r.IncompleteDays))
             .ToListAsync(ct).ConfigureAwait(false);
     }

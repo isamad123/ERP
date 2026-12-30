@@ -78,6 +78,7 @@
   "trip.claimStatus.cancelled": "Cancelled",
   "trip.pay": "Record payout",
   "trip.pay.body": "Record money you paid the traveller, up to the advance allowed.",
+  "trip.pay.other": "You approved this advance, so another person records its payout.",
   "trip.return": "Record return",
   "trip.return.body": "Record money the traveller gave back. Nothing is taken from salary.",
   "trip.writeOff": "Write off the rest",

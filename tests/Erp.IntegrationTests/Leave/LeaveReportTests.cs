@@ -223,7 +223,7 @@ public sealed class LeaveReportTests(TenancyFixture fx) : IAsyncLifetime
         {
             var asked = await _h.PostAsync(user, "/api/itg/exports", new
             {
-                source = "hrm.rpt_leave_balance_summary", query, format = "csv", companyId = o.Company, language = "en",
+                source = "hrm.rpt_leave_balance_summary", reason = "TEST the file names people (R-3350)", query, format = "csv", companyId = o.Company, language = "en",
                 columns = columns.Select(c => new { field = c, label = c }).ToArray(),
             }, Ct);
             Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);

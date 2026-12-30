@@ -380,6 +380,10 @@ internal sealed class CandidateRetention(
                 EmploymentApplier.Bump(application, now, actorId);
             }
 
+            // What was typed about a move goes; the move, its kind and its reason code stay (R-1186 as amended by R-3346; rule hrm.tg_application_stage_history_erasure).
+            await db.Set<ApplicationStageHistory>().Where(h => applicationIds.Contains(h.ApplicationId) && h.Reason != null)
+                .ExecuteUpdateAsync(u => u.SetProperty(h => h.Reason, (string?)null), ct).ConfigureAwait(false);
+
             foreach (var answer in await db.Set<ApplicationAnswer>().Where(a => applicationIds.Contains(a.ApplicationId)).ToListAsync(ct).ConfigureAwait(false))
             {
                 answer.Value = null;

@@ -4,6 +4,7 @@ using Erp.Hrm.Application.Expenses;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Expenses;
+using Erp.Hrm.Contracts.Payroll;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -47,6 +48,8 @@ public static class ExpenseEndpoints
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Claims, ExpensePermissions.Read); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPost("/api/hrm/expense-claims/{id:guid}/line-decisions", async (Guid id, ExpenseDecisionsInput body, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DecideLinesAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Claims, ExpensePermissions.Decide);
+        Tag(app.MapPost("/api/hrm/expense-claims/{id:guid}/payment", async (Guid id, ExpenseClaimMove body, IExpenseClaimService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MovePaymentAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Claims, OffCyclePermissions.ExpensePaymentCreate); // X3, R-3355
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/open-expense-claims", async (Guid id, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OpenClaimsAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.employments", ExpensePermissions.Read);
 

@@ -1763,6 +1763,8 @@ export interface ExpenseClaim
     travelRequestId: string | null;
     companyPaidTotal?: number | string;
     advanceAppliedTotal?: number | string;
+    paymentMovedAt: string | null;
+    paymentMovedBy: string | null;
     status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -6093,6 +6095,7 @@ export interface TravelRequest
     estimatedCost?: number | string;
     advanceRequested?: number | string | null;
     advanceApproved?: number | string | null;
+    advanceDecidedBy: string | null;
     submittedAt: string | null;
     approvedAt: string | null;
     workflowInstanceId: string | null;

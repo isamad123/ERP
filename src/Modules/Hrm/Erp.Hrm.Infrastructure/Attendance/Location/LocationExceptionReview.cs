@@ -8,6 +8,7 @@ using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Policies;
@@ -147,12 +148,15 @@ internal sealed class LocationExceptionHandler(IServiceProvider services, IClock
         await using var db = await AttendanceEngine.OnAsync(services, transaction.Connection!, transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<AttendanceException>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId && x.EventId != null, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.attendance.request.not_found");
+        // R-3601: "their own" is judged by the person, whichever employment and sign-in it was.
+        var person = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.PersonId).FirstAsync(cancellationToken).ConfigureAwait(false);
+        var users = await OwnRows.UsersOfAsync(db, person, cancellationToken).ConfigureAwait(false);
+        var own = users.Contains(outcome.DecidedBy) || (outcome.ActingFor is { } actingFor && users.Contains(actingFor));
         if (outcome.Outcome == WorkflowOutcomes.Cancelled)
         {
             // Review S1.64b H1 (R-875 as amended): the review of a flagged punch is not the employee's to withdraw; withdrawn, it could never be decided and the punch would
             // keep counting. Somebody else (an administrator) may cancel it: the exception stays open and HR decides it with the decide action (M1).
-            var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-            if (row.Status == "open" && (outcome.DecidedBy == employee || outcome.ActingFor == employee))
+            if (row.Status == "open" && own)
             {
                 throw new WorkflowException(NotWithdrawable);
             }
@@ -163,6 +167,11 @@ internal sealed class LocationExceptionHandler(IServiceProvider services, IClock
         if (outcome.Outcome == WorkflowOutcomes.Returned)
         {
             return; // open: the employee answers a returned review
+        }
+
+        if (own)
+        {
+            throw new WorkflowException(LocationExceptionService.OwnPunch); // FR-XM-32
         }
 
         if (await LocationExceptionDecision.ApplyAsync(services, db, row, outcome.Outcome == WorkflowOutcomes.Approved, transaction, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false) is { } refusal)

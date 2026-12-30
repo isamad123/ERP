@@ -39,6 +39,9 @@ internal sealed class ExpenseClaimConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.TravelRequestId).HasColumnName("travel_request_id").HasColumnType("uuid");
         builder.Property(e => e.CompanyPaidTotal).HasColumnName("company_paid_total").HasColumnType("numeric(19,4)");
         builder.Property(e => e.AdvanceAppliedTotal).HasColumnName("advance_applied_total").HasColumnType("numeric(19,4)");
+        builder.Property(e => e.PaymentMovedAt).HasColumnName("payment_moved_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PaymentMovedBy).HasColumnName("payment_moved_by").HasColumnType("uuid");
+        builder.Property(e => e.PaymentMoveReason).HasColumnName("payment_move_reason").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

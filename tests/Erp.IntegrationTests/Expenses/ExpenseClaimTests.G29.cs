@@ -24,6 +24,7 @@ public sealed partial class ExpenseClaimTests
         var trip = await TripAsync(o, user!.Value, 1_000m);
         Assert.Equal(HttpStatusCode.Conflict, (await WriteOffAsync(o.Finance, trip, "Nothing paid yet")).Status);
         Assert.Equal(HttpStatusCode.OK, (await EntryAsync(o.Finance, trip, "paid", 1_000m)).Status);
+        _h.Clock.Advance(TimeSpan.FromSeconds(1)); // two entries of one day stand in the order they were made
         Assert.Equal(HttpStatusCode.OK, (await EntryAsync(o.Finance, trip, "returned", 987.5m)).Status);
         const string Why = "Twelve and a half lost in the exchange office";
 
