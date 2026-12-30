@@ -73,3 +73,9 @@ export function useOwnFields(table: string, companyId: string | null, options: {
     section: (editable) => <CustomSection fields={defined} values={values} stored={stored} problems={problems} editable={editable} onChange={change} />,
   };
 }
+
+/** A record's own values as they are stored, for a page that only shows it. */
+export function OwnValues({ table, companyId, values = {} }: { table: string; companyId: string; values?: Record<string, unknown> | undefined }) {
+  const fields = useOwnDefinitions(table, companyId, true);
+  return <CustomSection fields={(fields.data ?? []).filter((f) => values[f.fieldKey] !== undefined)} values={values} stored={values} problems={{}} editable={false} onChange={() => undefined} />;
+}

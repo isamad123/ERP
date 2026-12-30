@@ -89,7 +89,7 @@ function ApplyForm() {
   const [fieldProblems, setFieldProblems] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<{ id: string; rowVersion: number } | null>(null);
   const uploads = useProofUploads(PROOF_OWNER.leave);
-  const ownFields = useOwnFields('hrm.leave_requests', company, { stored: source.data?.custom ?? {} }); // the customer's own fields (gap part G16)
+  const ownFields = useOwnFields('hrm.leave_requests', company, { stored: source.data?.custom });
   const filled = useRef(false);
 
   // Prefill from the request being changed or finished.

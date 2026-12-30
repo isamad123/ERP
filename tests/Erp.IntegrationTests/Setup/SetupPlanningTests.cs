@@ -220,7 +220,10 @@ public sealed class SetupPlanningTests(TenancyFixture fx) : IAsyncLifetime
         WebAnswers.Same("restructure-impact", impact.Json);
         var listed = await _h.GetAsync(hr, $"/api/hrm/restructure-steps?restructureId={id}&limit=50", Ct);
         Expect(HttpStatusCode.OK, listed);
-        WebAnswers.Same("restructure-steps", listed.Json, "kind", "from", "into", "code");
+        // The generated list answers in no fixed order; the page sorts by step number, so the recorded answer is compared that way.
+        var inOrder = System.Text.Json.Nodes.JsonNode.Parse(listed.Body)!.AsObject();
+        inOrder["items"] = new System.Text.Json.Nodes.JsonArray([.. inOrder["items"]!.AsArray().OrderBy(i => i!["stepNo"]!.GetValue<int>()).Select(i => i!.DeepClone())]);
+        WebAnswers.Same("restructure-steps", JsonSerializer.SerializeToElement(inOrder), "kind", "from", "into", "code");
 
         var cloned = await _h.PostAsync(hr, "/api/hrm/report-catalogue/hr.employee_master/clone", new { name = "Names and titles", columns = new[] { "employeeNo", "title" }, filters = new Dictionary<string, string> { ["status"] = "active" }, sort = new { column = "title", direction = "desc" } }, Ct);
         Expect(HttpStatusCode.Created, cloned);

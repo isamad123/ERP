@@ -9,7 +9,7 @@ import STEPS from '../../../../../../tests/WebAnswers/restructure-steps.json';
 import OWN from '../../../../../../tests/WebAnswers/own-fields-employment.json';
 import VIEWS from '../../../../../../tests/WebAnswers/report-views.json';
 import Restructures from './positions-restructure';
-import EmploymentOwnFields from './employment-own';
+import EmploymentOwnFields from './employee-own-fields';
 import HrReportsScreen from '../hrm/hr-reports';
 import { CATALOGUE, COMPANY, json, orgAnswer, sent, serve, shell, showAt } from '../hrm/hr-test-support';
 

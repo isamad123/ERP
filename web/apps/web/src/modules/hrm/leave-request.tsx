@@ -3,8 +3,8 @@
 import { Fragment } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { CustomSection, useDocumentTitle } from '@erp/engine';
-import { useOwnDefinitions } from '../../app/own-fields';
+import { useDocumentTitle } from '@erp/engine';
+import { OwnValues } from '../../app/own-fields';
 import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { leaveApi } from '../../api/leave';
@@ -23,7 +23,6 @@ export default function LeaveRequestPage() {
   const refusal = useLeaveRefusal();
   const query = useQuery({ queryKey: ['hrm', 'leave', 'details', id], queryFn: ({ signal }) => leaveApi.details(id, signal), enabled: !!id });
   const types = useLeaveTypes(query.data?.companyId ?? '');
-  const fields = useOwnDefinitions('hrm.leave_requests', query.data?.companyId ?? null, !!query.data);
   useDocumentTitle(query.data ? t('leave.request.title', { no: query.data.requestNo }) : t('leave.request.titleLoading'));
   const back = <Button variant="quiet" onPress={() => { void navigate('/time/leave'); }}>{t('leave.request.back')}</Button>;
 
@@ -59,7 +58,7 @@ export default function LeaveRequestPage() {
             </dl>
           </section>)}
 
-        <CustomSection fields={(fields.data ?? []).filter((f) => d.custom?.[f.fieldKey] !== undefined)} values={d.custom ?? {}} stored={d.custom ?? {}} problems={{}} editable={false} onChange={() => undefined} />
+        <OwnValues table="hrm.leave_requests" companyId={d.companyId} values={d.custom} />
 
         <section aria-labelledby="erp-leave-days" className="erp-stack">
           <h2 id="erp-leave-days">{t('leave.request.days')}</h2>

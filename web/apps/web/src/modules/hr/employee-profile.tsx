@@ -26,7 +26,7 @@ import './employee-changes-messages';
 import { EMPLOYEES_PATH, EmploymentStatus, useRefusal } from './employees-common';
 import { profileTabs } from './profile-tabs';
 import './employee-card-tab';
-import EmploymentOwnFields from './employment-own';
+import EmploymentOwnFields from './employee-own-fields';
 const BuddyPanel = lazy(() => import('./onboarding-buddy'));
 const LeaveTransferPanel = lazy(() => import('./leave-transfer-tab'));
 const HeldAssets = lazy(() => import('../hrm/assets-held')); // S1.99
