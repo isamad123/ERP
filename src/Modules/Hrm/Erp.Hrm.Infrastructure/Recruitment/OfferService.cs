@@ -90,6 +90,18 @@ internal sealed partial class OfferService(
         }
 
         var applications = await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking(), ApplicationAccess.Scope, RecruitmentPermissions.OffersRead, Source, cancellationToken).ConfigureAwait(false);
+        // Offers of a posting the caller applied for are left out, and refused when one application is asked for (R-3959).
+        var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (own.Count > 0)
+        {
+            if (query.ApplicationId is { } chosen && await applications.AnyAsync(a => a.Id == chosen && own.Contains(a.PostingId), cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden(RecruitmentErrors.OwnPosting);
+            }
+
+            applications = applications.Where(a => !own.Contains(a.PostingId));
+        }
+
         var visible = from o in offers join a in applications on o.ApplicationId equals a.Id select o;
         var (page, size) = RecruitmentSupport.Paging(query.Page, query.PageSize);
         var total = await visible.CountAsync(cancellationToken).ConfigureAwait(false);

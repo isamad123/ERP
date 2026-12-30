@@ -6,7 +6,7 @@ namespace Erp.Hrm.Infrastructure.Recruitment;
 
 /// <summary>
 /// The applications of whoever is signed in (X4, R-3959; FR-XM-32): the person is known by every employment of theirs and by candidate records that were merged with theirs. Who has an application for a
-/// posting does nothing as staff on the applications of that posting, their own and the others': another recruiter or HR does it. The board stays readable, without scores.
+/// posting does nothing as staff on the applications of that posting, their own and the others': another recruiter or HR does it. The board stays readable, without names and scores.
 /// </summary>
 internal static class OwnApplications
 {

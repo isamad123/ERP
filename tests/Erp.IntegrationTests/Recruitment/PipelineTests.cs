@@ -109,6 +109,13 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await rig.SubmitCardAsync(rig.First, await rig.CardOfAsync(interview, rig.First))).Status);
         var card = await rig.CardOfAsync(interview, rig.First);
 
+        // An assessment and a reference check of the rival, each a record that carries files.
+        var assessed = await _h.PostAsync(rig.Recruiter, $"{R}/applications/{rival}/assessments", new { kind = "test", provider = "TEST", score = 7, maxScore = 10 }, Ct);
+        Assert.True(assessed.Status == HttpStatusCode.Created, assessed.Body);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Recruiter, $"{R}/applications/{rival}/reference-consents", new { action = "given", note = "Agreed by telephone, noted by the recruiter" }, Ct)).Status);
+        var checkedBy = await _h.PostAsync(rig.Recruiter, $"{R}/applications/{rival}/reference-checks", new { kind = "reference", contact = new { name = "Mr Referee", relationship = "Former manager", email = "referee@example.test" } }, Ct);
+        Assert.True(checkedBy.Status == HttpStatusCode.Created, checkedBy.Body);
+
         var applicant = await _h.UserAsync(Ct, null, "hr_admin");
         var employment = (Guid)(await _h.RowAsync("hrm.employments", rig.Company, new Dictionary<string, object?> { ["status"] = "active" }, Ct))["id"]!;
         await _h.LinkAsync(employment, applicant, elsewhere, Ct);
@@ -138,7 +145,8 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
             Refused(await PostAsync(applicant, application, step));
         }
 
-        foreach (var path in new[] { $"applications/{rival}/scorecards", $"applications/{own}/scorecards", $"applications/{own}/history", $"scorecards/{card}", $"applications/{own}/assessments", $"applications/{own}/reference-checks", $"postings/{rig.Posting.Posting}/compare" })
+        foreach (var path in new[] { $"applications/{rival}/scorecards", $"applications/{own}/scorecards", $"applications/{own}/history", $"scorecards/{card}", $"applications/{own}/assessments", $"applications/{own}/reference-checks", $"postings/{rig.Posting.Posting}/compare",
+            $"interviews/{interview}", $"interviews/{interview}/calendar", $"interviews?applicationId={rival}" })
         {
             Refused(await _h.GetAsync(applicant, $"{R}/{path}", Ct));
         }
@@ -168,14 +176,29 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(4, (await _h.GetAsync(rig.Admin, $"{R}/{list}?companyId={rig.Company}", Ct)).Json.GetProperty("total").GetInt32());
         }
 
-        var files = $"/api/doc/attachments?ownerType=hrm.applications&ownerId={rival}";
-        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(rig.Admin, files, Ct)).Status);
-        Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(applicant, files, Ct)).Status);
+        foreach (var (type, owner) in new[] { ("hrm.applications", rival), ("hrm.assessments", assessed.Json.GetProperty("id").GetGuid()), ("hrm.reference_checks", checkedBy.Json.GetProperty("id").GetGuid()) })
+        {
+            var files = $"/api/doc/attachments?ownerType={type}&ownerId={owner}";
+            var others = await _h.GetAsync(rig.Admin, files, Ct);
+            Assert.True(others.Status == HttpStatusCode.OK, type + ": " + others.Body);
+            Assert.True((await _h.GetAsync(applicant, files, Ct)).Status != HttpStatusCode.OK, type);
+        }
 
-        // The board stays, without scores; for somebody else nothing changed.
+        var month = $"{R}/interviews?from={Uri.EscapeDataString(_h.Clock.UtcNow.AddDays(-2).ToString("O"))}&pageSize=100";
+        Assert.DoesNotContain(interview.ToString(), (await _h.GetAsync(applicant, month, Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains(interview.ToString(), (await _h.GetAsync(rig.Admin, month, Ct)).Body, StringComparison.Ordinal);
+
+        // Until when the job stays open is another person's to say, by the posting or by its requisition.
+        var requisition = await _h.ScalarAsync<Guid>("select requisition_id from hrm.job_postings where id = $1", Ct, rig.Posting.Posting);
+        Refused(await _h.PostAsync(applicant, $"{R}/postings/{rig.Posting.Posting}/close", new { rowVersion = await rig.VersionAsync("job_postings", rig.Posting.Posting) }, Ct));
+        Refused(await _h.PutAsync(applicant, $"{R}/postings/{rig.Posting.Posting}", new { closesAt = _h.Clock.UtcNow.AddDays(1), rowVersion = await rig.VersionAsync("job_postings", rig.Posting.Posting) }, Ct));
+        Refused(await _h.PostAsync(applicant, $"{R}/requisitions/{requisition}/close", new { reason = "TEST", rowVersion = await rig.VersionAsync("requisitions", requisition) }, Ct));
+
+        // The board stays, without names and scores; for somebody else nothing changed.
         var board = await _h.GetAsync(applicant, $"{R}/postings/{rig.Posting.Posting}/board", Ct);
         Assert.True(board.Status == HttpStatusCode.OK, board.Body);
         Assert.DoesNotContain("average", board.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ayesha", board.Body, StringComparison.Ordinal);
         Assert.Contains("average", (await _h.GetAsync(rig.Admin, $"{R}/postings/{rig.Posting.Posting}/board", Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, own, "move")).Status);
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, waiting, "review")).Status);

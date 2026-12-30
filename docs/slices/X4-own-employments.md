@@ -21,7 +21,7 @@ Nobody approves, decides or enters something about themselves. A person may have
 - **R-3892** What a person opens for themselves (their pages, requests, files) still follows their sign-in. One exception: a person reads and acknowledges the settlement of any employment of theirs on their own page, because HR's pages never show it to them.
 - **R-3894** An earlier employer's income of one's own: with approval on, the person may ask and somebody else decides; with approval off, somebody else enters it.
 
-- **R-3953, R-3954, R-3959** (after the review `docs/reviews/X4-review.md`): the people of a request keep the module's order; two accounts of one person are one approver where each approval counts; who applied for a posting does nothing as staff on its applications.
+- **R-3953, R-3954, R-3959** (after the review `docs/reviews/X4-review.md`): the people of a request keep the module's order; two accounts of one person are one approver where each approval counts; who applied for a posting does nothing as staff on its applications. All routes under recruitment were gone through one by one.
 
 ## Data, permissions, addresses
 None new. `subjectUserIds` of a request names each person once (R-3957).

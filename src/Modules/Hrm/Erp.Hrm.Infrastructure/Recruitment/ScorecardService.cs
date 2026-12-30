@@ -176,10 +176,12 @@ internal sealed class ScorecardService(
             rows = rows.Where(c => c.Status == status);
         }
 
+        var applied = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false); // R-3959
         var list = await (from c in rows
                           join i in db.Set<Interview>().AsNoTracking() on c.InterviewId equals i.Id
                           join a in db.Set<JobApplication>().AsNoTracking() on c.ApplicationId equals a.Id
                           join p in db.Set<JobPosting>().AsNoTracking() on a.PostingId equals p.Id
+                          where !applied.Contains(p.Id)
                           orderby i.StartsAt descending, c.Id
                           select new { c.Id, c.Status, c.SubmittedAt, c.Blind, i.Round, i.StartsAt, InterviewStatus = i.Status, PostingTitle = p.Title, InterviewId = i.Id }).Take(200).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
