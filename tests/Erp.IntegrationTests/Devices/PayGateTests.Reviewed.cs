@@ -71,10 +71,10 @@ public sealed partial class PayGateTests
             "POST /api/hrm/card-statement-lines/{id:guid}/ignore", "POST /api/hrm/card-statement-lines/{id:guid}/match", "POST /api/hrm/card-statement-lines/{id:guid}/unmatch",
             "POST /api/hrm/card-statements", "POST /api/hrm/card-statements/read-file", "POST /api/hrm/card-statements/{id:guid}/rematch",
         ],
-        ["Offers as a list, and the hiring step: names, dates and states. The amounts of an offer ask the gate."] =
+        ["Offers as a list, and the hiring step: names, dates and states, and the names of the pay items an offer may use. The amounts of an offer ask the gate."] =
         [
             "GET /api/hrm/recruitment/offers", "POST /api/hrm/recruitment/offers/{id:guid}/compensation", "GET /api/hrm/recruitment/offers/{id:guid}/hire",
-            "POST /api/hrm/recruitment/offers/{id:guid}/hire",
+            "POST /api/hrm/recruitment/offers/{id:guid}/hire", "GET /api/hrm/recruitment/applications/{id:guid}/pay-items",
         ],
         ["Posts and headcount in full-time equivalents and heads; the money of a plan asks the gate."] =
         [
@@ -111,6 +111,7 @@ public sealed partial class PayGateTests
             "PUT /api/hrm/recruitment/scorecard-templates/{id:guid}", "GET /api/hrm/recruitment/talent-pools", "POST /api/hrm/recruitment/talent-pools",
             "GET /api/hrm/recruitment/talent-pools/{id:guid}/members", "POST /api/hrm/recruitment/talent-pools/{id:guid}/members",
             "POST /api/hrm/recruitment/talent-pools/{id:guid}/members/{candidateId:guid}/remove", "GET /api/hrm/recruitment/talent-search",
+            "GET /api/hrm/recruitment/choices", "GET /api/hrm/recruitment/templates", "POST /api/hrm/recruitment/templates", "PUT /api/hrm/recruitment/templates/{id:guid}",
         ],
         ["Rules the company sets for time, leave, probation and the like, and what applies to whom; an amount in a rule is about nobody."] =
         [
