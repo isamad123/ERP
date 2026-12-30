@@ -27,8 +27,8 @@ when one person alone made a unit or rule version. No new address, no new permis
 - **R-3335 Growth.** Only versions made without a second person are limited: whoever approves a unit or a rule reads that it goes on taking people in (R-1995, R-2151). Within the number, newcomers are covered as before. The request is made by the system once per version, from the next possible day; neither the maker of the assignment nor anybody it covers decides it. Refused or lapsed, the
   others go on waiting, the list says how many, and saving the assignment asks again.
 
-- **R-3336 A trail lasts as long as its cover.** Every point and check-in is judged by what stood at its own time: the maker's assignments, the company's number and rules. Whatever ends somebody's cover (a further assignment, a lower number, a hire, a move) ends their running session at that time (`TrailCoverage.CloseAsync`;
-  consumer `hrm.trail_cover_ends` for hires and moves; the daily job looks a second time). A batch of a running session trusts its check-in and asks only what was written since.
+- **R-3336 A trail lasts as long as its cover.** Every point and check-in is judged by what stood at its own time: the maker's assignments, the company's number and rules. Whatever ends somebody's cover (a further assignment, a lower number, a hire, a move of a person or of a unit) ends their session at that time, also one checked out of before the change is worked on (`TrailCoverage.CloseAsync`;
+  consumer `hrm.trail_cover_ends` for hires and moves, of units too; the daily job looks a second time). A hire or a move that can touch no session reads nobody else. A batch of a running session trusts its check-in and asks only what was written since.
 - **R-3337 First people of older assignments** are those the unit or rule named on its first day, among the people known when it was made; the daily jobs write them down.
 - **R-3338 The list of a day** names whoever was covered at some time of it or recorded on it.
 - **R-3339 The pause of a shared screen** runs from the wrong numbers themselves, to the second.

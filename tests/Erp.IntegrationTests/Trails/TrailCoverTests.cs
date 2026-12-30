@@ -42,11 +42,23 @@ public sealed class TrailCoverTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True((int)moved.Status is 200 or 201, moved.Body);
     }
 
+    private async Task MoveUnitAsync(TrailRig r, Guid unit)
+    {
+        var moved = await _h.PostAsync(r.Location.Admin, $"/api/org/org-units/{unit}/move", new
+        {
+            hierarchyId = await _h.ScalarAsync<Guid>("select hierarchy_id from org.org_unit_links where unit_id = $1", Ct, unit), newParentId = r.Org.Place.OrgUnit, effectiveFrom = TrailRig.Iso(r.Org.Today), reason = "TEST reorganisation",
+        }, Ct);
+        Assert.True(moved.Status == HttpStatusCode.Created, moved.Body);
+    }
+
     private async Task<List<Guid>> CoveredAsync(TrailRig r, DateOnly day) =>
         [.. (await _h.GetAsync(r.Org.Hr, $"{TrailRig.Root}/people?companyId={r.Org.Company}&date={TrailRig.Iso(day)}", Ct)).Json.GetProperty("people").EnumerateArray().Select(p => p.GetProperty("employmentId").GetGuid())];
 
-    /// <summary>One person may assign two alone. HR assigned a unit of one person; the employee with the phone has joined it since, accepted the notice and is on shift at 08:00 of its first day.</summary>
-    private async Task<(TrailRig Rig, Guid Unit, Guid One)> JoinedAsync()
+    /// <summary>
+    /// One person may assign two alone. HR assigned a unit of one person with its sections; the employee with the phone has joined it since, or a section of it, accepted the notice and is on shift at
+    /// 08:00 of its first day.
+    /// </summary>
+    private async Task<(TrailRig Rig, Guid Unit, Guid One, Guid Joined)> JoinedAsync(bool section = false)
     {
         var r = await TrailRig.BareAsync(_h);
         await r.RulesAsync(TrailRig.Rules(r.Org.Company));
@@ -59,17 +71,18 @@ public sealed class TrailCoverTests(TenancyFixture fx) : IAsyncLifetime
         var (one, _) = await r.Org.HireAsync(place: (unit, r.Org.Place.Branch));
         var target = r.Named(day, null);
         target.Remove("employmentIds");
-        (target["targetKind"], target["orgUnitId"]) = ("unit", unit);
+        (target["targetKind"], target["orgUnitId"], target["includeSubUnits"]) = ("unit", unit, true);
         await r.AssignAsync(target);
         var kinds = await r.SettingAsync(r.Location.Admin, "hrm.employment_events.approval_kinds", Array.Empty<string>()); // a move is in force when HR enters it
         Assert.True(kinds.Status == HttpStatusCode.Accepted, kinds.Body);
         var changed = await r.ApproveAsync(await _h.UserAsync(Ct, null, "tenant_admin"), kinds.Json.GetProperty("requestId").GetGuid());
         Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
-        await MoveAsync(r, r.Location.Employment, unit);
+        var joined = section ? (await r.Org.SectionAsync(unit)).OrgUnit : unit;
+        await MoveAsync(r, r.Location.Employment, joined);
         await r.DispatchAsync(fx);
         r.Location.ClockTo(day.DayNumber - r.Location.FirstDay.DayNumber, "08:00");
         await r.DecideAsync("accepted");
-        return (r, unit, one);
+        return (r, unit, one, joined);
     }
 
     [Trait("Requirement", "FR-XM-32")]
@@ -77,10 +90,13 @@ public sealed class TrailCoverTests(TenancyFixture fx) : IAsyncLifetime
     [InlineData("assignment")]
     [InlineData("number")]
     [InlineData("hire")]
+    [InlineData("approved_number")]
     [InlineData("move")]
+    [InlineData("leaves")]
+    [InlineData("section")]
     public async Task CR_247_R_3336_a_trail_ends_when_its_cover_ends_and_every_point_is_judged_by_its_own_time(string cause)
     {
-        var (r, unit, one) = await JoinedAsync();
+        var (r, unit, one, joined) = await JoinedAsync(cause == "section");
         var day = r.Org.Today;
         DateTimeOffset Today(string hhmm) => LocationRig.At(day, hhmm);
         void ClockTo(string hhmm) => r.Location.ClockTo(day.DayNumber - r.Location.FirstDay.DayNumber, hhmm);
@@ -101,8 +117,23 @@ public sealed class TrailCoverTests(TenancyFixture fx) : IAsyncLifetime
             case "number":
                 await r.RulesAsync(TrailRig.Rules(r.Org.Company, approvalAbove: 1, basedOn: 1));
                 break;
+            case "approved_number": // the rules' other change needs a second person, so the lower number comes with their approval
+                var asked = await _h.PostAsync(r.Org.Hr, TrailRig.Root + "/policy", TrailRig.Rules(r.Org.Company, retentionDays: 400, approvalAbove: 1, basedOn: 1), Ct);
+                Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+                Assert.Equal("open - 1/1", await r.StateAsync(session));
+                var rules = await r.ApproveAsync(r.Second, asked.Json.GetProperty("requestId").GetGuid());
+                Assert.True(rules.Status == HttpStatusCode.OK, rules.Body);
+                break;
             case "hire":
                 await r.Org.HireAsync(place: (unit, r.Org.Place.Branch));
+                await r.DispatchAsync(fx);
+                break;
+            case "leaves": // the person themselves moves out of the unit
+                await MoveAsync(r, r.Location.Employment, r.Org.Place.OrgUnit);
+                await r.DispatchAsync(fx);
+                break;
+            case "section": // their section moves out of the unit
+                await MoveUnitAsync(r, joined);
                 await r.DispatchAsync(fx);
                 break;
             default:
@@ -112,6 +143,11 @@ public sealed class TrailCoverTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.Equal("assignment_ended 09:00 1/1", await r.StateAsync(session));
+        if (cause == "approved_number")
+        {
+            return; // positions kept for longer ask everybody again: nothing is recorded until the next notice, whoever is covered
+        }
+
         ClockTo("09:20");
         Assert.Equal((1, "outside_session=1"), TrailRig.Verdict(await r.SendAsync(session, [TrailRig.Point(Today("08:40"), LocationRig.North(300m)), TrailRig.Point(Today("09:10"), LocationRig.North(500m))])));
         var mine = await r.MineOnAsync(r.Location.PhoneToken);
@@ -128,14 +164,73 @@ public sealed class TrailCoverTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Trait("Requirement", "FR-XM-32")]
-    [Fact]
-    public async Task CR_247_R_3336_a_check_in_that_arrives_late_is_recorded_only_as_far_as_its_cover_went()
+    [Theory]
+    [InlineData("hire")]
+    [InlineData("leaves")]
+    [InlineData("section")]
+    public async Task CR_247_R_3336_a_trail_checked_out_of_before_the_change_is_known_ends_at_the_change(string cause)
     {
-        var (r, _, _) = await JoinedAsync();
+        var (r, unit, _, joined) = await JoinedAsync(cause == "section");
+        var day = r.Org.Today;
+        void ClockTo(string hhmm) => r.Location.ClockTo(day.DayNumber - r.Location.FirstDay.DayNumber, hhmm);
+        var session = await r.CheckInAsync();
+        ClockTo("08:20");
+        Assert.Equal((1, string.Empty), TrailRig.Verdict(await r.SendAsync(session, [TrailRig.Point(LocationRig.At(day, "08:10"), LocationRig.North(100m))])));
+        ClockTo("09:00");
+        await (cause switch
+        {
+            "hire" => r.Org.HireAsync(place: (unit, r.Org.Place.Branch)),
+            "leaves" => MoveAsync(r, r.Location.Employment, r.Org.Place.OrgUnit),
+            _ => MoveUnitAsync(r, joined),
+        });
+        ClockTo("09:20");
+        Assert.Equal((1, string.Empty), TrailRig.Verdict(await r.SendAsync(session, [TrailRig.Point(LocationRig.At(day, "09:10"), LocationRig.North(500m))]))); // the change is not known to the trails yet
+        Assert.Equal(HttpStatusCode.Created, (await r.Location.PunchAsync("out", LocationRig.North(10m))).Status);
+        Assert.Equal("check_out 09:20 2/2", await r.StateAsync(session));
+
+        ClockTo("09:30");
+        await r.DispatchAsync(fx);
+        Assert.Equal("assignment_ended 09:00 1/1", await r.StateAsync(session));
+        Assert.Equal((1, "outside_session=1"), TrailRig.Verdict(await r.SendAsync(session, [TrailRig.Point(LocationRig.At(day, "08:40"), LocationRig.North(300m)), TrailRig.Point(LocationRig.At(day, "09:05"), LocationRig.North(700m))])));
+        Assert.Contains(r.Location.Employment, await CoveredAsync(r, day));
+    }
+
+    [Trait("Requirement", "FR-XM-32")]
+    [Fact]
+    public async Task CR_247_R_3336_a_hire_or_a_move_elsewhere_ends_no_trail()
+    {
+        var (r, _, _, _) = await JoinedAsync();
+        var session = await r.CheckInAsync();
+        var elsewhere = await UnitAsync(_h, r);
+        await r.Org.HireAsync(place: (elsewhere, r.Org.Place.Branch));
+        await r.Org.HireAsync();
+        await MoveAsync(r, r.Location.ManagerEmployment, elsewhere);
+        await MoveUnitAsync(r, (await r.Org.SectionAsync(elsewhere)).OrgUnit);
+        await r.DispatchAsync(fx);
+        Assert.Equal("open - 0/0", await r.StateAsync(session));
+    }
+
+    [Trait("Requirement", "FR-XM-32")]
+    [Theory]
+    [InlineData("number")]
+    [InlineData("assignment")]
+    public async Task CR_247_R_3336_a_check_in_that_arrives_late_is_recorded_only_as_far_as_its_cover_went(string cause)
+    {
+        var (r, _, _, _) = await JoinedAsync();
         var day = r.Org.Today;
         void ClockTo(string hhmm) => r.Location.ClockTo(day.DayNumber - r.Location.FirstDay.DayNumber, hhmm);
         ClockTo("09:00");
-        await r.RulesAsync(TrailRig.Rules(r.Org.Company, approvalAbove: 1, basedOn: 1));
+        if (cause == "number")
+        {
+            await r.RulesAsync(TrailRig.Rules(r.Org.Company, approvalAbove: 1, basedOn: 1));
+        }
+        else
+        {
+            var held = await _h.PostAsync(r.Org.Hr, Assignments, r.Named(day.AddDays(5), null, r.Location.ManagerEmployment), Ct);
+            Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+            Assert.Equal(HttpStatusCode.OK, (await r.ApproveAsync(r.Second, held.Json.GetProperty("requestId").GetGuid())).Status);
+        }
+
         ClockTo("09:30");
         var punch = await r.Location.PunchAsync("in", LocationRig.North(10m), capturedAt: LocationRig.At(day, "08:05"), offline: true);
         Assert.True(punch.Status == HttpStatusCode.Created, punch.Body);
@@ -192,7 +287,7 @@ public sealed class TrailCoverTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task CR_247_R_3337_an_assignment_without_its_first_people_stored_keeps_those_it_named_then_and_has_them_written_down()
     {
-        var (r, _, one) = await JoinedAsync();
+        var (r, _, one, _) = await JoinedAsync();
         await using (var owner = await _h.OwnerAsync(null, Ct))
         {
             await AccessHarness.ExecAsync(owner, "alter table hrm.trail_assignment_members disable trigger user", Ct); // as an assignment of before R-3335 stands in the database
