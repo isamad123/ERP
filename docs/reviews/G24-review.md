@@ -4,7 +4,9 @@ Fresh review, class B, Opus, high effort. Reviewed head `597c1813ac4e40dec8d2548
 Measured against `docs/slices/G24-tax-tables-settlement.md`, lines B96, B97, B99, B100 and B101 of `docs/release/release-1-gaps.md`, the rulings R-3857 to R-3866, FR-XM-05, FR-XM-26, FR-XM-32. Numbers R-3910 to R-3919.
 **Run** means reproduced with throwaway tests on the real API, the real worker and PostgreSQL 16, or on the pure rules. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**Verdict (`597c1813`): DO NOT MERGE YET.** High 0, Medium 4, Low 1, and one entry with the coordinator. The heart of the part holds: the days are closed for the leaver only, nobody was paid twice or left out, and the limited sign-in opens nothing but the reviewed list. What has to change are two steps that say "done" or "asked" and lead nowhere, one case in which a leaver gets less than the company set, and a gap in the check of the tables.
+**The latest verdict is in the re-check at the end of this page: MERGE for `3f1d414876a25b9f69d4fe27db432feacbaa11db`.**
+
+**Verdict of the first round (`597c1813`): DO NOT MERGE YET.** High 0, Medium 4, Low 1, and one entry with the coordinator. The heart of the part holds: the days are closed for the leaver only, nobody was paid twice or left out, and the limited sign-in opens nothing but the reviewed list. What has to change are two steps that say "done" or "asked" and lead nowhere, one case in which a leaver gets less than the company set, and a gap in the check of the tables.
 
 ## Findings
 
@@ -55,3 +57,24 @@ Nine faults, against the tests of the settlement within the month, the leaver's 
 
 - Somebody hired again while the sign-in is limited keeps the limit until an administrator acts. The runbook says so; nothing tells HR at the hiring.
 - Every request now reads the account once more (R-3866, with #528).
+
+# Re-check of `3f1d414876a25b9f69d4fe27db432feacbaa11db`
+
+One pass over the repairs (`8a6330de`, `c902e79b`) and the hand-made parts of the last join. **Verdict: MERGE.** The four medium findings and the low one are closed. One new low finding for later.
+
+| No | State | How it was checked |
+|---|---|---|
+| R-3910 | Repaired | The approval now asks whether the days are closed, for everybody or for this person, under the lock of the month. Run: approved while the month of the others is open. "Open the attendance again" is refused while a correction waits or was approved, and works after a rejection. |
+| R-3911 | Repaired | Refused before anything is cancelled, with the reason; the page does not offer it. Run with the month locked: settlement and run stand as before. |
+| R-3912 | Repaired | One decision per account, the latest day of all exits. Run with three pairs of jobs over two nights: the sign-in stays until the right day, and ends where no exit gives a day still to come. |
+| R-3913 | Repaired | Lines of one key are compared whatever their currency; a second currency is refused on entry, in a correction (the same check) and in a pack. Run: the overlap beside a line without a currency is refused. |
+| R-3914 | Repaired | Each of the seven faults has a test that asks for the thing itself (read). The builder put the faults in again; that was not repeated. |
+| R-3915 | Repaired | Details with the coordinator. |
+
+## New, low, for a follow-up number
+
+**R-3916, run.** `AttendancePeriodLocks.ReopenRefusalAsync`. **An approved correction of a settled leaver keeps the month of the others from being opened again, for good.** A month is not opened while a correction of its days waits or was approved and not yet paid. The correction of somebody who has left is never paid by a run (the runbook says: by hand), so it stays "approved". Tried: leaver settled, a day corrected and approved, the regular run calculated, then the month to be opened again: refused with `errors.hrm.attendance.lock.adjustments_open`. R-3859 says that an error in the month of the others can still be corrected after somebody was settled. Nothing is paid wrongly, the answer names the reason, and single corrections remain possible. Repair: leave out corrections whose days a final settlement has closed for that person; those days stay closed anyway, so nothing can count twice. With a test.
+
+## Run on this head
+
+Solution build. `MidMonthSettlementTests` and `LeaverAccessTests` (9, the question to every address included), `TableCorrectionTests` and `StatutoryTablePackTests` (12): all passed; the only red line was the question for R-3916, put at the end of one test for this purpose and not in the repository. Not repeated: what the builder ran (unit, architecture, the other integration groups, year simulation, isolation, web, browser). No check of GitHub has run on this head: it needs one full run before the merge.
