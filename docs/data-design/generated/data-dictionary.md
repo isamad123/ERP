@@ -6334,7 +6334,7 @@ The PIN of a person at the shared check-in screen, chosen by the person: only a 
 | employment_id | uuid | no |  | fk hrm.employments |
 | pin_hash | text | yes |  | Argon2id over the employment and the PIN keyed with the customer's key; empty while the person has no PIN |
 | hash_algorithm | text | yes |  | label of the hash settings, as for passwords |
-| set_at | timestamp with time zone | yes |  | when the person chose the PIN |
+| set_at | timestamp with time zone | yes |  | when the person last chose a PIN; kept when a start code ends it, so the number alone is never enough again (R-3828) |
 | set_via | text | yes |  |  |
 | start_code_hash | bytea | yes |  | keyed hash of the one-time code HR handed out; empty once used |
 | start_code_until | timestamp with time zone | yes |  |  |
