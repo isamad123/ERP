@@ -71,7 +71,7 @@ export function JourneyAssignmentsPanel() {
               <tr key={a.id}>
                 <th scope="row" data-customer-data><bdi>{who(a)}</bdi></th><td className="erp-num">{f.count(a.peopleCount)}</td><td>{f.day(a.validFrom)}</td>
                 <td>{a.validTo ? f.day(parseDate(a.validTo).subtract({ days: 1 }).toString()) : t('loc.jny.open')}</td>
-                <td><StatusChip status={STATE[a.state]} label={t(`loc.jny.state.${a.state}`)} />{a.changeWaiting && <div className="erp-small">{t('loc.jny.waiting')}</div>}</td>
+                <td><StatusChip status={STATE[a.state]} label={t(`loc.jny.state.${a.state}`)} />{a.changeWaiting && <div className="erp-small">{t('loc.jny.waiting')}</div>}{!!a.waitingPeople && <div className="erp-small">{t('loc.jny.joined', { count: a.waitingPeople })}</div>}</td>
                 <td data-customer-data><bdi>{a.note ?? ''}</bdi></td>
                 <td>{a.current && <div className="erp-row erp-wrap">
                   <Button variant="quiet" isDisabled={!writable} onPress={() => setEditing(a)}>{t('loc.jny.change')}</Button>
@@ -145,6 +145,7 @@ function AssignmentDialog({ company, today, row, known, onClose }: { company: st
         {preview && (
           <Banner tone={preview.includesYou || preview.total === 0 ? 'warning' : 'info'} title={t('loc.jny.reaches', { count: preview.total })}>
             {preview.includesYou && <p>{t('loc.jny.includesYou')}</p>}
+            {(preview.inAll ?? 0) > preview.total && <p>{t('loc.jny.inAll', { count: preview.inAll ?? 0 })}</p>}
             {preview.needsSecondPerson && <p>{t('loc.jny.needsSecond')}</p>}
             <ul>{preview.people.slice(0, 20).map((p) => <li key={p.employmentId} data-customer-data><bdi>{p.employeeNo}{p.name ? ` · ${p.name}` : ''}</bdi></li>)}</ul>
           </Banner>

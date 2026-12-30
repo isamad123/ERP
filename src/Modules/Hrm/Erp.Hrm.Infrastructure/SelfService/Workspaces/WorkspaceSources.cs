@@ -137,6 +137,41 @@ internal sealed class AttendanceExceptionSource(WorkspaceReader r) : IWorkspaceS
     }
 }
 
+/// <summary>
+/// The location notice of a company that no longer says what is done with positions (X1, R-3333; FR-HRM-PRV-06): one item per company until somebody publishes a new one, for whoever may.
+/// </summary>
+internal sealed class LocationNoticeSource(WorkspaceReader r, Attendance.Location.LocationNoticeAges ages, Kernel.Contracts.Org.IOrgStructure org) : IWorkspaceSource
+{
+    public string Code => "location_notice";
+
+    public string Workspace => TeamNames.WorkspaceHr;
+
+    public async Task<WorkspaceSourceResult> ReadAsync(WorkspaceQuery query, CancellationToken ct)
+    {
+        if (!await r.HasAsync(Contracts.Attendance.LocationPermissions.NoticesManage, ct).ConfigureAwait(false))
+        {
+            return WorkspaceEmpty.For(Code);
+        }
+
+        var companies = await r.CoveredAsync(await r.Db.Set<LocationNotice>().AsNoTracking().Where(n => n.Status == "published").Select(n => n.CompanyId).Distinct().OrderBy(c => c).ToListAsync(ct).ConfigureAwait(false),
+            Contracts.Attendance.LocationPermissions.NoticesManage, ct).ConfigureAwait(false);
+        var codes = (await org.FindAsync(Kernel.Contracts.Org.OrgRecordKind.Company, companies, ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Code);
+        var local = await r.LocalDateAsync(companies, ct).ConfigureAwait(false);
+        var age = await r.AgeInDaysAsync(companies, ct).ConfigureAwait(false);
+        var items = new List<WorkspaceItem>();
+        foreach (var company in companies)
+        {
+            if (await ages.OfAsync(company, ct).ConfigureAwait(false) is { } old)
+            {
+                var since = local(company, old.Since);
+                items.Add(new WorkspaceItem(Code, Code, company.ToString(), null, codes.GetValueOrDefault(company), "role:hr", null, null, "due", "/time/location-notices", "open", since, null, age(company, since)));
+            }
+        }
+
+        return new WorkspaceSourceResult(Code, items.Count, items.Take(query.Take).ToList());
+    }
+}
+
 /// <summary>Papers that expire soon and requested papers past their due date; an entry the caller may not see by the type's field class is left out (the same rule as the vault).</summary>
 internal sealed class DocumentSource(WorkspaceReader r, VaultAccess access) : IWorkspaceSource
 {

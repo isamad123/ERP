@@ -32,6 +32,7 @@ internal sealed class TrailAssignmentConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.EndedBy).HasColumnName("ended_by").HasColumnType("uuid");
         builder.Property(e => e.WithdrawnAt).HasColumnName("withdrawn_at").HasColumnType("timestamptz");
         builder.Property(e => e.WithdrawnBy).HasColumnName("withdrawn_by").HasColumnType("uuid");
+        builder.Property(e => e.GrowthAskedAt).HasColumnName("growth_asked_at").HasColumnType("timestamptz");
         builder.Property(e => e.ValidFrom).HasColumnName("valid_from").HasColumnType("date");
         builder.Property(e => e.ValidTo).HasColumnName("valid_to").HasColumnType("date");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");

@@ -132,6 +132,7 @@ public static class LocationCaptureRules
     public const string RefusedAccuracy = "errors.hrm.location.accuracy_insufficient";
     public const string RefusedUnavailable = "errors.hrm.location.location_unavailable";
     public const string RefusedServicesDisabled = "errors.hrm.location.services_disabled";
+    public const string BrowserNotAllowed = "errors.hrm.location.browser_not_allowed";
     public const string RefusedUnrecognized = "errors.hrm.location.unrecognized_location";
 
     /// <summary>The band of a punch judged inside a boundary.</summary>
@@ -228,6 +229,23 @@ public static class LocationCaptureRules
 
         var kind = placeKind ?? (facts.ClockFlagged ? LocationExceptionKinds.ClockSkew : null);
         return kind is null ? Make(CaptureOutcome.Accepted) : Make(CaptureOutcome.Flagged, kind: kind);
+    }
+
+    /// <summary>
+    /// The decision on a check-in in the browser of somebody the policy covers (X1, R-3330; FR-HRM-ATT-35 to -39): a browser gives no position, so it is judged as a punch without one. Mode A refuses it
+    /// and names the phone app; B and D keep it as an exception; C, which takes a punch from any place, does not flag it. An event type the policy does not allow is refused in every mode.
+    /// </summary>
+    public static CaptureDecision DecideBrowser(AttendanceLocationPolicy policy, string direction, string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        var decision = Decide(policy, new CaptureFacts(direction, LocationStatuses.Unavailable, [], false, false, false, false, false, false, false, reason));
+        return decision.RefusalKey switch
+        {
+            EventTypeNotAllowed => decision,
+            RefusedUnavailable => decision with { RefusalKey = BrowserNotAllowed },
+            _ when policy.Mode == AttendanceLocationPolicy.ModeUnrestricted => new CaptureDecision(CaptureOutcome.Accepted, decision.Result, null, null, null, null, null, null, null, null),
+            _ => decision,
+        };
     }
 
     /// <summary>

@@ -3175,6 +3175,7 @@ export interface LocationPurpose
     note: string | null;
     reviewedBy: string | null;
     reviewedAt: string | null;
+    changedAt: string | null;
     status: 'to_review' | 'reviewed' | 'retired';
     createdAt: string;
     createdBy: string;

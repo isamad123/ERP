@@ -55,6 +55,11 @@
       "format": "date-time",
       "nullable": true
     },
+    "changedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

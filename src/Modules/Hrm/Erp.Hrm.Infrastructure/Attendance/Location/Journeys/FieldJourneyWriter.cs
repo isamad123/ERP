@@ -13,18 +13,18 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
 
 /// <summary>
 /// A checked assignment, ready to write or to hold for a second person (its JSON is the held payload: ids, dates, the rule and the note; no name). <paramref name="BasedOn"/> is the
-/// version it replaces, with the row version the maker saw.
+/// version it replaces, with the row version the maker saw. <paramref name="Maker"/> is set when the system asks for a second person because the assignment has grown (X1, R-3335): whoever made it.
 /// </summary>
 internal sealed record FieldJourneyPlan(
     Guid SeriesId, Guid CompanyId, Guid? BasedOn, long? BasedOnRowVersion, string TargetKind, IReadOnlyList<Guid> EmploymentIds, JsonElement? Rule, Guid? OrgUnitId, bool IncludeSubUnits,
-    DateOnly ValidFrom, DateOnly? ValidTo, string? Note);
+    DateOnly ValidFrom, DateOnly? ValidTo, string? Note, Guid? Maker = null);
 
 /// <summary>
 /// Checks and writes versions of field journey assignments on the context it is given: the caller's own, or the approval's transaction (slice S1.81a, R-1915 to R-1918).
 /// </summary>
-internal sealed class FieldJourneyWriter(HrmDbContext db, IOrgStructure org)
+internal sealed class FieldJourneyWriter(HrmDbContext db, IOrgStructure org, AttendanceSettingReader settings)
 {
-    private readonly FieldJourneyCoverage _coverage = new(db, org);
+    private readonly FieldJourneyCoverage _coverage = new(db, org, settings);
 
     /// <summary>The people a plan names on its first day; the refusal when it names nobody or names <paramref name="maker"/> (R-1917).</summary>
     public async Task<(IReadOnlyList<(Guid Id, Guid? User)> People, PeopleResult? Refusal)> CountAsync(FieldJourneyPlan plan, Guid maker, CancellationToken ct)
@@ -41,6 +41,32 @@ internal sealed class FieldJourneyWriter(HrmDbContext db, IOrgStructure org)
 
         return (people, people.Exists(p => p.User == maker) ? PeopleResult.Forbidden(FieldJourneyRules.Own) : null);
     }
+
+    /// <summary>Everybody <paramref name="maker"/> would have assigned with this plan (X1, R-3334): the people it names and those of the other assignments the same person made.</summary>
+    public async Task<int> InAllAsync(FieldJourneyPlan plan, IEnumerable<(Guid Id, Guid? User)> named, Guid maker, DateOnly today, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var all = await _coverage.AssignedByAsync(plan.CompanyId, maker, today, plan.SeriesId, ct).ConfigureAwait(false);
+        all.UnionWith(named.Select(p => p.Id));
+        return all.Count;
+    }
+
+    /// <summary>Who waits for a second person in a stored version today (X1, R-3335).</summary>
+    public async Task<int> WaitingAsync(FieldJourney row, DateOnly today, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (row.ApprovedBy is not null || row.TargetKind == FieldJourneyTargets.Employees || (await _coverage.ReadAsync([row], ct).ConfigureAwait(false)).FirstOrDefault() is not { } version)
+        {
+            return 0;
+        }
+
+        var day = row.ValidFrom > today ? row.ValidFrom : today;
+        return (await _coverage.WaitingAsync(row.CompanyId, version, await _coverage.NamedAsync(row.CompanyId, version, day, ct).ConfigureAwait(false), today, ct).ConfigureAwait(false)).Count;
+    }
+
+    /// <summary>One assignment of a company is counted and written at a time, so two sent together are not both counted without the other (X1, R-3334).</summary>
+    public Task<int> OneAtATimeAsync(Guid company, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.field_journeys:" + company.ToString("D")}, 0))", ct);
 
     /// <summary>The target's own problems: an employee, unit or id in the rule that is not the company's.</summary>
     public async Task<Dictionary<string, string[]>> TargetAsync(FieldJourneyPlan plan, CancellationToken ct)
@@ -138,7 +164,7 @@ internal sealed class FieldJourneyWriter(HrmDbContext db, IOrgStructure org)
     }
 
     /// <summary>Writes the plan as the next version of its series (the first of a new one); the caller holds the transaction and has made every check.</summary>
-    public async Task<FieldJourney> AddAsync(FieldJourneyPlan plan, IReadOnlyCollection<FieldJourney> series, int people, Guid maker, Guid? approver, DateTimeOffset now, CancellationToken ct)
+    public async Task<FieldJourney> AddAsync(FieldJourneyPlan plan, IReadOnlyCollection<FieldJourney> series, IReadOnlyCollection<(Guid Id, Guid? User)> people, Guid maker, Guid? approver, DateTimeOffset now, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(series);
@@ -153,7 +179,7 @@ internal sealed class FieldJourneyWriter(HrmDbContext db, IOrgStructure org)
             Rule = plan.Rule is { } json ? JsonDocument.Parse(json.GetRawText()) : null,
             OrgUnitId = plan.OrgUnitId,
             IncludeSubUnits = plan.IncludeSubUnits,
-            PeopleCount = people,
+            PeopleCount = people.Count,
             Note = plan.Note,
             ApprovedBy = approver,
             ApprovedAt = approver is null ? null : now,
@@ -166,7 +192,9 @@ internal sealed class FieldJourneyWriter(HrmDbContext db, IOrgStructure org)
         };
         db.Add(row);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        db.AddRange(plan.EmploymentIds.Select(e => new FieldJourneyMember { Id = Guid.CreateVersion7(now), CompanyId = plan.CompanyId, JourneyId = row.Id, EmploymentId = e, CreatedAt = now, CreatedBy = maker }));
+        // X1 (R-3335): a rule or a unit made without a second person keeps who it named, so it can tell them from those who join later.
+        var kept = plan.TargetKind == FieldJourneyTargets.Employees ? plan.EmploymentIds : approver is null ? [.. people.Select(p => p.Id)] : [];
+        db.AddRange(kept.Select(e => new FieldJourneyMember { Id = Guid.CreateVersion7(now), CompanyId = plan.CompanyId, JourneyId = row.Id, EmploymentId = e, CreatedAt = now, CreatedBy = maker }));
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return row;
     }

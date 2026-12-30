@@ -16,6 +16,7 @@ using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Location;
@@ -65,6 +66,61 @@ internal static class LocationExceptionReview
         }
 
         return values;
+    }
+}
+
+/// <summary>
+/// Writes the exception of a stored punch and starts its review by the policy's route, in the transaction of the punch: for a punch of the phone app (S1.64b) and for a check-in in the browser that
+/// the rules keep as an exception (X1, R-3330).
+/// </summary>
+internal static class LocationExceptionRaiser
+{
+    public static async Task<AttendanceException> RaiseAsync(HrmDbContext db, IWorkflowService workflow, IApproverDirectory approvers, EmploymentApplier applier, Employment e, Guid eventId, DateOnly eventDate,
+        CaptureDecision d, string? reason, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        var row = new AttendanceException
+        {
+            Id = Guid.CreateVersion7(now),
+            CompanyId = e.CompanyId,
+            EmploymentId = e.Id,
+            WorkDate = eventDate,
+            Kind = d.ExceptionKind!,
+            Status = "open",
+            EventId = eventId,
+            EventDate = eventDate,
+            Severity = d.Severity,
+            Route = d.Route,
+            DistanceM = d.DistanceM,
+            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+            CreatedAt = now,
+            CreatedBy = actor,
+            UpdatedAt = now,
+            UpdatedBy = actor,
+        };
+        db.Add(row);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        if (d.Route is { } route)
+        {
+            var values = LocationExceptionReview.Values(row, e, route, await LocationExceptionReview.ReviewerAsync(approvers, e.Id, route, eventDate, ct).ConfigureAwait(false));
+            var started = await workflow.StartAsync(new WorkflowStartRequest(LocationNames.ExceptionDocumentType, row.Id, e.CompanyId, e.UserRef is { } subject ? [subject] : [], values),
+                db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+            row.WorkflowInstanceId = started.InstanceId;
+            row.RowVersion++;
+        }
+
+        applier.RaiseFor(LocationNames.ExceptionRaised, LocationNames.AggregateType, row.Id, now, actor, new Dictionary<string, object?>
+        {
+            ["exception_id"] = row.Id,
+            ["employment_id"] = e.Id,
+            ["company_id"] = e.CompanyId,
+            ["user_id"] = e.UserRef,
+            ["work_date"] = eventDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["kind"] = row.Kind,
+            ["review"] = row.Route is not null,
+            ["link"] = "/time/punch",
+        });
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return row;
     }
 }
 

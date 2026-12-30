@@ -56,6 +56,15 @@ public static class HrmSettingKeys
     /// <summary>Network ranges (for example 203.0.113.0/24) from which web and QR punches are accepted; empty means anywhere.</summary>
     public const string HrmAttAllowedNetworks = "hrm.att.allowed_networks";
 
+    /// <summary>On: employees may check in and out on the page My attendance. Off: only with the phone app, a gate's QR code, a shared screen or a device.</summary>
+    public const string HrmAttWebPunchEnabled = "hrm.att.web_punch_enabled";
+
+    /// <summary>After this many unknown badge or PIN numbers a shared screen takes no number for a while.</summary>
+    public const string HrmAttKioskWrongLimit = "hrm.att.kiosk_wrong_limit";
+
+    /// <summary>Wrong numbers are counted over this many minutes, and the screen stops for as long.</summary>
+    public const string HrmAttKioskPauseMinutes = "hrm.att.kiosk_pause_minutes";
+
     /// <summary>How many days before a pay period's cut-off the payroll officers are reminded.</summary>
     public const string HrmPayCutoffReminderDays = "hrm.pay.cutoff_reminder_days";
 
@@ -266,7 +275,7 @@ public static class HrmSettingKeys
     /// <summary>The day the legal review was confirmed, as year-month-day, for example 2026-12-24.</summary>
     public const string HrmTrailLegalReviewOn = "hrm.trail.legal_review_on";
 
-    /// <summary>An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
+    /// <summary>An assignment of field journeys with which one person would have assigned more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
     public const string HrmAttJourneyApprovalAbove = "hrm.att.journey_approval_above";
 
     /// <summary>On: employees enter each week how many hours they worked on which project, and their line manager approves the week. Off: the page does not exist and nothing can be entered.</summary>

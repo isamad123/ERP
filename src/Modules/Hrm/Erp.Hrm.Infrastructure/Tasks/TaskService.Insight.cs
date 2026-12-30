@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
@@ -285,11 +286,17 @@ internal sealed partial class TaskService : ITaskInsight
         }).ToList();
         if (points.Count > 0)
         {
-            await accessLog.RecordAsync("hrm.location_evidence", null, ["position"], "view", points.Count, ct).ConfigureAwait(false);
+            // X1 (R-3332): with what the view covered, as every look at other people's positions.
+            var days = points.Select(p => p.EventDate).ToList();
+            await accessLog.RecordAsync("hrm.location_evidence", null, ["position"], "view", points.Count, null,
+                TaskViewScope(query, days.Min(), days.Max()), ct).ConfigureAwait(false);
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new { mode = "points", total = points.Count, points });
     }
+
+    private static string TaskViewScope(TaskMapQuery query, DateOnly first, DateOnly last) =>
+        string.Create(CultureInfo.InvariantCulture, $"from={query.From ?? first:yyyy-MM-dd};to={query.To ?? last:yyyy-MM-dd}{(query.OrgUnitId is { } u ? $";unit={u:D}" : string.Empty)};precision=exact;view=task_map");
 
     // ------------------------------------------------------------------ my own points of one task (S1.70b item 10; MOB-92, ATT-79 pattern)
 

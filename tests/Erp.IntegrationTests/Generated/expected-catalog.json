@@ -163,7 +163,8 @@
       "foreign_keys": [],
       "indexes": [
         "ix_access_log_actor_user_id_occurred_at",
-        "ix_access_log_entity_type_entity_id"
+        "ix_access_log_entity_type_entity_id",
+        "ix_access_log_entity_type_occurred_at"
       ],
       "triggers": [
         "tg_access_log_append_only",
@@ -34553,6 +34554,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "growth_asked_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -47297,6 +47308,16 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "changed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []
@@ -75963,6 +75984,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "growth_asked_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -82226,7 +82257,8 @@
             "new_admin",
             "bulk_export",
             "permission_change",
-            "licence_change"
+            "licence_change",
+            "evidence_access"
           ]
         },
         {

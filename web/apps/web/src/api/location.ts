@@ -52,6 +52,9 @@ export interface PurposeWrite {
 export interface NoticeText { id?: string; language: string; title: string; body: string }
 export interface NoticeVersion { versionNo: number; status: 'draft' | 'published' | 'superseded'; publishedAt: string | null; acknowledgements: number; texts: NoticeText[] }
 
+/** The notice in force no longer says what is done with positions (X1): since when, and what changed. */
+export interface NoticeAge { since: string; purposeChanged: boolean; retentionChanged: boolean }
+
 export interface OwnException { id: string; kind: string; status: string; severity: string | null; review: string | null; decidedAt: string | null }
 export interface OwnLocation {
   eventId: string; workDate: string; capturedAt: string; receivedAt: string; syncedLater: boolean; direction: string | null; duplicate: boolean; result: string | null;
@@ -103,7 +106,7 @@ export const locationApi = {
   dpia: async (companyId: string, language: 'en' | 'ur') => {
     await download(await send('GET', `${BASE}/location-purposes/dpia${query({ companyId, language })}`), `location-dpia-${language}.pdf`);
   },
-  notices: (companyId: string, signal?: AbortSignal) => requestJson<{ companyId: string; versions: NoticeVersion[] }>('GET', `${BASE}/location-notices${query({ companyId })}`, { signal }),
+  notices: (companyId: string, signal?: AbortSignal) => requestJson<{ companyId: string; outdated?: NoticeAge | null; versions: NoticeVersion[] }>('GET', `${BASE}/location-notices${query({ companyId })}`, { signal }),
   draftNotice: (companyId: string, texts: NoticeText[]) => requestJson<{ versionNo: number }>('POST', `${BASE}/location-notices`, { body: { companyId, texts } }),
   publishNotice: (companyId: string, versionNo: number) => requestJson<{ versionNo: number }>('POST', `${BASE}/location-notices/publish`, { body: { companyId, versionNo } }),
   myLocations: (from: string | undefined, to: string | undefined, signal?: AbortSignal) =>
