@@ -18,7 +18,7 @@ namespace Erp.Hrm.Infrastructure.Separations;
 /// time zone) the employment is separated: a separation event dated the day after the last working day is put into force (status <c>separated</c>, the separation date the last working
 /// day, <c>hrm.employee_separated</c> raised once), the separation is completed (never reopened afterwards) and HR is told. When the company's setting
 /// <c>hrm.user_link.disable_on_separation</c> is on, the linked user is disabled only after their open approval tasks are handed over: while any remain HR gets a high-priority notice instead
-/// and the job tries again every day. A user that holds another current employment (a concurrent job, S1.73a) is never disabled here (review S1.73a H2). Checklist reminders continue until the offboarding checklist is done. Each separation is its own transaction with the job checkpoint; the change log names the job actor.
+/// and the job tries again every day. Where the company lets leavers sign in for some days, the user is limited instead of disabled (gap part G24, R-3863). A user that holds another current employment (a concurrent job, S1.73a) is never disabled here (review S1.73a H2). Checklist reminders continue until the offboarding checklist is done. Each separation is its own transaction with the job checkpoint; the change log names the job actor.
 /// </summary>
 internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
 {
@@ -31,7 +31,7 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
     {
         ArgumentNullException.ThrowIfNull(job);
         var context = new DocumentJobContext(job, clock);
-        var disabling = job.Services.GetRequiredService<IUserDisabling>();
+        var accounts = (Disabling: job.Services.GetRequiredService<IUserDisabling>(), Leavers: job.Services.GetRequiredService<ILeaverAccess>());
         var (completed, disabled, waiting, refusedCount, kept) = (0, 0, 0, 0, 0);
 
         // Pass 1: accepted separations whose last working day is over, a company's own date deciding.
@@ -41,7 +41,7 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
         {
             var read = 0;
             var start = after;
-            var toDisable = new List<(Guid Separation, Guid User)>();
+            var toDisable = new List<Leaving>();
             await job.CommitChunkAsync(async (connection, transaction, ct) =>
             {
                 toDisable.Clear();
@@ -105,12 +105,12 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                         }
                         else
                         {
-                            toDisable.Add((separation.Id, user));
+                            toDisable.Add(new Leaving(separation.Id, user, separation.CompanyId, separation.LastWorkingDay.Value));
                         }
                     }
                 }
             }, null, null, cancellationToken).ConfigureAwait(false);
-            disabled += await DisableAsync(job, context, disabling, toDisable, cancellationToken).ConfigureAwait(false);
+            disabled += await DisableAsync(job, context, accounts, toDisable, cancellationToken).ConfigureAwait(false);
             if (read < Chunk)
             {
                 break;
@@ -119,12 +119,12 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
 
         // Pass 2: completed separations whose user is still to be disabled (their open tasks were handed over since).
         var since = context.Now.AddDays(-RetryDays);
-        var retry = new List<(Guid Separation, Guid User)>();
+        var retry = new List<Leaving>();
         var (reader, readerApplier) = context.OpenReader();
         await using (reader)
         {
             var approvals = job.Services.GetRequiredService<IWorkflowQueries>();
-            var rows = await reader.Set<Separation>().AsNoTracking().Where(s => s.Status == SeparationStatuses.Completed && s.UserDisabledAt == null && s.CompletedAt >= since)
+            var rows = await reader.Set<Separation>().AsNoTracking().Where(s => s.Status == SeparationStatuses.Completed && s.UserDisabledAt == null && s.AccessLimitedAt == null && s.CompletedAt >= since)
                 .OrderBy(s => s.Id).Take(2000).ToListAsync(cancellationToken).ConfigureAwait(false);
             foreach (var s in rows)
             {
@@ -134,13 +134,13 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                     && !await OtherCurrentAsync(reader, u, s.EmploymentId, cancellationToken).ConfigureAwait(false)
                     && (await approvals.OpenApprovalsOfAsync(u, null, cancellationToken).ConfigureAwait(false)).TasksToDecide.Count == 0)
                 {
-                    retry.Add((s.Id, u));
+                    retry.Add(new Leaving(s.Id, u, s.CompanyId, s.LastWorkingDay ?? DateOnly.MinValue));
                 }
             }
         }
 
-        disabled += await DisableAsync(job, context, disabling, retry, cancellationToken).ConfigureAwait(false);
-        await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{completed} separations completed, {disabled} users disabled, {waiting} waiting for open tasks to be handed over, {kept} kept for another current employment, {refusedCount} refused by the timeline."), cancellationToken).ConfigureAwait(false);
+        disabled += await DisableAsync(job, context, accounts, retry, cancellationToken).ConfigureAwait(false);
+        await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{completed} separations completed, {disabled} users disabled or limited to their own settlement, payslips and certificates, {waiting} waiting for open tasks to be handed over, {kept} kept for another current employment, {refusedCount} refused by the timeline."), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Whether the user is linked to another employment that is still current (any company of the customer); such a user is never disabled by this separation.</summary>
@@ -156,14 +156,23 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
             ["open_tasks"] = open.ToString(CultureInfo.InvariantCulture),
         }));
 
-    /// <summary>Disables each user (the kernel keeps the last tenant administrator) and records the time on the separation; a user already disabled counts as done.</summary>
-    private static async Task<int> DisableAsync(IJobExecution job, DocumentJobContext context, IUserDisabling disabling, IReadOnlyList<(Guid Separation, Guid User)> users, CancellationToken ct)
+    private sealed record Leaving(Guid Separation, Guid User, Guid Company, DateOnly LastWorkingDay);
+
+    /// <summary>
+    /// Ends the sign-in of each user (the kernel keeps the last tenant administrator) and records the time on the separation; a user already disabled counts as done. Where the company gives leavers a number
+    /// of days (<c>hrm.sep.leaver_access_days</c>; gap part G24, R-3863), the sign-in is limited to their own settlement, payslips and tax certificates until then, and disabled when these days are over
+    /// already; the daily job of the accounts disables it after the last of them.
+    /// </summary>
+    private static async Task<int> DisableAsync(IJobExecution job, DocumentJobContext context, (IUserDisabling Disabling, ILeaverAccess Leavers) accounts, IReadOnlyList<Leaving> users, CancellationToken ct)
     {
         var done = 0;
-        foreach (var (separationId, user) in users)
+        foreach (var (separationId, user, company, last) in users)
         {
-            var outcome = await disabling.DisableAsync(user, "separation", ct).ConfigureAwait(false);
-            if (outcome is UserDisableOutcome.NotAllowed)
+            var setting = await context.SettingAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmSepLeaverAccessDays, company, ct).ConfigureAwait(false);
+            var days = setting.ValueKind == System.Text.Json.JsonValueKind.Number && setting.TryGetInt32(out var n) ? n : 0;
+            var limited = days > 0 ? await accounts.Leavers.LimitAsync(user, last.AddDays(days), "separation", ct).ConfigureAwait(false) : LeaverAccessOutcome.NotOpen;
+            if (limited == LeaverAccessOutcome.NotAllowed
+                || (limited == LeaverAccessOutcome.NotOpen && await accounts.Disabling.DisableAsync(user, "separation", ct).ConfigureAwait(false) is UserDisableOutcome.NotAllowed))
             {
                 await job.LogAsync("warning", $"The user of separation {separationId} could not be disabled.", ct).ConfigureAwait(false);
                 continue;
@@ -175,7 +184,15 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                 await using var __ = db;
                 await db.Database.UseTransactionAsync(transaction, c).ConfigureAwait(false);
                 var row = await db.Set<Separation>().FirstAsync(s => s.Id == separationId, c).ConfigureAwait(false);
-                row.UserDisabledAt = context.Now;
+                if (limited is LeaverAccessOutcome.Limited or LeaverAccessOutcome.AlreadyLimited)
+                {
+                    row.AccessLimitedAt = context.Now;
+                }
+                else
+                {
+                    row.UserDisabledAt = context.Now;
+                }
+
                 EmploymentApplier.Bump(row, context.Now, context.Actor);
                 await db.SaveChangesAsync(c).ConfigureAwait(false);
             }, null, null, ct).ConfigureAwait(false);

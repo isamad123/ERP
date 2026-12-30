@@ -20,9 +20,12 @@
     - [employee_ref, uuid, opt, links to hrm.employments.id; no FK (module boundary)]
     - [is_system, bool, req, reserved job and system users]
     - [access_valid_to, date, opt, automatic disable date]
+    - [access_limit, "enum(leaver)", opt, "G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one"]
+  added_in: {S1.124: [access_limit]}
   unique: [[lower(username)], [lower(email)]]
   # CR-012 (S1.05): status changes only through the user status service (transitions, user limit, session revocation).
-  api_read_only: [status, is_system, last_login_at]
+  # G24 (R-3861): the limit of a leaver is set and ended by the kernel only.
+  api_read_only: [status, is_system, last_login_at, access_limit]
   # S1.11b2 review finding 2 (CR-062): the address receives reset links and e-mail codes, so after create it changes only
   # through the guarded e-mail change (POST /api/iam/users/{id}/email, permission iam.users.change_email).
   api_create_only: [email]

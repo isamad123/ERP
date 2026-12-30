@@ -1884,6 +1884,8 @@
   "fields.hrm.pay_results.updated_at": "Updated at",
   "fields.hrm.pay_results.updated_by": "Updated by",
   "fields.hrm.pay_results.worked_days": "Worked days",
+  "fields.hrm.pay_run_employees.attendance_closed_at": "Attendance closed at",
+  "fields.hrm.pay_run_employees.attendance_closed_through": "Attendance closed through",
   "fields.hrm.pay_run_employees.company_id": "Company",
   "fields.hrm.pay_run_employees.created_at": "Created at",
   "fields.hrm.pay_run_employees.created_by": "Created by",

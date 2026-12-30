@@ -221,7 +221,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         }
 
         var people = await ReadAsync(c, tx, $"""
-            select id, language from iam.users u where id = any($1) and status = 'active' and not is_deleted and not is_system and {Identity.AccountEnd.OpenSql("u", "$2")}
+            select id, language from iam.users u where id = any($1) and status = 'active' and not is_deleted and not is_system and {(spec.Leavers ? Identity.AccountEnd.DaySql("u", "$2") : Identity.AccountEnd.OpenSql("u", "$2"))}
             """, r => (Id: r.GetGuid(0), Language: r.GetString(1)), ct, wanted.Keys.ToArray(), await Identity.AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false);
         return [.. people.OrderBy(p => p.Id).Select(p => new Recipient(p.Id, p.Language, wanted[p.Id].InApp, wanted[p.Id].Email, wanted[p.Id].Mandatory, wanted[p.Id].Push))];
     }

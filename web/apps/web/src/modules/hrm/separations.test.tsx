@@ -15,6 +15,7 @@ import ResignScreen from './resign';
 import SeparationsScreen from './separations';
 import AlumniScreen from './alumni';
 import REVIEWS from '../../../../../../tests/WebAnswers/probation-reviews.json';
+import SIGN_IN from '../../../../../../tests/WebAnswers/leaver-sign-in.json';
 import ProbationsScreen from './probations';
 import ProbationApprovalCard from './probations-approval-card';
 import { checkProposal, checkRecord, groupItems, itemTitle, probationQuery, canAskReverse, pagesOf } from './separations-model';
@@ -584,5 +585,41 @@ describe('the texts', () => {
       expect(/[؀-ۿ]/.test(other), key).toBe(true);
       expect(holes(other), key).toBe(holes(text));
     }
+  });
+});
+
+describe('G24 B100 the sign-in of a person who left, with the real answer of the server', () => {
+  const page = <Routes><Route path="/people/separations/*" element={<SeparationsScreen />} /></Routes>;
+  const path = `/people/separations/${SIGN_IN.separation.id}`;
+  const answer = (signIn: unknown = SIGN_IN.leaverSignIn) => serve((method, url) => {
+    if (method === 'POST') return json({ until: null, open: false, mayEnd: false });
+    if (url.includes('/api/hrm/separation-catalogue')) return json({ kinds: [], exitReasons: [] });
+    return json({ ...SIGN_IN, leaverSignIn: signIn });
+  });
+
+  it('FR-HRM-EMP-17 HR sees the last day and ends it at once, after being asked once more', async () => {
+    answer();
+    show(page, shell(['hrm.separations.read', 'hrm.separations.record']), path);
+    const part = within(await screen.findByRole('region', { name: 'Sign-in after leaving' }));
+    expect(part.getByText(/tax certificates only\. Last day: .*\d{4}/)).toBeTruthy();
+    await userEvent.click(part.getByRole('button', { name: 'End the sign-in now' }));
+    expect(sent.some((c) => c.method === 'POST')).toBe(false);
+    const dialog = within(await screen.findByRole('dialog'));
+    answer({ until: null, open: false, mayEnd: false });
+    await userEvent.dblClick(dialog.getByRole('button', { name: 'End the sign-in now' }));
+    expect(sent.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([expect.stringMatching(/\/end-sign-in$/)]);
+    expect(await part.findByText('Their sign-in is closed.')).toBeTruthy();
+  });
+
+  it('offers no end to a reader and says nothing where the company gives no days', async () => {
+    answer({ ...SIGN_IN.leaverSignIn, mayEnd: false });
+    show(page, shell(['hrm.separations.read']), path);
+    await screen.findByRole('region', { name: 'Sign-in after leaving' });
+    expect(screen.queryByRole('button', { name: 'End the sign-in now' })).toBeNull();
+    cleanup();
+    answer(null);
+    show(page, shell(['hrm.separations.read']), path);
+    await screen.findByText('Offboarding checklist tasks');
+    expect(screen.queryByRole('region', { name: 'Sign-in after leaving' })).toBeNull();
   });
 });

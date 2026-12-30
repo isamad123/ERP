@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Views;
 using Microsoft.AspNetCore.Builder;
@@ -39,7 +40,7 @@ public static class ViewEndpoints
         // Labels apply on every screen, also the locked page and the licence page.
         Self(app.MapGet("/api/kernel/labels", ([FromQuery] Guid? companyId, ILabelOverrideService s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, async () => Results.Ok(await s.OverridesAsync(companyId, ct).ConfigureAwait(false)), ct)).WithTags("kernel.labels"))
-            .WithMetadata(new AllowedWhenLockedMetadata());
+            .WithMetadata(new AllowedWhenLockedMetadata()).OpenToLeavers();
         return app;
     }
 

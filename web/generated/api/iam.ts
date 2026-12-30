@@ -323,6 +323,7 @@ export interface User
     employeeRef: string | null;
     isSystem: boolean;
     accessValidTo: string | null;
+    accessLimit: 'leaver' | null;
     status: 'invited' | 'active' | 'locked' | 'disabled' | 'archived';
     isDeleted: boolean;
     deletedAt: string | null;

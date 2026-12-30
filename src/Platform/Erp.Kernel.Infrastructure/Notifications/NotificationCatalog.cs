@@ -46,7 +46,8 @@ public sealed record NotificationEventSpec(
     IReadOnlyDictionary<string, NotificationTextSpec> Texts,
     bool Direct = false,
     bool Push = false,
-    bool Webhook = false)
+    bool Webhook = false,
+    bool Leavers = false)
 {
     /// <summary>
     /// A direct entry (the identity e-mails of slice S1.11b2) comes from no outbox event: the identity services queue its
@@ -186,7 +187,8 @@ public sealed partial class NotificationCatalog
                 texts,
                 e.TryGetProperty("direct", out var direct) && direct.GetBoolean(),
                 e.TryGetProperty("push", out var push) && push.GetBoolean(), // S1.61b: the people the event names are also told by push
-                e.TryGetProperty("webhook", out var webhook) && webhook.GetBoolean())); // S1.74b: customers may subscribe a webhook endpoint to it
+                e.TryGetProperty("webhook", out var webhook) && webhook.GetBoolean(), // S1.74b: customers may subscribe a webhook endpoint to it
+                e.TryGetProperty("leavers", out var leavers) && leavers.GetBoolean())); // G24 (R-3861): also sent to a person who left and has the limited sign-in
         }
 
         return specs;

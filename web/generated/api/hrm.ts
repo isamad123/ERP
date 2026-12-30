@@ -3746,6 +3746,8 @@ export interface PayRunEmployee
     snapshotHash: string;
     validationFlags: string[];
     holdId: string | null;
+    attendanceClosedThrough: string | null;
+    attendanceClosedAt: string | null;
     status: 'included' | 'excluded' | 'held' | 'calculated' | 'error';
     createdAt: string;
     createdBy: string;

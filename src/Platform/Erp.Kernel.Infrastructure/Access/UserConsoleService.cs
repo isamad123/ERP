@@ -40,7 +40,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
                              join iam.roles r on r.id = x.role_id), '[]'::jsonb) as roles,
                    coalesce((select array_agg(distinct a.company_id) filter (where a.company_id is not null) from active_roles a where a.user_id = u.id), array[]::uuid[]) as companies,
                    exists (select 1 from active_roles a where a.user_id = u.id and a.company_id is null) as all_companies,
-                   not {AccountEnd.OpenSql("u", "$9")} as access_ended
+                   not {AccountEnd.DaySql("u", "$9")} as access_ended
             from iam.users u
             where not u.is_deleted and not u.is_system
               and ($2::text is null or meta.search_fold(u.username) ilike meta.search_fold($2) or meta.search_fold(u.email) ilike meta.search_fold($2) or meta.search_fold(u.display_name) ilike meta.search_fold($2))
@@ -203,7 +203,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
             }
         }
 
-        var ended = await IdentityDb.ScalarAsync<bool>(c, null, "select not " + AccountEnd.OpenSql("u", "$2") + " from iam.users u where u.id = $1", cancellationToken, userId, await AccountEnd.TodayAsync(c, null, now, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+        var ended = await IdentityDb.ScalarAsync<bool>(c, null, "select not " + AccountEnd.DaySql("u", "$2") + " from iam.users u where u.id = $1", cancellationToken, userId, await AccountEnd.TodayAsync(c, null, now, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
         return new UserAccessView(userId, roles, groups, scopes, delegations, factors, devices) { AccessEnded = ended };
     }
 

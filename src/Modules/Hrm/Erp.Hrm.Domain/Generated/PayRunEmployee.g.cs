@@ -48,6 +48,12 @@ public sealed partial class PayRunEmployee : global::Erp.BuildingBlocks.Domain.E
     /// <summary>hold_id: fk hrm.salary_holds</summary>
     public global::System.Guid? HoldId { get; set; }
 
+    /// <summary>attendance_closed_through: G24 (R-3859): a final-settlement run closed this person's attendance and leave from period_start up to and with this day (the last working day); set with the calculation, only ever later, and ends with the cancellation of the run (FR-XM-26)</summary>
+    public global::System.DateOnly? AttendanceClosedThrough { get; set; }
+
+    /// <summary>attendance_closed_at: G24 (R-3859): when it was closed (the first time)</summary>
+    public global::System.DateTimeOffset? AttendanceClosedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

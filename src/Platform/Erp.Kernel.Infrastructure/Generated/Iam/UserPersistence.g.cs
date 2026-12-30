@@ -27,6 +27,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<global::Erp.K
         builder.Property(e => e.EmployeeRef).HasColumnName("employee_ref").HasColumnType("uuid");
         builder.Property(e => e.IsSystem).HasColumnName("is_system").HasColumnType("boolean");
         builder.Property(e => e.AccessValidTo).HasColumnName("access_valid_to").HasColumnType("date");
+        builder.Property(e => e.AccessLimit).HasColumnName("access_limit").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasColumnType("boolean");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");

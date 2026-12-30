@@ -61,6 +61,8 @@
   "errors.hrm.settlement.rule_invalid": "The final settlement policy cannot be read.",
   "errors.hrm.settlement.run_frozen": "A final settlement of this run waits for approval or is approved: withdraw or cancel it before the leaver is calculated again.",
   "errors.hrm.settlement.run_locked": "The settlement's run is locked or paid: a correction is an adjustment run.",
+  "errors.hrm.settlement.open_needs_checker": "Closed attendance is opened by somebody who may approve settlements and did not work on this one.",
+  "errors.hrm.settlement.run_not_cancellable": "The payroll run of this settlement is being calculated, waits for its own approval, is finished or pays somebody else too. So it cannot be cancelled from here.",
   "errors.hrm.settlement.run_not_calculated": "Calculate the settlement's run first.",
   "errors.hrm.settlement.early_salary_changed": "What the leaver was paid early and has not balanced no longer agrees with the settlement. Prepare the settlement again.",
   "errors.hrm.settlement.run_reopen": "A final settlement run is never reopened: a correction is an adjustment run.",

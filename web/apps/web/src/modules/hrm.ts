@@ -165,6 +165,7 @@ const OffCycleScreen = lazy(() => import('./payroll/offcycle'));
 // S1.43: final settlements (list, settlement page) and the employee's own settlement, loaded with their routes.
 const SettlementsScreen = lazy(() => import('./payroll/settlements'));
 const MySettlementScreen = lazy(() => import('./payroll/my-settlement'));
+const LeaverScreen = lazy(() => import('./payroll/my-settlement-leaver')); // G24: the page of somebody who left
 // S1.48b: the form list with my reviews, the form builder and a response, loaded with their routes.
 const FormsScreen = lazy(() => import('./hr/forms'));
 // S1.42: expense claims (my claims, the claim form and page), the payments list and the admin lists of categories and exchange rates, loaded with their routes.
@@ -426,6 +427,7 @@ export const hrmComponents: ScreenComponents = {
   'off-cycle': OffCycleScreen, // S1.39b
   settlements: SettlementsScreen, // S1.43
   'my-settlement': MySettlementScreen, // S1.43
+  'leaver-home': LeaverScreen, // G24
   'run-payments': RunPaymentsScreen,
   'payment-batch': PaymentBatchScreen,
   'payments-failed': FailedPaymentsScreen,

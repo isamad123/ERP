@@ -156,6 +156,11 @@ internal sealed partial class TaxPreviewService
             return PeopleResult.Fields(errors);
         }
 
+        if (!takeAway && TaxTableWriter.Warned(table.Kind, input.Rows!, input.AcceptWarnings) is { } warned)
+        {
+            return warned;
+        }
+
         var plan = new TableCorrectionPlan(tableId, input.RowVersion!.Value, takeAway ? null : input.Description!.ToDictionary(p => p.Key, p => p.Value.Trim(), StringComparer.Ordinal),
             takeAway ? null : [.. input.Rows!.OrderBy(r => r.Seq)]);
         if ((await TableCorrections.CheckAsync(db, plan, ct).ConfigureAwait(false)).Problem is { } problem)
@@ -283,7 +288,7 @@ internal sealed class TaxTableCorrectionHandler(IServiceProvider services, IData
         };
         if (plan.Rows is not null)
         {
-            details.Add(new HeldChangeDetail("hrm.tax.change.detail.rows", "list", Items: [.. plan.Rows.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Seq}: [{r.LowerBound}, {r.UpperBound}) {r.FixedAmount} {r.Rate} {r.Key}"))]));
+            details.AddRange(TaxTableWriter.Details(table.Kind, plan.Rows));
         }
 
         return new HeldChangeDescription(subject, details);

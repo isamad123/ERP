@@ -33,6 +33,17 @@ settings:
     name: {en: "Disable the user at separation", ur: "علیحدگی پر صارف کو غیر فعال کریں"}
     description: {en: "The user linked to an employment is disabled when the employment ends", ur: "ملازمت ختم ہونے پر اس سے منسلک صارف غیر فعال ہو جاتا ہے"}
     help: {en: "On the last working day the linked user is disabled, after their open approval tasks are passed on. Switch it off where people keep their user after leaving (for example to see their payslips).", ur: "آخری کام کے دن منسلک صارف غیر فعال کر دیا جاتا ہے، ان کے زیرِ التوا منظوری کے کام آگے منتقل کرنے کے بعد۔ جہاں لوگ رخصت کے بعد بھی اپنا صارف رکھتے ہیں (مثلاً تنخواہ کی پرچیاں دیکھنے کے لیے) وہاں اسے بند کریں۔"}
+  # G24 (CR-261, R-3863; FR-HRM-PAY-27, FR-HRM-ONB-17; ruled by the product owner in R-3419): off unless the company sets the days.
+  - key: hrm.sep.leaver_access_days
+    type: int
+    default: 0
+    validation: {min: 0, max: 1100}
+    unit: days
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Days a leaver can still sign in", ur: "ملازمت چھوڑنے والا کتنے دن سائن ان کر سکے"}
+    description: {en: "For how many days after the last working day somebody who left may still see their own final settlement, payslips and tax certificates. 0: not at all", ur: "آخری کام کے دن کے بعد کتنے دن تک رخصت ہونے والا شخص صرف اپنا حتمی تصفیہ، تنخواہ کی پرچیاں اور ٹیکس سرٹیفکیٹ دیکھ سکے۔ 0: بالکل نہیں"}
+    help: {en: "Everything else stays closed for them, and the phone app too: they sign in on the web page. After the last of these days the user is disabled. HR sees the day at the exit and can end it at once. It has an effect only while \"Disable the user at separation\" is on.", ur: "باقی سب کچھ ان کے لیے بند رہتا ہے، فون ایپ بھی: وہ ویب صفحے پر سائن ان کرتے ہیں۔ ان دنوں کے آخری دن کے بعد صارف غیر فعال ہو جاتا ہے۔ HR علیحدگی کے صفحے پر یہ دن دیکھتا ہے اور اسے فوراً ختم کر سکتا ہے۔ اس کا اثر صرف تب ہے جب \"علیحدگی پر صارف کو غیر فعال کریں\" آن ہو۔"}
   # S1.20c (CR-076 S1.20c detail; slice S1.20 ruling Q9, FR-XM-30): the default of each carry-over choice of a transfer between
   # companies; every transfer records all three choices on its events. The receiving company's value is the default.
   - key: hrm.transfer.carry_over.service

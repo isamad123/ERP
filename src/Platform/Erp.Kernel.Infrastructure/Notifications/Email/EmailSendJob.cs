@@ -249,7 +249,7 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
     }
 
     /// <summary>The address to send to: the stored one, as long as a person's message still has an active account.</summary>
-    private static async Task<string?> StillValidRecipientAsync(NpgsqlConnection c, NpgsqlTransaction tx, Row row, DateTimeOffset now, CancellationToken ct)
+    private async Task<string?> StillValidRecipientAsync(NpgsqlConnection c, NpgsqlTransaction tx, Row row, DateTimeOffset now, CancellationToken ct)
     {
         if (row.UserId is not { } user)
         {
@@ -258,15 +258,17 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
 
         // An invitation goes to an invited person; a reset link also to an account under an automatic lock (it has an end
         // time: the rule of IdentityEmailService.MayReset, CR-049 (a); S1.11b2 review finding 3); the notice of an e-mail
-        // change to an active or locked person; everything else to an active one.
+        // change to an active or locked person; everything else to an active one. A person who left and has the limited sign-in still gets the links and codes of the sign-in and the events
+        // marked for leavers (R-3861).
         var ok = await IdentityDb.ScalarAsync<bool>(c, tx, $"""
             select exists (select 1 from iam.users u left join iam.user_credentials cr on cr.user_id = u.id
-                           where u.id = $1 and not u.is_deleted and not u.is_system and {Identity.AccountEnd.OpenSql("u", "$3")}
+                           where u.id = $1 and not u.is_deleted and not u.is_system and {Identity.AccountEnd.DaySql("u", "$3")}
+                             and (u.access_limit is null or $2 like 'identity.%' or $4)
                              and (u.status = 'active'
                                   or (u.status = 'invited' and $2 = 'identity.invitation')
                                   or (u.status = 'locked' and $2 = 'identity.password_reset' and cr.locked_until is not null)
                                   or (u.status = 'locked' and $2 = 'identity.email_changed')))
-            """, ct, user, row.EventCode ?? string.Empty, await Identity.AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false);
+            """, ct, user, row.EventCode ?? string.Empty, await Identity.AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false), row.EventCode is { } code && catalog.Find(code) is { Leavers: true }).ConfigureAwait(false);
         return ok && !string.IsNullOrWhiteSpace(row.Recipient) ? row.Recipient : null;
     }
 

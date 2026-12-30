@@ -157,15 +157,24 @@ internal static class AdjustmentPlanner
         };
     }
 
-    /// <summary>The attendance period of an employment's date: its pay group's period covering the date (null when there is none).</summary>
+    /// <summary>
+    /// The attendance period of an employment's date: its pay group's period covering the date (null when there is none), read only. Its status is that of the day: <c>locked</c> also where a final settlement
+    /// closed the day for this person alone (G24, R-3859).
+    /// </summary>
     public static async Task<AttendancePeriod?> LockedPeriodOfAsync(HrmDbContext db, Guid employmentId, DateOnly date, CancellationToken ct)
     {
         var group = await db.Set<EmploymentAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employmentId && a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date))
             .OrderByDescending(a => a.ValidFrom).Select(a => a.PayGroupId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return group is { } g
+        var period = group is { } g
             ? await db.Set<AttendancePeriod>().AsNoTracking().FirstOrDefaultAsync(p => p.PayGroupId == g && p.PeriodStart <= date && p.PeriodEnd >= date, ct).ConfigureAwait(false)
             : null;
+        if (period is { Status: not "locked" } && await AttendanceClosings.Closed(db, employmentId).AnyAsync(c => c.PeriodStart <= date && c.AttendanceClosedThrough >= date, ct).ConfigureAwait(false))
+        {
+            period.Status = "locked";
+        }
+
+        return period;
     }
 
     private static AdjustmentPlan Refused(string kind, string refusal) => new(kind, [], null, null, null, null, null, [], refusal);

@@ -37,7 +37,7 @@ internal static class TenantAdminGuard
             select count(*) filter (where a.everywhere and u.status = 'active'), count(*) filter (where a.everywhere), count(*) filter (where u.status = 'active'), count(*),
                 count(*) filter (where a.everywhere and u.status = 'active' and u.access_valid_to is null), count(*) filter (where u.status = 'active' and u.access_valid_to is null)
             from iam.users u join admins a on a.user_id = u.id
-            where not u.is_system and not u.is_deleted and u.status in ('invited', 'active', 'locked')
+            where not u.is_system and not u.is_deleted and u.status in ('invited', 'active', 'locked') and u.access_limit is null
             """, today, withSoleCompany);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         await reader.ReadAsync(ct).ConfigureAwait(false);

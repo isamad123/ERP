@@ -17,6 +17,9 @@ public static class HrmSettingKeys
     /// <summary>The user linked to an employment is disabled when the employment ends.</summary>
     public const string HrmUserLinkDisableOnSeparation = "hrm.user_link.disable_on_separation";
 
+    /// <summary>For how many days after the last working day somebody who left may still see their own final settlement, payslips and tax certificates. 0: not at all.</summary>
+    public const string HrmSepLeaverAccessDays = "hrm.sep.leaver_access_days";
+
     /// <summary>Whether a transfer from a sister company keeps the service start date or starts it again.</summary>
     public const string HrmTransferCarryOverService = "hrm.transfer.carry_over.service";
 

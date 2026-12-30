@@ -80,6 +80,8 @@ internal sealed class PayRunTableStates : IPayRunStates
     {
         ArgumentNullException.ThrowIfNull(db);
         return db.Set<PayRun>().AsNoTracking().AnyAsync(r => r.PayPeriodId == payPeriodId && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary // S1.82a: an early run reads no locked attendance
+            // G24 (R-3859): a settlement reads the days it closed for its leavers, whatever the period of the others does; one from before G24 closed the period itself.
+            && (r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.FinalSettlement || db.Set<PayRunEmployee>().Any(e => e.PayRunId == r.Id && e.Status != "excluded" && e.AttendanceClosedThrough == null))
             && (Final.Contains(r.Status) || (r.ReopenedReason != null && r.Status != "cancelled")), cancellationToken);
     }
 
@@ -140,6 +142,11 @@ internal sealed class AttendancePeriodLocks(HrmDbContext db, IServiceProvider se
     public async Task<bool> IsLockedAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken)
     {
         var date = day;
+        if (await AttendanceClosings.Closed(db, employmentId).AnyAsync(c => c.PeriodStart <= date && c.AttendanceClosedThrough >= date, cancellationToken).ConfigureAwait(false))
+        {
+            return true; // G24 (R-3859): a final settlement read the day
+        }
+
         var payGroup = await db.Set<EmploymentAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employmentId && a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date))
             .OrderByDescending(a => a.ValidFrom).Select(a => a.PayGroupId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
@@ -388,48 +395,58 @@ internal static class AttendancePeriodQueries
     /// The employee days of the period without a current result (every day an employment is in the pay group between its joining and its leaving) and the
     /// open exceptions of the period's days (FR-HRM-ATT-64: shown at the lock), and the requests that still wait for a decision (<see cref="WaitingAsync"/>).
     /// </summary>
-    public static async Task<(int Unprocessed, int Exceptions, int Waiting)> OpenItemsAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct)
+    public static async Task<(int Unprocessed, int Exceptions, int Waiting)> OpenItemsAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct, Leaver? of = null)
     {
+        var (only, until) = (of?.EmploymentId, of is null || of.Through > p.PeriodEnd ? p.PeriodEnd : of.Through);
         var unprocessed = await db.Database.SqlQuery<int>($"""
             select count(*)::int as "Value" from (
                 select distinct a.employment_id, d::date as day
                 from hrm.employment_assignments a
                 join hrm.employments e on e.id = a.employment_id and e.status <> 'cancelled'
                 cross join lateral generate_series(greatest(a.valid_from, {p.PeriodStart}, e.joining_date),
-                                                   least(coalesce(a.valid_to - 1, {p.PeriodEnd}), {p.PeriodEnd}, coalesce(e.separation_date, {p.PeriodEnd})), interval '1 day') d
-                where a.pay_group_id = {p.PayGroupId} and a.valid_from <= {p.PeriodEnd} and (a.valid_to is null or a.valid_to > {p.PeriodStart})
+                                                   least(coalesce(a.valid_to - 1, {until}), {until}, coalesce(e.separation_date, {until})), interval '1 day') d
+                where a.pay_group_id = {p.PayGroupId} and a.valid_from <= {p.PeriodEnd} and (a.valid_to is null or a.valid_to > {p.PeriodStart}) and ({only}::uuid is null or a.employment_id = {only})
             ) x
             where not exists (select 1 from hrm.attendance_days ad where ad.employment_id = x.employment_id and ad.work_date = x.day and ad.superseded_at is null)
+              and not exists (select 1 from hrm.pay_run_employees c where c.employment_id = x.employment_id and c.attendance_closed_through >= x.day and c.period_start <= x.day and c.run_status <> 'cancelled')
             """).SingleAsync(ct).ConfigureAwait(false);
         var exceptions = await db.Database.SqlQuery<int>($"""
             select count(*)::int as "Value" from hrm.attendance_exceptions x
-            where x.status = 'open' and x.work_date between {p.PeriodStart} and {p.PeriodEnd}
+            where x.status = 'open' and x.work_date between {p.PeriodStart} and {until} and ({only}::uuid is null or x.employment_id = {only})
               and exists (select 1 from hrm.attendance_days d where d.id = x.attendance_day_id and d.work_date = x.work_date and d.period_id = {p.Id})
+              and not exists (select 1 from hrm.pay_run_employees c where c.employment_id = x.employment_id and c.attendance_closed_through >= x.work_date and c.period_start <= x.work_date and c.run_status <> 'cancelled')
             """).SingleAsync(ct).ConfigureAwait(false);
-        return (unprocessed, exceptions, await WaitingAsync(db, services, p, ct).ConfigureAwait(false));
+        return (unprocessed, exceptions, await WaitingAsync(db, services, p, ct, of).ConfigureAwait(false));
     }
+
+    /// <summary>One person whose days are asked about alone, up to a day (G24, R-3859). Days a final settlement has closed are never asked about again, for nobody.</summary>
+    public sealed record Leaver(Guid EmploymentId, DateOnly Through);
 
     /// <summary>
     /// G6 (R-3286, FR-HRM-ATT-17, FR-XM-26): the requests about days of the period, by people in its pay group on such a day, that still wait for a decision: overtime, corrections of a punch, duty, leave, the
     /// cancellation of leave and the waiver of a penalty for lateness (R-3494). Once the period is locked they can no longer change its days or its pay.
     /// </summary>
-    public static async Task<int> WaitingAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct)
+    public static async Task<int> WaitingAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct, Leaver? of = null)
     {
+        var (only, until) = (of?.EmploymentId, of is null || of.Through > p.PeriodEnd ? p.PeriodEnd : of.Through);
         var dated = await db.Database.SqlQuery<int>($"""
             select count(*)::int as "Value" from (
                 select o.employment_id, o.work_date as first_day, o.work_date as last_day from hrm.overtime_entries o
-                 where o.status = 'submitted' and o.work_date between {p.PeriodStart} and {p.PeriodEnd}
+                 where o.status = 'submitted' and o.work_date between {p.PeriodStart} and {until}
                 union all
                 select r.employment_id, r.work_date, r.work_date from hrm.regularization_requests r
-                 where r.status = 'submitted' and r.work_date between {p.PeriodStart} and {p.PeriodEnd}
+                 where r.status = 'submitted' and r.work_date between {p.PeriodStart} and {until}
                 union all
                 select n.employment_id, n.work_date, n.work_date from hrm.attendance_penalties n
-                 where n.status = 'applied' and n.workflow_instance_id is not null and n.work_date between {p.PeriodStart} and {p.PeriodEnd}
+                 where n.status = 'applied' and n.workflow_instance_id is not null and n.work_date between {p.PeriodStart} and {until}
                 union all
                 select l.employment_id, l.start_date, l.end_date from hrm.leave_requests l
-                 where l.status in ('submitted', 'cancel_requested') and l.start_date <= {p.PeriodEnd} and l.end_date >= {p.PeriodStart}
+                 where l.status in ('submitted', 'cancel_requested') and l.start_date <= {until} and l.end_date >= {p.PeriodStart}
             ) w
-            where exists (select 1 from hrm.employment_assignments a
+            where ({only}::uuid is null or w.employment_id = {only})
+              and not exists (select 1 from hrm.pay_run_employees c where c.employment_id = w.employment_id and c.run_status <> 'cancelled'
+                              and c.attendance_closed_through >= least(w.last_day, {until}) and c.period_start <= greatest(w.first_day, {p.PeriodStart}))
+              and exists (select 1 from hrm.employment_assignments a
                           where a.employment_id = w.employment_id and a.pay_group_id = {p.PayGroupId}
                             and a.valid_from <= least(w.last_day, {p.PeriodEnd}) and (a.valid_to is null or a.valid_to > greatest(w.first_day, {p.PeriodStart})))
             """).SingleAsync(ct).ConfigureAwait(false);
@@ -438,23 +455,28 @@ internal static class AttendancePeriodQueries
         var zone = await services.GetRequiredService<EmploymentApplier>().ZoneAsync(p.CompanyId, ct).ConfigureAwait(false);
         DateTimeOffset Midnight(DateOnly day) => new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), zone));
         DateOnly Day(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
-        var (start, until) = (Midnight(p.PeriodStart), Midnight(p.PeriodEnd.AddDays(1)));
+        var (start, over) = (Midnight(p.PeriodStart), Midnight(until.AddDays(1)));
         var inGroup = db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.PayGroupId == p.PayGroupId && a.ValidFrom <= p.PeriodEnd && (a.ValidTo == null || a.ValidTo > p.PeriodStart));
         var duty = await (from d in db.Set<DutyRequest>().AsNoTracking()
                           join a in inGroup on d.EmploymentId equals a.EmploymentId
-                          where d.Status == "submitted" && d.StartAt < until && d.EndAt > start
-                          select new { d.Id, d.StartAt, d.EndAt, a.ValidFrom, a.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
+                          where d.Status == "submitted" && d.StartAt < over && d.EndAt > start && (only == null || d.EmploymentId == only)
+                          select new { d.Id, d.EmploymentId, d.StartAt, d.EndAt, a.ValidFrom, a.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
         DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;
         DateOnly Earlier(DateOnly a, DateOnly b) => a < b ? a : b;
-        return dated + duty.Where(d => d.ValidFrom <= Earlier(Day(d.EndAt), p.PeriodEnd) && (d.ValidTo is null || d.ValidTo > Later(Day(d.StartAt), p.PeriodStart))).Select(d => d.Id).Distinct().Count();
+        var people = duty.Select(d => d.EmploymentId).Distinct().ToList();
+        var closed = people.Count == 0 ? [] : await AttendanceClosings.Closed(db).Where(c => people.Contains(c.EmploymentId)).Select(c => new { c.EmploymentId, c.PeriodStart, c.AttendanceClosedThrough }).ToListAsync(ct).ConfigureAwait(false);
+        return dated + duty.Where(d => d.ValidFrom <= Earlier(Day(d.EndAt), until) && (d.ValidTo is null || d.ValidTo > Later(Day(d.StartAt), p.PeriodStart)))
+            .Where(d => !closed.Exists(c => c.EmploymentId == d.EmploymentId && c.PeriodStart <= Later(Day(d.StartAt), p.PeriodStart) && c.AttendanceClosedThrough >= Earlier(Day(d.EndAt), until)))
+            .Select(d => d.Id).Distinct().Count();
     }
 
     /// <summary>
     /// True when the company says open location exceptions block the lock (<c>hrm.att.location_exceptions_at_lock</c> is <c>block</c>, S1.64b, FR-HRM-ATT-64) and the
     /// period's days hold one; with <c>warn</c> they are counted among the open exceptions the lock shows and accepts.
     /// </summary>
-    public static async Task<bool> BlocksOnLocationAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct)
+    public static async Task<bool> BlocksOnLocationAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct, Leaver? of = null)
     {
+        var (only, until) = (of?.EmploymentId, of is null || of.Through > p.PeriodEnd ? p.PeriodEnd : of.Through);
         var companyId = await db.Set<PayPeriod>().AsNoTracking().Where(x => x.Id == p.PayPeriodId).Select(x => x.CompanyId).FirstAsync(ct).ConfigureAwait(false);
         var rule = await new AttendanceSettingReader(services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>())
             .TextAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmAttLocationExceptionsAtLock, companyId, ct).ConfigureAwait(false);
@@ -465,7 +487,8 @@ internal static class AttendancePeriodQueries
 
         return await db.Database.SqlQuery<int>($"""
             select count(*)::int as "Value" from hrm.attendance_exceptions x
-            where x.status = 'open' and x.event_id is not null and x.work_date between {p.PeriodStart} and {p.PeriodEnd}
+            where x.status = 'open' and x.event_id is not null and x.work_date between {p.PeriodStart} and {until} and ({only}::uuid is null or x.employment_id = {only})
+              and not exists (select 1 from hrm.pay_run_employees c where c.employment_id = x.employment_id and c.attendance_closed_through >= x.work_date and c.period_start <= x.work_date and c.run_status <> 'cancelled')
               and exists (select 1 from hrm.attendance_days d where d.id = x.attendance_day_id and d.work_date = x.work_date and d.period_id = {p.Id})
             """).SingleAsync(ct).ConfigureAwait(false) > 0;
     }
@@ -483,17 +506,14 @@ internal static class AttendancePeriodQueries
 
     /// <summary>
     /// Punches dated in the period received after it locked (or, for a period reopened since, after its last lock: <paramref name="since"/>) by
-    /// employments of its pay group on the punch's date. Nothing when the period never locked.
+    /// employments of its pay group on the punch's date. Nothing when the period never locked. Punches of days a final settlement closed count from that closing (G24, R-3859).
     /// </summary>
     public static IQueryable<AttendanceEvent> LateEvents(HrmDbContext db, DateOnly start, DateOnly end, Guid payGroupId, DateTimeOffset? since)
     {
-        if (since is not { } after)
-        {
-            return db.Set<AttendanceEvent>().AsNoTracking().Where(_ => false);
-        }
-
         var assignments = db.Set<EmploymentAssignment>().AsNoTracking();
-        return db.Set<AttendanceEvent>().AsNoTracking().Where(e => e.EventDate >= start && e.EventDate <= end && e.ReceivedAt > after
+        var closed = AttendanceClosings.Closed(db);
+        return db.Set<AttendanceEvent>().AsNoTracking().Where(e => e.EventDate >= start && e.EventDate <= end
+            && ((since != null && e.ReceivedAt > since) || closed.Any(c => c.EmploymentId == e.EmploymentId && c.PeriodStart <= e.EventDate && c.AttendanceClosedThrough >= e.EventDate && c.AttendanceClosedAt < e.ReceivedAt))
             && assignments.Any(a => a.EmploymentId == e.EmploymentId && a.PayGroupId == payGroupId && a.ValidFrom <= e.EventDate && (a.ValidTo == null || a.ValidTo > e.EventDate)));
     }
 

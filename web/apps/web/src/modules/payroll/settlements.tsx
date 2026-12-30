@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Option, type Status } from '@erp/ui';
+import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Option, type Status } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { settlementApi, type SettlementDetail, type SettlementItem } from '../../api/settlements';
@@ -176,6 +176,7 @@ function SettlementPage() {
         <dt>{t('stl.col.status')}</dt><dd><StatusChip status={CHIP[s.status] ?? 'info'} label={codes.status(s.status)} /></dd>
         <dt>{t('stl.col.lastDay')}</dt><dd>{day(s.lastWorkingDay)}</dd>
         <dt>{t('stl.col.clearance')}</dt><dd>{t(`stl.clearance.${s.clearanceStatus}` as MessageKey)}</dd>
+        {s.attendanceClosedThrough && <><dt>{t('stl.closed')}</dt><dd>{t('stl.closed.through', { day: day(s.attendanceClosedThrough) })}</dd></>}
         <dt>{t('stl.run')}</dt><dd>{s.payRun ? t('stl.run.text', { run: s.payRun.runNo, status: s.payRun.status }) : ''}</dd>
         <dt>{t('stl.col.net')}</dt><dd>{s.result ? money(s.result.net) : s.netAmount !== null ? money(s.netAmount) : t('stl.net.waiting')}</dd>
       </dl>
@@ -255,7 +256,7 @@ function SettlementPage() {
       </section>
       {dialog === 'line' && <LineDialog id={id} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await refresh(); }} />}
       {dialog === 'asset' && <AssetDialog id={id} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await refresh(); }} />}
-      {dialog === 'cancel' && <CancelDialog id={id} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await refresh(); }} />}
+      {dialog === 'cancel' && <CancelDialog id={id} mayOpen={s.canOpenAttendance === true} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await refresh(); }} />}
       {resolving && <ResolveDialog id={id} item={resolving} onClose={() => setResolving(null)} onDone={async (pending) => { setResolving(null); toast.success(t(pending ? 'stl.resolve.pending' : 'stl.resolve.done')); await refresh(); }} />}
     </div>
   );
@@ -315,12 +316,14 @@ function AssetDialog({ id, onClose, onDone }: { id: string; onClose: () => void;
   );
 }
 
-function CancelDialog({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => Promise<void> }) {
+function CancelDialog({ id, mayOpen, onClose, onDone }: { id: string; mayOpen: boolean; onClose: () => void; onDone: () => Promise<void> }) {
   const { t } = useText();
+  const [again, setAgain] = useState(false);
   const [reason, setReason] = useState('');
   return (
-    <FormDialog title={t('stl.cancelSettlement')} action={t('stl.cancelSettlement')} ready={reason.trim().length > 0} send={() => settlementApi.cancel(id, reason.trim())} onClose={onClose} onDone={onDone}>
+    <FormDialog title={t('stl.cancelSettlement')} action={t('stl.cancelSettlement')} ready={reason.trim().length > 0} send={() => settlementApi.cancel(id, reason.trim(), mayOpen && again)} onClose={onClose} onDone={onDone}>
       <p>{t('stl.cancel.help')}</p>
+      {mayOpen && <CheckboxField label={t('stl.cancel.open')} help={t('stl.cancel.open.help')} isSelected={again} onChange={setAgain} />}
       <TextAreaField label={t('stl.reason')} value={reason} onChange={setReason} maxLength={500} isRequired />
     </FormDialog>
   );

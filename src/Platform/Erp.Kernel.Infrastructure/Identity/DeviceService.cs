@@ -520,6 +520,7 @@ public static class DeviceRegistration
         services.TryAddScoped<IMobilePolicyService, MobilePolicyService>();
         services.TryAddScoped<IDeviceRequestChecker, DeviceRequestChecker>();
         services.TryAddScoped<IAccountRequestChecker, AccountRequestChecker>(); // S1.94b
+        services.TryAddScoped<ILeaverRequestChecker, LeaverAccess>(); // G24 (R-3861)
         services.TryAddScoped<IDeviceSessionGate, DeviceSessionGate>();
         services.TryAddScoped<ICurrentDevice, CurrentDevice>();
         services.TryAddScoped<ISignInLimitLog, SignInLimitLog>();

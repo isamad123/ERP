@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Contracts.Entitlements;
 using Microsoft.AspNetCore.Builder;
@@ -26,7 +27,7 @@ public static class LicenceEndpoints
         ArgumentNullException.ThrowIfNull(app);
         app.MapGet("/api/kernel/capabilities", (ILicenceService s, IPermissionChecker p, CancellationToken ct) =>
                 RunAsync(p, SignedIn, async () => Results.Ok(await s.CapabilitiesAsync(ct).ConfigureAwait(false)), ct))
-            .WithTags("kernel.capabilities").WithMetadata(new LicenceEndpointMetadata("capabilities", SignedIn), new AllowedWhenLockedMetadata());
+            .WithTags("kernel.capabilities").WithMetadata(new LicenceEndpointMetadata("capabilities", SignedIn), new AllowedWhenLockedMetadata()).OpenToLeavers();
         app.MapGet("/api/cfg/licence", (ILicenceService s, IPermissionChecker p, CancellationToken ct) =>
                 RunAsync(p, LicencePermissions.Read, async () => Results.Ok(await s.LicenceAsync(ct).ConfigureAwait(false)), ct))
             .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("licence", LicencePermissions.Read), new AllowedWhenLockedMetadata());
