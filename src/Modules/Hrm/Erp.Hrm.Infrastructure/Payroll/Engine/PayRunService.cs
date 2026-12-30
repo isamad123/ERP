@@ -10,6 +10,7 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
@@ -42,6 +43,7 @@ internal sealed class PayRunService(
     ISettings settings,
     INumberAllocator numbers,
     IAttendancePeriodLock locks,
+    AttendanceClosings closings,
     PaySnapshotBuilder builder,
     EmploymentApplier applier,
     IJobRequests jobs,
@@ -59,6 +61,9 @@ internal sealed class PayRunService(
     public const string LockRefused = "errors.hrm.pay.run.lock_refused";
     public const string EmployeeConflict = "errors.hrm.pay.run.employee_in_other_run";
     public const string BeforeCutOff = "errors.hrm.pay.run.before_cut_off";
+
+    /// <summary>G24 (R-3859): a final settlement waits until the last working day is over and the exit has taken effect.</summary>
+    public const string BeforeLastDay = "errors.hrm.pay.run.before_last_day";
     public const string InputsChanged = "errors.hrm.pay.run.inputs_changed";
     public const string Calculating = "errors.hrm.pay.run.calculating";
     public const string NotCalculating = "errors.hrm.pay.run.not_calculating";
@@ -348,6 +353,11 @@ internal sealed class PayRunService(
             return (run, null, new Dictionary<string, object?> { ["outcome"] = "not_needed" });
         }
 
+        if (run.Kind == PayRunKinds.FinalSettlement)
+        {
+            return await CloseLeaversAsync(run, acceptOpenItems, ct).ConfigureAwait(false);
+        }
+
         // The lock freezes the period's days, so it waits for the cut-off date as HR's lock does (S1.31; review S1.35a finding 2).
         var cutOff = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.CutOffDate).FirstAsync(ct).ConfigureAwait(false);
         if (await applier.TodayAsync(run.CompanyId, clock.UtcNow, ct).ConfigureAwait(false) <= cutOff)
@@ -356,7 +366,34 @@ internal sealed class PayRunService(
         }
 
         // FR-XM-26: the period's attendance and leave lock first; nothing is queued when they cannot (a recalculation finds them locked already).
-        var locked = await locks.LockAsync(new PeriodLockRequest(run.PayPeriodId, run.Id, acceptOpenItems, actor.UserId, reason), null, ct).ConfigureAwait(false);
+        return Locked(run, await locks.LockAsync(new PeriodLockRequest(run.PayPeriodId, run.Id, acceptOpenItems, actor.UserId, reason), null, ct).ConfigureAwait(false), null);
+    }
+
+    /// <summary>
+    /// G24 (R-3859; FR-HRM-PAY-26, FR-XM-26): a final settlement is worked out once the last working day of each of its people is over and the exit has taken effect (before that the employment has no end and
+    /// the run would pay the whole month). It closes the attendance of these people alone, up to that day; the month of the others stays as it is.
+    /// </summary>
+    private async Task<(PayRun? Run, PeopleResult? Refusal, Dictionary<string, object?>? Lock)> CloseLeaversAsync(PayRun run, bool acceptOpenItems, CancellationToken ct)
+    {
+        var people = await (from m in db.Set<PayRunEmployee>().AsNoTracking()
+                            join e in db.Set<Employment>().AsNoTracking() on m.EmploymentId equals e.Id
+                            where m.PayRunId == run.Id && m.Status != "excluded"
+                            select new { e.Id, e.SeparationDate }).ToListAsync(ct).ConfigureAwait(false);
+        var today = await applier.TodayAsync(run.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var here = people.Where(p => p.SeparationDate is not { } last || last >= today).Select(p => p.Id).ToList();
+        if (here.Count > 0)
+        {
+            var until = await db.Set<Separation>().AsNoTracking().Where(s => here.Contains(s.EmploymentId) && (s.Status == "accepted" || s.Status == "completed")).MaxAsync(s => s.LastWorkingDay, ct).ConfigureAwait(false);
+            return (null, PeopleResult.Conflict(BeforeLastDay, new Dictionary<string, object?> { ["employmentIds"] = here, ["lastWorkingDay"] = until }), null);
+        }
+
+        var closed = await closings.CloseAsync(run, [.. people.Select(p => new AttendancePeriodQueries.Leaver(p.Id, p.SeparationDate!.Value))], acceptOpenItems, actor.UserId, ct).ConfigureAwait(false);
+        return Locked(run, closed, people.Max(p => p.SeparationDate));
+    }
+
+    /// <summary>What closing the attendance came to, for the answer; a refusal stops the calculation.</summary>
+    private static (PayRun? Run, PeopleResult? Refusal, Dictionary<string, object?>? Lock) Locked(PayRun run, PeriodLockResult locked, DateOnly? personThrough)
+    {
         var lockView = new Dictionary<string, object?>
         {
             ["outcome"] = locked.Outcome.ToString(),
@@ -365,6 +402,11 @@ internal sealed class PayRunService(
             ["openExceptions"] = locked.OpenExceptions,
             ["waitingRequests"] = locked.WaitingRequests,
         };
+        if (personThrough is { } day)
+        {
+            lockView["personThrough"] = day; // of these people alone, up to this day
+        }
+
         if (locked.Outcome == PeriodLockOutcome.Refused)
         {
             return (null, PeopleResult.Conflict(locked.ErrorKey ?? LockRefused, new Dictionary<string, object?> { ["lock"] = lockView }), null);
@@ -481,7 +523,7 @@ internal sealed class PayRunService(
         }
 
         run.CalcJobRunId = jobRunIds[0];
-        run.StageLog = PayCalculator.Stage(run.StageLog, stage, now, user, new Dictionary<string, object?>
+        var facts = new Dictionary<string, object?>
         {
             ["request"] = requestId.ToString(),
             ["jobRunIds"] = jobRunIds,
@@ -495,7 +537,15 @@ internal sealed class PayRunService(
             ["currencyDecimals"] = ctx.CurrencyDecimals,
             ["engineVersion"] = PayEngine.Version,
             ["flagsCleared"] = flagsCleared,
-        });
+        };
+        if (lockView.TryGetValue("personThrough", out var through))
+        {
+            // G24 (R-3859): a settlement says up to which day it closed its people's attendance, and what was open and accepted.
+            facts["attendanceClosedThrough"] = through;
+            facts["accepted"] = new { unprocessedDays = lockView["unprocessedDays"], openExceptions = lockView["openExceptions"], waitingRequests = lockView["waitingRequests"] };
+        }
+
+        run.StageLog = PayCalculator.Stage(run.StageLog, stage, now, user, facts);
         EmploymentApplier.Bump(run, now, user);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);

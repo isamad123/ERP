@@ -8,6 +8,7 @@
   "errors.hrm.separations.extension_too_long": "The extension is longer than the probation policy allows.",
   "errors.hrm.separations.kind_invalid": "This kind of exit is not known.",
   "errors.hrm.separations.last_day_before_today": "The last working day cannot be before the day of the resignation.",
+  "errors.hrm.separations.sign_in_not_open": "Their sign-in is closed already, or they never had one after leaving.",
   "errors.hrm.separations.last_day_passed": "The last working day has passed. A completed separation is never reopened: rehire the person or record a correction.",
   "errors.hrm.separations.last_day_required": "Give the last working day.",
   "errors.hrm.separations.letter_unknown": "This letter is not proposed for this kind of exit.",

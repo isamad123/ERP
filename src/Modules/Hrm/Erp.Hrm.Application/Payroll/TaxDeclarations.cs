@@ -183,14 +183,17 @@ public static class TaxDeclarationRules
 /// <summary>The preview of new table or rule versions (slice S1.36b Build item 10): a calculated or locked run, the versions to substitute and, optionally, the employees.</summary>
 public sealed record TaxPreviewInput(Guid? RunId, IReadOnlyList<Guid>? VersionIds, IReadOnlyList<Guid>? EmploymentIds);
 
-/// <summary>A new statutory table version with its rows (slice S1.36b Build item 11, FR-HRM-PAY-21: the customer's override; a pack's goes through the pack handler).</summary>
-public sealed record TaxTableInput(string? Code, string? Kind, Guid? CompanyId, DateOnly? ValidFrom, IReadOnlyDictionary<string, string>? Description, IReadOnlyList<TaxTableRowInput>? Rows);
+/// <summary>
+/// A new statutory table version with its rows (slice S1.36b Build item 11, FR-HRM-PAY-21: the customer's override; a pack's goes through the pack handler). A table with warnings
+/// (<see cref="StatutoryTableChecks"/>) is saved only with <c>acceptWarnings</c> (G24, R-3857).
+/// </summary>
+public sealed record TaxTableInput(string? Code, string? Kind, Guid? CompanyId, DateOnly? ValidFrom, IReadOnlyDictionary<string, string>? Description, IReadOnlyList<TaxTableRowInput>? Rows, bool? AcceptWarnings = null);
 
 /// <summary>
 /// The correction of the newest version of a table from its first day (G7, R-3764): the whole list of rows and the description, or <c>takeAway</c>: the version goes and the one before goes on. Always with a
-/// reason; always decided by a second person.
+/// reason; always decided by a second person. Warnings are accepted as for a new version.
 /// </summary>
-public sealed record TaxTableCorrectionInput(string? Reason, int? RowVersion, bool? TakeAway, IReadOnlyDictionary<string, string>? Description, IReadOnlyList<TaxTableRowInput>? Rows);
+public sealed record TaxTableCorrectionInput(string? Reason, int? RowVersion, bool? TakeAway, IReadOnlyDictionary<string, string>? Description, IReadOnlyList<TaxTableRowInput>? Rows, bool? AcceptWarnings = null);
 
 /// <summary>A row of a table version: bounds, fixed amount, rate, key and the currency of the money bounds.</summary>
 public sealed record TaxTableRowInput(int? Seq, decimal? LowerBound, decimal? UpperBound, decimal? FixedAmount, decimal? Rate, string? Key, string? CurrencyCode);

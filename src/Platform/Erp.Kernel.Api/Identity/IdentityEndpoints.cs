@@ -154,7 +154,7 @@ public static class IdentityEndpoints
             }
 
             return Results.NoContent();
-        }).RequireAuthorization().WithMetadata(new IdentityEndpointMetadata("self", null, AllowedWhenReadOnly: true));
+        }).RequireAuthorization().WithMetadata(new IdentityEndpointMetadata("self", null, AllowedWhenReadOnly: true)).OpenToLeavers();
         return app;
     }
 

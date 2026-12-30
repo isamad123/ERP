@@ -43,6 +43,7 @@
   ],
   "search": [],
   "constraints": {
+    "ck_users_access_limit": "accessLimit",
     "ck_users_status": "status",
     "fk_users_default_company_id": "defaultCompanyId",
     "uq_users_email": "email",
@@ -162,6 +163,22 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.iam.users.access_valid_to"
+    },
+    {
+      "column": "access_limit",
+      "field": "accessLimit",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": true,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.iam.users.access_limit",
+      "options": [
+        {
+          "value": "leaver",
+          "labelKey": "options.iam.users.access_limit.leaver"
+        }
+      ]
     },
     {
       "column": "status",

@@ -112,8 +112,19 @@ internal sealed partial class StatutoryTablePackHandler : IPackObjectHandler
             }
         }
 
-        return null;
+        return StatutoryTableChecks.Overlap(Lines(rows)) is { } twice ? $"row {twice.Seq}: it covers amounts another row covers too"
+            : StatutoryTableChecks.SecondCurrency(Lines(rows)) is { } other ? $"row {other.Seq}: it is in another currency than the table" : null;
     }
+
+    /// <summary>G24 (R-3857): gaps between bands and rates above 1, named in the preview and to the approver; they never stop a pack.</summary>
+    public IReadOnlyList<PackObjectWarning> Warnings(string key, JsonObject value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return [.. StatutoryTableChecks.Warnings(Text(value, "kind")!, Lines((JsonArray)value["rows"]!)).Select(w => new PackObjectWarning(w.TextKey, w.Value))];
+    }
+
+    private static List<TableLine> Lines(JsonArray rows) =>
+        [.. rows.OfType<JsonObject>().Select(r => new TableLine((int)Number(r, "seq")!.Value, Number(r, "lowerBound"), Number(r, "upperBound"), Number(r, "rate"), Text(r, "key"), Text(r, "currencyCode"))).OrderBy(l => l.Seq)];
 
     public JsonObject Normalize(JsonObject value)
     {

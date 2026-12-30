@@ -157,15 +157,24 @@ internal static class AdjustmentPlanner
         };
     }
 
-    /// <summary>The attendance period of an employment's date: its pay group's period covering the date (null when there is none).</summary>
+    /// <summary>
+    /// The attendance period of an employment's date: its pay group's period covering the date (null when there is none), read only. Its status is that of the day: <c>locked</c> also where a final settlement
+    /// closed the day for this person alone (G24, R-3859).
+    /// </summary>
     public static async Task<AttendancePeriod?> LockedPeriodOfAsync(HrmDbContext db, Guid employmentId, DateOnly date, CancellationToken ct)
     {
         var group = await db.Set<EmploymentAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employmentId && a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date))
             .OrderByDescending(a => a.ValidFrom).Select(a => a.PayGroupId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return group is { } g
+        var period = group is { } g
             ? await db.Set<AttendancePeriod>().AsNoTracking().FirstOrDefaultAsync(p => p.PayGroupId == g && p.PeriodStart <= date && p.PeriodEnd >= date, ct).ConfigureAwait(false)
             : null;
+        if (period is { Status: not "locked" } && await AttendanceClosings.Closed(db, employmentId).AnyAsync(c => c.PeriodStart <= date && c.AttendanceClosedThrough >= date, ct).ConfigureAwait(false))
+        {
+            period.Status = "locked";
+        }
+
+        return period;
     }
 
     private static AdjustmentPlan Refused(string kind, string refusal) => new(kind, [], null, null, null, null, null, [], refusal);
@@ -626,11 +635,11 @@ internal sealed class AttendanceAdjustmentHandler(IServiceProvider services, ICl
             throw new WorkflowException(AttendanceAdjustmentService.Own);
         }
 
-        // The period must still be locked (read for share, so a reopen waits for this decision or this decision sees the reopen): a reopened period's days are
-        // corrected and paid directly by the recalculated run (review S1.31 finding 2).
+        // The days must still be closed, by the lock of the period or for this person by a final settlement (R-3910), as they were when it was asked for. Read for share, so whoever opens them again waits
+        // for this decision or this decision sees it: open days are corrected and paid directly by the recalculated run (review S1.31 finding 2).
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.attendance_periods where id = {row.PeriodId} for share", cancellationToken).ConfigureAwait(false);
         var period = await db.Set<AttendancePeriod>().AsNoTracking().FirstAsync(p => p.Id == row.PeriodId, cancellationToken).ConfigureAwait(false);
-        if (period.Status != "locked")
+        if (period.Status != "locked" && !await AttendanceClosings.CoversAsync(db, row.EmploymentId, row.FromDate, row.ToDate, cancellationToken).ConfigureAwait(false))
         {
             throw new WorkflowException(PeriodNotLocked);
         }

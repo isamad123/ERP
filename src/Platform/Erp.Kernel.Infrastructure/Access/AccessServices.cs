@@ -12,6 +12,7 @@ public static class AccessServices
     {
         services.AddScoped<IPhoneFieldClosure, PhoneFieldClosure>(); // R-3190
         services.AddSingleton<HiddenPayInterceptor>();
+        services.AddSingleton(new Contracts.Access.LeaverPermissions("kernel", [Contracts.Identity.IdentityPermissions.SelfManage])); // G24 (R-3861): the page's own frame asks it
         services.AddScoped<AccessEngine>();
         services.TryAddScoped<Jobs.JobRunContext>(); // S1.11a: unbound in requests; a job run binds its actor (R-009)
         services.AddScoped<IPermissionChecker>(sp => sp.GetRequiredService<AccessEngine>());

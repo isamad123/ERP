@@ -236,12 +236,14 @@ internal sealed class MyAttendanceService(
             : await db.Set<AttendancePeriod>().AsNoTracking()
                 .Where(p => groups.Contains(p.PayGroupId) && p.Status == "locked" && p.PeriodStart <= last && p.PeriodEnd >= first)
                 .Select(p => new { p.PayGroupId, p.PeriodStart, p.PeriodEnd }).ToListAsync(ct).ConfigureAwait(false);
+        var closed = await AttendanceClosings.Closed(db, employmentId).Where(c => c.PeriodStart <= last && c.AttendanceClosedThrough >= first)
+            .Select(c => new { c.PeriodStart, c.AttendanceClosedThrough }).ToListAsync(ct).ConfigureAwait(false); // G24 (R-3859)
         var locked = new HashSet<DateOnly>();
         for (var day = first; day <= last; day = day.AddDays(1))
         {
             var d = day;
             var group = assignments.Where(a => a.ValidFrom <= d && (a.ValidTo == null || a.ValidTo > d)).OrderByDescending(a => a.ValidFrom).Select(a => a.PayGroupId).FirstOrDefault();
-            if (group is { } g && periods.Any(p => p.PayGroupId == g && p.PeriodStart <= d && p.PeriodEnd >= d))
+            if (closed.Exists(c => c.PeriodStart <= d && c.AttendanceClosedThrough >= d) || (group is { } g && periods.Any(p => p.PayGroupId == g && p.PeriodStart <= d && p.PeriodEnd >= d)))
             {
                 locked.Add(d);
             }

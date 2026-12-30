@@ -33,23 +33,23 @@ public static class PayslipEndpoints
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/payslips", async (Guid id, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OfEmploymentAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayslipPermissions.ReadAll);
         Tag(app.MapGet("/api/hrm/payslips/{id:guid}", async (Guid id, IPayslipService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayResultsRead); // S1.61a
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView).OpenToLeavers(), "record_action", Slips, PayResultsRead); // S1.61a
         Tag(app.MapGet("/api/hrm/payslips/{id:guid}/file", async (Guid id, [FromQuery(Name = "protected")] bool? protectedCopy, IPayslipService s, CancellationToken ct) =>
         {
             var result = await s.FileAsync(id, protectedCopy ?? false, ct).ConfigureAwait(false);
             return result.Body is PayslipFile file ? Results.File(file.Content, "application/pdf", file.FileName) : PersonEndpoints.Answer(result);
-        }).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayResultsRead); // S1.61a
+        }).RequireDeviceGate(DeviceGate.PayslipView).OpenToLeavers(), "record_action", Slips, PayResultsRead); // S1.61a
         Tag(app.MapPost("/api/hrm/payslips/{id:guid}/resend", async (Guid id, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ResendAsync(id, ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.Resend);
         Tag(app.MapGet("/api/hrm/my/payslips", async (IPayslipService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Slips, PayResultsRead); // the net of every slip (review S1.61a M1)
+            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView).OpenToLeavers(), "catalog", Slips, PayResultsRead); // the net of every slip (review S1.61a M1)
         // S1.68d (R-1210): the phone's pay summary in one answer, own employment only, behind the same phone gate as the payslips (a fresh step-up on a phone).
         Tag(app.MapGet("/api/hrm/me/pay/summary", async ([FromQuery] Guid? employmentId, [FromQuery] Guid? payslipId, IMyPayService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SummaryAsync(employmentId, payslipId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Slips, PayResultsRead);
         Tag(app.MapGet("/api/hrm/my/payslip-password", async (IPayslipService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.PasswordStatusAsync(ct).ConfigureAwait(false))), "catalog", Slips, PayResultsRead);
+            PersonEndpoints.Answer(await s.PasswordStatusAsync(ct).ConfigureAwait(false))).OpenToLeavers(), "catalog", Slips, PayResultsRead);
         Tag(app.MapPut("/api/hrm/my/payslip-password", async (PayslipPasswordRequest body, IPayslipService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.SetPasswordAsync(body, ct).ConfigureAwait(false))), "create", Slips, PayResultsRead);
+            PersonEndpoints.Answer(await s.SetPasswordAsync(body, ct).ConfigureAwait(false))).OpenToLeavers(), "create", Slips, PayResultsRead);
         Tag(app.MapGet("/api/hrm/payroll-reports", async (IPayrollReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Reports, PayslipPermissions.ReportsRead);
         Tag(app.MapGet("/api/hrm/payroll-reports/{code}", async (string code, [FromQuery] Guid runId, [FromQuery] int? limit, [FromQuery] int? offset, IPayrollReportService s, CancellationToken ct) =>

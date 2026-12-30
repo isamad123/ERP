@@ -8,9 +8,12 @@ import { Route, Routes } from 'react-router';
 import { serverTextsReady } from '@erp/i18n';
 import en from '@erp/i18n/messages/settlements.en.json';
 import ur from '@erp/i18n/messages/settlements.ur.json';
-import { COMPANY, json, posts, serve, shell, show } from '../hrm/leave-test-kit';
+import { COMPANY, json, posts, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import SettlementsScreen from './settlements';
 import MySettlementScreen from './my-settlement';
+import LeaverPage from './payslips-leaver';
+import FINANCE from '../../../../../../tests/WebAnswers/settlement-finance.json';
+import LEAVER from '../../../../../../tests/WebAnswers/leaver-settlement.json';
 
 const ROW = (o: Record<string, unknown> = {}) => ({
   id: 's1', companyId: COMPANY, employmentId: 'e1', employeeNo: 'E-7', employeeName: 'Ayesha Khan', status: 'blocked', clearanceStatus: 'pending', lastWorkingDay: '2026-11-20',
@@ -153,7 +156,10 @@ describe('FR-HRM-ONB-17 FR-HRM-PAY-27 my final settlement', () => {
     });
     show(<MySettlementScreen />, shell(['hrm.final_settlements.read', 'hrm.settlement.acknowledge']));
     expect(await screen.findByText(/193,000\.00/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Settlement statement LTR-1' })).toBeTruthy();
+    // G24: the letter opens here as it was issued, whoever may open the page of letters.
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }));
+    await userEvent.click(screen.getByRole('button', { name: 'Settlement statement LTR-1' }));
+    expect(sent.some((c) => c.method === 'GET' && c.url.endsWith('/api/hrm/me/settlement/s1/documents/L1'))).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'I acknowledge the statement and letter' }));
     expect(await screen.findByText('Acknowledged.')).toBeTruthy();
     expect(posts().find((p) => p.url.endsWith('/api/hrm/me/settlement/s1/acknowledge'))?.body).toEqual({ rowVersion: 7 });
@@ -163,6 +169,49 @@ describe('FR-HRM-ONB-17 FR-HRM-PAY-27 my final settlement', () => {
     serveAll();
     show(<MySettlementScreen />, shell(['hrm.final_settlements.read']));
     expect(await screen.findByText('You have no final settlement.')).toBeTruthy();
+  });
+});
+
+describe('G24 B99 B101 with the real answer of the server', () => {
+  const path = `/payroll/settlements/${FINANCE.id}`;
+  const answer = (over: Record<string, unknown> = {}) => serve((method, url) => (method === 'POST' ? json({ status: 'cancelled' }) : url.includes('/api/hrm/settlements/') ? json({ ...FINANCE, ...over }) : json({})));
+
+  it('FR-HRM-PAY-26 the finance approver reads the settlement with its amounts and finds nothing to press', async () => {
+    answer();
+    show(routed(), shell(['hrm.final_settlements.read', 'wf.workflow_tasks.read']), path);
+    expect(await screen.findByRole('table', { name: 'Settlement lines' })).toBeTruthy();
+    expect(screen.getByText('Ready to send')).toBeTruthy();
+    expect(screen.getByText(/^Closed for this person up to /)).toBeTruthy();
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['All settlements']);
+  });
+
+  it('FR-XM-32 only who the server lets open the attendance is offered it with the cancelling', async () => {
+    answer();
+    show(routed(), shell(MANAGE), path);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel the settlement' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    cleanup();
+    answer({ canOpenAttendance: true });
+    show(routed(), shell(MANAGE), path);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel the settlement' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await userEvent.type(dialog.getByRole('textbox'), 'A punch was missing');
+    await userEvent.click(dialog.getByRole('checkbox', { name: /^Also open the attendance again/ }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel the settlement' }));
+    expect(posts().at(-1)).toMatchObject({ url: expect.stringMatching(/\/cancel$/) as string, body: { reason: 'A punch was missing', openAttendance: true } });
+  });
+});
+
+describe('G24 B100 the page of a person who left', () => {
+  it('shows the last day, the own settlement with its letters, and asks nothing that is closed to a leaver', async () => {
+    serve((_, url) => (url.includes('/api/hrm/me/settlement') ? json(LEAVER) : url.includes('/api/hrm/my/tax-certificates') ? json([]) : json({ title: 'errors.user.leaver_closed' }, 403)));
+    const value = shell(['hrm.settlement.acknowledge', 'hrm.pay_results.read', 'hrm.employee_letters.read', 'hrm.employee_letters.acknowledge']);
+    show(<LeaverPage />, { ...value, me: { ...value.me, leaverUntil: '2027-02-18' } });
+    expect(await screen.findByText(/^You can sign in here up to and including .*18.*2027/)).toBeTruthy();
+    expect((await screen.findAllByRole('button', { name: /^(Settlement statement|Full and final settlement letter) / })).length).toBe(2);
+    expect(screen.getByText('Approved')).toBeTruthy();
+    expect([...new Set(sent.map((c) => `${c.method} ${c.url.replace(/^https?:\/\/[^/]+/u, '')}`))].sort()).toEqual(['GET /api/hrm/me/settlement', 'GET /api/hrm/my/tax-certificates']);
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });
 

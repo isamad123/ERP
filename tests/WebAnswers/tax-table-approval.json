@@ -1,0 +1,37 @@
+[
+  {
+    "label": "hrm.tax.change.detail.valid_from",
+    "type": "date",
+    "text": null,
+    "date": "2030-12-30",
+    "names": null,
+    "items": null
+  },
+  {
+    "label": "hrm.tax.table_warning.gap",
+    "type": "text",
+    "text": "600000 – 700000",
+    "date": null,
+    "names": null,
+    "items": null
+  },
+  {
+    "label": "hrm.tax.table_warning.rate_above_one",
+    "type": "text",
+    "text": "2: 500%",
+    "date": null,
+    "names": null,
+    "items": null
+  },
+  {
+    "label": "hrm.tax.change.detail.rows",
+    "type": "items",
+    "text": null,
+    "date": null,
+    "names": null,
+    "items": [
+      "1. 0 – 600000: 0 + 0%",
+      "2. 700000 +: 0 + 500%"
+    ]
+  }
+]

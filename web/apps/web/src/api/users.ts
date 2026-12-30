@@ -107,6 +107,8 @@ export interface UserAccess {
   userId: string;
   /** The last day of the account is over (S1.94b). */
   accessEnded?: boolean;
+  /** A person who left: the sign-in reaches only their own settlement, payslips and tax certificates (G24). */
+  leaver?: boolean;
   roles: RoleLine[];
   groups: GroupLine[];
   scopes: ScopeLine[];

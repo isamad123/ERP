@@ -122,7 +122,8 @@ public sealed class PlatformAdminRecovery(ControlPlaneOptions options, ISecretSt
             }
 
             // An administrator who is wanted for good has no last day (S1.94b, R-3111); this is also the way back for a customer whose last administrator passed theirs.
-            var dated = await IdentityDb.ExecuteAsync(c, tx, "update iam.users set access_valid_to = null, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and access_valid_to is not null",
+            // Nor is the account limited to what a leaver may see (G24).
+            var dated = await IdentityDb.ExecuteAsync(c, tx, "update iam.users set access_valid_to = null, access_limit = null, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and access_valid_to is not null",
                 cancellationToken, userId, now, BaselineSeed.SystemUserId).ConfigureAwait(false) > 0;
             if (dated)
             {
