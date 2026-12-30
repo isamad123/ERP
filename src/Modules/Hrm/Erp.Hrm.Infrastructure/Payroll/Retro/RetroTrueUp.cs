@@ -4,6 +4,7 @@ using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll.Engine;
 using Microsoft.EntityFrameworkCore;
@@ -215,7 +216,11 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
         var original = PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(employee.Snapshot));
         var frozen = original.Rates ?? [];
         var facts = await PaySnapshotBuilder.FactsAsync(db, run.CompanyId, run.PayGroupId, employmentId, period.StartDate, period.EndDate, ct).ConfigureAwait(false);
-        facts = facts with { Days = await DaysAsync(employmentId, period.Id, ct).ConfigureAwait(false) };
+        facts = facts with
+        {
+            Days = await DaysAsync(employmentId, period.Id, ct).ConfigureAwait(false),
+            Lateness = (await PenaltyCorrections.LeftAsync(db, employmentId, period.StartDate, period.EndDate, null, ct).ConfigureAwait(false)).ToDictionary(l => l.Penalty.Id, l => l.MinutesLeft),
+        };
         if (adjust is not null)
         {
             facts = adjust(period, facts);
@@ -259,6 +264,7 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
         var summaries = await (from a in db.Set<AttendanceAdjustment>().AsNoTracking()
                                join ap in db.Set<AttendancePeriod>().AsNoTracking() on a.PeriodId equals ap.Id
                                where a.EmploymentId == employmentId && ap.PayPeriodId == payPeriodId && Decided.Contains(a.Status)
+                                     && a.Kind != AttendanceLockRules.PenaltyWaiver // it changes no day (G7, R-3761)
                                orderby a.CreatedAt, a.Id
                                select a.NewSummary).ToListAsync(ct).ConfigureAwait(false);
         if (summaries.Count == 0)

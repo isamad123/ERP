@@ -136,6 +136,21 @@
         "en": "Nobody both approves travel advances and records that they were paid out or returned. The shipped Payroll Manager role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.75d L6).",
         "ur": "کوئی شخص سفری پیشگی رقم منظور کرنے اور اس کی ادائیگی یا واپسی درج کرنے، دونوں کام نہیں کرتا۔ فراہم کردہ پے رول مینیجر کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
       }
+    },
+    {
+      "code": "hrm.case_open_audit",
+      "severity": "block",
+      "scope": "user",
+      "left": "hrm.cases.create",
+      "right": "hrm.cases.audit",
+      "name": {
+        "en": "Run employee-relations cases and audit them",
+        "ur": "ملازمین کے تعلقات کے کیس چلانا اور ان کا آڈٹ کرنا"
+      },
+      "description": {
+        "en": "Nobody both opens employee-relations cases and reads them as their auditor. No shipped role holds both sides: the Employee-relations Officer opens cases, the Employee-relations Auditor checks them.",
+        "ur": "کوئی شخص ملازمین کے تعلقات کے کیس کھولنے اور بطور آڈیٹر انہیں پڑھنے، دونوں کام نہیں کرتا۔ کوئی فراہم کردہ کردار دونوں رخ نہیں رکھتا: ملازمین کے تعلقات کا افسر کیس کھولتا ہے اور ملازمین کے تعلقات کا آڈیٹر ان کی جانچ کرتا ہے۔"
+      }
     }
   ]
 }

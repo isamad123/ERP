@@ -25,7 +25,7 @@ internal sealed class SalaryLetterFields(HrmDbContext db, ISettings settings) : 
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
-        var rows = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == request.EmploymentId).OrderBy(a => a.ValidFrom).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()).Where(a => a.EmploymentId == request.EmploymentId).OrderBy(a => a.ValidFrom).ToListAsync(cancellationToken).ConfigureAwait(false);
         var day = request.AsOf;
         var current = rows.Find(a => a.ValidFrom <= day && (a.ValidTo is null || a.ValidTo > day)) ?? (rows.TrueForAll(a => a.ValidFrom > day) ? rows.FirstOrDefault() : null);
         if (current is not null)

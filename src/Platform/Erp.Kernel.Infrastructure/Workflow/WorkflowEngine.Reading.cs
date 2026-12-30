@@ -5,6 +5,7 @@ using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Kernel.Infrastructure.Workflow;
 
@@ -176,11 +177,12 @@ public sealed partial class WorkflowEngine
         var changes = 0;
         if (await ApproverResolution.HoldsAnyAsync(work, work.Actor, AccessControlPermissions.ApproveChanges, cancellationToken).ConfigureAwait(false))
         {
-            // Pending requests older than iam.maker_checker.expiry_days can no longer be decided (they expire at the next decision).
+            // Pending requests older than iam.maker_checker.expiry_days can no longer be decided (they expire at the next decision), except those that wait while their record is open (R-3612).
+            var lasting = Access.AccessAdministrationService.KindsHeldUntilClosed(services?.GetServices<IHeldChangeHandler>() ?? []);
             var days = await Access.AccessDb.SettingIntAsync(work.Connection, work.Transaction, Identity.IdentitySettings.MakerCheckerExpiryDays, 7, cancellationToken).ConfigureAwait(false);
             changes = await work.ScalarAsync<int>("""
-                select count(*)::int from iam.maker_checker_requests where status = 'pending' and requested_by <> $1 and created_at > $2
-                """, cancellationToken, work.Actor, work.Now.AddDays(-days)).ConfigureAwait(false);
+                select count(*)::int from iam.maker_checker_requests where status = 'pending' and requested_by <> $1 and (created_at > $2 or action_type = any($3))
+                """, cancellationToken, work.Actor, work.Now.AddDays(-days), lasting).ConfigureAwait(false);
         }
 
         return new InboxCounts(types.Sum(t => t.Count), types.Sum(t => t.Overdue), types, changes);

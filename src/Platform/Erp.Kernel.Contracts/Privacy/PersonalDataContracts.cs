@@ -101,7 +101,10 @@ public static class PersonalDataWithheld
 /// </summary>
 public interface IPersonalFiles
 {
-    /// <summary>The current and archived files of the named owners plus the named files (not those already destroyed).</summary>
+    /// <summary>
+    /// The files of the named owners plus the named files whose content still exists: current, archived, and also those a person removed (status deleted), which keep their content until it is
+    /// destroyed; so an erasure takes every file of the person. Not those already destroyed.
+    /// </summary>
     Task<IReadOnlyList<PersonalFile>> ListAsync(IReadOnlyCollection<Guid> ownerIds, IReadOnlyCollection<Guid> fileIds, CancellationToken cancellationToken);
 
     /// <summary>

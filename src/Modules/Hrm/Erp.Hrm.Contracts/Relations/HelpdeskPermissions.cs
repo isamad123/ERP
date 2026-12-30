@@ -32,6 +32,9 @@ public static class HelpdeskNames
     public const string RatingPurpose = "hrm.helpdesk_ratings.comment";
     public const string AggregateType = "hrm.helpdesk_tickets";
 
+    /// <summary>The file owner of a ticket (G14).</summary>
+    public const string TicketFiles = "hrm.helpdesk_tickets";
+
     /// <summary>An agent answered or the ticket moved: tells the requester (number and link only, never the text).</summary>
     public const string UpdatedEvent = "hrm.helpdesk.updated";
 

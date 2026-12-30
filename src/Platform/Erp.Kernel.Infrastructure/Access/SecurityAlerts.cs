@@ -252,11 +252,12 @@ public sealed class SecurityAlertJob : IJobHandler
             """, r => (Id: r.GetGuid(0), Code: r.GetString(1), Name: r.GetString(2), Kind: r.GetString(3), Threshold: r.IsDBNull(4) ? (int?)null : r.GetInt32(4),
                 Window: r.IsDBNull(5) ? (int?)null : r.GetInt32(5), Users: r.GetFieldValue<Guid[]>(6), Roles: r.GetFieldValue<string[]>(7), From: r.GetFieldValue<DateTimeOffset>(8)),
             cancellationToken).ConfigureAwait(false);
+        var evidence = job.Services.GetServices<EvidenceLooks>().ToList();
         var raised = 0;
         foreach (var rule in rules.Where(r => r.From < upTo))
         {
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var matches = await MatchesAsync(c, tx, rule.Kind, rule.Threshold, rule.Window, rule.From, upTo, cancellationToken).ConfigureAwait(false);
+            var matches = await MatchesAsync(c, tx, rule.Kind, rule.Threshold, rule.Window, rule.From, upTo, evidence, cancellationToken).ConfigureAwait(false);
             if (matches > 0)
             {
                 var recipients = await RecipientsAsync(c, tx, rule.Users, rule.Roles, now, cancellationToken).ConfigureAwait(false);
@@ -281,7 +282,7 @@ public sealed class SecurityAlertJob : IJobHandler
     }
 
     /// <summary>How many times the rule matched in (<paramref name="from"/>, <paramref name="to"/>].</summary>
-    internal static async Task<int> MatchesAsync(NpgsqlConnection c, NpgsqlTransaction tx, string kind, int? threshold, int? window, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    internal static async Task<int> MatchesAsync(NpgsqlConnection c, NpgsqlTransaction tx, string kind, int? threshold, int? window, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<EvidenceLooks> evidence, CancellationToken ct)
     {
         switch (kind)
         {
@@ -341,9 +342,32 @@ public sealed class SecurityAlertJob : IJobHandler
                 return (int)await IdentityDb.ScalarAsync<long>(c, tx, """
                     select count(*) from aud.security_events where event_type like 'kernel.licence.%' and event_type not in ($1, $2) and occurred_at > $3 and occurred_at <= $4
                     """, ct, LicenceEvents.LimitWarning, LicenceEvents.LimitReached, from, to).ConfigureAwait(false);
+            case SecurityAlertKinds.EvidenceAccess:
+                return await EvidenceLookersAsync(c, tx, threshold ?? int.MaxValue, from, to, evidence, ct).ConfigureAwait(false);
             default:
                 return 0;
         }
+    }
+
+    /// <summary>
+    /// X1 (R-3332, FR-HRM-PRV-05): how many times somebody reached <paramref name="threshold"/> looks at other people's evidence on one day (UTC, as the name lists of the access log, R-600) in the time read
+    /// now: once per person and day, never for the looks after it. The entries of the day before the time read count, so the number is reached whatever the job's rhythm.
+    /// </summary>
+    private static async Task<int> EvidenceLookersAsync(NpgsqlConnection c, NpgsqlTransaction tx, int threshold, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<EvidenceLooks> evidence, CancellationToken ct)
+    {
+        string[] All(Func<EvidenceLooks, IReadOnlyList<string>> of) => [.. evidence.SelectMany(of).Distinct(StringComparer.Ordinal)];
+        var firstDay = new DateTimeOffset(from.UtcDateTime.Date, TimeSpan.Zero);
+        return (int)await IdentityDb.ScalarAsync<long>(c, tx, """
+            select count(*) from (
+                select l.actor_user_id
+                from aud.access_log l
+                where l.occurred_at >= $1 and l.occurred_at <= $3
+                  and ((l.entity_type = any($4) and l.fields && $5 and l.view_scope is not null and l.row_count > 0
+                            and not exists (select 1 from unnest($8::text[]) as counts(ending) where right(l.view_scope, length(counts.ending)) = counts.ending))
+                       or (l.entity_type = 'doc.files' and exists (select 1 from doc.files f where f.id = l.entity_id and f.owner_type = any($6) and f.created_by <> l.actor_user_id)))
+                group by l.actor_user_id, (l.occurred_at at time zone 'UTC')::date
+                having count(*) >= $7 and count(*) filter (where l.occurred_at <= $2) < $7) reached
+            """, ct, firstDay, from, to, All(e => e.Resources), All(e => e.Fields), All(e => e.FileOwnerTypes), threshold, All(e => e.CountsOnly)).ConfigureAwait(false);
     }
 
     internal static async Task<IReadOnlyList<Guid>> RecipientsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid[] users, string[] roles, DateTimeOffset now, CancellationToken ct)

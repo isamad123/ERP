@@ -92,7 +92,7 @@ test('S1.73e the six pages in English and Urdu, at three widths', async ({ brows
     for (const [name, path] of pages) {
       await hr.page.goto(path);
       await expect(hr.page.getByRole('heading', { level: 1 })).toBeVisible();
-      await expect(hr.page.getByRole('status')).toHaveCount(0);
+      await expect(hr.page.locator('main [aria-busy="true"]')).toHaveCount(0);
       await expect(hr.page.locator('html')).toHaveAttribute('dir', language === 'ur' ? 'rtl' : 'ltr');
       for (const width of [360, 768, 1280]) {
         await hr.page.setViewportSize({ width, height: 800 });

@@ -167,6 +167,9 @@ public enum PeopleOutcome
     Forbidden,
     NotFound,
     Conflict,
+
+    /// <summary>Too many tries (429): the extension <c>retryAfterSeconds</c> says when to come back.</summary>
+    TooMany,
 }
 
 /// <summary>

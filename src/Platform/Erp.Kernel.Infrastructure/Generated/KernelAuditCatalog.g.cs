@@ -64,7 +64,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.FieldPolicy), "iam.field_policies", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.InboxMessage), "iam.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.LoginAttempt), "iam.login_attempts", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", null, null, null, null),
-        new(typeof(global::Erp.Kernel.Domain.Generated.Iam.MakerCheckerRequest), "iam.maker_checker_requests", true, null, "id", null, null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["payload"] = "personal" }),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Iam.MakerCheckerRequest), "iam.maker_checker_requests", true, null, "id", null, null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["payload"] = "personal" }, Withheld: ["payload"]),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.MfaDevice), "iam.mfa_devices", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.MfaRecoveryCode), "iam.mfa_recovery_codes", false, "machinery: one-time code hashes; regeneration is a security event (S1.07 Q4)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.OneTimeToken), "iam.one_time_tokens", false, "machinery: single-use token hashes; issuing and using them are security events (S1.07 Q4)", "id", null, null, null, null),

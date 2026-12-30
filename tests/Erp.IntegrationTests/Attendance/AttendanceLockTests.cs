@@ -282,9 +282,15 @@ public sealed class AttendanceLockTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(await InCustomerScopeAsync(sp => sp.GetRequiredService<IAttendancePeriodLock>().IsLockedAsync(employment, days[2], Ct)));
         Assert.False(await InCustomerScopeAsync(sp => sp.GetRequiredService<IAttendancePeriodLock>().IsLockedAsync(employment, Today, Ct)));
 
-        // At the API: a waiver, a claim and a regularization for a locked day are refused; processing again changes nothing.
+        // At the API: a claim and a regularization for a locked day are refused; a waiver becomes an adjustment of the next open month and leaves the locked deduction as it was (G7, R-3761);
+        // processing again changes nothing.
         var penalty = await _h.ScalarAsync<Guid>("select id from hrm.attendance_penalties where employment_id = $1", Ct, employment);
-        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(user, $"/api/hrm/attendance/penalties/{penalty}/waiver", new { reason = "Traffic" }, Ct)).Status);
+        const string Deduction = "select status || ':' || minutes || ':' || (workflow_instance_id is null) || ':' || row_version from hrm.attendance_penalties where id = $1";
+        var before = await _h.ScalarAsync<string>(Deduction, Ct, penalty);
+        var waiver = await _h.PostAsync(user, $"/api/hrm/attendance/penalties/{penalty}/waiver", new { reason = "Traffic" }, Ct);
+        Assert.True(waiver.Status == HttpStatusCode.Accepted, waiver.Body);
+        Assert.Equal("penalty_waiver|submitted", await _h.ScalarAsync<string>("select kind || '|' || status from hrm.attendance_adjustments where id = $1", Ct, waiver.Json.GetProperty("id").GetGuid()));
+        Assert.Equal(before, await _h.ScalarAsync<string>(Deduction, Ct, penalty));
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(user, "/api/hrm/attendance/regularization-requests", new { workDate = Iso(days[1]), requestedIn = At(days[1], "09:00"), reason = "Late" }, Ct)).Status);
         var rows = await CountAsync("select count(*) from hrm.attendance_days where employment_id = $1", employment);
         await ProcessAsync(o, employment, days[0], days[4]);

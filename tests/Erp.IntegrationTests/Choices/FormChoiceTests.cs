@@ -63,6 +63,9 @@ public sealed class FormChoiceTests(TenancyFixture fx) : IAsyncLifetime
         return all;
     }
 
+    /// <summary>The company's date (Asia/Karachi): from 19:00 UTC on it is a day ahead of the harness's own <c>Today</c>.</summary>
+    private DateOnly CompanyToday => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+
     [Fact]
     public async Task R_3255_FR_HRM_EMP_02_anybody_among_more_than_200_employees_is_found_and_only_inside_the_callers_scope()
     {
@@ -102,7 +105,7 @@ public sealed class FormChoiceTests(TenancyFixture fx) : IAsyncLifetime
 
         var path = $"/api/org/org-units?companyId={org.Company}&isActive=true&sort=code";
         var reader = await _h.UserAsync(Ct);
-        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["org.org_units.read"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["org.org_units.read"], [("*", "all")]), null, CompanyToday.AddDays(-1), null, Ct);
         var first = await _h.GetAsync(reader, path + "&limit=200", Ct);
         Assert.True(first.Status == HttpStatusCode.OK, first.Body);
         Assert.Equal(200, first.Json.GetProperty("items").GetArrayLength());
@@ -118,7 +121,7 @@ public sealed class FormChoiceTests(TenancyFixture fx) : IAsyncLifetime
         var other = await _h.CompanyAsync(Ct);
         var role = await _h.RoleAsync(Ct, ["hrm.loan_types.create", "hrm.expense_categories.create", "hrm.pay_groups.create"], [("*", "all")]);
         var hr = await _h.UserAsync(Ct);
-        await _h.AssignAsync(hr, role, company, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(hr, role, company, CompanyToday.AddDays(-1), null, Ct);
         var nobody = await _h.UserAsync(Ct, null, "employee");
         await _h.RowAsync("org.company_bank_accounts", company, new Dictionary<string, object?> { ["company_id"] = company, ["account_title"] = "Salaries " + company }, Ct);
 
@@ -166,7 +169,7 @@ public sealed class FormChoiceTests(TenancyFixture fx) : IAsyncLifetime
     {
         var from = await _h.UserAsync(Ct, null, "employee");
         var to = await _h.UserAsync(Ct, null, "employee");
-        var today = _h.Today;
+        var today = CompanyToday;
         var made = await _h.PostAsync(from, "/api/iam/me/delegations", new { toUserId = to, from = today, to = today.AddDays(5), reason = "leave" }, Ct);
         Assert.True((int)made.Status is >= 200 and < 300, made.Body);
         var mine = await _h.GetAsync(from, "/api/iam/me/delegations", Ct);

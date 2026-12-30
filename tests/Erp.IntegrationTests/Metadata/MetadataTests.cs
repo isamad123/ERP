@@ -588,7 +588,7 @@ public sealed class MetadataTests(TenancyFixture fx) : IAsyncLifetime
         Expect(HttpStatusCode.Created, await _h.PostAsync(_admin, "/api/cfg/custom-fields", new { entityType = "hrm.persons", fieldKey = number, dataType = "number", label = new { en = "Shoe size" }, validation = new { min = 20, max = 60 } }, Ct));
         Expect(HttpStatusCode.Created, await _h.PostAsync(_admin, "/api/cfg/custom-fields", new { entityType = "hrm.persons", fieldKey = buddy, dataType = "employee", label = new { en = "Buddy" } }, Ct));
         var employment = (Guid)(await _h.RowAsync("hrm.employments", await _h.CompanyAsync(Ct), null, Ct))["id"]!;
-        object Person(object custom) => new { firstName = "Custom", lastName = "Person" + Guid.NewGuid().ToString("N")[..6], gender = "female", dateOfBirth = "1990-04-01", custom };
+        object Person(object custom) => new { firstName = "Custom", lastName = "P" + Guid.NewGuid().ToString("N"), gender = "female", dateOfBirth = "1990-04-01", custom };
 
         var bad = await _h.PostAsync(hr, "/api/hrm/persons", Person(new Dictionary<string, object?> { [number] = 99 }), Ct);
         var ghost = await _h.PostAsync(hr, "/api/hrm/persons", Person(new Dictionary<string, object?> { [buddy] = Guid.NewGuid() }), Ct);

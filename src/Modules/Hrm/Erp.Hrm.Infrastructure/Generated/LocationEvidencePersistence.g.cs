@@ -46,6 +46,7 @@ internal sealed class LocationEvidenceConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.TaskEventKind).HasColumnName("task_event_kind").HasColumnType("text");
         builder.Property(e => e.PurgedAt).HasColumnName("purged_at").HasColumnType("timestamptz");
         builder.Property(e => e.PurgeReason).HasColumnName("purge_reason").HasColumnType("text");
+        builder.Property(e => e.AtFieldDuty).HasColumnName("at_field_duty").HasColumnType("boolean");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }

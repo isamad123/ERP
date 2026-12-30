@@ -66,7 +66,7 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
         // The last day of service counted and the separation kind.
         var separation = await db.Set<Separation>().AsNoTracking()
             .Where(x => x.EmploymentId == employment.Id && (x.Status == "accepted" || x.Status == "completed") && x.LastWorkingDay != null)
-            .OrderByDescending(x => x.LastWorkingDay).Select(x => new { x.Kind, Day = x.LastWorkingDay!.Value }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            .OrderByDescending(x => x.LastWorkingDay).Select(x => new { x.Kind, x.ExitReasonCode, Day = x.LastWorkingDay!.Value }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         DateOnly? leaving = employment.SeparationDate is { } sd && (separation is null || sd <= separation.Day) ? sd : separation?.Day;
         var left = leaving is { } l && l <= request.AsOf;
         var end = left ? leaving!.Value : request.AsOf;
@@ -115,6 +115,8 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
         {
             return (Failed(GratuityCalculation.RuleInvalid, $"{code} version {versionId}", code, versionId), employment.CompanyId);
         }
+
+        var exitReason = GratuityExitReason.Of(rule.Entitlement.ExcludedExitReasons, kind, separation?.ExitReasonCode); // G7 (R-3765)
 
         // The entitlement rule on the person's attributes of the last day.
         bool? ruleMet = null;
@@ -165,7 +167,7 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
         }
 
         var cover = rule.Service?.ExcludeFundPeriods is { } fund ? await FundCoverAsync(employment, fund, end, ct).ConfigureAwait(false) : null;
-        return (new GratuityFrozen(request.AsOf, employment.ServiceStartDate, end, kind, code, versionId, rule, ruleMet, currency, parts, periods, tables, null, null) { FundCover = cover },
+        return (new GratuityFrozen(request.AsOf, employment.ServiceStartDate, end, kind, code, versionId, rule, ruleMet, currency, parts, periods, tables, null, null) { FundCover = cover, ExitReason = exitReason },
             employment.CompanyId);
     }
 

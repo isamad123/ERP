@@ -70,6 +70,7 @@ export const payApi = {
     requestJson<{ payGroupId: string; taxYear: number; count: number }>('POST', `/api/hrm/pay-groups/${enc(payGroupId)}/periods/generate`, { body }),
   change: (periodId: string, body: { cutOffDate?: string; paymentDate?: string; rowVersion: number }) =>
     requestJson<{ id: string; rowVersion: number }>('PUT', `/api/hrm/pay-periods/${enc(periodId)}`, { body }),
+  removePeriods: (payGroupId: string, taxYear: number) => requestJson<{ count: number }>('POST', `/api/hrm/pay-groups/${enc(payGroupId)}/periods/remove`, { body: { taxYear } }),
   readiness: (periodId: string) => requestJson<Readiness>('GET', `/api/hrm/pay-periods/${enc(periodId)}/readiness`),
   rates: (periodId: string) => requestJson<PeriodRates>('GET', `/api/hrm/pay-periods/${enc(periodId)}/rates`),
   referenceRates: (periodId: string, currency: string) =>

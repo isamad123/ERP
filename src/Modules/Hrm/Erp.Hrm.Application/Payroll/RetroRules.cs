@@ -16,7 +16,8 @@ public sealed record RetroDay(DateOnly Date, string? Result, int WorkedMinutes, 
 /// what-if calculation. A null part keeps the frozen one. <see cref="Compensation"/> replaces the compensation rows (a backdated revision); its structure rows and
 /// components are added to the frozen ones when the snapshot lacks them (a new structure or component), never in place of a frozen one. <see cref="Employment"/>
 /// and <see cref="Assignments"/> replace the employment's days and assignments (a backdated employment change). <see cref="Days"/> replace the attendance, leave
-/// and overtime items of their dates (an approved attendance or leave adjustment).
+/// and overtime items of their dates (an approved attendance or leave adjustment). <see cref="Lateness"/> names the lateness deductions that corrections took back or lowered: the row and the minutes
+/// left of it, 0 when nothing is left (G7, R-3760); the others stay as frozen.
 /// </summary>
 public sealed record RetroFacts(
     IReadOnlyList<SnapshotCompensation>? Compensation,
@@ -24,7 +25,8 @@ public sealed record RetroFacts(
     IReadOnlyList<SnapshotComponent> Components,
     SnapshotEmployment? Employment,
     IReadOnlyList<SnapshotAssignment>? Assignments,
-    IReadOnlyList<RetroDay> Days)
+    IReadOnlyList<RetroDay> Days,
+    IReadOnlyDictionary<Guid, int>? Lateness = null)
 {
     public static RetroFacts None { get; } = new(null, [], [], null, null, []);
 }
@@ -98,6 +100,9 @@ public static class RetroRules
     /// <summary>The provider of unpaid absent days (S1.54b G1, <c>AbsenceInputProvider</c>).</summary>
     public const string AbsenceProvider = "absence";
 
+    /// <summary>The provider of lateness deductions (S1.29b, <c>LatenessInputProvider</c>).</summary>
+    public const string LatenessProvider = "lateness";
+
     /// <summary>A day's share of worked days: present, late and on duty count one, a half day one half (CR-093 S1.35a detail; the attendance provider's rule).</summary>
     public static decimal Worked(string? result) => result switch
     {
@@ -161,6 +166,18 @@ public static class RetroRules
             }
 
             s = s with { Inputs = inputs };
+        }
+
+        if (facts.Lateness is { Count: > 0 } lateness)
+        {
+            // Never larger than what the run read, whatever the deduction says today.
+            s = s with
+            {
+                Inputs = [.. s.Inputs.Where(i => !(Of(i) is 0))
+                    .Select(i => Of(i) is { } minutes && i.Name == PayInputNames.LateDeductionMinutes ? i with { Value = Math.Min(i.Value ?? 0m, minutes) } : i)],
+            };
+
+            int? Of(PayInputItem i) => i.Provider == LatenessProvider && i.SourceId is { } id && lateness.TryGetValue(id, out var left) ? left : null;
         }
 
         return (s, problems);

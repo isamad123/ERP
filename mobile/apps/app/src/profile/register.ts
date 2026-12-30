@@ -3,6 +3,7 @@
 import { createElement } from 'react';
 import type { Clock } from '@erp/mobile-api-client';
 import type { FilePort } from '../files/port';
+import { makeProof } from '../files/makeProof';
 import { makeUploader } from '../files/uploader';
 import type { OfflineFeature } from '../shell/offlineMatrix';
 import type { ShellRuntime } from '../shell/runtime';
@@ -27,10 +28,11 @@ export function registerProfile(runtime: ShellRuntime, deps: { clock: Clock; new
     files: deps.files,
     uploader: () => makeUploader(runtime.client, runtime.keyValues, runtime.rawPolicyAnswer),
   });
+  const proof = makeProof(runtime, deps.files);
   runtime.screens.register('profile', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded when first opened
     const { ProfileScreen } = require('./screens') as { ProfileScreen: typeof ProfileScreenType };
-    return createElement(ProfileScreen, { controller });
+    return createElement(ProfileScreen, { controller, proof });
   });
   return controller;
 }

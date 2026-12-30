@@ -280,6 +280,16 @@
       "labelKey": "fields.hrm.payment_batches.cancel_reason"
     },
     {
+      "column": "confirmations",
+      "field": "confirmations",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.confirmations"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

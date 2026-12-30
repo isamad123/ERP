@@ -122,19 +122,24 @@ internal static partial class TaxTableWriter
     /// <summary>
     /// Whether the new version changes a value of the version before it that the person was not shown (R-3198): the lines are compared in their order, in the closed columns.
     /// </summary>
-    public static async Task<bool> ChangesUnseenAsync(HrmDbContext db, TaxTablePlan plan, CancellationToken ct)
+    public static async Task<bool> ChangesUnseenAsync(HrmDbContext db, TaxTablePlan plan, CancellationToken ct) =>
+        await db.Set<StatutoryTable>().AsNoTracking().Where(t => t.Code == plan.Code && t.CompanyId == plan.CompanyId && t.ValidFrom < plan.ValidFrom).OrderByDescending(t => t.ValidFrom)
+            .Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } before
+        && await ReplacesUnseenAsync(db, before, plan.Rows, ct).ConfigureAwait(false);
+
+    /// <summary>Whether <paramref name="replacement"/> (null: none at all) changes a value of a version the person was not shown (R-3198; G7 also asks it of the version being corrected).</summary>
+    public static async Task<bool> ReplacesUnseenAsync(HrmDbContext db, Guid version, IReadOnlyList<TaxTableRowInput>? replacement, CancellationToken ct)
     {
         var unseen = await db.UnseenAsync("hrm.statutory_table_rows", ct).ConfigureAwait(false);
-        if (unseen.Count == 0 || await db.Set<StatutoryTable>().AsNoTracking().Where(t => t.Code == plan.Code && t.CompanyId == plan.CompanyId && t.ValidFrom < plan.ValidFrom).OrderByDescending(t => t.ValidFrom)
-            .FirstOrDefaultAsync(ct).ConfigureAwait(false) is not { } before)
+        if (unseen.Count == 0)
         {
             return false;
         }
 
-        var rows = await db.Set<StatutoryTableRow>().AsNoTracking().Where(r => r.TableId == before.Id).OrderBy(r => r.Seq).ToListAsync(ct).ConfigureAwait(false);
+        var rows = await db.Set<StatutoryTableRow>().AsNoTracking().Where(r => r.TableId == version).OrderBy(r => r.Seq).ToListAsync(ct).ConfigureAwait(false);
         object?[] Closed(decimal? lower, decimal? upper, decimal? fixedAmount, decimal? rate, string? currency, string? key) =>
             [.. new (string Column, object? Value)[] { ("lower_bound", lower), ("upper_bound", upper), ("fixed_amount", fixedAmount), ("rate", rate), ("currency_code", currency), ("key", key) }.Where(c => unseen.Contains(c.Column)).Select(c => c.Value)];
-        return rows.Count != plan.Rows.Count || !rows.Zip(plan.Rows.OrderBy(r => r.Seq)).All(p =>
+        return replacement is null || rows.Count != replacement.Count || !rows.Zip(replacement.OrderBy(r => r.Seq)).All(p =>
             Closed(p.First.LowerBound, p.First.UpperBound, p.First.FixedAmount, p.First.Rate, p.First.CurrencyCode, p.First.Key).SequenceEqual(Closed(p.Second.LowerBound, p.Second.UpperBound, p.Second.FixedAmount, p.Second.Rate, p.Second.CurrencyCode, p.Second.Key)));
     }
 
@@ -166,7 +171,15 @@ internal static partial class TaxTableWriter
             PackVersion = plan.PackVersion, ValidFrom = plan.ValidFrom, CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor,
         });
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        foreach (var r in plan.Rows)
+        AddRows(db, id, plan.Rows, now, actor);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return id;
+    }
+
+    /// <summary>Adds the rows of a version to the context; the caller saves.</summary>
+    public static void AddRows(HrmDbContext db, Guid id, IReadOnlyList<TaxTableRowInput> rows, DateTimeOffset now, Guid actor)
+    {
+        foreach (var r in rows)
         {
             db.Add(new StatutoryTableRow
             {
@@ -174,9 +187,6 @@ internal static partial class TaxTableWriter
                 CurrencyCode = r.CurrencyCode, Rate = r.Rate, Key = r.Key, Attributes = JsonDocument.Parse(EmptyObject), CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor,
             });
         }
-
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        return id;
     }
 }
 
@@ -200,8 +210,10 @@ internal sealed partial class TaxPreviewService
         var ids = heads.Select(h => h.Id).ToList();
         var rows = await db.Set<StatutoryTableRow>().AsNoTracking().Where(r => ids.Contains(r.TableId)).OrderBy(r => r.Seq).ToListAsync(ct).ConfigureAwait(false);
         var fixedReasons = new Dictionary<Guid, string?>();
+        var refusals = new Dictionary<Guid, string?>();
         foreach (var id in ids)
         {
+            refusals[id] = await TableCorrections.RefusalAsync(db, id, ct).ConfigureAwait(false);
             fixedReasons[id] = await db.Database.SqlQuery<string?>($"select hrm.statutory_table_fixed_reason({id}) as \"Value\"").FirstOrDefaultAsync(ct).ConfigureAwait(false);
         }
 
@@ -220,6 +232,8 @@ internal sealed partial class TaxPreviewService
                 validTo = h.ValidTo,
                 description = h.DescriptionI18n.RootElement.Clone(),
                 fixedReason = fixedReasons[h.Id],
+                correctable = refusals[h.Id] is null, // G7 (R-3764): the newest version, while no run that calculated anything reaches its first day
+                rowVersion = h.RowVersion,
                 rows = rows.Where(r => r.TableId == h.Id).Select(r => new
                 {
                     seq = r.Seq, lowerBound = N(r.LowerBound), upperBound = N(r.UpperBound), fixedAmount = N(r.FixedAmount), rate = N(r.Rate), key = r.Key, currencyCode = r.CurrencyCode,

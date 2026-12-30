@@ -19,6 +19,7 @@ public static class HelpdeskServices
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddScoped<CaseCalendar>();
         services.TryAddScoped<IHelpdeskService, HelpdeskService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Kernel.Contracts.Documents.IAttachmentOwner, HelpdeskTicketFileOwner>()); // G14: files on a ticket
         services.TryAddScoped<IKnowledgeBaseService, KnowledgeBaseService>();
         services.TryAddScoped<IEngagementService, Engagement.EngagementService>(); // S1.72c instalment 2 (CR-180)
         services.AddSingleton(new Kernel.Contracts.Settings.SettingDelegation(Contracts.Generated.HrmSettingKeys.HrmDirectoryStaffEnabled, EngagementPermissions.DirectoryManage)); // S1.71a

@@ -204,6 +204,9 @@ public interface IRecordFiles
     /// </summary>
     Task<IReadOnlyList<RecordFileInfo>> CurrentDetailsAsync(string ownerType, Guid ownerId, System.Data.Common.DbTransaction? transaction, CancellationToken cancellationToken);
 
+    /// <summary>Whether the record holds a file, not deleted, that somebody other than <paramref name="userId"/> added (G14 review, R-3755, additive). No access check: the caller has its own.</summary>
+    Task<bool> AddedByOthersAsync(string ownerType, Guid ownerId, Guid userId, CancellationToken cancellationToken);
+
     /// <summary>
     /// The SHA-256 checksum (as stored, lower-case hex) of each named file that is still current (clean or waiting for the scan; not deleted or archived), for a
     /// module that compares files without reading them (the duplicate receipt check of expense claims, slice S1.42, CR-098 detail c). Files not found are left

@@ -33,6 +33,7 @@ public sealed class PaymentBatchResponse
     public global::System.Guid? DownloadedBy { get; init; }
     public global::System.DateTimeOffset? CancelledAt { get; init; }
     public string? CancelReason { get; init; }
+    public global::System.Text.Json.JsonElement? Confirmations { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -114,6 +115,7 @@ internal static class PaymentBatchEndpoints
         DownloadedBy = row.DownloadedBy,
         CancelledAt = row.CancelledAt,
         CancelReason = row.CancelReason,
+        Confirmations = row.Confirmations?.RootElement.Clone(),
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

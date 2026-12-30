@@ -194,9 +194,12 @@ describe('FR-HRM-ONB-04 HR onboarding overview', () => {
 describe('FR-HRM-ONB-01 checklist templates', () => {
   const MANAGE = ['hrm.checklist_templates.read', 'hrm.checklist_templates.create', 'hrm.checklist_templates.update', 'hrm.checklist_templates.delete'];
   const setup = () => serve((method, url) => {
-    if (url.includes('/api/iam/roles')) return json({ items: [{ id: 'r-it', code: 'it_support', nameI18n: { en: 'IT support' }, descriptionI18n: null, source: 'tenant', baselineCode: null, isActive: true, rowVersion: 1 }], total: 1 });
+    if (url.includes('/api/iam/roles')) return problem('errors.access.forbidden', 403); // HR may not read roles: their names come with the list (R-3262)
+    if (url.includes('/api/hrm/policy-types')) return json({ items: [], customFields: [], employeeTypes: [{ code: 'permanent', name: { en: 'Permanent' } }, { code: 'contract', name: { en: 'Contract' } }] });
+    if (url.includes('/api/hrm/grades')) return json({ items: [{ id: 'g1', code: 'G1', nameI18n: { en: 'Grade one' } }], next: null });
+    if (url.includes('/api/org/locations')) return json({ items: [{ id: 'l1', code: 'KHI', nameI18n: { en: 'Karachi' } }], next: null });
     if (url.endsWith('/api/hrm/checklist-setup/templates/tp1') && method === 'GET') return json(template());
-    if (url.includes('/api/hrm/checklist-setup/templates') && method === 'GET') return json({ items: [template(), template({ id: 'tp2', code: 'OLD', isActive: false, appliesRule: { conditions: [] }, name: { en: 'Old' } })] });
+    if (url.includes('/api/hrm/checklist-setup/templates') && method === 'GET') return json({ roles: [{ id: 'r-it', code: 'it_support', name: { en: 'IT support' } }], items: [template(), template({ id: 'tp2', code: 'OLD', isActive: false, appliesRule: { conditions: [] }, name: { en: 'Old' } })] });
     if (url.includes('/api/hrm/checklist-setup/templates')) return json(template(), method === 'POST' ? 201 : 200);
     return json({});
   });
@@ -216,9 +219,7 @@ describe('FR-HRM-ONB-01 checklist templates', () => {
     setup();
     show(<ChecklistTemplatesScreen />, shell(MANAGE));
     await userEvent.click(await screen.findByRole('button', { name: 'Change' }));
-    const types = await screen.findByRole('textbox', { name: /Employee types it applies to/ });
-    await userEvent.clear(types);
-    await userEvent.type(types, 'permanent, contract');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Contract/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save the template' }));
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
     const body = sent.find((c) => c.method === 'PUT')!.body as Record<string, unknown>;
@@ -240,6 +241,28 @@ describe('FR-HRM-ONB-01 checklist templates', () => {
     const body = sent.find((c) => c.method === 'POST')!.body as Record<string, unknown>;
     expect(body).toMatchObject({ code: 'HQ', kind: 'onboarding', name: { en: 'Head office' }, companyId: '00000000-0000-7000-8000-000000000001', appliesRule: { conditions: [] } });
     expect((body.items as { title: { en: string }; ownerKind: string; ownerRoleId: string | null }[])[0]).toMatchObject({ title: { en: 'Hand over the keys' }, ownerKind: 'employee', ownerRoleId: null });
+  });
+
+  it('FR-HRM-ONB-01 R-3262 HR limits a template to a location and gives a task to a role it chooses by name, without the right to read roles', async () => {
+    setup();
+    show(<ChecklistTemplatesScreen />, shell(MANAGE));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a template' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /^Code/ }), 'KHI');
+    await userEvent.type(screen.getByRole('textbox', { name: /Name in English/ }), 'Karachi');
+    await userEvent.click(screen.getByRole('button', { name: /Employee detail/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Location' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add a condition' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Karachi/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add a task' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /Title in English/ }), 'Laptop');
+    await userEvent.click(screen.getByRole('button', { name: /Who does it/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'IT' }));
+    await userEvent.click(screen.getByRole('button', { name: /Role of the people who do it/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'IT support' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save the template' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST')).toBe(true));
+    expect(sent.find((c) => c.method === 'POST')!.body).toMatchObject({ appliesRule: { conditions: [{ attribute: 'location', operator: 'in', values: ['l1'] }] }, items: [{ ownerKind: 'it', ownerRoleId: 'r-it' }] });
+    expect(sent.some((c) => c.url.includes('/api/iam/roles'))).toBe(false);
   });
 
   it('shows the denied state and no write buttons without their permissions', async () => {

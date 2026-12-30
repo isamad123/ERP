@@ -20,7 +20,7 @@ public static class ServedTenants
             select x.code from (
                 select case when d.env_type = 'production' then t.code else t.code || '-' || d.env_type end as code
                 from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id
-                where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating')
+                where t.status in ('active', 'suspended', 'offboarding') and d.status in ('ready', 'migrating')
                   and (d.env_type = 'production' or (d.masked_at is not null and (d.expires_at is null or d.expires_at > now())))) x
             where ($1::text is null or x.code = $1)
             order by x.code

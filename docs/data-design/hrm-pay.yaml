@@ -150,6 +150,9 @@
     - [gross_amount, money, opt, informational; lines are authoritative]
     - [increment_proposal_id, uuid, opt, fk hrm.increment_proposals]
   indexes: [[employment_id, valid_from]]
+  # G7 (CR-257, R-3768; FR-HRM-PAY-06, FR-XM-05): a salary that was wrong from its first day is replaced from that day: its row ends on the day it began and stays as the record. It is in force on no day;
+  # a reader that asks for overlapping rows leaves it out.
+  eff_same_day_in: S1.107
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   field_class: {gross_amount: salary}
@@ -585,13 +588,14 @@
     - [downloaded_by, uuid, opt, "who downloaded the file first (S1.40a)"]
     - [cancelled_at, ts, opt]
     - [cancel_reason, text, opt]
+    - [confirmations, json, opt, "payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635); an entry with source reply is about a file of the bank: {at, by, source, checksum, lines, alone}"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.40a (CR-094 S1.40a detail a): generated writes closed, the payment batch service writes; the amounts are salary data.
   api_actions: [read]
   field_class: {total_amount: salary}
   never_deleted: true
-  added_in: {S1.40: [batch_no, batch_kind, validated_at, validation, downloaded_at, downloaded_by, cancelled_at, cancel_reason]}
+  added_in: {S1.40: [batch_no, batch_kind, validated_at, validation, downloaded_at, downloaded_by, cancelled_at, cancel_reason], S1.40a-r1: [confirmations]}
   reqs: [PAY-23, PAY-24]
   unique: [[pay_run_id, payment_mode, company_bank_account_id, "where status <> 'cancelled' (NULLS NOT DISTINCT)"]]
   uniques_replaced_in: {S1.40: [[pay_run_id, payment_mode, company_bank_account_id, "where status <> 'cancelled' and batch_kind = 'regular'"]]}
@@ -632,6 +636,8 @@
   added_in: {S1.40: [line_no, payment_reference, payment_mode, status_at, status_by, value_date, split_note]}
   enum_added_in: {S1.40: {status: [issued]}}
   uniques_added_in: {S1.40: [[company_id, payment_reference, "where payment_reference is not null"]]}
+  # G23 (review R-3798): a refused part of a split salary may be paid again to the account that takes the rest, beside that account's own part; the total stays bound to the net (deferred check).
+  uniques_replaced_in: {S1.40a-r1: [[result_id, bank_account_id, "where status not in ('failed','reissued') and batch_status <> 'cancelled' and split_note is distinct from 'reissued'"]]}
   api_actions: [read]
   field_view: [iban, account_number]
   reqs: [PAY-23, PAY-25]
@@ -1207,6 +1213,8 @@
   scope: {company: company_id}
   # S1.44a (CR-100 S1.44a detail): the budget is an amount (salary class); generated writes closed, the cycle service moves the cycle.
   field_class: {budget_amount: salary}
+  # R-3608 (part G1): why more than the budget was allowed is shown with the budget, by the cycle's own page only; a line manager opens the round for the direct team.
+  api_withheld: [exception_reason]
   api_actions: [read]
   added_in: {S1.44a: [basis_component_id, exception_reason, exception_approved_by, exception_approved_at]}
   reqs: [CMP-02, PRF-09]
@@ -1249,10 +1257,14 @@
     - [employee_premium_component_id, uuid, opt, fk hrm.pay_components]
     - [employer_premium_component_id, uuid, opt, fk hrm.pay_components]
     - [currency_code, char(3), req]
+    - [claims_paid_via, "enum(outside,payroll,payment_run)", req, "default outside; how approved claims are paid (G8, R-3310): outside: the insurer or somebody else, nothing is paid or booked here; payroll: with the next salary; payment_run: a run of its own"]
+    - [claim_component_id, uuid, opt, "fk hrm.pay_components; the earning or reimbursement that carries an approved claim the company pays (G8, R-3311)"]
   unique: [[company_id, lower(code)]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   api_actions: [read]
+  # G8 (CR-236; generator key S1.44c): how claims of the plan are paid. The yearly limit is the customer's data in coverage (yearlyLimit, yearlyLimits by level, limitYearStartMonth).
+  added_in: {S1.44c: [claims_paid_via, claim_component_id]}
   reqs: [CMP-05]
 
 - table: hrm.benefit_enrollments
@@ -1274,6 +1286,7 @@
 
 - table: hrm.benefit_claims
   traits: [std, co]
+  never_deleted: true
   status: [submitted, approved, rejected, paid]
   columns:
     - [enrollment_id, uuid, req, fk hrm.benefit_enrollments]
@@ -1282,11 +1295,27 @@
     - [amount_claimed, money, req]
     - [amount_approved, money, opt]
     - [file_ids, "uuid[]", req]
+    - [decision_reason, text, opt, "why a claim was refused or approved for less; health data (G8, R-3315)"]
+    - [decided_by, uuid, opt]
+    - [decided_at, ts, opt]
+    - [paid_via, "enum(outside,payroll,payment_run)", opt, "how the claim is paid, taken from its plan at the approval (G8, R-3310); null: decided before G8, paid outside"]
+    - [payment_status, "enum(none,pending,paid,failed)", req, "default none; what the payment that carries the claim answered (G8)"]
+    - [payment_reference, text, opt, "reference of the payment line, set by the payment's answer"]
+    - [payment_line_id, uuid, opt, "the payment line that paid it (no foreign key, as hrm.expense_claims)"]
+    - [payment_run_id, uuid, opt, "fk hrm.pay_runs; the expense_payment run that pays a claim of a payment_run plan (set when the run is made, cleared when it is cancelled before review)"]
+    - [pay_input_id, uuid, opt, "fk hrm.pay_inputs; the payroll input of a claim of a payroll plan"]
+    - [pay_period_id, uuid, opt, "fk hrm.pay_periods; the period of the payment"]
+    - [paid_at, ts, opt]
+    - [payment_moved_at, ts, opt, "when a claim that waited for a salary was given to a later month or to a payment run (G8, R-3539)"]
+    - [payment_moved_by, uuid, opt]
+    - [payment_moved_reason, text, opt, "why the payment was moved; free text beside a medical claim, so classed as the decision's reason"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
-  field_class: {amount_claimed: salary, amount_approved: salary, file_ids: restricted}
-  field_class_no_subject: [file_ids]
+  field_class: {amount_claimed: salary, amount_approved: salary, file_ids: restricted, decision_reason: restricted, payment_moved_reason: restricted}
+  field_class_no_subject: [file_ids, decision_reason, payment_moved_reason]
   api_actions: [read]
+  # G8 (CR-236; generator key S1.44c): the decision and the payment, as hrm.expense_claims keeps them.
+  added_in: {S1.44c: [decision_reason, decided_by, decided_at, paid_via, payment_status, payment_reference, payment_line_id, payment_run_id, pay_input_id, pay_period_id, paid_at, payment_moved_at, payment_moved_by, payment_moved_reason]}
   reqs: [CMP-05]
 
 - table: hrm.provident_fund_accounts

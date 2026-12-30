@@ -124,7 +124,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             companyId = org.Company, question = "Tea?", options = new[] { new { code = "yes", text = "Yes" }, new { code = "no", text = "No" } }, anonymous = true, audienceRule = new { },
             closesOn = org.Today.AddDays(5),
         });
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open?rowVersion=1", new { }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "yes" } }, Ct)).Status);
 
         Task<int>? closing = null;
@@ -181,7 +181,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             companyId = org.Company, kind = "pulse", title = "Race", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(5),
             questions = new object[] { new { code = "mood", text = "How do you feel?", type = "rating" } },
         });
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open?rowVersion=1", new { }, Ct)).Status);
         object Reply(int mood) => new { answers = new Dictionary<string, object> { ["mood"] = mood } };
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[0].User, $"{Base}/my/surveys/{survey}/respond", Reply(4), Ct)).Status);
 
@@ -230,7 +230,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             companyId = org.Company, kind = "engagement", title = "Long", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(5),
             questions = codes.Select(c => new { code = c, text = "Tell us", type = "text" }).ToArray(),
         });
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open?rowVersion=1", new { }, Ct)).Status);
         var empty = await _h.PostAsync(people[0].User, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object>() }, Ct);
         Assert.True(empty.Status == HttpStatusCode.OK, empty.Body);
         var full = await _h.PostAsync(people[1].User, $"{Base}/my/surveys/{survey}/respond", new { answers = codes.ToDictionary(c => c, _ => (object)new string('ش', 2000)) }, Ct);
@@ -256,7 +256,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             companyId = org.Company, question = "Coffee?", options = new[] { new { code = "yes", text = "Yes" }, new { code = "no", text = "No" } }, anonymous = true, audienceRule = new { },
             closesOn = org.Today.AddDays(5),
         });
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open?rowVersion=1", new { }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "yes" } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[1].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "no" } }, Ct)).Status);
         await using (var owner = await _h.OwnerAsync(ct: Ct))
@@ -286,7 +286,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             companyId = org.Company, question = "Lunch?", options = new[] { new { code = "pizza", text = "Pizza" }, new { code = "rice", text = "Rice" } }, anonymous = true, audienceRule = new { },
             closesOn = org.Today.AddDays(5),
         });
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open?rowVersion=1", new { }, Ct)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "sushi" } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "pizza" } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(people[0].User, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "rice" } }, Ct)).Status);
@@ -331,7 +331,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             },
         });
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(hr, Base + "/surveys", new { companyId = org.Company, kind = "pulse", title = "Named", anonymous = false, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today, questions = new[] { new { code = "q", text = "Q", type = "rating" } } }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open?rowVersion=1", new { }, Ct)).Status);
         Assert.True(await CountAsync("select count(*) from hrm.survey_invites where survey_id = $1", survey) >= 10);
         Assert.Equal(1L, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.survey.invited' and aggregate_id = $1 and payload->>'user_id' = $2::text", survey, people[0].User));
 
@@ -485,7 +485,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         {
             companyId = org.Company, kind = "exit", title = "Exit", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today, questions = new[] { new { code = "why", text = "Why?", type = "text" } },
         });
-        await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct);
+        await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open?rowVersion=1", new { }, Ct);
         await _h.PostAsync(people[0].User, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object> { ["why"] = "private reason" } }, Ct);
 
         await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
@@ -830,7 +830,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         // Review S1.72c-2 R6: the same for a poll and a survey of the other company: open, close and results answer "not found", and a new one cannot be made there.
         var otherPoll = await MakeAsync(hr, "/polls", new { companyId = other, question = "Other?", options = new[] { new { code = "a", text = "A" }, new { code = "b", text = "B" } }, anonymous = false, audienceRule = new { }, closesOn = org.Today.AddDays(3) });
         var otherSurvey = await MakeAsync(hr, "/surveys", new { companyId = other, kind = "pulse", title = "Other", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(3), questions = new[] { new { code = "q", text = "Q", type = "rating" } } });
-        foreach (var path in new[] { $"{Base}/polls/{otherPoll}/open", $"{Base}/polls/{otherPoll}/close", $"{Base}/surveys/{otherSurvey}/open", $"{Base}/surveys/{otherSurvey}/close" })
+        foreach (var path in new[] { $"{Base}/polls/{otherPoll}/open?rowVersion=1", $"{Base}/polls/{otherPoll}/close", $"{Base}/surveys/{otherSurvey}/open?rowVersion=1", $"{Base}/surveys/{otherSurvey}/close" })
         {
             Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(people[0].User, path, new { }, Ct)).Status);
         }

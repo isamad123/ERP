@@ -1,7 +1,7 @@
 // The recruitment pipeline screens of staff (slice S1.66b; FR-HRM-REC-04 to -09, BR-13): the board of a posting with a keyboard way to move each card (and dragging as an extra), the
 // application panel (stage actions, history, interviews, scorecards, assessments, checks, resume suggestions, duplicates), the pipeline and scorecard template set-up, and the
 // interview calendar. The server decides every rule (required actions, blind scoring, consent first, the held merge); these screens send and show its refusals in its own words.
-import { lazy, Suspense, useMemo, useState, type DragEvent, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState, type DragEvent, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
@@ -284,6 +284,7 @@ function WhenFields({ date, time, endTime, setDate, setTime, setEndTime }: { dat
 }
 
 function ScheduleDialog({ applicationId, companyId, onClose }: { applicationId: string; companyId: string; onClose: () => void }) {
+  const colleagues = useCallback((text: string, signal: AbortSignal) => recruitmentApi.people(companyId, text, signal), [companyId]);
   const { t } = useText();
   const { timeZone, locale } = useLocaleSettings();
   const refusal = useRefusal();
@@ -312,7 +313,7 @@ function ScheduleDialog({ applicationId, companyId, onClose }: { applicationId: 
         <SelectField label={t('flow.iv.mode')} options={['virtual', 'in_person'].map((m): Option => ({ id: m, label: t(`flow.iv.mode.${m}` as 'flow.iv.mode.virtual') }))} value={mode} onChange={setMode} />
         {mode === 'virtual' ? <TextField label={t('flow.iv.link')} value={link} onChange={setLink} maxLength={500} /> : <TextField label={t('flow.iv.place')} value={place} onChange={setPlace} maxLength={200} />}
         <SelectField label={t('flow.iv.template')} options={(templates.data?.items ?? []).map((x): Option => ({ id: x.id, label: nameOf(x.name, locale) || x.code }))} value={template} onChange={setTemplate} placeholder={t('flow.iv.noTemplate')} />
-        <EmployeePicker label={t('flow.iv.addPanel')} mode="employment" value={picking} onChange={(o) => { if (o && !panel.some((p) => p.id === o.id)) setPanel([...panel, o]); setPicking(null); }} />
+        <EmployeePicker label={t('flow.iv.addPanel')} mode="employment" colleagues={colleagues} value={picking} onChange={(o) => { if (o && !panel.some((p) => p.id === o.id)) setPanel([...panel, o]); setPicking(null); }} />
         <ul>{panel.map((p) => <li key={p.id}>{p.label}<Button variant="quiet" onPress={() => setPanel(panel.filter((x) => x.id !== p.id))}>{t('flow.remove')}</Button></li>)}</ul>
         <Availability applicationId={applicationId} panel={panel} from={startsAt} to={endsAt} />
         {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}

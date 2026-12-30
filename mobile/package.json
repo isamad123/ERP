@@ -38,7 +38,7 @@
   },
   "pnpm": {
     "overrides": {
-      "@expo/fingerprint>minimatch": "11.0.13",
+      "@expo/fingerprint>minimatch": "11.0.25",
       "plist": "5.0.1",
       "node-forge": "1.5.0"
     },

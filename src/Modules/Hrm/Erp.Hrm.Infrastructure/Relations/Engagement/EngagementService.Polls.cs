@@ -76,37 +76,15 @@ internal sealed partial class EngagementService
             return PeopleResult.NotFound;
         }
 
-        var question = Clean(write.Question, 500);
-        if (question is null)
+        var (error, draft) = await CheckPollAsync(company, write, cancellationToken).ConfigureAwait(false);
+        if (error is not null)
         {
-            return PeopleResult.Invalid(TitleInvalid);
-        }
-
-        var options = Choices(write.Options);
-        if (options is null)
-        {
-            return PeopleResult.Invalid(OptionsInvalid);
-        }
-
-        var (rule, valid) = CheckRule(write.AudienceRule);
-        var today = await TodayAsync(company, cancellationToken).ConfigureAwait(false);
-        if (!valid)
-        {
-            return PeopleResult.Invalid(AudienceInvalid);
-        }
-
-        if (write.ClosesOn is not { } closes || closes < today)
-        {
-            return PeopleResult.Invalid(ScheduleInvalid);
+            return PeopleResult.Invalid(error);
         }
 
         var now = Now();
-        var row = new Poll
-        {
-            Id = Guid.CreateVersion7(now), CompanyId = company, Status = "draft", Question = question, Multiple = write.Multiple ?? false, Anonymous = write.Anonymous ?? true,
-            Options = JsonSerializer.SerializeToDocument(options.Select(o => new { code = o.Code, text = o.Text })), AudienceRule = JsonSerializer.SerializeToDocument(rule), ClosesOn = closes,
-            RowVersion = 1, CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId,
-        };
+        var row = new Poll { Id = Guid.CreateVersion7(now), CompanyId = company, Status = "draft", RowVersion = 1, CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId };
+        draft!(row);
         if (!await AllowedAsync(row, PollAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
@@ -117,26 +95,87 @@ internal sealed partial class EngagementService
         return Done(Body(row));
     }
 
-    public async Task<PeopleResult> OpenPollAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>What a poll must hold, for a new one and a corrected draft: the error, or what writes it onto the row.</summary>
+    private async Task<(string? Error, Action<Poll>? Write)> CheckPollAsync(Guid company, PollWrite write, CancellationToken ct)
     {
-        if (!await MayAsync(EngagementPermissions.PollsManage, cancellationToken).ConfigureAwait(false))
+        var question = Clean(write.Question, 500);
+        if (question is null)
         {
-            return PeopleResult.Forbidden();
+            return (TitleInvalid, null);
         }
 
-        var row = await db.Set<Poll>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await AllowedAsync(row, PollAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
+        var options = Choices(write.Options);
+        if (options is null)
         {
-            return PeopleResult.NotFound;
+            return (OptionsInvalid, null);
+        }
+
+        var (rule, valid) = CheckRule(write.AudienceRule);
+        var today = await TodayAsync(company, ct).ConfigureAwait(false);
+        if (!valid)
+        {
+            return (AudienceInvalid, null);
+        }
+
+        if (write.ClosesOn is not { } closes || closes < today)
+        {
+            return (ScheduleInvalid, null);
+        }
+
+        return (null, row =>
+        {
+            row.Question = question;
+            row.Multiple = write.Multiple ?? false;
+            row.Anonymous = write.Anonymous ?? true;
+            row.Options = JsonSerializer.SerializeToDocument(options.Select(o => new { code = o.Code, text = o.Text }));
+            row.AudienceRule = JsonSerializer.SerializeToDocument(rule);
+            row.ClosesOn = closes;
+        });
+    }
+
+    public async Task<PeopleResult> UpdatePollAsync(Guid id, PollWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        var (row, failure) = await DraftAsync<Poll>(id, EngagementPermissions.PollsManage, PollAccess.Scope, p => p.Status, p => p.RowVersion, write.RowVersion, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return failure!;
+        }
+
+        var (error, draft) = await CheckPollAsync(row.CompanyId, write, cancellationToken).ConfigureAwait(false);
+        if (error is not null)
+        {
+            return PeopleResult.Invalid(error);
+        }
+
+        draft!(row);
+        EmploymentApplier.Bump(row, Now(), actor.UserId);
+        return await SaveDraftAsync(Body(row), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> DeletePollAsync(Guid id, long? rowVersion, CancellationToken cancellationToken)
+    {
+        var (row, failure) = await DraftAsync<Poll>(id, EngagementPermissions.PollsManage, PollAccess.Scope, p => p.Status, p => p.RowVersion, rowVersion, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return failure!;
+        }
+
+        db.Remove(row);
+        return await SaveDraftAsync(new { id }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> OpenPollAsync(Guid id, long? rowVersion, CancellationToken cancellationToken)
+    {
+        // Published only as the publisher saw it: a draft somebody changed since is read again first (R-3753).
+        var (row, failure) = await DraftAsync<Poll>(id, EngagementPermissions.PollsManage, PollAccess.Scope, p => p.Status, p => p.RowVersion, rowVersion, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return failure!;
         }
 
         var now = Now();
         var today = await TodayAsync(row.CompanyId, cancellationToken).ConfigureAwait(false);
-        if (row.Status != "draft")
-        {
-            return PeopleResult.Conflict(NotDraft);
-        }
-
         if (row.ClosesOn < today)
         {
             return PeopleResult.Invalid(ScheduleInvalid);
@@ -152,8 +191,7 @@ internal sealed partial class EngagementService
             EngagementSupport.Notify(db, EngagementNames.PollEvent, EngagementNames.PollAggregate, row.Id, row.CompanyId, "/polls/" + row.Id.ToString("D"), user!.Value, now, actor.UserId);
         }
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return Done(Body(row));
+        return await SaveDraftAsync(Body(row), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<PeopleResult> ClosePollAsync(Guid id, CancellationToken cancellationToken)

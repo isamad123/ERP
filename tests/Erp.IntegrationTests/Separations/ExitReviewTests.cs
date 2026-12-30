@@ -287,6 +287,8 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         // Whatever other tests of this customer raised is delivered first: employee numbers repeat from company to company.
         await ToldAsync(user);
         await _h.ExecAsync("delete from ntf.in_app_items where user_id = any($1)", Ct, new[] { o.Approver, user, second });
+        // Numbers of their own: an ordinary one exists in several companies of this customer, whose notices name it too.
+        await _h.ExecAsync("update hrm.employments set employee_no = 'X' || upper(right(replace(id::text, '-', ''), 12)) where id = any($1)", Ct, new[] { employment, elsewhere });
 
         // Who has a notice that names this employment; with their role of HR both users hear of everybody else.
         async Task<(bool Hr, bool User, bool Second)> AboutAsync(Guid about, string code)

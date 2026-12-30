@@ -350,6 +350,21 @@ public sealed partial class LetterSalaryTests(TenancyFixture fx) : IAsyncLifetim
         Assert.Contains("from PKR 145,000.00 to USD 1,450.00", await PdfAsync(r.Payroll, raise), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task G7_FR_HRM_DOC_04_R_3768_a_raise_letter_names_the_salary_that_was_paid_before_and_never_one_that_was_typed_wrong_and_replaced()
+    {
+        var r = await SetUpAsync();
+        var s = await StructureAsync(r);
+        await AgreeAsync(r, s, 100_000m, 85);
+        await AgreeAsync(r, s, 200_000m, 5);
+        await AgreedAsync(r, _h.PostAsync(r.Org.Hr, $"/api/hrm/employments/{r.Employment}/compensation", new
+        {
+            structureId = s.Id, validFrom = ReportOrg.Iso(r.Org.Today.AddDays(-5)), reasonCode = "correction", correction = true, reason = "typed wrong", lines = new[] { new { componentId = s.Basic, amount = 120_000m } },
+        }, Ct));
+        var raise = (await DraftAsync(r, r.Payroll, "increment")).GetProperty("id").GetGuid();
+        Assert.Contains("from PKR 145,000.00 to PKR 174,000.00", await PdfAsync(r.Payroll, raise), StringComparison.Ordinal);
+    }
+
     // ------------------------------------------------------------------ stale, missing, asked for
 
     [Fact]

@@ -10,7 +10,7 @@ import { useText, type MessageKey } from '@erp/i18n';
 import { CASE_STATUSES, caseTypesApi, casesApi, type CaseView, type Invitation } from '../../api/cases';
 import { useShell } from '../../shell/context';
 import { PersonPicker } from '../admin/users-parts';
-import { ActionDialog, CASES_KEY, CONFIDENTIAL, CaseStatusChip, EmploymentField, LevelChip, MAX_REASON, MAX_TEXT, isDenied, useCaseFormat, useCaseRefusal } from './cases-parts';
+import { ActionDialog, CASES_KEY, CONFIDENTIAL, CaseStatusChip, EmploymentField, LevelChip, MAX_REASON, MAX_TEXT, useTeamSearch, isDenied, useCaseFormat, useCaseRefusal } from './cases-parts';
 import { useCompanyChoice } from './live-parts';
 
 const PAGE = 50;
@@ -150,6 +150,7 @@ function OpenCase({ onClose }: { onClose: () => void }) {
   const [mine, setMine] = useState(true);
   const [clear, setClear] = useState(false);
   const [summary, setSummary] = useState('');
+  const findTeam = useTeamSearch(company);
   const types = useQuery({ queryKey: [...CASES_KEY, 'openable', company], queryFn: ({ signal }) => caseTypesApi.openable(company, signal), enabled: company !== '', retry: false });
   const choose = (id: string) => { setCompany(id); setTypeId(''); setComplainant(null); setRespondent(null); };
   const ready = company !== '' && typeId !== '' && summary.trim() !== '' && (mine ? clear : owner !== null);
@@ -169,7 +170,7 @@ function OpenCase({ onClose }: { onClose: () => void }) {
       <TextAreaField label={t('cas.summary')} isRequired help={t('cas.open.summary.help')} value={summary} onChange={setSummary} maxLength={MAX_TEXT} />
       <CheckboxField label={t('cas.open.mine')} isSelected={mine} onChange={setMine} />
       {mine ? <CheckboxField label={t('cas.open.noConflict')} help={t('cas.open.noConflict.help')} isSelected={clear} onChange={setClear} />
-        : <PersonPicker label={t('cas.role.owner')} help={t('cas.open.owner.help')} isRequired value={owner} onChange={setOwner} />}
+        : <PersonPicker label={t('cas.role.owner')} help={t('cas.open.owner.help')} isRequired value={owner} onChange={setOwner} find={findTeam} />}
     </ActionDialog>
   );
 }

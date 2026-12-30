@@ -1,0 +1,57 @@
+/* The boxes of the kiosk PIN (G21): the own card on My attendance and "Choose your PIN" at the shared screen. */
+.erp-pin-card {
+  padding-block: var(--space-4);
+  padding-inline: var(--space-4);
+}
+
+/* The start codes on paper (R-3831): the window of the codes alone, as long as it needs to be, no row cut in two, its buttons left out. */
+@media print {
+  body:has(.erp-pin-codes) > :not(:has(.erp-pin-codes)),
+  .erp-dialog:has(.erp-pin-codes) button {
+    display: none;
+  }
+
+  .erp-modal-overlay:has(.erp-pin-codes) {
+    position: static;
+    display: block;
+    block-size: auto;
+    padding: 0;
+    background: none;
+  }
+
+  .erp-modal:has(.erp-pin-codes) {
+    inline-size: auto;
+    max-block-size: none;
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .erp-dialog:has(.erp-pin-codes) {
+    display: block;
+    padding: 0;
+  }
+
+  /* A sheet is narrow enough for one card per row; on paper it stays a table, its headings on every sheet. */
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack thead {
+    position: static;
+    display: table-header-group;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack tr {
+    display: table-row;
+    break-inside: avoid;
+  }
+
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack th,
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack td {
+    display: table-cell;
+  }
+
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack td::before {
+    content: none;
+  }
+}

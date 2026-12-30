@@ -103,7 +103,7 @@ internal sealed partial class HrReportService(
                 held[entry.Permission] = yes;
             }
 
-            if (yes)
+            if (yes && (entry.Code != "hr." + HrReportCodes.DocumentExpiry || await ReadsPapersOfOthersAsync(cancellationToken).ConfigureAwait(false)))
             {
                 allowed.Add(entry);
             }
@@ -239,7 +239,23 @@ internal sealed partial class HrReportService(
             return false;
         }
 
-        return report.Permission is null || await permissions.HasPermissionAsync(report.Permission, ct).ConfigureAwait(false);
+        return report.Permission is null || (await permissions.HasPermissionAsync(report.Permission, ct).ConfigureAwait(false) && await ReadsPapersOfOthersAsync(ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Whether the caller may read papers in the vault beyond their own (R-3264, gap B65). Without that the report of expiring papers is not offered and not run: a manager who is also an
+    /// employee would otherwise see only their own papers under the title of the team's.
+    /// </summary>
+    private async Task<bool> ReadsPapersOfOthersAsync(CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(VaultPermissions.Read, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var user = services.GetRequiredService<ICurrentActor>().UserId;
+        var people = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking(), new ScopeTarget<Employment>(EmployeeDocumentAccess.Scope.Resource, EmploymentAccess.Scope.Locators, EmploymentAccess.Scope.Attributes), "read", Source, ct).ConfigureAwait(false);
+        return await people.AnyAsync(e => e.UserRef != user, ct).ConfigureAwait(false) || !await people.AnyAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>The query with its defaults: the company's date, the as-of date, the date range (at most a year) and the window of days.</summary>
@@ -419,12 +435,40 @@ internal sealed partial class HrReportService(
         return new ReportPage([.. page.Cast<object>()], skip + take < ordered.Count, ordered.Count, sums);
     }
 
-    /// <summary>The movements in view for a period (the report and the joiners and leavers tiles share it, so a tile equals its list).</summary>
-    private async Task<IQueryable<MovementRow>> MovementsQueryAsync(HrFilters f, DateOnly from, DateOnly to, CancellationToken ct, string resource = "hrm.employment_events")
+    /// <summary>
+    /// The movements in view for a period (the report and the joiners and leavers tiles share it, so a tile equals its list): those of the people the caller may read, as in the
+    /// other people reports (R-3264, gap B65: a manager may read the team but not the employment events, and the report said that nobody had joined), and the leaving of whoever
+    /// reported to the caller on their last day, who belongs to no team any more. <paramref name="resource"/> is another reader's own scope (the executive workspace).
+    /// </summary>
+    private async Task<IQueryable<MovementRow>> MovementsQueryAsync(HrFilters f, DateOnly from, DateOnly to, CancellationToken ct, string? resource = null)
     {
         var b = f.Base;
         var all = db.Database.SqlQueryRaw<MovementRow>("select * from hrm.rpt_hr_movements").AsNoTracking();
-        var scoped = await scope.ApplyAsync(all, Target<MovementRow>(resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+        var scoped = await scope.ApplyAsync(all, Target<MovementRow>(resource ?? "hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+        if (resource is null)
+        {
+            var user = services.GetRequiredService<ICurrentActor>().UserId;
+            var mine = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == user).Select(e => new { e.Id, e.CompanyId }).ToListAsync(ct).ConfigureAwait(false);
+            var companies = new List<Guid>();
+            foreach (var company in mine.Select(m => m.CompanyId).Distinct())
+            {
+                if (await services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(HrReportPermissions.Read, company, ct).ConfigureAwait(false))
+                {
+                    companies.Add(company);
+                }
+            }
+
+            var managing = mine.Select(m => (Guid?)m.Id).ToList();
+            if (companies.Count > 0)
+            {
+                // The job details end on the day a separation takes effect, so the span that ends that day names the last manager.
+                var left = db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.ValidTo != null && managing.Contains(a.ManagerEmploymentId)).Select(a => new { a.EmploymentId, Day = a.ValidTo!.Value });
+                var inScope = scoped.Select(r => r.EventId);
+                scoped = all.Where(r => inScope.Contains(r.EventId)
+                    || (r.Movement == HrReportKinds.Exit && companies.Contains(r.CompanyId) && left.Any(a => a.EmploymentId == r.EmploymentId && a.Day == r.EffectiveDate)));
+            }
+        }
+
         return scoped.Between(r => r.EffectiveDate, from, to)
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<MovementRow, bool>>)(r => r.Movement == k) : null)
@@ -447,6 +491,7 @@ internal sealed partial class HrReportService(
         await NamesAsync(rows, ct).ConfigureAwait(false);
         await ShapeNamesAsync(rows, ct).ConfigureAwait(false);
         await ShapeJobAsync(rows, ct).ConfigureAwait(false);
+        await BlankReasonsAsync(rows, ct).ConfigureAwait(false);
         long total = 0;
         Dictionary<string, long>? sums = null;
         if (summary)
@@ -457,6 +502,19 @@ internal sealed partial class HrReportService(
         }
 
         return new ReportPage([.. rows.Cast<object>()], more, total, sums);
+    }
+
+    /// <summary>Why somebody joined, moved or left stays with whoever may read the employment events of that person (R-3264): the others see that it happened, and when.</summary>
+    private async Task BlankReasonsAsync(List<MovementRow> rows, CancellationToken ct)
+    {
+        var ids = rows.Select(r => r.EventId).ToList();
+        var all = db.Database.SqlQueryRaw<MovementRow>("select * from hrm.rpt_hr_movements").AsNoTracking().Where(r => ids.Contains(r.EventId));
+        var readable = await (await scope.ApplyAsync(all, Target<MovementRow>("hrm.employment_events", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false))
+            .Select(r => r.EventId).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var row in rows.ExceptBy(readable, r => r.EventId))
+        {
+            row.ReasonCode = null;
+        }
     }
 
     private async Task<ReportPage> CelebrationsAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)

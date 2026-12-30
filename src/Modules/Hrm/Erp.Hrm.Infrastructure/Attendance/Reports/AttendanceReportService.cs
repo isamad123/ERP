@@ -111,15 +111,15 @@ internal sealed class AttendanceReportService(
 
         // S1.64c (R-978; FR-HRM-RPT-09, -10, ATT-81): aggregates of phone punches by site, counts only. Located by company alone, so only a grant covering the whole company
         // sees rows (a team scope cannot be applied to a count of everyone, and fails closed).
-        new ReportDef<LocationSiteRow>(AttendanceReportCodes.LocationSites, "select * from hrm.rpt_att_location_sites", Target<LocationSiteRow>("hrm.attendance_events", r => r.CompanyId, null, null, null),
+        new ReportDef<LocationSiteRow>(AttendanceReportCodes.LocationSites, "select * from hrm.rpt_att_location_site_days", Target<LocationSiteRow>("hrm.attendance_events", r => r.CompanyId, null, null, null),
             (q, f) => q.Dated(f, r => r.EventDate).Equal(r => r.CompanyId, f.CompanyId).Equal(r => r.LocationId, f.LocationId),
             q => q.OrderBy(r => r.EventDate).ThenBy(r => r.LocationId).ThenBy(r => r.SiteId),
             async (q, ct) => (await q.GroupBy(_ => 1).Select(g => new
             {
-                Rows = g.LongCount(), Punches = g.Sum(r => r.Punches), Inside = g.Sum(r => r.Inside), Outside = g.Sum(r => r.Outside), Exceptions = g.Sum(r => r.Exceptions), Later = g.Sum(r => r.SentLater),
+                Rows = g.LongCount(), Punches = g.Sum(r => r.Punches), Inside = g.Sum(r => r.Inside), Outside = g.Sum(r => r.Outside), Exceptions = g.Sum(r => r.Exceptions), Later = g.Sum(r => r.SentLater), Duty = g.Sum(r => r.AtFieldDuty),
             }).ToListAsync(ct).ConfigureAwait(false)).SelectMany(x => new Dictionary<string, long>
             {
-                [ReportDef<LocationSiteRow>.RowsKey] = x.Rows, ["punches"] = x.Punches, ["inside"] = x.Inside, ["outside"] = x.Outside, ["exceptions"] = x.Exceptions, ["sentLater"] = x.Later,
+                [ReportDef<LocationSiteRow>.RowsKey] = x.Rows, ["punches"] = x.Punches, ["inside"] = x.Inside, ["outside"] = x.Outside, ["exceptions"] = x.Exceptions, ["sentLater"] = x.Later, ["atFieldDuty"] = x.Duty,
             }).ToDictionary(p => p.Key, p => p.Value)),
         new ReportDef<LocationWeekRow>(AttendanceReportCodes.LocationWeeks, "select * from hrm.rpt_att_location_weeks", Target<LocationWeekRow>("hrm.attendance_events", r => r.CompanyId, null, null, null),
             (q, f) => q.Dated(f, r => r.WeekStart).Equal(r => r.CompanyId, f.CompanyId).Equal(r => r.LocationId, f.LocationId),

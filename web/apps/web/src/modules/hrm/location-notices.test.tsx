@@ -48,6 +48,26 @@ describe('Location notices', () => {
     expect(screen.queryByRole('button', { name: 'New version' })).toBeNull(); // a draft already waits
   });
 
+  it('FR_HRM_PRV_06 CR_247 says since when the notice in force is out of date, what changed and what to do about it', async () => {
+    const outdated = { since: '2027-03-09T06:00:00Z', purposeChanged: true, retentionChanged: false };
+    serve(() => json({ companyId: COMPANY, outdated, versions: [notice()] }));
+    show(<LocationNoticesScreen />, shell(MANAGE), '/time/location-notices');
+    expect(await screen.findByText(/The published notice is out of date since/)).toBeTruthy();
+    expect(screen.getByText(/The purpose register now says something else/)).toBeTruthy();
+    expect(screen.queryByText(/now kept for another time/)).toBeNull();
+    expect(screen.getByText(/Write a new version and publish it/)).toBeTruthy();
+    cleanup();
+    serve(() => json({ companyId: COMPANY, outdated: { ...outdated, purposeChanged: false, retentionChanged: true }, versions: [notice({ versionNo: 2, status: 'draft', publishedAt: null, acknowledgements: 0 }), notice()] }));
+    show(<LocationNoticesScreen />, shell(MANAGE), '/time/location-notices');
+    expect(await screen.findByText(/now kept for another time/)).toBeTruthy();
+    expect(screen.getByText(/Check that the draft says so, then publish it/)).toBeTruthy();
+    cleanup();
+    serve(() => json({ companyId: COMPANY, outdated: null, versions: [notice()] }));
+    show(<LocationNoticesScreen />, shell(MANAGE), '/time/location-notices');
+    expect(await screen.findByText('How we use your location')).toBeTruthy();
+    expect(screen.queryByText(/out of date/)).toBeNull();
+  });
+
   it('FR_HRM_ATT_43 lets a reader only read, and shows the empty and denied states', async () => {
     serve(() => json({ companyId: COMPANY, versions: [] }));
     show(<LocationNoticesScreen />, shell(['hrm.location_notices.read']), '/time/location-notices');

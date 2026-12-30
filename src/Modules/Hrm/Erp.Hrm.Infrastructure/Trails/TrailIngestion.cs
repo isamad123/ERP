@@ -127,7 +127,7 @@ internal sealed class TrailIngestion(
                 window = window with { To = lost }; // R-1937: without the phone's permission the session is over from then on
             }
 
-            var assigned = (await new TrailCoverage(db, org).OfAsync(person, session.SessionDate, zone, ct).ConfigureAwait(false)).Select(c => c.Span).ToList();
+            var assigned = (await new TrailCoverage(db, org).OfAsync(person, session.SessionDate, zone, ct, session).ConfigureAwait(false)).Select(c => c.Span).ToList();
             var consented = TrailRules.Consent(await TrailRows.NoticesAsync(db, session.CompanyId, ct).ConfigureAwait(false), decisions,
                 await TrailRows.AskedAgainAsync(db, session.CompanyId, ct).ConfigureAwait(false));
             var switchedOn = await gate.OnAsync(session.CompanyId, window.From, window.To < now ? window.To : now, ct).ConfigureAwait(false);

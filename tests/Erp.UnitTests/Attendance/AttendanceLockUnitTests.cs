@@ -95,7 +95,7 @@ public sealed class AttendanceLockUnitTests
 
         Assert.Equal("payroll_manager", types[AttendanceLockEvents.ReopenDocumentType].GetProperty("default_route").GetProperty("steps")[0].GetProperty("approver").GetProperty("role").GetString());
         Assert.Equal(["employee"], types[AttendanceLockEvents.AdjustmentDocumentType].GetProperty("subject_fields").EnumerateArray().Select(s => s.GetString()));
-        Assert.Equal(AttendanceLockRules.Kinds, types[AttendanceLockEvents.AdjustmentDocumentType].GetProperty("fields").EnumerateArray()
+        Assert.Equal([.. AttendanceLockRules.Kinds, AttendanceLockRules.PenaltyWaiver], types[AttendanceLockEvents.AdjustmentDocumentType].GetProperty("fields").EnumerateArray()
             .Single(f => f.GetProperty("name").GetString() == "kind").GetProperty("choices").EnumerateArray().Select(c => c.GetString()));
 
         using var readiness = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/pay-readiness.json")));

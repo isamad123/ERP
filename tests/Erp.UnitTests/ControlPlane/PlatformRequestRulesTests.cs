@@ -60,6 +60,19 @@ public sealed class PlatformRequestRulesTests
         Assert.Equal(PlatformRequestErrors.Expired, Decide(status: "expired"));
     }
 
+    [Fact]
+    public void G19_R_3723_an_approval_nobody_used_in_time_is_shown_as_expired_only_where_it_is_good_for_a_time()
+    {
+        string Shown(string kind, string status, double decidedDaysAgo) => PlatformRequestRules.ShownStatus(kind, status, Now, Now.AddDays(-decidedDaysAgo), Now);
+        foreach (var kind in PlatformRequestKinds.All)
+        {
+            Assert.Equal(PlatformRequestStatuses.Approved, Shown(kind, "approved", 6.9));
+            Assert.Equal(kind is PlatformRequestKinds.TenantMove or PlatformRequestKinds.TenantDelete or PlatformRequestKinds.LicenceClockReset ? "expired" : "approved", Shown(kind, "approved", 7));
+            Assert.Equal("applied", Shown(kind, "applied", 30));
+            Assert.Equal("expired", PlatformRequestRules.ShownStatus(kind, "pending", Now, null, Now));
+        }
+    }
+
     [Theory]
     [InlineData("active", "ready", LicenceStates.Active, 1, CustomerHealth.Healthy)]
     [InlineData("active", "ready", LicenceStates.Warning, 1, CustomerHealth.Attention)]

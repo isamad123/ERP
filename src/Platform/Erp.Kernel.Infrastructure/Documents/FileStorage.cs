@@ -23,6 +23,18 @@ public interface IFileStore
 
     /// <summary>G31: removes every object whose key begins with <paramref name="folder"/>, which ends with a slash. Only for the files of a removed UAT or sandbox copy.</summary>
     Task DeleteFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This file store cannot remove a folder.");
+
+    /// <summary>
+    /// G19 (R-3376): how many objects are kept under <paramref name="folder"/>, older versions a store keeps by itself included. Asked before a customer who left is deleted, so a store that
+    /// cannot answer stops the deletion before anything is touched, and again at its end.
+    /// </summary>
+    Task<long> CountFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This file store cannot count a folder.");
+
+    /// <summary>G19 (R-3721): whether the store holds any file of any customer, older versions included. It only looks, and stops at the first one.</summary>
+    Task<bool> HoldsCustomersAsync(CancellationToken cancellationToken) => throw new NotSupportedException("This file store cannot say whether it holds files.");
+
+    /// <summary>G19 (R-3376): removes everything <see cref="CountFolderAsync"/> counts, older versions included, and answers how many objects that were. Only for a customer whose deletion began.</summary>
+    Task<long> DestroyFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This file store cannot destroy a folder.");
 }
 
 /// <summary>Host settings of the file store: <c>Files:Store</c> (<c>local</c> or <c>s3</c>) and <c>Files:Root</c> for the local folder.</summary>
@@ -75,6 +87,36 @@ public sealed class LocalFolderFileStore(string root) : IFileStore
         return Task.CompletedTask;
     }
 
+    public Task<long> CountFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        FileFolders.Check(folder);
+        if (!Directory.Exists(_root))
+        {
+            throw new DirectoryNotFoundException("The folder of the file store is not there."); // a share that is not mounted is not an empty store
+        }
+
+        var path = PathOf(folder[..^1]);
+        return Task.FromResult(Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).LongCount() : 0);
+    }
+
+    public Task<bool> HoldsCustomersAsync(CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(_root))
+        {
+            throw new DirectoryNotFoundException("The folder of the file store is not there.");
+        }
+
+        var path = PathOf(FileFolders.Customers[..^1]);
+        return Task.FromResult(Directory.Exists(path) && Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any());
+    }
+
+    public async Task<long> DestroyFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        var count = await CountFolderAsync(folder, cancellationToken).ConfigureAwait(false);
+        await DeleteFolderAsync(folder, cancellationToken).ConfigureAwait(false);
+        return count;
+    }
+
     private string PathOf(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -91,6 +133,9 @@ public sealed class LocalFolderFileStore(string root) : IFileStore
 /// <summary>What a folder of the file store looks like: at least two parts and a slash at the end, so "a customer's folder" never means a neighbour whose name begins alike.</summary>
 internal static class FileFolders
 {
+    /// <summary>Where every customer's files stand.</summary>
+    public const string Customers = "tenants/";
+
     public static void Check(string folder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);

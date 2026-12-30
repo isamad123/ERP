@@ -106,6 +106,7 @@ internal sealed class LocationExceptionService(
                 direction = x.Direction,
                 duplicate = x.IsDuplicate,
                 result = x.LocationResult,
+                atFieldDuty = v?.AtFieldDuty == true,
                 distanceBand = x.DistanceBand,
                 distanceM = v?.DistanceM,
                 siteId = v?.SiteId,

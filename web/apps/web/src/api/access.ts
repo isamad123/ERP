@@ -122,6 +122,13 @@ export function query(values: Record<string, string | number | boolean | null | 
 const id = (value: string) => encodeURIComponent(value);
 const withSignal = (signal?: AbortSignal) => (signal ? { signal } : {});
 
+/** A decision where a rule was overridden (G7, R-3766): `whatKey` is a text of the server, `flag` the warning accepted, if it was one. */
+export interface ExceptionEntry {
+  id: string; occurredAt: string; eventType: string; whatKey: string | null; about: string[]; flag: string | null; decidedByName: string | null; requestedByName: string | null; reason: string | null;
+}
+export interface ExceptionPage { items: ExceptionEntry[]; next: string | null }
+export interface ExceptionFilters { from?: string | undefined; to?: string | undefined; cursor?: string | null; limit?: number }
+
 export const access = {
   catalog: () => requestJson<CatalogEntry[]>('GET', '/api/iam/permission-catalog'),
   roles: () => everyRow<RoleRecord>('/api/iam/roles'),
@@ -161,6 +168,7 @@ export const access = {
   roleUsage: () => requestJson<RoleUsage>('GET', '/api/iam/reports/role-usage'),
 
   changes: (filters: ChangeFilters, signal?: AbortSignal) => requestJson<Page<AuditChange>>('GET', `/api/aud/changes${query({ ...filters })}`, withSignal(signal)),
+  exceptions: (filters: ExceptionFilters, signal?: AbortSignal) => requestJson<ExceptionPage>('GET', `/api/aud/exceptions${query({ ...filters })}`, withSignal(signal)),
   securityEvents: (filters: Record<string, string | number | null | undefined>, signal?: AbortSignal) =>
     requestJson<Page<SecurityEvent>>('GET', `/api/aud/security-events${query({ ...filters })}`, withSignal(signal)),
 };

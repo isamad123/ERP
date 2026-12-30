@@ -140,6 +140,12 @@ public sealed class CompensationRequest
     public string? Reason { get; init; }
 
     /// <summary>
+    /// G7 (R-3768): the salary in force was wrong from its first day and is replaced from that day; the first salary may also start earlier, not before joining. The wrong one stays in the history, in force on no
+    /// day. Always decided by a second person.
+    /// </summary>
+    public bool? Correction { get; init; }
+
+    /// <summary>
     /// The approved increment proposal this revision applies (slice S1.44a). Set only by the increment service in code: a request body can never carry it (<see cref="System.Text.Json.Serialization.JsonIgnoreAttribute"/>).
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]

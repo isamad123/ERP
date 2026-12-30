@@ -26,7 +26,7 @@ public sealed class TenantReports(ControlPlaneOptions options, ISecretStore secr
         {
             targets = await PlatformDb.ReadAsync(cp, null, """
                 select d.id, t.code from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id
-                where d.env_type = 'production' and d.status in ('ready', 'migrating') and t.status in ('active', 'suspended') and ($1::text is null or t.code = $1)
+                where d.env_type = 'production' and d.status in ('ready', 'migrating') and t.status in ('active', 'suspended', 'offboarding') and ($1::text is null or t.code = $1)
                 order by t.code
                 """, r => new Target(r.GetGuid(0), r.GetString(1)), cancellationToken, string.IsNullOrWhiteSpace(onlyCode) ? null : onlyCode.Trim().ToLowerInvariant()).ConfigureAwait(false);
         }
@@ -52,7 +52,7 @@ public sealed class TenantReports(ControlPlaneOptions options, ISecretStore secr
         var now = clock.UtcNow;
         List<(string PackId, string Version, DateTimeOffset InstalledAt)> packs;
         long size;
-        int queued, failed;
+        int queued, failed, held;
         DateTimeOffset? oldest;
         await using (var cp = await PlatformDb.OpenAsync(options, ct).ConfigureAwait(false))
         {
@@ -61,6 +61,7 @@ public sealed class TenantReports(ControlPlaneOptions options, ISecretStore secr
             size = await Sql.ScalarAsync<long>(customer, null, "select pg_database_size(current_database())", ct).ConfigureAwait(false);
             queued = (int)await Sql.ScalarAsync<long>(customer, null, "select count(*) from job.runs where status = 'queued'", ct).ConfigureAwait(false);
             failed = (int)await Sql.ScalarAsync<long>(customer, null, "select count(*) from job.runs where status = 'failed' and finished_at > $1", ct, now.AddHours(-24)).ConfigureAwait(false);
+            held = await Offboarding.PersonHolds.CountAsync(customer, ct).ConfigureAwait(false); // G19 (R-3375)
             oldest = (await PlatformDb.ReadAsync(customer, null, "select min(created_at) from job.runs where status = 'queued'", r => r.IsDBNull(0) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(0), ct).ConfigureAwait(false)).Single();
             packs = await PlatformDb.ReadAsync(customer, null, "select pack_id, version, coalesce(upgraded_at, installed_at) from cfg.installed_packs where status = 'installed' order by pack_id",
                 r => (r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2)), ct).ConfigureAwait(false);
@@ -69,8 +70,8 @@ public sealed class TenantReports(ControlPlaneOptions options, ISecretStore secr
         await using var write = await PlatformDb.OpenAsync(options, ct).ConfigureAwait(false);
         await using var tx = await write.BeginTransactionAsync(ct).ConfigureAwait(false);
         await Sql.ExecuteAsync(write, tx, """
-            update cp.tenant_databases set size_bytes = $2, jobs_queued = $3, jobs_failed_24h = $4, oldest_queued_at = $5, stats_at = $6, updated_at = $6, row_version = row_version + 1 where id = $1
-            """, ct, target.DatabaseId, size, queued, failed, oldest, now).ConfigureAwait(false);
+            update cp.tenant_databases set size_bytes = $2, jobs_queued = $3, jobs_failed_24h = $4, oldest_queued_at = $5, stats_at = $6, files_held = $7, updated_at = $6, row_version = row_version + 1 where id = $1
+            """, ct, target.DatabaseId, size, queued, failed, oldest, now, held).ConfigureAwait(false);
         foreach (var (packId, version, installedAt) in packs)
         {
             await Sql.ExecuteAsync(write, tx, """

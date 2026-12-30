@@ -1,14 +1,17 @@
 using System.Globalization;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
@@ -26,8 +29,20 @@ internal sealed class EffectiveShiftService(
     HrmDbContext db,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
-    EffectiveShiftReader reader) : IEffectiveShiftService, IEffectiveShiftReader
+    EffectiveShiftReader reader,
+    ICurrentActor actor,
+    IClock clock,
+    EmploymentApplier applier,
+    IOrgStructure org) : IEffectiveShiftService, IEffectiveShiftReader
 {
+    public const string RangeInvalid = "errors.hrm.shift.planned_range";
+
+    /// <summary>The most days one look shows.</summary>
+    public const int MostDays = 62;
+
+    private const int UsualDays = 28;
+    private static readonly string[] Current = ["pre_joining", "active", "on_notice"];
+
     private DbContextScopeSource Source => new(db);
 
     public async Task<PeopleResult> EffectiveAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken)
@@ -45,6 +60,62 @@ internal sealed class EffectiveShiftService(
 
         var answer = await reader.ReadAsync(employmentId, day, cancellationToken).ConfigureAwait(false);
         return answer is null ? PeopleResult.NotFound : new PeopleResult(PeopleOutcome.Done, Body: answer);
+    }
+
+    public async Task<PeopleResult> PlannedAsync(Guid? employmentId, DateOnly? firstDay, DateOnly? lastDay, CancellationToken cancellationToken)
+    {
+        var ct = cancellationToken;
+        if (!await permissions.HasPermissionAsync(HolidayPermissions.EffectiveShiftRead, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var user = actor.UserId;
+        var employment = await db.Set<Employment>().AsNoTracking()
+            .Where(e => employmentId == null ? e.UserRef == user && Current.Contains(e.Status) : e.Id == employmentId)
+            .OrderByDescending(e => e.IsPrimary).ThenBy(e => e.EmployeeNo).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, HolidayPermissions.EffectiveShiftRead, Source, ct).ConfigureAwait(false))
+        {
+            return employmentId is null ? new PeopleResult(PeopleOutcome.NotFound, SelfServiceErrors.NoEmployment) : PeopleResult.NotFound;
+        }
+
+        var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var from = firstDay ?? today;
+        var to = lastDay ?? from.AddDays(UsualDays - 1);
+        if (to < from || to.DayNumber - from.DayNumber >= MostDays)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["to"] = [RangeInvalid] });
+        }
+
+        var days = await reader.ReadRangeAsync(employment.Id, from, to, ct).ConfigureAwait(false);
+        var sites = await db.Set<RosterLine>().AsNoTracking()
+            .Where(l => l.EmploymentId == employment.Id && l.WorkDate >= from && l.WorkDate <= to && l.RosterStatus == "published" && l.SiteId != null)
+            .Join(db.Set<AttendanceSite>().AsNoTracking(), l => l.SiteId, s => s.Id, (l, s) => new { l.WorkDate, s.LocationId }).ToDictionaryAsync(l => l.WorkDate, l => l.LocationId, ct).ConfigureAwait(false);
+        var names = (await org.FindAsync(OrgRecordKind.Location, [.. sites.Values.Distinct()], ct).ConfigureAwait(false)).ToDictionary(r => r.Id, r => r.Name);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            employmentId = employment.Id,
+            employeeNo = employment.EmployeeNo,
+            own = employment.UserRef == user,
+            today,
+            from,
+            to,
+            days = days.Values.OrderBy(d => d.Date).Select(d => new
+            {
+                date = d.Date,
+                dayType = d.DayType,
+                source = d.Source,
+                shiftCode = d.ShiftCode,
+                shiftName = d.ShiftName,
+                start = d.Start,
+                end = d.End,
+                breakMinutes = d.BreakMinutes,
+                crossesMidnight = d.CrossesMidnight,
+                season = d.Season?.SeasonName,
+                holiday = d.Holiday?.Name,
+                place = sites.TryGetValue(d.Date, out var place) ? names.GetValueOrDefault(place) : null,
+            }),
+        });
     }
 
     public Task<EffectiveShift?> ReadAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken) => reader.ReadAsync(employmentId, day, cancellationToken);

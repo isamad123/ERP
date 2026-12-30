@@ -11,7 +11,9 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Hrm.Infrastructure.Tasks;
 using Erp.Kernel.Contracts.Attendance;
+using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Sync;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +41,8 @@ internal sealed class AttendanceRequestService(
     IAttendancePeriodLock locks,
     IWorkflowService workflow,
     ICurrentClientAction current,
-    IClientActions actions) : IAttendanceRequestService
+    IClientActions actions,
+    IOrgStructure org) : IAttendanceRequestService
 {
     public const string PeriodLocked = "errors.hrm.attendance.request.period_locked";
     public const string ExceptionMismatch = "errors.hrm.attendance.request.exception_mismatch";
@@ -50,6 +53,7 @@ internal sealed class AttendanceRequestService(
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
     private const int MostLockedDaysChecked = 366;
+    private const string FieldDutyKind = "field_duty";
 
     private DbContextScopeSource Source => new(db);
 
@@ -186,6 +190,13 @@ internal sealed class AttendanceRequestService(
             }
         }
 
+        // G25 (R-3786): the place of a field duty is one of the company's sites; its boundary is what a check-in is judged by.
+        var places = request.SiteId is { } wanted ? await FieldDutySites.OfAsync(db, org, FieldDutySites.InUse(db, employment.CompanyId).Where(s => s.Id == wanted), cancellationToken).ConfigureAwait(false) : [];
+        if (request.SiteId is not null && (request.Kind != FieldDutyKind || places.Count == 0))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["siteId"] = [AttendanceRequestRules.PlaceUnknown] });
+        }
+
         var row = new DutyRequest
         {
             Id = Guid.CreateVersion7(now),
@@ -195,6 +206,7 @@ internal sealed class AttendanceRequestService(
             StartAt = start.ToUniversalTime(),
             EndAt = end.ToUniversalTime(),
             Purpose = request.Purpose!.Trim(),
+            SiteId = request.SiteId,
             Status = "submitted",
             CreatedAt = now,
             CreatedBy = actor.UserId,
@@ -210,12 +222,28 @@ internal sealed class AttendanceRequestService(
             ["end_date"] = JsonSerializer.SerializeToElement(Iso(last)),
             ["employee_no"] = JsonSerializer.SerializeToElement(employment.EmployeeNo),
         };
+        if (places.Count == 1)
+        {
+            values["place"] = JsonSerializer.SerializeToElement(places[0].Label);
+        }
+
         return await SaveAndStartAsync(row, row.Id, i => { row.WorkflowInstanceId = i; row.RowVersion++; }, () => row.RowVersion, employment, AttendanceRequestEvents.DutyDocumentType, values,
             async () =>
             {
                 var overlap = await db.Set<DutyRequest>().AsNoTracking().AnyAsync(r => r.EmploymentId == employment.Id && (r.Status == "submitted" || r.Status == "approved") && r.StartAt < row.EndAt && r.EndAt > row.StartAt, cancellationToken).ConfigureAwait(false);
                 return overlap ? PeopleResult.Conflict(Overlap) : null;
             }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> DutyPlacesAsync(Guid? employmentId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(AttendanceRequestPermissions.DutyCreate, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var (employment, failure) = await EmploymentAsync(employmentId, e => scope.AllowsAsync(new DutyRequest { CompanyId = e.CompanyId, EmploymentId = e.Id }, DutyRequestAccess.Scope, "create", Source, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return employment is null ? failure! : new PeopleResult(PeopleOutcome.Done, Body: new { sites = await FieldDutySites.OfAsync(db, org, FieldDutySites.InUse(db, employment.CompanyId), cancellationToken).ConfigureAwait(false) });
     }
 
     /// <summary>The person the request is for: the employment named, else the caller's own (exactly one current employment), inside the caller's data scope.</summary>

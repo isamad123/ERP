@@ -24,6 +24,7 @@ public static class PayEngineServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, PayInputRowsProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, LoanInputProvider>()); // S1.41: due loan installments become deductions (any host that calculates a run)
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, Compensation.BenefitPremiumInputProvider>()); // S1.44a: benefit premiums become deductions (regular runs)
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, Compensation.BenefitClaimInputProvider>()); // G8: approved benefit claims the company pays
         services.TryAddScoped<ILoanRecoveryPosting, LoanRecoveryPosting>(); // S1.41: the ledger entries when a run locks
         services.TryAddScoped<Erp.Hrm.Contracts.Compensation.IProvidentFundPosting, Compensation.ProvidentFundPosting>(); // S1.44b: the provident fund's entries when a run locks
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStatutoryCalculator, TaxCalculator>()); // S1.36a: income tax of components flagged income_tax (rules from the tax_rule policy)
@@ -34,6 +35,7 @@ public static class PayEngineServices
         services.AddSingleton(LatenessInputProvider.Names);
         services.AddSingleton(AdjustmentInputProvider.Names);
         services.TryAddScoped<IPayRunService, PayRunService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Audit.IExceptionDescriber, Exceptions.PayExceptionDescriber>()); // G7 (R-3766): payroll's words in the exception report (the page and its file)
         // S1.39b: off-cycle runs (the S1.43 hook), approved advances into an advance run.
         services.TryAddScoped<OffCycle.OffCycleRunCreator>();
         services.TryAddScoped<IOffCycleRuns>(sp => sp.GetRequiredService<OffCycle.OffCycleRunCreator>());
@@ -46,6 +48,9 @@ public static class PayEngineServices
         services.TryAddScoped<IEarlySalaryService, EarlySalary.EarlySalaryService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, EarlySalary.EarlyReleaseInputProvider>());
         services.TryAddScoped<IPayInputService, PayInputService>();
+        // R-3415: one-time inputs and cancellations that wait for a payroll manager. In both hosts: the worker imports files, whose rows wait too.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, PayInputsHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, PayInputCancelHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportWriter, PayInputImportWriter>()); // S1.86: one-time inputs from a file (FR-HRM-PAY-07)
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportRowAccess, PayInputImportAccess>()); // and who reads its rows again (review S1.86 M2)
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)

@@ -36,6 +36,9 @@ public sealed class AdjustedDayInput
     public int? OvertimeMinutes { get; init; }
 }
 
+/// <summary>The waiver of one lateness deduction of a closed day (G7, R-3761): its day, the kind (<c>late</c> or <c>early</c>) and the reason. Checked by the caller: permission and data scope.</summary>
+public sealed record ClosedPenaltyWaiver(Guid EmploymentId, Guid PenaltyId, DateOnly Date, string PenaltyKind, string Reason);
+
 /// <summary>
 /// A retroactive adjustment of locked dates (slice S1.31 Build items 5 and 6): the employment, the kind (<c>attendance</c>, <c>leave_cancellation</c>,
 /// <c>overtime</c>), the days (attendance and overtime) or the approved leave request to cancel, and the reason. The same input previews the impact.
@@ -84,6 +87,12 @@ public interface IAttendanceAdjustmentService
     Task<PeopleResult> ListAsync(Guid? companyId, Guid? employmentId, string? status, CancellationToken cancellationToken);
 
     Task<PeopleResult> GetAsync(Guid adjustmentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks for the waiver of a deduction of a closed day as an adjustment of the kind <c>penalty_waiver</c> (G7, R-3761). Only the waiver of the attendance deductions calls it, after it
+    /// checked the right to waive and the data scope; no address takes this kind.
+    /// </summary>
+    Task<PeopleResult> SubmitWaiverAsync(ClosedPenaltyWaiver waiver, CancellationToken cancellationToken);
 }
 
 /// <summary>Pure rules of the lock and its adjustments (slice S1.31): checks of the inputs as field errors, the summaries kept as JSON.</summary>
@@ -107,7 +116,11 @@ public static class AttendanceLockRules
 
     public const int MostMinutes = 1440;
 
+    /// <summary>The kinds a person may ask for on the page of the adjustments.</summary>
     public static readonly IReadOnlyList<string> Kinds = ["attendance", "leave_cancellation", "overtime"];
+
+    /// <summary>The kind the waiver of a deduction of a closed day makes (R-3761); it is asked for where the deduction stands, never here.</summary>
+    public const string PenaltyWaiver = "penalty_waiver";
 
     /// <summary>The day results of <c>hrm.attendance_days</c> a correction may state.</summary>
     public static readonly IReadOnlyList<string> Results = ["present", "absent", "late", "half_day", "on_leave", "holiday", "weekly_off", "on_duty", "incomplete"];
@@ -222,13 +235,13 @@ public static class AttendanceLockRules
         };
     }
 
-    /// <summary>The summary column: <c>{"days":[{date, result, workedMinutes, lateMinutes, earlyMinutes, overtimeMinutes, unpaidLeave, paidLeave}]}</c>.</summary>
+    /// <summary>The summary column: <c>{"days":[{date, result, workedMinutes, lateMinutes, earlyMinutes, overtimeMinutes, unpaidLeave, paidLeave}]}</c>, with <c>lateWaived</c> or <c>earlyWaived</c> only where a deduction was waived.</summary>
     public static JsonDocument ToJson(IEnumerable<(DateOnly Date, AdjustedDaySummary Day)> days)
     {
         var array = new JsonArray();
         foreach (var (date, d) in days.OrderBy(x => x.Date))
         {
-            array.Add(new JsonObject
+            var row = new JsonObject
             {
                 ["date"] = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 ["result"] = d.Result,
@@ -238,7 +251,18 @@ public static class AttendanceLockRules
                 ["overtimeMinutes"] = d.OvertimeMinutes,
                 ["unpaidLeave"] = d.UnpaidLeave,
                 ["paidLeave"] = d.PaidLeave,
-            });
+            };
+            if (d.LateWaived)
+            {
+                row["lateWaived"] = true;
+            }
+
+            if (d.EarlyWaived)
+            {
+                row["earlyWaived"] = true;
+            }
+
+            array.Add(row);
         }
 
         return JsonDocument.Parse(new JsonObject { ["days"] = array }.ToJsonString());
@@ -259,7 +283,8 @@ public static class AttendanceLockRules
             list.Add((DateOnly.Parse(d.GetProperty("date").GetString()!, CultureInfo.InvariantCulture), new AdjustedDaySummary(
                 d.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null,
                 d.GetProperty("workedMinutes").GetInt32(), d.GetProperty("lateMinutes").GetInt32(), d.GetProperty("earlyMinutes").GetInt32(),
-                d.GetProperty("overtimeMinutes").GetInt32(), d.GetProperty("unpaidLeave").GetDecimal(), d.GetProperty("paidLeave").GetDecimal())));
+                d.GetProperty("overtimeMinutes").GetInt32(), d.GetProperty("unpaidLeave").GetDecimal(), d.GetProperty("paidLeave").GetDecimal(),
+                d.TryGetProperty("lateWaived", out var lw) && lw.ValueKind == JsonValueKind.True, d.TryGetProperty("earlyWaived", out var ew) && ew.ValueKind == JsonValueKind.True)));
         }
 
         return list;

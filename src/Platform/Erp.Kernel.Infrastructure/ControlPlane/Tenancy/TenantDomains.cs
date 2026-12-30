@@ -180,6 +180,38 @@ public sealed class TenantDomains(ControlPlaneOptions options, IClock clock, Fun
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Makes a domain that is served already the customer's first one (R-3396): links in e-mails and the answer to a company code name it from now on. The one that was first stays served
+    /// and may be removed afterwards. The hosts of a UAT or sandbox copy are not touched. Returns the host that was first before.
+    /// </summary>
+    public async Task<string?> MakeFirstAsync(PlatformActor actor, string code, string host, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var name = HostNames.Normalize(host) ?? throw new ArgumentException($"'{host}' is not a valid host name.", nameof(host));
+        var now = clock.UtcNow;
+        await using var cp = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await cp.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var tenantId = await TenantIdAsync(cp, tx, code, cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(cp, tx, "select id from cp.tenant_domains where tenant_id = $1 for update", cancellationToken, tenantId).ConfigureAwait(false);
+        var isFirst = await Sql.ScalarAsync<bool?>(cp, tx,
+            "select is_primary from cp.tenant_domains where tenant_id = $1 and host = $2 and tenant_database_id is null and coalesce(domain_state, 'active') = 'active'",
+            cancellationToken, tenantId, name).ConfigureAwait(false) ?? throw new InvalidOperationException($"{name} is not a served domain of {code}: add and verify it first.");
+        if (isFirst)
+        {
+            throw new InvalidOperationException($"{name} is the customer's first domain already.");
+        }
+
+        var before = await Sql.ScalarAsync<string?>(cp, tx,
+            "select host from cp.tenant_domains where tenant_id = $1 and tenant_database_id is null and is_primary order by host limit 1", cancellationToken, tenantId).ConfigureAwait(false);
+        await Sql.ExecuteAsync(cp, tx, """
+            update cp.tenant_domains set is_primary = (host = $2), updated_at = $3, updated_by = $4, row_version = row_version + 1
+            where tenant_id = $1 and tenant_database_id is null and is_primary <> (host = $2)
+            """, cancellationToken, tenantId, name, now, actor.Id).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(cp, tx, clock, actor, "tenant.domain_make_first", tenantId, new { code, host = name, before }, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return before;
+    }
+
     public async Task<IReadOnlyList<TenantDomain>> ListAsync(string code, CancellationToken cancellationToken)
     {
         await using var cp = await OpenAsync(cancellationToken).ConfigureAwait(false);

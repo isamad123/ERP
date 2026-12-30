@@ -27,6 +27,8 @@ internal sealed class BenefitPlanConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.EmployeePremiumComponentId).HasColumnName("employee_premium_component_id").HasColumnType("uuid");
         builder.Property(e => e.EmployerPremiumComponentId).HasColumnName("employer_premium_component_id").HasColumnType("uuid");
         builder.Property(e => e.CurrencyCode).HasColumnName("currency_code").HasColumnType("char(3)").IsRequired();
+        builder.Property(e => e.ClaimsPaidVia).HasColumnName("claims_paid_via").HasColumnType("text").IsRequired();
+        builder.Property(e => e.ClaimComponentId).HasColumnName("claim_component_id").HasColumnType("uuid");
         builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("boolean");
         builder.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasColumnType("boolean");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");
@@ -63,6 +65,10 @@ internal sealed class BenefitPlanRepository(
         if (filter.EmployerPremiumComponentId is { } employerPremiumComponentIdFilter)
         {
             query = query.Where(e => e.EmployerPremiumComponentId == employerPremiumComponentIdFilter);
+        }
+        if (filter.ClaimComponentId is { } claimComponentIdFilter)
+        {
+            query = query.Where(e => e.ClaimComponentId == claimComponentIdFilter);
         }
         if (filter.IsActive is { } isActiveFilter)
         {

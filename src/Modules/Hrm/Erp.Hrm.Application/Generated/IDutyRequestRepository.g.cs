@@ -48,6 +48,7 @@ public static class DutyRequestAccess
         new("purpose", "Purpose", null),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("file_ids", "FileIds", "personal"),
+        new("site_id", "SiteId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

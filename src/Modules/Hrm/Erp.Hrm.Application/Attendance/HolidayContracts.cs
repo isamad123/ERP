@@ -75,4 +75,7 @@ public interface IEffectiveShiftReader
 public interface IEffectiveShiftService
 {
     Task<PeopleResult> EffectiveAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>The plan of each day of a stretch (G25, R-3785; FR-HRM-ATT-07): the caller's own when no employment is named, else a person the right to read shifts covers.</summary>
+    Task<PeopleResult> PlannedAsync(Guid? employmentId, DateOnly? firstDay, DateOnly? lastDay, CancellationToken cancellationToken);
 }

@@ -116,9 +116,35 @@ public sealed class HrContractRegistrationTests(TenancyFixture fx) : IAsyncLifet
     public void S186_FR_KRN_INT_03_every_module_import_can_be_made_in_the_worker_host()
     {
         // The engine asks for all module writers at once, so one that lacks a service in the worker would stop every module's import, not only its own (found by S1.86's import test).
+        var services = WorkerServices();
+        var writers = services.Where(d => d.ServiceType == typeof(Erp.Kernel.Contracts.Itg.IModuleImportWriter)).Select(d => d.ImplementationType!).ToList();
+        Assert.Contains(writers, w => w.Name == "PayInputImportWriter");
+        MissingInTheWorker(services, writers);
+    }
+
+    [Fact]
+    public void G19_R_3370_FR_ADM_DAT_09_the_worker_can_ask_the_record_of_every_kind_of_file_that_may_leave_in_a_copy()
+    {
+        // The copy of all data asks the owner of each file; one the worker does not know would leave its files out of every copy.
+        var services = WorkerServices();
+        var owners = services.Where(d => d.ServiceType == typeof(Erp.Kernel.Contracts.Documents.IAttachmentOwner)).Select(d => d.ImplementationType!).ToList();
+        var known = owners.Select(o => ((Erp.Kernel.Contracts.Documents.IAttachmentOwner)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(o)).OwnerType).ToHashSet(StringComparer.Ordinal);
+        var missing = Erp.Kernel.Application.Itg.PortableExportRules.FileOwnersIn.Except(known, StringComparer.Ordinal).ToList();
+        Assert.True(missing.Count == 0, "Register these file owners in the worker host (CopiedFileOwners): " + string.Join(", ", missing));
+        MissingInTheWorker(services, [.. owners, .. services.Where(d => d.ServiceType == typeof(Erp.Hrm.Application.Checklists.IChecklistService)).Select(d => d.ImplementationType!)]); // the owner of a checklist's files asks for it by hand
+    }
+
+    private ServiceCollection WorkerServices()
+    {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ERP_CONTROL_PLANE"] = fx.WorkerControlPlane, ["ERP_PLATFORM_ACTOR"] = fx.Admin.Email }).Build();
         var services = new ServiceCollection();
         Erp.Host.Worker.WorkerHost.Configure(services, config, fx.Secrets);
+        return services;
+    }
+
+    /// <summary>Fails with every service these classes, or what they use, ask for and the worker host does not have.</summary>
+    private static void MissingInTheWorker(ServiceCollection services, IReadOnlyList<Type> roots)
+    {
         using var provider = services.BuildServiceProvider();
         var known = provider.GetRequiredService<IServiceProviderIsService>();
         var problems = new List<string>();
@@ -150,11 +176,9 @@ public sealed class HrContractRegistrationTests(TenancyFixture fx) : IAsyncLifet
             }
         }
 
-        var writers = services.Where(d => d.ServiceType == typeof(Erp.Kernel.Contracts.Itg.IModuleImportWriter)).Select(d => d.ImplementationType!).ToList();
-        Assert.Contains(writers, w => w.Name == "PayInputImportWriter");
-        foreach (var writer in writers)
+        foreach (var root in roots)
         {
-            Walk(writer, writer.Name);
+            Walk(root, root.Name);
         }
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));

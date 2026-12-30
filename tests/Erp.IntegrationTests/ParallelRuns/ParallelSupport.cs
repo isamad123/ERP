@@ -157,4 +157,12 @@ internal sealed class ParallelRig
         Assert.True(compared.Status == HttpStatusCode.OK, compared.Body);
         return id;
     }
+
+    /// <summary>The importer accepts every difference that is not explained yet: only then can the sign-off be asked for (G23, R-3638).</summary>
+    public async Task AcceptAllAsync(Guid id, string reason = "legacy error")
+    {
+        var open = (await DifferencesAsync(id, query: "&unexplained=true")).Select(d => d.GetProperty("id").GetGuid()).ToArray();
+        var accepted = await _h.PostAsync(Importer, $"{Runs}/{id}/accept", new { differenceIds = open, reason, accepted = true }, Ct);
+        Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
+    }
 }

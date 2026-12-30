@@ -107,7 +107,7 @@ function BatchList({ batches, currency }: { batches: BatchSummary[]; currency: s
                   <td>{formatInteger(b.lineCount, numbers)}</td>
                   <td>{amount(b.totalAmount)}</td>
                   <td>{day(b.valueDate)}</td>
-                  <td>{b.downloadedAt ? t('payx.batches.downloaded', { when: when(b.downloadedAt), who: b.downloadedBy ?? '' }) : ''}</td>
+                  <td>{b.downloadedAt ? t('payx.batches.downloaded', { when: when(b.downloadedAt), who: b.downloadedByName ?? '' }) : ''}</td>
                   <td><Button variant="secondary" aria-label={t('payx.batches.open.aria', { no: b.batchNo })} onPress={() => { void navigate(`${BATCH_PATH}/${b.id}`); }}>{t('payx.batches.open')}</Button></td>
                 </tr>
               ))}

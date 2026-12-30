@@ -213,6 +213,13 @@ describe('FR-KRN-IAM-14 approvals of changes', () => {
     expect(within(approvable).getByText('42')).toBeTruthy();
   });
 
+  it('R-3612: a change that waits as long as its pay period is open shows no last day to decide', async () => {
+    serve({ changes: { toDecide: [change('c1', true, null), { ...change('c2', true, null), kind: 'hrm.pay_inputs.enter', expiresAt: null as unknown as string }], mine: [] }, posted: [] });
+    show('/approvals/changes');
+    const cards = await screen.findAllByRole('listitem');
+    expect(cards.map((c) => /Can be decided until/.test(c.textContent ?? ''))).toEqual([true, false]);
+  });
+
   it('shows a module\'s own labels and values in words (S1.20d: HR payment accounts)', async () => {
     await serverTextsReady;
     const held = {

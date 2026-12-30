@@ -17,7 +17,7 @@ const BATCH_STATUSES = new Set(Object.keys(BATCH_CHIP));
 const LINE_STATUSES = new Set(Object.keys(LINE_CHIP));
 const MODES = new Set(['bank_transfer', 'cheque', 'cash', 'mobile_wallet']);
 const KINDS = new Set(['regular', 'repayment']);
-const CODES = new Set(['no_lines', 'amount_not_positive', 'bank_missing', 'account_missing', 'iban_missing', 'iban_invalid', 'duplicate_line', 'duplicate_reference', 'shared_account', 'total_mismatch',
+const CODES = new Set(['no_lines', 'amount_not_positive', 'bank_missing', 'account_missing', 'iban_missing', 'iban_invalid', 'duplicate_line', 'duplicate_reference', 'shared_account', 'account_ended', 'total_mismatch',
   'run_total_mismatch', 'run_not_finalized', 'template_missing', 'company_account_missing']);
 const PROBLEMS = new Set(['no_instruction', 'no_payable_net', 'no_remainder_account']);
 const REPLY_PROBLEMS = new Set(['unknown_status', 'missing_reference', 'bad_date']);

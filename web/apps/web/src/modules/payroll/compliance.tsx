@@ -149,7 +149,7 @@ function TasksTab() {
 /** One task: its facts, and for an open one the ways to close it: file it with the proof, mark it not applicable, take it or give it back to the role. */
 function TaskDialog({ task, onOpenChange }: { task: ComplianceTask; onOpenChange: (open: boolean) => void }) {
   const { t, server } = useText();
-  const { can, writable, me } = useShell();
+  const { writable, me } = useShell();
   const toast = useToast();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
@@ -159,7 +159,7 @@ function TaskDialog({ task, onOpenChange }: { task: ComplianceTask; onOpenChange
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
-  const canAct = can('hrm.compliance_tasks.update') && writable && isOpen(task.status);
+  const canAct = task.mayAct === true && writable && isOpen(task.status);
   const done = async (message: MessageKey) => { toast.success(t(message)); await queryClient.invalidateQueries({ queryKey: ['hrm', 'compliance'] }); onOpenChange(false); };
   const fail = (e: unknown) => setProblem(e instanceof ApiProblem ? e : null);
   const send = useMutation({

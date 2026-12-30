@@ -1,12 +1,13 @@
 // What the announcement, poll and survey screens share (slice S1.72f): the refusal in the server's words, dates and numbers, the audience editor (the policy assignments'
 // rule editor, the same rule language the server applies) and the confirm dialog of an action that cannot be taken back.
-import { useCallback, useState } from 'react';
-import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { Banner, Button, Dialog, SelectField, useToast } from '@erp/ui';
 import { formatDate, formatDecimal, formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import type { PolicyType } from '../../api/policies';
 import type { RuleConditions } from '../../api/engagement';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { useShell } from '../../shell/context';
 import { RuleEditor } from '../hr/policy-assignments';
 import { useTypes } from '../hr/policies-common';
@@ -73,20 +74,17 @@ export function Confirm<T>({ title, text, confirm, send, done, invalidate, onClo
   const { writable } = useShell();
   const toast = useToast();
   const client = useQueryClient();
-  const refusal = useRefusal();
-  const [error, setError] = useState<unknown>(null);
-  const run = useMutation({
-    mutationFn: send,
-    onSuccess: async () => { toast.success(done); await client.invalidateQueries({ queryKey: invalidate }); onClose(); },
-    onError: (e) => setError(e),
-  });
+  const words = useAnswerWords(t('eng.error.generic'));
+  const reread = () => client.invalidateQueries({ queryKey: invalidate });
+  const change = useChange(words, reread);
+  const run = () => void change.run(send, async () => { toast.success(done); await reread(); onClose(); });
   return (
-    <Dialog title={title} isOpen onOpenChange={(open) => { if (!open) onClose(); }} role="alertdialog"
+    <Dialog title={title} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }} role="alertdialog"
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('eng.cancel')}</Button>
-        <Button variant="primary" isPending={run.isPending} isDisabled={!writable} onPress={() => { setError(null); run.mutate(); }}>{confirm}</Button>
+        <Button variant="quiet" isDisabled={change.busy} onPress={close}>{t('eng.cancel')}</Button>
+        <Button variant="primary" isPending={change.busy} isDisabled={!writable} onPress={run}>{confirm}</Button>
       </>)}>
-      {error !== null && <Banner tone="danger" title={refusal(error)}>{null}</Banner>}
+      {change.problem && <Banner tone="danger" title={change.problem}>{null}</Banner>}
       <p>{text}</p>
     </Dialog>
   );

@@ -6,6 +6,7 @@ using Erp.Hrm.Contracts.Attendance;
 using Erp.Kernel.Contracts.Sync;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Attendance;
@@ -31,6 +32,8 @@ public static class AttendanceRequestEndpoints
             .WithMetadata(new MobileCommandMetadata(AttendanceRequestEvents.RegularizationCommand)); // S1.68a: a phone may queue it offline (R-1012)
         Tag(app.MapPost("/api/hrm/attendance/duty-requests", async (DutyRequestInput body, IAttendanceRequestService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestDutyAsync(body, ct).ConfigureAwait(false))), "create", Duties, AttendanceRequestPermissions.DutyCreate);
+        Tag(app.MapGet("/api/hrm/attendance/duty-places", async ([FromQuery] Guid? employment, IAttendanceRequestService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DutyPlacesAsync(employment, ct).ConfigureAwait(false))), "record_action", Duties, AttendanceRequestPermissions.DutyCreate);
         return app;
     }
 

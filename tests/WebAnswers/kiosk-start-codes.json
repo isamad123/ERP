@@ -1,0 +1,19 @@
+{
+  "codes": [
+    {
+      "employmentId": "01a2c1bc-d238-7302-9ed9-a9ba38bde6da",
+      "employeeNo": "EMP-00002",
+      "number": "K9411723349",
+      "code": "04221735",
+      "until": "2027-01-05T12:18:27+00:00"
+    },
+    {
+      "employmentId": "01a2c1bc-d238-7c2f-90e5-5af83d7ff614",
+      "employeeNo": "EMP-00001",
+      "number": "K1583031646",
+      "code": "25346123",
+      "until": "2027-01-05T12:18:27+00:00"
+    }
+  ],
+  "refused": []
+}

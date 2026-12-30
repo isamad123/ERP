@@ -99,7 +99,7 @@ internal static class ExpensePayrollInputs
     public static PayInput New(ExpenseClaim claim, Guid componentId, Guid periodId, decimal amount, Guid? forRunId, DateTimeOffset now, Guid user) =>
         New(claim.CompanyId, claim.EmploymentId, claim.CurrencyCode, ExpenseEvents.PayInputSource, claim.Id, componentId, periodId, amount, forRunId, now, user);
 
-    /// <summary>The same input for a claim of any source.</summary>
+    /// <summary>The same input for a claim of any source (<see cref="ClaimInputProvider.Sources"/>).</summary>
     public static PayInput New(Guid companyId, Guid employmentId, string currency, string sourceType, Guid claimId, Guid componentId, Guid periodId, decimal amount, Guid? forRunId, DateTimeOffset now, Guid user) => new()
     {
         Id = Guid.CreateVersion7(now),

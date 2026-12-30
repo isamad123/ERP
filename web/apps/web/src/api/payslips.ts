@@ -1,5 +1,6 @@
 // Hand-written client of payslips and the payroll reports (slice S1.40b; FR-HRM-PAY-28, FR-HRM-PAY-29, GHR-06). Every decision is the server's. Amounts arrive as JSON numbers of at most four
 // decimals and are shown through the money formatter; a PDF is fetched as bytes and saved by the browser. A slip password is sent once and never read back; nothing here is kept in browser storage.
+import type { ExceptionFilters, ExceptionPage } from './access';
 import { problemOf, requestJson, send } from './client';
 import { everyRow } from './every-page';
 
@@ -57,4 +58,5 @@ export const payslipsApi = {
   reports: (signal?: AbortSignal) => requestJson<{ reports: ReportInfo[] }>('GET', '/api/hrm/payroll-reports', { signal }),
   report: (code: string, runId: string, limit: number, offset: number, signal?: AbortSignal) =>
     requestJson<ReportAnswer>('GET', `/api/hrm/payroll-reports/${enc(code)}${qs({ runId, limit, offset })}`, { signal }),
+  exceptions: (filters: ExceptionFilters, signal?: AbortSignal) => requestJson<ExceptionPage>('GET', `/api/hrm/pay/exceptions${qs({ ...filters })}`, { signal }),
 };

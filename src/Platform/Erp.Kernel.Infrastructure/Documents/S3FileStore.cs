@@ -57,6 +57,51 @@ public sealed class S3FileStore(IAmazonS3 client, string bucket) : IFileStore
         while (next is not null);
     }
 
+    /// <summary>Every version of every object: a bucket that keeps old versions would otherwise keep a customer's files after they were removed.</summary>
+    private async IAsyncEnumerable<(string Key, string? Version)> VersionsAsync(string folder, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        FileFolders.Check(folder);
+        string? key = null, version = null;
+        bool more;
+        do
+        {
+            var page = await client.ListVersionsAsync(new ListVersionsRequest { BucketName = bucket, Prefix = folder, KeyMarker = key, VersionIdMarker = version }, cancellationToken).ConfigureAwait(false);
+            foreach (var found in page.Versions ?? [])
+            {
+                yield return (found.Key, found.VersionId);
+            }
+
+            (key, version, more) = (page.NextKeyMarker, page.NextVersionIdMarker, page.IsTruncated == true);
+        }
+        while (more);
+    }
+
+    public async Task<long> CountFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        var count = 0L;
+        await foreach (var _ in VersionsAsync(folder, cancellationToken).ConfigureAwait(false))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    public async Task<bool> HoldsCustomersAsync(CancellationToken cancellationToken) =>
+        (await client.ListVersionsAsync(new ListVersionsRequest { BucketName = bucket, Prefix = FileFolders.Customers, MaxKeys = 1 }, cancellationToken).ConfigureAwait(false)).Versions is { Count: > 0 };
+
+    public async Task<long> DestroyFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        var count = 0L;
+        await foreach (var (key, version) in VersionsAsync(folder, cancellationToken).ConfigureAwait(false))
+        {
+            await client.DeleteObjectAsync(new DeleteObjectRequest { BucketName = bucket, Key = key, VersionId = version }, cancellationToken).ConfigureAwait(false);
+            count++;
+        }
+
+        return count;
+    }
+
     public async Task<bool> ExistsAsync(string key, CancellationToken cancellationToken)
     {
         try
