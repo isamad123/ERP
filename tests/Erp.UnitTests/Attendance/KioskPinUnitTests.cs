@@ -26,12 +26,46 @@ public sealed class KioskPinUnitTests
     [InlineData("739739", KioskPinRules.Easy)]
     [InlineData("004711", KioskPinRules.Easy)]
     [InlineData("0000812345", KioskPinRules.Easy)]
+    [InlineData("112233", KioskPinRules.Easy)]
+    [InlineData("111222", KioskPinRules.Easy)]
+    [InlineData("123321", KioskPinRules.Easy)]
+    [InlineData("4837384", KioskPinRules.Easy)]
+    [InlineData("147258", KioskPinRules.Easy)]
+    [InlineData("159753", KioskPinRules.Easy)]
+    [InlineData("123654", KioskPinRules.Easy)]
+    [InlineData("2580147", KioskPinRules.Easy)]
+    [InlineData("100000", KioskPinRules.Easy)]
+    [InlineData("135791", KioskPinRules.Easy)]
     [InlineData("739154", null)]
-    [InlineData("112233", null)]
     [InlineData("471100", null)]
+    [InlineData("147259", null)]
+    [InlineData("199073", null)]
+    [InlineData("112234", null)]
+    [InlineData("100002", null)]
     [InlineData("739154826051", null)]
     public void FR_HRM_ATT_01_G21_which_PINs_are_refused(string? pin, string? problem) =>
         Assert.Equal(problem, KioskPinRules.Problem(pin, 6, ["K-4711", "812345", "GATE"]));
+
+    [Theory]
+    [InlineData("1122")]
+    [InlineData("2580")]
+    [InlineData("0852")]
+    [InlineData("1357")]
+    [InlineData("1221")]
+    [InlineData("5000")]
+    [InlineData("1900")]
+    [InlineData("1990")]
+    [InlineData("2027")]
+    [InlineData("2099")]
+    public void FR_HRM_ATT_01_G21_four_digits_that_people_choose_first_are_refused(string pin) => Assert.Equal(KioskPinRules.Easy, KioskPinRules.Problem(pin, 4, []));
+
+    [Fact]
+    public void FR_HRM_ATT_01_G21_most_PINs_of_four_and_six_digits_are_free()
+    {
+        // The rules take the first guesses away, not the choice: how many of all PINs stay.
+        Assert.InRange(Enumerable.Range(0, 10_000).Count(n => KioskPinRules.Problem(n.ToString("D4", System.Globalization.CultureInfo.InvariantCulture), 4, []) is null), 9_300, 10_000);
+        Assert.InRange(Enumerable.Range(0, 1_000_000).Count(n => !KioskPinRules.IsEasy(n.ToString("D6", System.Globalization.CultureInfo.InvariantCulture))), 990_000, 1_000_000);
+    }
 
     [Fact]
     public void FR_HRM_ATT_01_G21_the_shortest_length_never_falls_below_four()

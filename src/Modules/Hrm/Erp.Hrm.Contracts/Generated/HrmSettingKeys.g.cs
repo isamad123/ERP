@@ -68,7 +68,7 @@ public static class HrmSettingKeys
     /// <summary>On: a person types their number and their own PIN. Off: the number alone is enough.</summary>
     public const string HrmAttKioskPinEnabled = "hrm.att.kiosk_pin_enabled";
 
-    /// <summary>For this many days after the PIN was switched on, people without one can still check in with their number alone.</summary>
+    /// <summary>For this many days after the PIN was switched on, people who never had one can still check in with their number alone.</summary>
     public const string HrmAttKioskPinChangeoverDays = "hrm.att.kiosk_pin_changeover_days";
 
     /// <summary>The fewest digits a PIN may have.</summary>

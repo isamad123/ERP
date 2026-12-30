@@ -155,6 +155,33 @@ describe('FR-HRM-ATT-01 G21 the shared screen asks for the PIN', () => {
     expect(posts()[1]!.body!.idempotencyKey).toBe(posts()[0]!.body!.idempotencyKey);
   });
 
+  it('never repeats a lost check-in for the next person, nor for the other direction (R-3835)', async () => {
+    serve({ kiosk: { ...RULE, pin: 'off', pinNeededFrom: null } }, () => { throw new TypeError('lost'); }, () => { throw new TypeError('lost'); }, () => json(PUNCHED, 201));
+    show(<KioskScreen />, 'hrm.attendance.kiosk');
+    const number = await screen.findByLabelText('Badge or PIN number');
+    await userEvent.type(number, '4711');
+    await press('Check in');
+    await screen.findByText('The server could not be reached. Try again.');
+    await press('Check out');
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    await screen.findByText('The server could not be reached. Try again.');
+    await userEvent.clear(number);
+    await userEvent.type(number, '4712');
+    await press('Check out');
+    expect(await screen.findByText(/Thank you/)).toBeTruthy();
+    expect(new Set(posts().map((p) => p.body!.idempotencyKey)).size).toBe(3);
+  });
+
+  it('takes the digits of an Urdu or Arabic keyboard in number and PIN (R-3836)', async () => {
+    serve({ kiosk: REQUIRED }, () => json(PUNCHED, 201));
+    show(<KioskScreen />, 'hrm.attendance.kiosk');
+    await userEvent.type(await screen.findByLabelText(/^PIN/), '۷۳۹۱۵۴');
+    await userEvent.type(screen.getByLabelText('Your number'), 'K٤٧۱۱');
+    await press('Check in');
+    expect(await screen.findByText(/Thank you/)).toBeTruthy();
+    expect(posts()[0]!.body).toMatchObject({ badgeNo: 'K4711', pin: PIN });
+  });
+
   it('forgets what somebody typed and left', async () => {
     serve({ kiosk: REQUIRED });
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -247,7 +274,7 @@ describe('FR-HRM-ATT-01 G21 HR sees who has none and gives start codes', () => {
     expect(within(table).getByText(/^Start code until /)).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: `Choose ${own.employeeNo}` })).toBeNull();
     expect(screen.getByText('This is you: choose your PIN on My attendance')).toBeTruthy();
-    expect(screen.getByText(/People without a PIN can still check in with their number alone\. From /)).toBeTruthy();
+    expect(screen.getByText(/People who never had a PIN can still check in with their number alone\. From /)).toBeTruthy();
   });
 
   it('shows each code once and forgets them all when the window is closed; pressing beside it does not lose them', async () => {

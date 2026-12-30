@@ -23,8 +23,11 @@ internal sealed record KioskPinRule(string Mode, DateOnly? RequiredFrom)
     public bool Asks => Mode != KioskPinModes.Off;
 }
 
-/// <summary>What a typed number and PIN came to: they fit or not (never why), and whether the person who fits still has no PIN (only in the changeover).</summary>
-internal readonly record struct KioskPinCheck(bool Fits, bool HasNone);
+/// <summary>One try at a shared screen: the number typed, whose it is, and the time and key under which <see cref="KioskGuard"/> counts the screen's wrong tries.</summary>
+internal sealed record KioskTry(Guid CompanyId, string Number, Employment? Found, DateTimeOffset At, byte[] Screen);
+
+/// <summary>What a typed number and PIN came to: they fit or not (never why), whether it counts for the screen, and whether the person who fits has never had a PIN (only in the changeover).</summary>
+internal readonly record struct KioskPinCheck(bool Fits, bool Counts, bool HasNone);
 
 /// <summary>
 /// The PIN of a person at the shared check-in screen (G21, CR-241, R-3403 to R-3407; FR-HRM-ATT-01). Everything that knows how a PIN is kept, compared and counted stands here. A PIN is keyed with the customer's key
@@ -101,31 +104,43 @@ internal sealed class KioskPins(
     // ------------------------------------------------------------------ the check at the screen (inside KioskGuard's transaction)
 
     /// <summary>
-    /// Whether the PIN typed at this screen is the person's. Without a typed PIN only somebody who has none goes through, and only in the changeover: that is no guess, so it does not count for the person.
+    /// Whether the PIN typed at this screen is the person's. Without a typed PIN only somebody who never had one goes through, and only in the changeover (R-3828: a start code ends a PIN, not the protection): a PIN left
+    /// out is no guess, so it does not count for the person; it counts for the screen until the person types the right one.
     /// </summary>
-    public async Task<KioskPinCheck> CheckAsync(Guid companyId, string number, Employment? found, string? pin, string mode, CancellationToken ct)
+    public async Task<KioskPinCheck> CheckAsync(KioskTry one, string? pin, string mode, CancellationToken ct)
     {
-        var (id, row) = await RowAsync(found, ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(one);
+        var (id, row) = await RowAsync(one.Found, ct).ConfigureAwait(false);
+        var tries = await TriesAsync(one, row, ct).ConfigureAwait(false);
         if (string.IsNullOrEmpty(pin))
         {
-            var none = found is not null && row?.PinHash is null && mode == KioskPinModes.Changeover;
-            return new KioskPinCheck(none, none);
+            var never = one.Found is not null && row?.SetAt is null && mode == KioskPinModes.Changeover;
+            if (!never)
+            {
+                await counters.CountAsync(tries.LeftOut, one.At, 1, one.At, ct).ConfigureAwait(false);
+            }
+
+            return new KioskPinCheck(never, tries.Wrong < tries.Limit, never);
         }
 
         var enc = await encryptors.GetAsync(ct).ConfigureAwait(false);
-        var tries = await TriesAsync(enc, companyId, number, found, row, ct).ConfigureAwait(false);
         var matches = hashes.Matches(Keyed(enc, id, pin), row?.PinHash, row?.HashAlgorithm);
-        return new KioskPinCheck(await SettleAsync(companyId, found, row?.PinHash is not null, matches, tries, ct).ConfigureAwait(false), false);
+        var (fits, counts) = await SettleAsync(one, row?.PinHash is not null, matches, tries, ct).ConfigureAwait(false);
+        return new KioskPinCheck(fits, counts, false);
     }
 
-    /// <summary>Whether the start code typed at this screen is the person's and still good. It counts wrong tries as <see cref="CheckAsync"/> does.</summary>
-    public async Task<bool> StartCodeFitsAsync(Guid companyId, string number, Employment? found, string code, CancellationToken ct)
+    /// <summary>
+    /// Whether the start code typed at this screen is the person's and still good. It counts wrong tries as <see cref="CheckAsync"/> does. A code is refused at a screen signed in as the person who gave it (R-3827): whoever
+    /// hands codes out cannot choose somebody's PIN from their own session, and is told no more than anybody else.
+    /// </summary>
+    public async Task<(bool Fits, bool Counts)> StartCodeFitsAsync(KioskTry one, string code, CancellationToken ct)
     {
-        var (id, row) = await RowAsync(found, ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(one);
+        var (id, row) = await RowAsync(one.Found, ct).ConfigureAwait(false);
         var enc = await encryptors.GetAsync(ct).ConfigureAwait(false);
-        var tries = await TriesAsync(enc, companyId, number, found, row, ct).ConfigureAwait(false);
-        var matches = CryptographicOperations.FixedTimeEquals(CodeHash(enc, id, code), row?.StartCodeHash ?? new byte[32]) && row?.StartCodeUntil > clock.UtcNow;
-        return await SettleAsync(companyId, found, row?.StartCodeHash is not null, matches, tries, ct).ConfigureAwait(false);
+        var tries = await TriesAsync(one, row, ct).ConfigureAwait(false);
+        var matches = CryptographicOperations.FixedTimeEquals(CodeHash(enc, id, code), row?.StartCodeHash ?? new byte[32]) && row?.StartCodeUntil > clock.UtcNow && row.StartCodeBy != actor.UserId;
+        return await SettleAsync(one, row?.StartCodeHash is not null, matches, tries, ct).ConfigureAwait(false);
     }
 
     private async Task<(Guid Id, KioskPin? Row)> RowAsync(Employment? found, CancellationToken ct)
@@ -134,51 +149,72 @@ internal sealed class KioskPins(
         return (id, await db.Set<KioskPin>().AsNoTracking().FirstOrDefaultAsync(p => p.EmploymentId == id, ct).ConfigureAwait(false));
     }
 
-    private sealed record Tries(byte[] Key, int Wrong, int Limit, int Minutes);
+    private sealed record Tries(byte[] Key, byte[] LeftOut, int Wrong, int Limit, int Minutes);
 
     /// <summary>
     /// The wrong tries for this person at this screen within the pause. The key names the state of the row, so a newly chosen PIN or a new start code starts afresh at every screen; an unknown number is counted under
-    /// itself, so the same work is done for it.
+    /// itself, so the same work is done for it. A PIN left out is kept under a key of its own, which only serves to take it off the screen's count again.
     /// </summary>
-    private async Task<Tries> TriesAsync(IFieldEncryptor enc, Guid companyId, string number, Employment? found, KioskPin? row, CancellationToken ct)
+    private async Task<Tries> TriesAsync(KioskTry one, KioskPin? row, CancellationToken ct)
     {
-        var limit = await settings.IntAsync(HrmSettingKeys.HrmAttKioskPinWrongLimit, companyId, 5, ct).ConfigureAwait(false);
-        var minutes = await settings.IntAsync(HrmSettingKeys.HrmAttKioskPinPauseMinutes, companyId, 15, ct).ConfigureAwait(false);
-        var who = found is null ? "number:" + number : $"{found.Id:D}:{row?.RowVersion ?? 0}";
-        var key = enc.BlindIndex(Encoding.UTF8.GetBytes($"kiosk-pin:{actor.UserId:D}:{companyId:D}:{who}"), CareersGate.KeyPurpose);
-        var since = clock.UtcNow.AddMinutes(-minutes);
+        var limit = await settings.IntAsync(HrmSettingKeys.HrmAttKioskPinWrongLimit, one.CompanyId, 5, ct).ConfigureAwait(false);
+        var minutes = await settings.IntAsync(HrmSettingKeys.HrmAttKioskPinPauseMinutes, one.CompanyId, 15, ct).ConfigureAwait(false);
+        var enc = await encryptors.GetAsync(ct).ConfigureAwait(false);
+        var who = one.Found is null ? "number:" + one.Number : $"{one.Found.Id:D}:{row?.RowVersion ?? 0}";
+        byte[] Under(string kind) => enc.BlindIndex(Encoding.UTF8.GetBytes($"{kind}:{actor.UserId:D}:{one.CompanyId:D}:{who}"), CareersGate.KeyPurpose);
+        var key = Under("kiosk-pin");
+        var since = one.At.AddMinutes(-minutes);
         var wrong = await db.Set<PublicRateWindow>().AsNoTracking().Where(w => w.KeyHash == key && w.WindowStart > since).SumAsync(w => w.Calls, ct).ConfigureAwait(false);
-        return new Tries(key, wrong, limit, minutes);
+        return new Tries(key, Under("kiosk-left-out"), wrong, limit, minutes);
     }
 
     /// <summary>
-    /// The outcome of one try. A paused person is refused like a wrong try, the right PIN included, and nothing more is counted for them, so nobody can lengthen the pause; the screen's own count goes on in
-    /// <see cref="KioskGuard"/>. The right one clears the person's count.
+    /// The outcome of one try. A paused number is refused like a wrong try, the right PIN included, and nothing more is counted for it, neither for the person, so nobody can lengthen the pause, nor for the screen, so one
+    /// person who goes on trying does not stop it for everybody (R-3830; unknown numbers pause the same way, so nothing shows). The right one clears the person's count and takes the person's own wrong tries off the
+    /// screen's.
     /// </summary>
-    private async Task<bool> SettleAsync(Guid companyId, Employment? found, bool has, bool matches, Tries tries, CancellationToken ct)
+    private async Task<(bool Fits, bool Counts)> SettleAsync(KioskTry one, bool has, bool matches, Tries tries, CancellationToken ct)
     {
         var paused = tries.Wrong >= tries.Limit;
-        if (found is not null && has && matches && !paused)
+        if (one.Found is not null && has && matches && !paused)
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"delete from hrm.public_rate_windows where key_hash = {tries.Key}", ct).ConfigureAwait(false);
-            return true;
+            foreach (var mine in new[] { tries.Key, tries.LeftOut })
+            {
+                await ForgiveAsync(one.Screen, mine, ct).ConfigureAwait(false);
+            }
+
+            return (true, false);
         }
 
-        var now = clock.UtcNow;
-        await db.Database.ExecuteSqlInterpolatedAsync($"delete from hrm.public_rate_windows where window_start < {now.AddHours(-2)}", ct).ConfigureAwait(false);
+        // What is older than any pause; a row another screen is clearing away at the same moment is left to it, so two screens never wait for each other.
+        await db.Database.ExecuteSqlInterpolatedAsync($"delete from hrm.public_rate_windows where id in (select id from hrm.public_rate_windows where window_start < {one.At.AddHours(-2)} for update skip locked)", ct).ConfigureAwait(false);
         if (paused)
         {
-            return false;
+            return (false, false);
         }
 
-        await counters.CountAsync(tries.Key, now, 1, now, ct).ConfigureAwait(false);
-        if (found is not null && has && tries.Wrong + 1 >= tries.Limit)
+        await counters.CountAsync(tries.Key, one.At, 1, one.At, ct).ConfigureAwait(false);
+        if (one.Found is not null && has && tries.Wrong + 1 >= tries.Limit)
         {
-            await TellAsync(KioskPinEvents.Paused, companyId, found, new { company_id = companyId, screen_user_id = actor.UserId, wrong_tries = tries.Wrong + 1, minutes = tries.Minutes }, ct).ConfigureAwait(false);
+            await TellAsync(KioskPinEvents.Paused, one.Found, new { company_id = one.CompanyId, screen_user_id = actor.UserId, wrong_tries = tries.Wrong + 1, minutes = tries.Minutes }, ct).ConfigureAwait(false);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        return false;
+        return (false, true);
+    }
+
+    /// <summary>Takes the tries counted under one key off the screen's count, time by time (both are counted at the same time of the same try), and forgets them.</summary>
+    private async Task ForgiveAsync(byte[] screen, byte[] mine, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            delete from hrm.public_rate_windows s using hrm.public_rate_windows m
+            where s.key_hash = {screen} and m.key_hash = {mine} and s.window_start = m.window_start and s.calls <= m.calls
+            """, ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            update hrm.public_rate_windows s set calls = s.calls - m.calls from hrm.public_rate_windows m
+            where s.key_hash = {screen} and m.key_hash = {mine} and s.window_start = m.window_start
+            """, ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"delete from hrm.public_rate_windows where key_hash = {mine}", ct).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------ choosing and ending (the caller's transaction; it saves)
@@ -197,11 +233,20 @@ internal sealed class KioskPins(
         var row = await TrackedAsync(employment.Id, now, ct).ConfigureAwait(false);
         (row.PinHash, row.HashAlgorithm, row.SetAt, row.SetVia) = (hash, hashes.Algorithm, now, via);
         (row.StartCodeHash, row.StartCodeUntil, row.StartCodeBy) = (null, null, null);
-        await RecordAsync(KioskPinEvents.Chosen, employment.Id, new { company_id = employment.CompanyId, via }, ct).ConfigureAwait(false);
+        var details = new { company_id = employment.CompanyId, via };
+        if (via == KioskPinPlaces.SharedScreen)
+        {
+            await TellAsync(KioskPinEvents.Chosen, employment, details, ct).ConfigureAwait(false); // whoever held the start code chose it: the person hears of it (R-3827)
+        }
+        else
+        {
+            await RecordAsync(KioskPinEvents.Chosen, employment.Id, details, ct).ConfigureAwait(false);
+        }
+
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
-    /// <summary>A new start code for the person, answered once and kept only as a keyed hash. An earlier PIN and an earlier code end at once.</summary>
+    /// <summary>A new start code for the person, answered once and kept only as a keyed hash. An earlier PIN and an earlier code end at once; that there was a PIN stays (<c>set_at</c>), so the number alone is not enough again (R-3828).</summary>
     public async Task<(string Code, DateTimeOffset Until)> GiveStartCodeAsync(Employment employment, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(employment);
@@ -210,9 +255,9 @@ internal sealed class KioskPins(
         var now = clock.UtcNow;
         var until = now.AddDays(KioskPinRules.StartCodeDays);
         var row = await TrackedAsync(employment.Id, now, ct).ConfigureAwait(false);
-        (row.PinHash, row.HashAlgorithm, row.SetAt, row.SetVia) = (null, null, null, null);
+        (row.PinHash, row.HashAlgorithm) = (null, null);
         (row.StartCodeHash, row.StartCodeUntil, row.StartCodeBy) = (CodeHash(enc, employment.Id, code), until, actor.UserId);
-        await TellAsync(KioskPinEvents.StartCodeGiven, employment.CompanyId, employment, new { company_id = employment.CompanyId, until }, ct).ConfigureAwait(false);
+        await TellAsync(KioskPinEvents.StartCodeGiven, employment, new { company_id = employment.CompanyId, until }, ct).ConfigureAwait(false);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return (code, until);
     }
@@ -241,7 +286,7 @@ internal sealed class KioskPins(
         events.RecordAsync(type, KioskPinEvents.AggregateType, employmentId, details, db.Database.CurrentTransaction!.GetDbTransaction(), ct);
 
     /// <summary>The security event, and a notice to the person when they can sign in.</summary>
-    private async Task TellAsync(string type, Guid companyId, Employment employment, object details, CancellationToken ct)
+    private async Task TellAsync(string type, Employment employment, object details, CancellationToken ct)
     {
         await RecordAsync(type, employment.Id, details, ct).ConfigureAwait(false);
         if (employment.UserRef is { } user)
@@ -249,7 +294,7 @@ internal sealed class KioskPins(
             applier.RaiseFor(type, KioskPinEvents.AggregateType, employment.Id, clock.UtcNow, actor.UserId, new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["employee_user_id"] = user,
-                ["company_id"] = companyId,
+                ["company_id"] = employment.CompanyId,
                 ["link"] = OwnPageLink,
             });
         }

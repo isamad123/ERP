@@ -18,13 +18,14 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 /// database, one row per time under a keyed hash, so every host sees the same count; <c>hrm.att.kiosk_wrong_limit</c> of them within <c>hrm.att.kiosk_pause_minutes</c> and the screen takes no number,
 /// a right one included, until the oldest of them are that long ago. The moment the limit is reached is a security event with the screen's user and the count, never a number that was typed.
 /// </summary>
+/// <remarks>G21 (R-3830): the look-up says itself whether nothing found counts for the screen, and the right PIN takes the person's own wrong tries off the screen's count.</remarks>
 internal sealed class KioskGuard(HrmDbContext db, IClock clock, ICurrentActor actor, AttendanceSettingReader settings, IFieldEncryptorProvider encryptors, CareersGate counters, IAuditEvents events)
 {
     /// <summary>
     /// Runs one look-up of a number on this screen: the seconds to wait when the screen is stopped (nothing is looked up then), else what <paramref name="lookUp"/> found; nothing found counts as
-    /// wrong. The look-ups of one screen follow each other, so numbers sent at the same time are counted one by one.
+    /// wrong unless the look-up says that it does not (<see cref="KioskLook"/>). It is given the time and the screen's key its wrong numbers are counted under. The look-ups of one screen follow each other, so numbers sent at the same time are counted one by one.
     /// </summary>
-    public async Task<(int? WaitSeconds, Employment? Found)> TryAsync(Guid companyId, Func<Task<Employment?>> lookUp, CancellationToken ct)
+    public async Task<(int? WaitSeconds, Employment? Found)> TryAsync(Guid companyId, Func<DateTimeOffset, byte[], Task<KioskLook>> lookUp, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(lookUp);
         var station = actor.UserId;
@@ -54,10 +55,11 @@ internal sealed class KioskGuard(HrmDbContext db, IClock clock, ICurrentActor ac
             return (Math.Max(1, (int)Math.Ceiling((until - now).TotalSeconds)), null);
         }
 
-        if (await lookUp().ConfigureAwait(false) is { } found)
+        var look = await lookUp(now, key).ConfigureAwait(false);
+        if (look.Found is not null || !look.Counts)
         {
             await tx.CommitAsync(ct).ConfigureAwait(false);
-            return (null, found);
+            return (null, look.Found);
         }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"delete from hrm.public_rate_windows where key_hash = {key} and window_start < {now.AddHours(-2)}", ct).ConfigureAwait(false);
@@ -71,3 +73,6 @@ internal sealed class KioskGuard(HrmDbContext db, IClock clock, ICurrentActor ac
         return (null, null);
     }
 }
+
+/// <summary>What one look-up at a shared screen came to: the person, or nobody, and whether nobody counts as a wrong number of the screen.</summary>
+internal readonly record struct KioskLook(Employment? Found, bool Counts = true);

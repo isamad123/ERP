@@ -8,6 +8,7 @@ import { pinsApi, type PinRow, type StartCodes } from '../../api/attendance-pins
 import { StaleNote, useAnswerWords, useChange } from '../../app/answer';
 import { useShell } from '../../shell/context';
 import './devices-messages';
+import './attendance-pin.css';
 
 const SIZE = 50;
 const STATES = ['none', 'waiting', 'set'] as const;
@@ -116,7 +117,7 @@ function Codes({ answer, when, numberOf, forget }: { answer: StartCodes | null; 
       )}
       {answer.codes.length > 0 && (
         <>
-          <p>{t('dev.pin.codes.body')}</p>
+          <p className="erp-pin-codes">{t('dev.pin.codes.body')}</p>
           <table className="erp-table erp-table-stack" aria-label={t('dev.pin.codes.title')}>
             <thead><tr><th scope="col">{t('dev.pin.col.employee')}</th><th scope="col">{t('dev.pin.col.number')}</th><th scope="col">{t('dev.pin.codes.code')}</th><th scope="col">{t('dev.pin.codes.until')}</th></tr></thead>
             <tbody>

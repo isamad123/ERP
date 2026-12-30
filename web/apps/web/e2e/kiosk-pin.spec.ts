@@ -55,6 +55,8 @@ test('FR-HRM-ATT-01 HR gives a start code, the person chooses a PIN with it at t
   const startCode = (await codes.getByRole('row').filter({ hasText: mine }).getByRole('cell').nth(2).textContent())!.trim();
   expect(startCode).toMatch(/^\d{8}$/);
   await accessible(hr.page, 'start codes');
+  await expect(codes.getByRole('button', { name: 'Print' })).toBeVisible();
+  expect((await server.pdfText(await hr.page.pdf({ format: 'A4' }))).pages.join(' ')).toContain(startCode);
   await codes.getByRole('button', { name: 'Close and forget the codes' }).click();
   await expect(codes).toHaveCount(0);
   await expect(row).toContainText('Start code until');
@@ -165,4 +167,42 @@ test('FR-HRM-ATT-01 a person chooses their own PIN on My attendance, and the thr
     noProblems(page);
     await context.close();
   }
+});
+
+test('FR-HRM-ATT-01 R-3831 fifty start codes are all on paper, each with its number, and nothing of the page behind them', async ({ browser }) => {
+  const { code } = await server.customer();
+  const colleague = await person(browser, { displayName: 'Nasir Paper' });
+  await colleague.context.close();
+  const seed = await server.attendanceSeed(colleague.username);
+  const hr = await person(browser, { permissions: HR, companies: [code], displayName: 'Hina Printer' });
+  const page = hr.page;
+  const mine = number();
+  await mapNumber(page, mine, seed.punchedNo);
+  await server.setting(SWITCH, 'true');
+  // The server's own answer for one person, repeated for fifty: only the paper is looked at here.
+  const made = Array.from({ length: 50 }, (_, i) => ({ employeeNo: `EMP-${1000 + i}`, number: String(700000 + i), code: String(31000000 + i * 7919) }));
+  await page.route('**/kiosk-pins/start-codes', async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json() as { codes: Record<string, unknown>[]; refused: unknown[] };
+    await route.fulfill({ response, json: { ...answer, codes: made.map((m, i) => ({ ...answer.codes[0], ...m, employmentId: `00000000-0000-7000-8000-${String(i).padStart(12, '0')}` })) } });
+  });
+  for (const language of ['en', 'ur'] as const) {
+    if (language === 'ur') await display(hr.context, { language });
+    await page.goto('/time/devices');
+    await page.getByRole('tab').last().click();
+    const row = page.locator('main table tbody tr').filter({ hasText: mine });
+    await row.getByRole('checkbox').press(' ');
+    await page.locator('main button[data-variant="primary"]').last().click();
+    await page.getByRole('dialog').locator('.erp-dialog-actions button').last().click();
+    await expect(page.locator('.erp-pin-codes')).toBeVisible();
+    const { pages } = await server.pdfText(await page.pdf({ format: 'A4' }));
+    const paper = pages.join(' ');
+    for (const m of made) for (const shown of Object.values(m)) expect(paper.split(shown).length - 1, `${shown} (${language})`).toBe(1);
+    expect(paper).not.toContain('Hina Printer');
+    expect(pages.length).toBeLessThan(6);
+    await page.locator('.erp-dialog-actions button').last().click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  noProblems(page);
+  await hr.context.close();
 });

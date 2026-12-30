@@ -20,7 +20,7 @@
   "errors.hrm.attendance.kiosk_pin_off": "آپ کی کمپنی مشترکہ حاضری اسکرین پر پن استعمال نہیں کرتی۔",
   "errors.hrm.attendance.kiosk_pin_invalid": "پن صرف ہندسوں سے بنتا ہے، زیادہ سے زیادہ 12۔",
   "errors.hrm.attendance.kiosk_pin_short": "یہ پن بہت چھوٹا ہے۔",
-  "errors.hrm.attendance.kiosk_pin_easy": "اس پن کا اندازہ لگانا بہت آسان ہے۔ ایک ہی ہندسہ یا گروہ نہ دہرائیں، ترتیب وار گنتی نہ لکھیں، اور اپنا کیوسک نمبر استعمال نہ کریں۔",
+  "errors.hrm.attendance.kiosk_pin_easy": "اس پن کا اندازہ لگانا بہت آسان ہے۔ ہندسے یا گروہ نہ دہرائیں، ترتیب وار گنتی نہ لکھیں، کی پیڈ کی سیدھی لکیریں نہ لیں، اور کوئی سال، گول عدد یا اپنا کیوسک نمبر استعمال نہ کریں۔",
   "errors.hrm.attendance.kiosk_pin_no_number": "ایچ آر نے ابھی آپ کو مشترکہ حاضری اسکرین کا نمبر نہیں دیا۔",
   "errors.hrm.attendance.kiosk_pin_own_code": "آپ خود کو آغاز کوڈ نہیں دے سکتے۔ اپنا پن صفحہ میری حاضری پر چنیں۔",
   "errors.hrm.attendance.kiosk_pin_nobody": "کم از کم ایک اور زیادہ سے زیادہ 200 افراد چنیں۔",

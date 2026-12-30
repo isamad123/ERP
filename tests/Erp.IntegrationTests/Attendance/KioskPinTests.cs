@@ -7,6 +7,9 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Application.Identity;
+using Erp.Kernel.Contracts.Security;
+using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -17,7 +20,7 @@ namespace Erp.IntegrationTests.Attendance;
 /// nothing; the changeover; one answer for everything that does not fit; the pause per person and screen; start codes; what HR sees; and that a PIN or a code is found nowhere.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class KioskPinTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class KioskPinTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Base = "/api/hrm/attendance";
     private const string Refused = "errors.hrm.attendance.kiosk_refused";
@@ -33,6 +36,7 @@ public sealed class KioskPinTests(TenancyFixture fx) : IAsyncLifetime
         _h = await AccessHarness.ForTenantAsync(fx, "kpn", services: services =>
         {
             services.AddSingleton<ILoggerProvider>(new Capture());
+            services.AddSingleton<ISlowHashes>(p => new CountedHashes(new SlowHashes(p.GetRequiredService<IPasswordHasher>())));
             services.PostConfigure<LoggerFilterOptions>(o => { o.Rules.Clear(); o.MinLevel = LogLevel.Debug; });
         });
         _h.Clock.Reset();
@@ -317,7 +321,6 @@ public sealed class KioskPinTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.Equal(0L, await EventsAsync("hrm.kiosk_pin.paused", worker));
-        Assert.Equal(HttpStatusCode.Created, (await PunchAsync(r, worker.Number, GoodPin)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await PunchAsync(r, worker.Number, OtherPin)).Status); // the fifth at this screen
         var stopped = await PunchAsync(r, worker.Number, GoodPin);
         Assert.Equal((HttpStatusCode.TooManyRequests, "errors.hrm.attendance.kiosk_paused"), (stopped.Status, Title(stopped)));

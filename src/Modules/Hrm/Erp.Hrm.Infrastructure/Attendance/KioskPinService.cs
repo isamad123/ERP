@@ -87,17 +87,18 @@ internal sealed class KioskPinService(
         var today = await applier.TodayAsync(companyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         try
         {
-            var (wait, person) = await kiosk.TryAsync(companyId, async () =>
+            var (wait, person) = await kiosk.TryAsync(companyId, async (at, screen) =>
             {
                 var found = await pins.FindAsync(companyId, number, today, cancellationToken).ConfigureAwait(false);
                 await pins.LockAsync(found?.Id ?? Guid.Empty, cancellationToken).ConfigureAwait(false); // one code makes one PIN
-                if (!await pins.StartCodeFitsAsync(companyId, number, found, code, cancellationToken).ConfigureAwait(false))
+                var (fits, counts) = await pins.StartCodeFitsAsync(new KioskTry(companyId, number, found, at, screen), code, cancellationToken).ConfigureAwait(false);
+                if (!fits)
                 {
-                    return null;
+                    return new KioskLook(null, counts);
                 }
 
                 await pins.ChooseAsync(found!, pin!, KioskPinPlaces.SharedScreen, cancellationToken).ConfigureAwait(false);
-                return found;
+                return new KioskLook(found);
             }, cancellationToken).ConfigureAwait(false);
             if (wait is { } seconds)
             {
@@ -139,14 +140,15 @@ internal sealed class KioskPinService(
             return new PeopleResult(PeopleOutcome.Done, Body: new { applies = false, hasPin = false, chosenAt = (DateTimeOffset?)null, needed = false, neededFrom = (DateOnly?)null, shortest = (int?)null });
         }
 
-        var chosenAt = await db.Set<KioskPin>().AsNoTracking().Where(p => p.EmploymentId == employment.Id && p.PinHash != null).Select(p => p.SetAt).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var row = await db.Set<KioskPin>().AsNoTracking().Where(p => p.EmploymentId == employment.Id).Select(p => new { HasPin = p.PinHash != null, p.SetAt }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var ended = row is { HasPin: false, SetAt: not null }; // the PIN ended with a start code: the number alone is not enough again, in the changeover either (R-3828)
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             applies = true,
-            hasPin = chosenAt is not null,
-            chosenAt,
-            needed = rule.Mode == KioskPinModes.Required,
-            neededFrom = rule.RequiredFrom,
+            hasPin = row?.HasPin == true,
+            chosenAt = row?.HasPin == true ? row.SetAt : null,
+            needed = ended || rule.Mode == KioskPinModes.Required,
+            neededFrom = ended ? null : rule.RequiredFrom,
             shortest = (int?)await pins.ShortestAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false),
         });
     }
@@ -347,9 +349,14 @@ internal sealed class KioskPinService(
         var codes = new List<object>();
         await using (var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false))
         {
+            // Everybody's lock first, in order, before the first code is written: a person who is choosing a PIN holds their own and then waits for the change log, which the first code would hold (R-3829).
             foreach (var person in people)
             {
                 await pins.LockAsync(person.Id, cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (var person in people)
+            {
                 var (code, until) = await pins.GiveStartCodeAsync(person, cancellationToken).ConfigureAwait(false);
                 codes.Add(new { employmentId = person.Id, employeeNo = person.EmployeeNo, number = numbers[person.Id].Order(StringComparer.Ordinal).First(), code, until });
             }

@@ -81,7 +81,7 @@
   "att.pin.change": "Change the PIN",
   "att.pin.new": "New PIN",
   "att.pin.again": "Repeat the new PIN",
-  "att.pin.rules": "At least {count} digits. Not easy to guess: no birthday, no repeated digits, no counting up or down.",
+  "att.pin.rules": "At least {count} digits. Not easy to guess: no birthday or year, no repeated digits, no counting up or down, no line of the keypad.",
   "att.pin.short": "Type at least {count} digits.",
   "att.pin.different": "The two PINs are not the same.",
   "att.pin.save": "Save the PIN",

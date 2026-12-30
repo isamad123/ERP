@@ -157,6 +157,13 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
         // S1.17b: the customer these scenarios run on, as the platform console's customer list shows it.
         app.MapGet("/customer", () => Results.Ok(new { code, name = "Customer " + code.ToUpperInvariant() }));
+        // G21 (R-3831): the words of a page as the browser prints it, sheet by sheet.
+        app.MapPost("/pdf/text", (PdfBody body) =>
+        {
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(Convert.FromBase64String(body.Pdf));
+            return Results.Ok(new { pages = pdf.GetPages().Select(p => string.Join(' ', p.GetWords().Select(w => w.Text))).ToList() });
+        });
+
         app.MapPost("/clock/advance", (Advance body) =>
         {
             clock.Advance(TimeSpan.FromMilliseconds(body.Milliseconds));
@@ -1585,6 +1592,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
     }
 
     private sealed record Advance(long Milliseconds);
+
+    private sealed record PdfBody(string Pdf);
 
     private sealed record SettingBody(string Key, string Json);
 

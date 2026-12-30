@@ -11,7 +11,9 @@ import './attendance-messages';
 import './attendance-pin.css';
 
 const LONGEST = 12;
-const digits = (text: string) => text.replace(/\D/g, '');
+/** Digits of an Urdu or Arabic keyboard as the ordinary ones: numbers, codes and PINs are kept in those (R-3836). */
+export const plainDigits = (text: string) => text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) % 16));
+const digits = (text: string) => plainDigits(text).replace(/\D/g, '');
 
 export function PinField({ label, help, error, value, onChange, isOptional = false }: { label: string; help?: string | undefined; error?: string | null; isOptional?: boolean; value: string; onChange: (value: string) => void }) {
   return <TextField label={label} help={help} error={error} isRequired={!isOptional} type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={LONGEST} value={value} onChange={(v) => onChange(digits(v))} />;

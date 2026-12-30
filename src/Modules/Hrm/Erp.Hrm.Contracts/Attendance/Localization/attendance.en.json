@@ -20,7 +20,7 @@
   "errors.hrm.attendance.kiosk_pin_off": "Your company does not use a PIN at the shared check-in screen.",
   "errors.hrm.attendance.kiosk_pin_invalid": "A PIN is made of digits only, at most 12.",
   "errors.hrm.attendance.kiosk_pin_short": "This PIN is too short.",
-  "errors.hrm.attendance.kiosk_pin_easy": "This PIN is too easy to guess. Do not repeat a digit or a group, do not count up or down, and do not use your kiosk number.",
+  "errors.hrm.attendance.kiosk_pin_easy": "This PIN is too easy to guess. Do not repeat digits or groups, do not count up or down, do not follow the lines of the keypad, and do not use a year, a round number or your kiosk number.",
   "errors.hrm.attendance.kiosk_pin_no_number": "HR has not given you a number for the shared check-in screen yet.",
   "errors.hrm.attendance.kiosk_pin_own_code": "You cannot give a start code to yourself. Choose your PIN on the page My attendance.",
   "errors.hrm.attendance.kiosk_pin_nobody": "Choose at least one person, and at most 200.",

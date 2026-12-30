@@ -9,7 +9,7 @@ public static class KioskPinPermissions
 }
 
 /// <summary>
-/// Events of the PINs of the shared check-in screen (G21, R-3406, R-3409): kept in the security log and in the change log of the employment; the first two are also a notice to the person. None carries a PIN, a
+/// Events of the PINs of the shared check-in screen (G21, R-3406, R-3409): kept in the security log and in the change log of the employment; the first two, and a PIN chosen at a shared screen, are also a notice to the person (a code and a chosen PIN cannot be muted, R-3827). None carries a PIN, a
 /// code or a number that was typed.
 /// </summary>
 public static class KioskPinEvents

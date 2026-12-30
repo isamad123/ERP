@@ -211,7 +211,7 @@ settings:
     area: hr.attendance
     unit: days
     name: {en: "Kiosk PIN: days of changeover", ur: "کیوسک پن: تبدیلی کے دن"}
-    description: {en: "For this many days after the PIN was switched on, people without one can still check in with their number alone", ur: "پن آن ہونے کے بعد اتنے دن وہ لوگ جن کا پن نہیں صرف نمبر سے حاضری لگا سکتے ہیں"}
+    description: {en: "For this many days after the PIN was switched on, people who never had one can still check in with their number alone", ur: "پن آن ہونے کے بعد اتنے دن وہ لوگ جن کا پن کبھی نہیں تھا صرف نمبر سے حاضری لگا سکتے ہیں"}
     help: {en: "Counted from the day the PIN was switched on. The tab Kiosk PINs shows who has none yet; make this longer if many are missing. Zero asks everybody from the first day and is meant for a company that starts with the screen.", ur: "پن آن ہونے کے دن سے گنا جاتا ہے۔ ٹیب کیوسک پن دکھاتا ہے کہ کس کا پن ابھی نہیں؛ بہت سے لوگ باقی ہوں تو اسے بڑھائیں۔ صفر پہلے دن سے سب سے پن مانگتا ہے اور اس کمپنی کے لیے ہے جو اسکرین کا استعمال ابھی شروع کر رہی ہو۔"}
   - key: hrm.att.kiosk_pin_min_length
     type: int
@@ -221,7 +221,7 @@ settings:
     area: hr.attendance
     name: {en: "Kiosk PIN: shortest length", ur: "کیوسک پن: کم از کم لمبائی"}
     description: {en: "The fewest digits a PIN may have", ur: "پن میں کم از کم ہندسے"}
-    help: {en: "Counts for PINs chosen from now on; shorter ones chosen earlier go on until they are changed. Easy PINs such as 111111 or 123456 are always refused.", ur: "اب سے چنے جانے والے پن پر لاگو ہے؛ پہلے چنے گئے چھوٹے پن تبدیل ہونے تک چلتے رہتے ہیں۔ 111111 یا 123456 جیسے آسان پن ہمیشہ مسترد ہوتے ہیں۔"}
+    help: {en: "Counts for PINs chosen from now on; shorter ones chosen earlier go on until they are changed. Easy PINs such as 111111, 123456 or 147258 are always refused. Four digits are weak: one screen can try a good part of them in some days. Take six or more.", ur: "اب سے چنے جانے والے پن پر لاگو ہے؛ پہلے چنے گئے چھوٹے پن تبدیل ہونے تک چلتے رہتے ہیں۔ 111111، 123456 یا 147258 جیسے آسان پن ہمیشہ مسترد ہوتے ہیں۔ چار ہندسے کمزور ہیں: ایک اسکرین پر چند دنوں میں ان کا بڑا حصہ آزمایا جا سکتا ہے۔ چھ یا زیادہ رکھیں۔"}
   - key: hrm.att.kiosk_pin_wrong_limit
     type: int
     default: 5

@@ -13,7 +13,7 @@ import { ApiProblem } from '../../api/client';
 import { useAnswerWords } from '../../app/answer';
 import { companyName, useShell } from '../../shell/context';
 import { directionKey, useRefusal } from './attendance-parts';
-import { PinField, useNewPin } from './attendance-pin';
+import { PinField, plainDigits, useNewPin } from './attendance-pin';
 import './attendance-messages';
 
 const FORGET_AFTER_MS = 8000;
@@ -38,7 +38,7 @@ export default function KioskScreen() {
   const [busy, setBusy] = useState<'in' | 'out' | null>(null);
   const [choosing, setChoosing] = useState(false);
   const running = useRef(false);
-  const key = useRef<string | null>(null);
+  const key = useRef<{ of: string; value: string } | null>(null); // kept for a repeat of the same check-in only (R-3835)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Asked again every minute: the screen stays open for days, and a company may switch the PIN on or off meanwhile. The server decides at every check-in whatever this says.
   const rule = useQuery({ queryKey: ['hrm', 'attendance', 'kiosk', company], queryFn: ({ signal }) => pinsApi.kiosk(company ?? '', signal), enabled: allowed && !!company, refetchInterval: 60_000 });
@@ -52,9 +52,10 @@ export default function KioskScreen() {
     if (running.current) return;
     running.current = true;
     setBusy(direction);
-    key.current ??= newKey();
+    const of = `${company ?? ''}/${badge.trim()}/${direction}`;
+    if (key.current?.of !== of) key.current = { of, value: newKey() };
     try {
-      const result = await attendanceApi.kioskPunch(company ?? '', badge.trim(), direction, key.current, asks ? pin : undefined);
+      const result = await attendanceApi.kioskPunch(company ?? '', badge.trim(), direction, key.current.value, asks ? pin : undefined);
       const time = formatDateTime(result.punch.eventAt, lang, timeZone, numbers);
       const from = result.pinNeededFrom;
       setMessage({ tone: from ? 'warning' : 'success', text: t('att.kiosk.done', { name: result.firstName, direction: t(directionKey(result.punch.direction)), time }),
@@ -86,7 +87,7 @@ export default function KioskScreen() {
           ? <ChooseWithCode key={company} company={company} shortest={rule.data?.shortest ?? 0} close={(note) => { clear(); setChoosing(false); if (note) { setMessage({ tone: 'success', text: note }); forgetIn(READ_AFTER_MS); } }} />
           : (
             <>
-              <TextField label={t(asks ? 'att.kiosk.number' : 'att.kiosk.badge')} value={badge} onChange={typed(setBadge)} isCode inputMode="numeric" autoComplete="off" maxLength={40} />
+              <TextField label={t(asks ? 'att.kiosk.number' : 'att.kiosk.badge')} value={badge} onChange={typed((v) => setBadge(plainDigits(v)))} isCode inputMode="numeric" autoComplete="off" maxLength={40} />
               {asks && <PinField label={t('att.pin.label')} help={mode === 'changeover' ? t('att.kiosk.pin.empty') : undefined} value={pin} onChange={typed(setPin)} isOptional={mode === 'changeover'} />}
               <div className="erp-row erp-wrap">
                 <Button variant="primary" isPending={busy === 'in'} isDisabled={!ready} onPress={() => { void punch('in'); }}>{t('att.checkIn')}</Button>
@@ -140,8 +141,8 @@ function ChooseWithCode({ company, shortest, close }: { company: string; shortes
       <h2 id="kiosk-choose">{t('att.kiosk.choose')}</h2>
       <p className="erp-muted">{t('att.kiosk.choose.body')}</p>
       {problem && <Banner tone="danger" title={problem}>{null}</Banner>}
-      <TextField label={t('att.kiosk.number')} isRequired value={number} onChange={setNumber} isCode inputMode="numeric" autoComplete="off" maxLength={40} />
-      <TextField label={t('att.kiosk.code')} isRequired value={code} onChange={setCode} isCode inputMode="numeric" autoComplete="off" maxLength={12} />
+      <TextField label={t('att.kiosk.number')} isRequired value={number} onChange={(v) => setNumber(plainDigits(v))} isCode inputMode="numeric" autoComplete="off" maxLength={40} />
+      <TextField label={t('att.kiosk.code')} isRequired value={code} onChange={(v) => setCode(plainDigits(v))} isCode inputMode="numeric" autoComplete="off" maxLength={12} />
       {form.fields}
       <div className="erp-row erp-wrap">
         <Button variant="primary" isPending={busy} isDisabled={!number.trim() || !code.trim()} onPress={() => { void save(); }}>{t('att.pin.save')}</Button>

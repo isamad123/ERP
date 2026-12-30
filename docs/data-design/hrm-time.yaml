@@ -81,7 +81,7 @@
     - [employment_id, uuid, req, fk hrm.employments]
     - [pin_hash, text, opt, "Argon2id over the employment and the PIN keyed with the customer's key; empty while the person has no PIN"]
     - [hash_algorithm, code, opt, "label of the hash settings, as for passwords"]
-    - [set_at, ts, opt, "when the person chose the PIN"]
+    - [set_at, ts, opt, "when the person last chose a PIN; kept when a start code ends it, so the number alone is never enough again (R-3828)"]
     - [set_via, "enum(own_page,shared_screen)", opt]
     - [start_code_hash, hmac, opt, "keyed hash of the one-time code HR handed out; empty once used"]
     - [start_code_until, ts, opt]

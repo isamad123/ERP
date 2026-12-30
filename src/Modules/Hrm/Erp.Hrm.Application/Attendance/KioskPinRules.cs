@@ -32,11 +32,19 @@ public static class KioskPinRules
         return IsEasy(pin) || numbers.Any(n => SameNumber(pin, n)) ? Easy : null;
     }
 
-    /// <summary>One digit repeated, a run up or down (9 and 0 are neighbours), or a group of up to half the length repeated (1212, 123123).</summary>
+    /// <summary>The straight lines of a keypad, also read backwards; a PIN made of such lines only is easy (147258, 2580).</summary>
+    private static readonly string[] KeypadLines = ["123", "456", "789", "147", "258", "369", "159", "357", "2580"];
+
+    /// <summary>
+    /// What people choose first and strangers try first (R-3405, R-3832): the same step from digit to digit (777777, 234567, 1357; 9 and 0 are neighbours), a group of up to half the length repeated (1212, 123123), every
+    /// digit at least twice in a row (112233), the same read backwards (123321), lines of the keypad (147258), one digit and zeros (500000), and four digits that read as a year from 1900 to 2099, whichever.
+    /// </summary>
     public static bool IsEasy(string pin)
     {
         ArgumentException.ThrowIfNullOrEmpty(pin);
-        if (Run(pin, 1) || Run(pin, 9))
+        if (Enumerable.Range(0, 10).Any(step => Run(pin, step)) || pin.Skip(1).All(c => c == '0') || Enumerable.Range(0, pin.Length).All(i => pin[i] == pin[^(i + 1)])
+            || Enumerable.Range(0, pin.Length).All(i => (i > 0 && pin[i - 1] == pin[i]) || (i < pin.Length - 1 && pin[i + 1] == pin[i])) || IsKeypadLines(pin)
+            || (pin.Length == 4 && (pin.StartsWith("19", StringComparison.Ordinal) || pin.StartsWith("20", StringComparison.Ordinal))))
         {
             return true;
         }
@@ -77,6 +85,8 @@ public static class KioskPinRules
         hasPin ? KioskPinStates.Set : codeUntil > now ? KioskPinStates.Waiting : KioskPinStates.None;
 
     private static bool Run(string pin, int step) => Enumerable.Range(1, pin.Length - 1).All(i => (pin[i] - '0') == ((pin[i - 1] - '0' + step) % 10));
+
+    private static bool IsKeypadLines(string rest) => rest.Length == 0 || KeypadLines.SelectMany(l => new[] { l, string.Concat(l.Reverse()) }).Any(l => rest.StartsWith(l, StringComparison.Ordinal) && IsKeypadLines(rest[l.Length..]));
 
     /// <summary>The digits of the person's number, with or without leading zeros ("K004711" is refused as 4711 and 004711).</summary>
     private static bool SameNumber(string pin, string number)

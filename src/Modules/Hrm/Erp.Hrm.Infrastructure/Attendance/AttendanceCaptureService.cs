@@ -334,17 +334,17 @@ internal sealed class AttendanceCaptureService(
         Employment? employment;
         try
         {
-            (wait, employment) = await kiosk.TryAsync(companyId, async () =>
+            (wait, employment) = await kiosk.TryAsync(companyId, async (at, screen) =>
             {
                 var found = await pins.FindAsync(companyId, badge, today, cancellationToken).ConfigureAwait(false);
                 if (!rule.Asks)
                 {
-                    return found;
+                    return new KioskLook(found);
                 }
 
-                var check = await pins.CheckAsync(companyId, badge, found, typed, rule.Mode, cancellationToken).ConfigureAwait(false);
+                var check = await pins.CheckAsync(new KioskTry(companyId, badge, found, at, screen), typed, rule.Mode, cancellationToken).ConfigureAwait(false);
                 hasNone = check.HasNone;
-                return check.Fits ? found : null;
+                return new KioskLook(check.Fits ? found : null, check.Counts);
             }, cancellationToken).ConfigureAwait(false);
         }
         catch (SlowHashesBusyException)
@@ -362,7 +362,7 @@ internal sealed class AttendanceCaptureService(
             return PeopleResult.NotFound with { Error = rule.Asks ? KioskPinService.Refused : BadgeUnknown };
         }
 
-        var recorded = await RecordAsync(employment, request.Direction!, AttendanceSources.Kiosk, request.IdempotencyKey!, ipAddress, false, cancellationToken, stationScope: actor.UserId.ToString("D")).ConfigureAwait(false);
+        var recorded = await RecordAsync(employment, request.Direction!, AttendanceSources.Kiosk, request.IdempotencyKey!, ipAddress, false, cancellationToken, stationScope: $"{actor.UserId:D}:{employment.Id:D}").ConfigureAwait(false); // the person too (R-3835): a repeat of one person's check-in never answers for another
         if (recorded.Body is null)
         {
             return recorded;

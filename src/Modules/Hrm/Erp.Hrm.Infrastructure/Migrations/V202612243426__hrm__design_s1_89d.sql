@@ -44,6 +44,6 @@ comment on table hrm.kiosk_pins is 'The PIN of a person at the shared check-in s
 comment on column hrm.kiosk_pins.employment_id is 'fk hrm.employments';
 comment on column hrm.kiosk_pins.pin_hash is 'Argon2id over the employment and the PIN keyed with the customer''s key; empty while the person has no PIN';
 comment on column hrm.kiosk_pins.hash_algorithm is 'label of the hash settings, as for passwords';
-comment on column hrm.kiosk_pins.set_at is 'when the person chose the PIN';
+comment on column hrm.kiosk_pins.set_at is 'when the person last chose a PIN; kept when a start code ends it, so the number alone is never enough again (R-3828)';
 comment on column hrm.kiosk_pins.start_code_hash is 'keyed hash of the one-time code HR handed out; empty once used';
 comment on column hrm.kiosk_pins.start_code_by is 'fk iam.users; who handed it out';

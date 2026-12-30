@@ -37,6 +37,7 @@ public sealed class DeviceSeparationConsumer(IServiceProvider services, IClock c
         await using var db = new HrmDbContext(services.GetRequiredService<DbContextOptions<HrmDbContext>>());
         db.Database.SetDbConnection(connection, contextOwnsConnection: false);
         await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
+        await db.Set<KioskPin>().Where(p => p.EmploymentId == employmentId).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false); // G21 (R-3834): a PIN that opens nothing any more is not kept
         var applier = new EmploymentApplier(db, services.GetRequiredService<ISettings>(), Policies.PolicyResolver.For(db, services));
         var maps = await db.Set<DeviceUserMap>().Where(m => m.EmploymentId == employmentId && (m.ValidTo == null || m.ValidTo > end)).ToListAsync(cancellationToken).ConfigureAwait(false);
         if (maps.Count == 0)

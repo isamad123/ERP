@@ -24,7 +24,7 @@ public sealed partial class KioskPin : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>hash_algorithm: label of the hash settings, as for passwords</summary>
     public string? HashAlgorithm { get; set; }
 
-    /// <summary>set_at: when the person chose the PIN</summary>
+    /// <summary>set_at: when the person last chose a PIN; kept when a start code ends it, so the number alone is never enough again (R-3828)</summary>
     public global::System.DateTimeOffset? SetAt { get; set; }
 
     /// <summary>set_via</summary>

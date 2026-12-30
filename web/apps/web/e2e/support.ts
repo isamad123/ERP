@@ -44,6 +44,8 @@ export const server = {
   mail: (event: string, username: string) => call<Record<string, string>>('GET', `/mail/${event}?username=${encodeURIComponent(username)}`),
   totp: async (secret: string) => (await call<{ code: string }>('GET', `/totp?secret=${encodeURIComponent(secret)}`)).code,
   setting: (key: string, json: string) => call<undefined>('POST', '/settings', { key, json }),
+  /** G21 (R-3831): the words on each sheet of a printed page. */
+  pdfText: (pdf: Buffer) => call<{ pages: string[] }>('POST', '/pdf/text', { pdf: pdf.toString('base64') }),
   /** S1.12c: `count` branches coded `<prefix>-001`... in a company (default: the customer's first); every 7th inactive. */
   branches: (prefix: string, count: number, company?: string) => call<undefined>('POST', '/branches', { prefix, count, company: company ?? null }),
   /** S1.14b: a reporting hierarchy with a five-level structure (`<prefix>-ROOT`, `-DIVA`, `-DIVB`, `-DEPT`, `-TEAM`) and a unit in no place (`-LOOSE`). */
