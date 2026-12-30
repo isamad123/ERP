@@ -149,6 +149,27 @@ public sealed class TrainingUnitTests
         Assert.DoesNotContain(LearningPermissions.Waive, Held("line_manager"));
     }
 
+    /// <summary>B165 (G34, R-3875): the newest round of a person and a rule decides; an open one that is not due yet after a completed one is a renewal ahead.</summary>
+    [Theory]
+    [InlineData("completed", "completed")]
+    [InlineData("renewal_ahead", "due", "completed")]
+    [InlineData("overdue", "overdue", "completed")]
+    [InlineData("due", "due")]
+    [InlineData("due", "due", "waived")]
+    [InlineData("waived", "waived", "completed")]
+    [InlineData("completed", "completed", "overdue")]
+    public void G34_FR_HRM_LND_04_where_a_person_stands_is_the_newest_round(string stand, params string[] newestFirst) => Assert.Equal(stand, TrainingRules.StandOf(newestFirst));
+
+    [Fact]
+    public void G34_FR_HRM_LND_04_a_round_follows_another_by_its_beginning_and_on_the_same_day_the_open_one_follows_the_completed_one()
+    {
+        var day = new DateOnly(2032, 1, 10);
+        List<string> Order(params (string Name, DateOnly? Anchor, string Status, DateOnly Due)[] rounds) => [.. TrainingRules.NewestFirst(rounds, r => r.Anchor, r => r.Status, r => r.Due).Select(r => r.Name)];
+        Assert.Equal(["second", "first"], Order(("first", day, "completed", day.AddDays(365)), ("second", day.AddDays(1), "due", day.AddDays(90))));
+        Assert.Equal(["second", "first"], Order(("first", day, "completed", day.AddDays(365)), ("second", day, "due", day.AddDays(90))));
+        Assert.Equal(["second", "first"], Order(("first", null, "completed", day), ("second", day, "waived", day)));
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

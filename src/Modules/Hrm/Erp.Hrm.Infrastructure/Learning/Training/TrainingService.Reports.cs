@@ -94,7 +94,7 @@ internal sealed partial class TrainingService
         }
 
         var rounds = await (await ScopedRequirementsAsync(cancellationToken).ConfigureAwait(false)).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var all = rounds.GroupBy(r => (r.RuleId, r.EmploymentId)).Select(g => (g.Key.EmploymentId, g.First().CompanyId, Stand: TrainingRules.StandOf([.. TrainingRules.NewestFirst(g, r => r.AnchorDate, r => r.DueDate).Select(r => r.Status)]))).ToList();
+        var all = rounds.GroupBy(r => (r.RuleId, r.EmploymentId)).Select(g => (g.Key.EmploymentId, g.First().CompanyId, Stand: TrainingRules.StandOf([.. TrainingRules.NewestFirst(g, r => r.AnchorDate, r => r.Status, r => r.DueDate).Select(r => r.Status)]))).ToList();
         var units = await UnitsAsync([.. all.Select(r => (r.EmploymentId, r.CompanyId)).Distinct()], cancellationToken).ConfigureAwait(false);
         var unitNames = await UnitNamesAsync(units.Values, cancellationToken).ConfigureAwait(false);
         object Row(IEnumerable<(Guid EmploymentId, Guid CompanyId, string Stand)> group, Guid? unit, string? name)

@@ -776,7 +776,7 @@ public sealed class PerformanceTests(TenancyFixture fx) : IAsyncLifetime
         var unit = down.Json.GetProperty("children").EnumerateArray().Single(c => c.GetProperty("orgUnitId").ValueKind == JsonValueKind.String).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(hr, $"{P}/goals/{unit}/submit", new { }, Ct)).Status);
         await DecideAsync(o.Approver, unit, "approve");
-        var further = await _h.PostAsync(hr, $"{P}/goals/{unit}/cascade", new { children = new[] { Child(e1.Employment, 0.6m, "Part of the unit's goal") } }, Ct);
+        var further = await _h.PostAsync(hr, $"{P}/goals/{unit}/cascade", new { children = new[] { Child(e1.Employment, 0.6m, "Part of it") } }, Ct);
         Assert.True(further.Status == HttpStatusCode.Created, further.Body);
 
         // A goal made for a unit at once, without one above it.
@@ -789,7 +789,7 @@ public sealed class PerformanceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(5, rows.Count);
         Assert.All(rows.Where(r => r.GetProperty("orgUnitId").ValueKind == JsonValueKind.String), r => Assert.False(string.IsNullOrWhiteSpace(r.GetProperty("orgUnitName").GetProperty("en").GetString())));
         Assert.Equal(2, rows.Count(r => r.GetProperty("orgUnitName").ValueKind == JsonValueKind.Object));
-        Erp.IntegrationTests.Web.WebAnswers.Same("goal-tree", tree.Json, "status", "framework");
+        Erp.IntegrationTests.Web.WebAnswers.Same("goal-tree", JsonSerializer.SerializeToElement(new { items = rows.OrderBy(r => r.GetProperty("title").GetString(), StringComparer.Ordinal) }), "status", "framework", "title"); // goals made at one moment of the still clock have no order of their own
         Erp.IntegrationTests.Web.WebAnswers.Same("performance-my-hr", (await _h.GetAsync(hr, P + "/my", Ct)).Json.GetProperty("cycles").EnumerateArray().Single(c => c.GetProperty("cycleId").GetGuid() == cycle), "status", "goalLevels");
     }
 

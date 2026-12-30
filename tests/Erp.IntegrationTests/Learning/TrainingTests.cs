@@ -99,10 +99,10 @@ public sealed class TrainingTests(TenancyFixture fx) : IAsyncLifetime
     private static async Task RunDailyAsync(JobRig rig)
     {
         var worker = rig.Worker();
-        await rig.QueueAsync("hrm.training_daily", ct: Ct);
+        var run = await rig.QueueAsync("hrm.training_daily", ct: Ct);
         await rig.RunUntilIdleAsync(worker, Ct);
         // The run itself must succeed (a failed run leaves the earlier state in place and would hide a fault from the assertions that follow).
-        Assert.Equal("succeeded", await rig.ScalarAsync<string>("select r.status from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.training_daily' order by r.created_at desc limit 1", Ct));
+        Assert.True(await rig.StatusAsync(run, Ct) == "succeeded", string.Join('\n', await rig.LogsAsync(run, Ct))); // this very run: another test may have moved the clock ahead
     }
 
     private Task<long> OutboxAsync(string type, Guid aggregate) =>
@@ -304,7 +304,7 @@ public sealed class TrainingTests(TenancyFixture fx) : IAsyncLifetime
         var open = (await ItemsAsync(o.Hr, rule)).Where(i => i.GetProperty("status").GetString() == "due").ToList();
         Assert.Equal(2, open.Count);
         Assert.All(open, i => Assert.True(i.GetProperty("renewal").GetBoolean()));
-        Web.WebAnswers.Same("training-compliance", (await _h.GetAsync(o.Hr, $"{Learning}/reports/compliance?unitId={o.Place.OrgUnit}", Ct)).Json);
+        Web.WebAnswers.Same("training-compliance-row", await RowAsync()); // the row of this unit: other cases share the customer
 
         // A year later e1 has renewed and e2 has not.
         _h.Clock.Advance(TimeSpan.FromDays(380));
