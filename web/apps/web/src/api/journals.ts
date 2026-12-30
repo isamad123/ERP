@@ -27,7 +27,7 @@ export interface RunJournalAnswer { runId: string; status: string; events: Journ
 export interface RunExportAnswer { export: JournalExport; runStatus: string; posted: boolean }
 
 /** The source types of an accounting event the product knows; any other code is shown as it is. */
-export const SOURCE_TYPES = ['hrm.pay_run', 'hrm.loan.disbursed', 'hrm.loan.receipt', 'hrm.expense_claim.approved'] as const;
+export const SOURCE_TYPES = ['hrm.pay_run', 'hrm.loan.disbursed', 'hrm.loan.receipt', 'hrm.expense_claim.approved', 'hrm.benefit_claim.approved'] as const;
 
 /** The extension of a downloaded file follows the format code (a code that names JSON is JSON, the rest are delimited text). */
 export const fileExtension = (format: string) => (format.toLowerCase().includes('json') ? 'json' : 'csv');

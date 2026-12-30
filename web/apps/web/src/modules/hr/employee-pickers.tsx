@@ -8,6 +8,7 @@ import { banks as bankApi } from '@erp/generated/api/ref';
 import { payGroups as payGroupApi } from '@erp/generated/api/hrm';
 import { Banner, ComboBoxField, DateField, SelectField, type Option } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
+import { ApiProblem } from '../../api/client';
 import { employeesApi, type EmployeeRow } from '../../api/employees';
 import { everyPage } from '../../api/every-page';
 import { useShell } from '../../shell/context';
@@ -82,20 +83,27 @@ export const personName = (r: EmployeeRow): string => [r.person?.firstName, r.pe
  * The one employee picker (gap part G2): it asks the server as the person types, so anybody the caller's data scope covers can be found, however large the company is. It shows the name and the
  * number only. The chosen option's id is the employment (a manager) or the person (a rehire); its `detail` is the employee number where the label is a name (else the label is the number).
  */
-export function EmployeePicker({ label, mode, value, onChange, error, help, isRequired, isDisabled, companyId, listsOnOpen = false }: {
+export function EmployeePicker({ label, mode, value, onChange, error, help, isRequired, isDisabled, companyId, listsOnOpen = false, colleagues }: {
   label: string; mode: 'employment' | 'person'; value: Option | null; onChange: (option: Option | null) => void; error?: string | null; help?: string; isRequired?: boolean; isDisabled?: boolean;
   /** Only people of this company. */
   companyId?: string;
   /** Offer the first people by number before anything is typed, on the pages whose list always did. */
   listsOnOpen?: boolean;
+  /** Who a function names to somebody who reads no employee records (R-3266; it must not change between renders); without it the refusal stands. */
+  colleagues?: (text: string, signal: AbortSignal) => Promise<Option[]>;
 }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     const term = text.trim();
     // The box shows the chosen person: looking again for that text would offer nobody else.
     if ((term.length < 2 && !(listsOnOpen && term === '')) || term === value?.label) return value ? [value] : [];
-    const page = await employeesApi.list({ ...(term ? { search: term } : { sort: 'employeeNo' }), limit: 25, ...(companyId ? { companyId } : {}) }, signal);
+    let page;
+    try { page = await employeesApi.list({ ...(term ? { search: term } : { sort: 'employeeNo' }), limit: 25, ...(companyId ? { companyId } : {}) }, signal); } catch (problem) {
+      // A recruiter reads no employee records: the page says where colleagues are found. That names employments only, so a person's record is not picked from it.
+      if (!colleagues || mode !== 'employment' || !(problem instanceof ApiProblem) || problem.status !== 403) throw problem;
+      return term.length < 2 ? [] : colleagues(term, signal);
+    }
     return page.items.map((r) => ({ id: mode === 'person' ? r.personId : r.id, label: personName(r) || r.employeeNo, ...(personName(r) ? { detail: r.employeeNo } : {}) }));
-  }, [mode, companyId, value, listsOnOpen]);
+  }, [mode, companyId, value, listsOnOpen, colleagues]);
   return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} {...(isDisabled ? { isDisabled } : {})} />;
 }
 

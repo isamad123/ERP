@@ -108,6 +108,10 @@
       "type": "string",
       "nullable": true
     },
+    "confirmations": {
+      "readOnly": true,
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

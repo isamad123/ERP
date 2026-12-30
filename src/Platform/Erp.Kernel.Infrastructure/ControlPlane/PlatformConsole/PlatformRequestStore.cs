@@ -39,9 +39,8 @@ internal static class PlatformRequestStore
 
     public static PlatformRequestRow Map(NpgsqlDataReader r, DateTimeOffset now)
     {
-        var status = r.GetString(2);
         var expires = r.GetFieldValue<DateTimeOffset>(11);
-        return new PlatformRequestRow(r.GetGuid(0), r.GetString(1), status == PlatformRequestStatuses.Pending && now >= expires ? PlatformRequestStatuses.Expired : status,
+        return new PlatformRequestRow(r.GetGuid(0), r.GetString(1), PlatformRequestRules.ShownStatus(r.GetString(1), r.GetString(2), expires, r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), now),
             r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), JsonDocument.Parse(r.GetString(7)).RootElement.Clone(),
             r.GetGuid(8), r.GetString(9), r.GetFieldValue<DateTimeOffset>(10), expires, r.IsDBNull(12) ? null : r.GetGuid(12), r.IsDBNull(13) ? null : r.GetString(13),
             r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), r.IsDBNull(15) ? null : r.GetString(15), r.IsDBNull(16) ? null : r.GetGuid(16), r.IsDBNull(17) ? null : r.GetString(17),
@@ -51,16 +50,20 @@ internal static class PlatformRequestStore
     public static async Task<PlatformRequestRow?> GetAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, DateTimeOffset now, bool forUpdate, CancellationToken ct) =>
         (await PlatformDb.ReadAsync(c, tx, Select + " where r.id = $1" + (forUpdate ? " for update of r" : string.Empty), r => Map(r, now), ct, id).ConfigureAwait(false)).FirstOrDefault();
 
-    /// <summary>Open requests (waiting, not past their end, or approved and not yet applied), the caller's own, or the latest of all.</summary>
+    /// <summary>Whether a request <c>r</c> is still open at a moment: waiting and not past its end, or approved, not yet applied and still good (<see cref="PlatformRequestRules.ShownStatus"/> in SQL).</summary>
+    public static string OpenSql(string now, string agingKinds, string approvedAfter) =>
+        $"((r.status = 'pending' and r.expires_at > {now}) or (r.status = 'approved' and (r.kind <> all({agingKinds}) or r.decided_at > {approvedAfter})))";
+
+    /// <summary>Open requests (<see cref="OpenSql"/>), the caller's own, or the latest of all.</summary>
     public static Task<List<PlatformRequestRow>> ListAsync(NpgsqlConnection c, string view, Guid callerId, string? tenantCode, DateTimeOffset now, CancellationToken ct) =>
-        PlatformDb.ReadAsync(c, null, Select + """
+        PlatformDb.ReadAsync(c, null, Select + $"""
 
             where ($1::text is null or t.code = $1)
               and (($2 = 'all') or ($2 = 'mine' and r.requested_by = $3)
-                   or ($2 = 'open' and ((r.status = 'pending' and r.expires_at > $4) or r.status = 'approved')))
+                   or ($2 = 'open' and {OpenSql("$4", "$5", "$6")}))
             order by r.requested_at desc, r.id desc
             limit 200
-            """, r => Map(r, now), ct, tenantCode, view, callerId, now);
+            """, r => Map(r, now), ct, tenantCode, view, callerId, now, PlatformRequestRules.AgingApprovals.ToArray(), now - PlatformRequestRules.Lifetime);
 
     /// <summary>
     /// The administrators <c>migrate</c> made who have not activated yet and whom <paramref name="caller"/> may not send a new activation link (review G31 M2). Whoever re-links an account can never have
@@ -90,4 +93,16 @@ internal static class PlatformRequestStore
 
     public static Task<int> SetStatusAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, string status, Guid actor, DateTimeOffset now, CancellationToken ct) =>
         PlatformDb.ExecuteAsync(c, tx, "update cp.platform_requests set status = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", ct, id, status, now, actor);
+
+    /// <summary>
+    /// Says what became of an approved request, on a connection of its own with the login that owns the requests (<paramref name="requests"/>): the login that changes customers has no right to them (G19, R-3372).
+    /// False when it is not approved any more. Called before the change is committed where the change must not happen without the approval: if the commit then fails, the approval is used up and nothing was changed.
+    /// </summary>
+    public static async Task<bool> EndApprovedAsync(ControlPlaneOptions requests, Guid id, string status, Guid by, DateTimeOffset now, object result, CancellationToken ct)
+    {
+        await using var c = await PlatformDb.OpenAsync(requests, ct).ConfigureAwait(false);
+        return await PlatformDb.ExecuteAsync(c, null, """
+            update cp.platform_requests set status = $2, applied_by = $3, applied_at = $4, result = $5, updated_at = $4, updated_by = $3, row_version = row_version + 1 where id = $1 and status = 'approved'
+            """, ct, id, status, by, now, PlatformDb.Json.Of(result)).ConfigureAwait(false) == 1;
+    }
 }

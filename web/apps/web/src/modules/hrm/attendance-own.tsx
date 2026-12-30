@@ -39,7 +39,7 @@ export function useToday(): string {
 }
 
 /** The person the page speaks for: the signed-in person, or, for somebody who may see others, the person they pick. */
-export function usePerson(): { employmentId: string | undefined; companyId: string | undefined; ready: boolean; picker: ReactNode } {
+export function usePerson(): { employmentId: string | undefined; picked?: string; companyId: string | undefined; ready: boolean; picker: ReactNode } {
   const { t } = useText();
   const { can } = useShell();
   const all = can('hrm.attendance_days.process');
@@ -63,7 +63,7 @@ export function usePerson(): { employmentId: string | undefined; companyId: stri
     </>
   );
   const companyId = chosen ? companies.current.get(chosen.id) : own.find((e) => e.id === current)?.companyId;
-  return { employmentId: chosen?.id ?? current, companyId, ready: !mine.isPending, picker };
+  return { employmentId: chosen?.id ?? current, ...(chosen || ownId ? { picked: chosen?.id ?? ownId } : {}), companyId, ready: !mine.isPending, picker };
 }
 
 /** The last twelve months, newest first. */

@@ -34,7 +34,9 @@ export interface Difference {
 export interface DifferencePage { id: string; compareNo: number; total: number; offset: number; limit: number; items: Difference[] }
 export interface DifferenceFilter { class?: string | null; accepted?: boolean | null; unexplained?: boolean; offset?: number; limit?: number }
 export interface Head {
-  employees: number; matching: number; withinTolerance: number; differing: number; matchingFraction: number | null; totalNetDifference: Amount | null; unexplained: number; byClass: Record<string, number>;
+  /** accepted: people whose differences outside the tolerance were accepted with a reason; never part of the matching share (G23). */
+  employees: number; matching: number; withinTolerance: number; accepted: number; differing: number; matchingFraction: number | null; totalNetDifference: Amount | null;
+  acceptedRows: number; acceptedNetDifference: Amount | null; unexplained: number; byClass: Record<string, number>;
 }
 export interface Report {
   run: ParallelRun; tolerance: { tolerancePercent: Amount | null; toleranceAmount?: Amount | null }; head: Head;

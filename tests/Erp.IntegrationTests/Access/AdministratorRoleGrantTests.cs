@@ -68,7 +68,7 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal(HttpStatusCode.Created, (await GiveAsync(first, second, adminRole, code: code)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(first, Setting, new { value = true, reason = "two administrators" }, Ct, code)).Status);
 
-        string[] roles = ["employee", "line_manager", "hr_admin", "recruiter", "payroll_officer", "payroll_manager", "payroll_approver", "finance_approver", "auditor", "executive"];
+        string[] roles = ["employee", "line_manager", "hr_admin", "recruiter", "payroll_officer", "payroll_manager", "payroll_approver", "finance_approver", "auditor", "executive", "case_officer", "case_auditor", "attendance_screen"];
         foreach (var name in roles)
         {
             var person = await _h.UserAsync(Ct, code);

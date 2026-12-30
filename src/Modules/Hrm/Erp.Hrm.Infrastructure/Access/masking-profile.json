@@ -167,6 +167,12 @@
         "file_ids": {
           "strategy": "keep",
           "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
+        "decision_reason": {
+          "strategy": "text"
+        },
+        "payment_moved_reason": {
+          "strategy": "text"
         }
       }
     },
@@ -350,6 +356,10 @@
           "strategy": "text"
         }
       }
+    },
+    "hrm.kiosk_pins": {
+      "action": "clear",
+      "reason": "people's own PINs of the shared check-in screen, hashed under production's key (G21, R-3409)"
     },
     "hrm.payslip_passwords": {
       "action": "clear",
@@ -1250,6 +1260,9 @@
     },
     "hrm.payment_batches": {
       "columns": {
+        "confirmations": {
+          "strategy": "json_text"
+        },
         "cancel_reason": {
           "strategy": "text"
         }

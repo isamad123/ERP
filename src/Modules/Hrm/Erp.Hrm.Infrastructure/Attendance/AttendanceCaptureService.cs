@@ -8,9 +8,13 @@ using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Attendance;
+using Erp.Hrm.Contracts.Generated;
+using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Security;
+using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -23,8 +27,10 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 /// that list is not empty. A QR code is signed for one location and one period (<c>hrm.att.qr_window_seconds</c>); a scan is accepted in its
 /// period and the one before, and only inside a signed-in session, so a photograph of the code is useless (Q5). A kiosk punch is made by a
 /// station's signed-in user for the employee whose badge or PIN number is mapped in <c>hrm.device_user_maps</c> for all devices of the company
-/// (R-155: the number alone identifies the person; there is no second secret). Selfie and geo-fence checks are release 1.1 (CR-088 Q2).
+/// (the number alone identifies the person, and while the company asks for a PIN the person's own PIN proves it: G21, <see cref="KioskPins"/>). Selfie and geo-fence checks are release 1.1 (CR-088 Q2).
 /// Every punch goes through <see cref="IAttendanceEventStore"/>; the event time of web, QR and kiosk punches is the server's clock.
+/// X1 (CR-247, R-3330, R-3331): a check-in in the browser follows the person's location rules while the company takes positions, and a company may switch it off (<c>hrm.att.web_punch_enabled</c>);
+/// a shared screen stops after too many wrong numbers (<see cref="KioskGuard"/>).
 /// </summary>
 internal sealed class AttendanceCaptureService(
     HrmDbContext db,
@@ -37,7 +43,12 @@ internal sealed class AttendanceCaptureService(
     AttendanceSettingReader settings,
     EmploymentApplier applier,
     IFieldEncryptorProvider keys,
-    ITenantConnectionProvider tenant) : IAttendanceCaptureService
+    ITenantConnectionProvider tenant,
+    KioskGuard kiosk,
+    KioskPins pins,
+    IPolicyResolver policies,
+    IWorkflowService workflow,
+    IApproverDirectory approvers) : IAttendanceCaptureService
 {
     public const string DirectionRequired = "errors.hrm.attendance.direction_required";
     public const string NoEmployment = "errors.hrm.attendance.no_employment";
@@ -48,12 +59,13 @@ internal sealed class AttendanceCaptureService(
     public const string QrOtherCompany = "errors.hrm.attendance.qr_other_company";
     public const string BadgeRequired = "errors.hrm.attendance.badge_required";
     public const string BadgeUnknown = "errors.hrm.attendance.badge_unknown";
-    public const string NotActive = "errors.hrm.attendance.employment_not_active";
     public const string BatchEmpty = "errors.hrm.attendance.batch_empty";
     public const string BatchTooLarge = "errors.hrm.attendance.batch_too_large";
     /// <summary>Nobody enters punches of their own as HR (R-3239): they punch, or ask for a correction that somebody else approves.</summary>
     public const string OwnEntry = "errors.hrm.attendance.own_entry";
     public const string SourceNotAllowed = "errors.hrm.attendance.source_not_allowed";
+    public const string WebPunchOff = "errors.hrm.attendance.web_punch_off";
+    public const string KioskPaused = "errors.hrm.attendance.kiosk_paused";
     public const int MaxBatch = 500;
 
     private const string QrPurpose = "hrm.attendance.qr";
@@ -83,7 +95,59 @@ internal sealed class AttendanceCaptureService(
             return own.Failure;
         }
 
-        return await RecordAsync(own.Employment!, request.Direction!, AttendanceSources.Web, request.IdempotencyKey!, ipAddress, true, cancellationToken).ConfigureAwait(false);
+        var employment = own.Employment!;
+        if (!await settings.BoolAsync(HrmSettingKeys.HrmAttWebPunchEnabled, employment.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(WebPunchOff);
+        }
+
+        CaptureDecision? decision = null;
+        if (await LocationRulesAsync(employment, cancellationToken).ConfigureAwait(false) is { } rules)
+        {
+            if (request.Reason is { Length: > Location.LocationCaptureService.MaxReason })
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [Location.LocationCaptureService.ReasonTooLong] });
+            }
+
+            decision = LocationCaptureRules.DecideBrowser(rules, request.Direction!, request.Reason);
+            if (decision.Outcome == CaptureOutcome.Rejected)
+            {
+                return PeopleResult.Invalid(decision.RefusalKey!);
+            }
+        }
+
+        return await RecordAsync(employment, request.Direction!, AttendanceSources.Web, request.IdempotencyKey!, ipAddress, true, cancellationToken, decision: decision, reason: request.Reason).ConfigureAwait(false);
+    }
+
+    /// <summary>The location rules of the person today, as for a punch of the phone (R-871): none while the company takes no positions or no policy covers the person.</summary>
+    private async Task<AttendanceLocationPolicy?> LocationRulesAsync(Employment employment, CancellationToken ct)
+    {
+        if (!await settings.BoolAsync(HrmSettingKeys.HrmAttLocationEnabled, employment.CompanyId, ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var resolution = await policies.ResolveAsync(employment.Id, AttendanceLocationPolicy.PolicyType, today, ct).ConfigureAwait(false);
+        return resolution?.Policy is { } match ? AttendanceLocationPolicy.Parse(match.Parameters) : null;
+    }
+
+    /// <summary>What the page says before a check-in in the browser: <c>open</c>, <c>review</c> (kept as an exception), <c>phone</c> (only the phone app) or <c>off</c>.</summary>
+    private async Task<object> BrowserAsync(Employment employment, CancellationToken ct)
+    {
+        if (!await settings.BoolAsync(HrmSettingKeys.HrmAttWebPunchEnabled, employment.CompanyId, ct).ConfigureAwait(false))
+        {
+            return new { state = "off", reasonRequired = false };
+        }
+
+        var rules = await LocationRulesAsync(employment, ct).ConfigureAwait(false);
+        var state = rules?.Mode switch
+        {
+            null or AttendanceLocationPolicy.ModeUnrestricted => "open",
+            AttendanceLocationPolicy.ModeStrict => "phone",
+            _ => "review",
+        };
+        return new { state, reasonRequired = state == "review" && rules!.ReasonMandatory };
     }
 
     public async Task<PeopleResult> MyDayAsync(Guid? companyId, CancellationToken cancellationToken)
@@ -94,7 +158,7 @@ internal sealed class AttendanceCaptureService(
         }
 
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && CurrentStatuses.Contains(e.Status))
-            .OrderBy(e => e.EmployeeNo).Select(e => new { e.Id, e.CompanyId, e.EmployeeNo }).ToListAsync(cancellationToken).ConfigureAwait(false);
+            .OrderBy(e => e.EmployeeNo).ToListAsync(cancellationToken).ConfigureAwait(false);
         var chosen = companyId is { } c ? employments.FirstOrDefault(e => e.CompanyId == c) : employments.Count == 1 ? employments[0] : null;
         var events = new List<object>();
         string? next = null;
@@ -120,6 +184,7 @@ internal sealed class AttendanceCaptureService(
             serverTime = clock.UtcNow,
             next,
             events,
+            browser = chosen is null ? null : await BrowserAsync(chosen, cancellationToken).ConfigureAwait(false),
         });
     }
 
@@ -151,6 +216,27 @@ internal sealed class AttendanceCaptureService(
             expiresAt = AttendanceRules.QrPeriodEnd(period, window),
             serverTime = now,
         });
+    }
+
+    public async Task<PeopleResult> QrLocationsAsync(Guid companyId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(AttendancePermissions.QrDisplay, cancellationToken).ConfigureAwait(false)
+            || !await caller.CoversCompanyAsync(AttendancePermissions.QrDisplay, companyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("select id, code, name_i18n::text from org.locations where company_id = @company and is_active and not is_deleted order by code, id limit 500", connection);
+        command.Parameters.AddWithValue("company", companyId);
+        var items = new List<object>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            items.Add(new { id = reader.GetGuid(0), code = reader.GetString(1), nameI18n = System.Text.Json.JsonDocument.Parse(reader.GetString(2)).RootElement });
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items });
     }
 
     public async Task<PeopleResult> QrPunchAsync(QrPunchRequest request, string? ipAddress, CancellationToken cancellationToken)
@@ -250,27 +336,61 @@ internal sealed class AttendanceCaptureService(
 
         var now = clock.UtcNow;
         var today = await applier.TodayAsync(companyId, now, cancellationToken).ConfigureAwait(false);
-        var employmentId = await db.Set<DeviceUserMap>().AsNoTracking().Where(m => m.CompanyId == companyId && m.DeviceId == null && m.DeviceUserNo == badge && m.ValidFrom <= today && (m.ValidTo == null || m.ValidTo > today))
-            .Select(m => (Guid?)m.EmploymentId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        var employment = employmentId is { } id ? await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, cancellationToken).ConfigureAwait(false) : null;
+        var rule = await pins.RuleAsync(companyId, cancellationToken).ConfigureAwait(false);
+        var typed = request.Pin?.Trim();
+        if (rule.Mode == KioskPinModes.Required && string.IsNullOrEmpty(typed))
+        {
+            return PeopleResult.Invalid(KioskPinService.PinRequired); // before anything is looked up, so it says nothing about the number
+        }
+
+        if (typed?.Length > KioskPinRules.LongestPin)
+        {
+            typed = typed[..(KioskPinRules.LongestPin + 1)]; // longer than any PIN: wrong like every other, and no long text is hashed
+        }
+
+        // X1 (R-3331): the number of somebody who no longer works here counts and is answered like an unknown one, so the screen tells nothing about who has a number.
+        // G21 (R-3406): so does a PIN that does not fit, a missing one and a paused number.
+        var hasNone = false;
+        int? wait;
+        Employment? employment;
+        try
+        {
+            (wait, employment) = await kiosk.TryAsync(companyId, async (at, screen) =>
+            {
+                var found = await pins.FindAsync(companyId, badge, today, cancellationToken).ConfigureAwait(false);
+                if (!rule.Asks)
+                {
+                    return new KioskLook(found);
+                }
+
+                var check = await pins.CheckAsync(new KioskTry(companyId, badge, found, at, screen), typed, rule.Mode, cancellationToken).ConfigureAwait(false);
+                hasNone = check.HasNone;
+                return new KioskLook(check.Fits ? found : null, check.Counts);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SlowHashesBusyException)
+        {
+            return KioskPinService.Busy;
+        }
+
+        if (wait is { } seconds)
+        {
+            return new PeopleResult(PeopleOutcome.TooMany, KioskPaused, Extensions: new Dictionary<string, object?> { ["retryAfterSeconds"] = seconds });
+        }
+
         if (employment is null)
         {
-            return PeopleResult.NotFound with { Error = BadgeUnknown };
+            return PeopleResult.NotFound with { Error = rule.Asks ? KioskPinService.Refused : BadgeUnknown };
         }
 
-        if (!CurrentStatuses.Contains(employment.Status))
-        {
-            return PeopleResult.Invalid(NotActive);
-        }
-
-        var recorded = await RecordAsync(employment, request.Direction!, AttendanceSources.Kiosk, request.IdempotencyKey!, ipAddress, false, cancellationToken, stationScope: actor.UserId.ToString("D")).ConfigureAwait(false);
+        var recorded = await RecordAsync(employment, request.Direction!, AttendanceSources.Kiosk, request.IdempotencyKey!, ipAddress, false, cancellationToken, stationScope: $"{actor.UserId:D}:{employment.Id:D}").ConfigureAwait(false); // the person too (R-3835): a repeat of one person's check-in never answers for another
         if (recorded.Body is null)
         {
             return recorded;
         }
 
         var first = await db.Set<Person>().AsNoTracking().Where(p => p.Id == employment.PersonId).Select(p => p.FirstName).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return recorded with { Body = new { punch = recorded.Body, employeeNo = employment.EmployeeNo, firstName = first } };
+        return recorded with { Body = hasNone ? new { punch = recorded.Body, firstName = first, pinNeededFrom = rule.RequiredFrom } : new { punch = recorded.Body, firstName = first } };
     }
 
     // ================================================================== HR entry and imports
@@ -387,7 +507,8 @@ internal sealed class AttendanceCaptureService(
     private Task<bool> HasAnyAsync(CancellationToken ct) =>
         db.Set<Employment>().AsNoTracking().AnyAsync(e => e.UserRef == actor.UserId && CurrentStatuses.Contains(e.Status), ct);
 
-    private async Task<PeopleResult> RecordAsync(Employment employment, string direction, string source, string key, string? ipAddress, bool checkNetwork, CancellationToken ct, string? stationScope = null)
+    private async Task<PeopleResult> RecordAsync(Employment employment, string direction, string source, string key, string? ipAddress, bool checkNetwork, CancellationToken ct, string? stationScope = null,
+        CaptureDecision? decision = null, string? reason = null)
     {
         if (checkNetwork)
         {
@@ -399,14 +520,35 @@ internal sealed class AttendanceCaptureService(
         }
 
         var now = clock.UtcNow;
-        var stored = (await store.AppendAsync([new AttendanceEventInput(employment.Id, now, direction, source,
-            AttendanceRules.StoredKey(source, stationScope ?? employment.Id.ToString("D"), key), null, ipAddress)], ct).ConfigureAwait(false))[0];
+        var flagged = decision?.ExceptionKind is not null;
+        var input = new AttendanceEventInput(employment.Id, now, direction, source, AttendanceRules.StoredKey(source, stationScope ?? employment.Id.ToString("D"), key), null, ipAddress,
+            Location: flagged ? new LocationMark(decision!.Result, decision.DistanceBand, true) : null);
+        AttendanceEventOutcome stored;
+        AttendanceException? exception = null;
+        if (!flagged)
+        {
+            stored = (await store.AppendAsync([input], ct).ConfigureAwait(false))[0];
+        }
+        else
+        {
+            // The punch and its exception are saved together or not at all, as for the phone.
+            await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
+            stored = (await store.AppendAsync([input], ct).ConfigureAwait(false))[0];
+            if (stored is { Status: AttendanceEventOutcome.Stored, IsDuplicate: false })
+            {
+                var day = await applier.TodayAsync(employment.CompanyId, now, ct).ConfigureAwait(false);
+                exception = await Location.LocationExceptionRaiser.RaiseAsync(db, workflow, approvers, applier, employment, stored.EventId!.Value, day, decision!, reason, now, actor.UserId, ct).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+
         if (stored.Status == AttendanceEventOutcome.Refused)
         {
             return PeopleResult.Invalid(stored.Error!);
         }
 
-        var body = new { eventId = stored.EventId, status = stored.Status, eventAt = now, direction, source, isDuplicate = stored.IsDuplicate };
+        var body = new { eventId = stored.EventId, status = stored.Status, eventAt = now, direction, source, isDuplicate = stored.IsDuplicate, flagged = exception is not null, review = exception?.Route is not null };
         return new PeopleResult(stored.Status == AttendanceEventOutcome.Stored ? PeopleOutcome.Created : PeopleOutcome.Done, Body: body);
     }
 }

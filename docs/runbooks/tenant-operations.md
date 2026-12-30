@@ -16,6 +16,7 @@ the examples below leave the two options out for brevity). The set-up and read c
 | `ERP_PLATFORM_ACTOR` | Platform user the command runs as (defaults to the admin) |
 | `ERP_CLUSTER_ADMIN_PASSWORD` | Only for `cluster add` |
 | `ERP_BACKUP_KEY` | Backup encryption key (base64 of 32 bytes); see tenant-backup-restore.md |
+| `ERP_BACKUP_FOLDER` | The folder of the product's backups; `migrate` and `installation mark` write the installation's mark into it (`customer-leaves.md`) |
 | `ERP_MIGRATIONS_ROOT` | Optional; defaults to the migration files shipped next to the executable |
 | `ERP_TEMPLATES_ROOT` | Optional; folder of the edition templates for `entitlement draft` (defaults to `EntitlementTemplates` next to the executable) |
 
@@ -106,7 +107,7 @@ SCRAM verifiers, so they never appear in a server log (finding 7). Host names mu
 When provisioning finishes, the command prints the first administrator's **activation link** (valid 72 hours by default,
 setting `iam.activation.token_hours`; works once). It is a secret: hand it to the customer privately. E-mail delivery comes
 with S1.11. To issue a new link (the old one stops working): `M tenant admin-activation-link --code acme`.
-Provisioning and `M migrate` also register the identity and access settings (`cfg.settings`, keys `iam.*`, rulings Q5, Q6, Q10), the permission catalogue and the baseline roles (S1.06; `migrate` adds new permissions only to baseline roles the customer never edited; since S1.81c it also takes from those roles a permission the shipped role excludes by name, and prints `REVIEW role <code> holds ...` for a role the customer edited or copied, and for every role except HR Admin that can open punch positions (`hrm.location_evidence.read`), whoever made it: tell its administrator, who removes the permission in the role console or keeps it on purpose), and
+Provisioning and `M migrate` also register the identity and access settings (`cfg.settings`, keys `iam.*`, rulings Q5, Q6, Q10), the permission catalogue and the baseline roles (S1.06; `migrate` adds new permissions only to baseline roles the customer never edited; since S1.81c it also takes from those roles a permission the shipped role excludes by name, and prints `REVIEW role <code> holds ...` for a role the customer edited or copied, and for every role except HR Admin that can open punch positions (`hrm.location_evidence.read`), whoever made it: tell its administrator, who removes the permission in the role console or keeps it on purpose; since G1 also `REVIEW role <code> lacks ...` for an edited or copied role without the rights its pages need, for example the notices: its administrator adds them or leaves them out on purpose), and
 create the customer's field-encryption key in the secret store (`tenants/<code>/field-key-v1`). Back up the secret store:
 without that key the customer's authenticator secrets cannot be read.
 Since S1.08 they also register the numbering settings (`cfg.numbering.fiscal_year_start_month`, `org.time_zone`) and give
@@ -369,10 +370,12 @@ when a customer is blocked; `migrate` refuses the customer again, and provisioni
 
 ### Custom domains, accent colours and sender name (FR-KRN-TEN-08, R-1254)
 `tenant domain add --tenant <code> --host <h> --as <you>` gives a token; the customer points the host at the installation; `tenant domain verify` fetches
-`http://<h>/.well-known/erp-domain/<token>`; only then is the host served. `tenant domain remove` stops it for good; `tenant domain list` shows them. Accent colours are the
+`http://<h>/.well-known/erp-domain/<token>`; only then is the host served. `tenant domain make-first` makes a served one the first: links in
+e-mails and the company code name it from then on, the old one stays served (R-3396). `tenant domain remove` stops it for good; `tenant domain list` shows them. Accent colours are the
 settings `cfg.branding.accent_colour` and `cfg.branding.accent_text_colour` (#rrggbb, WCAG AA contrast refused otherwise). Sender name and reply-to: docs/runbooks/mail-setup.md.
 
 ### Moving a customer to another cluster or region (FR-KRN-TEN-06, R-1252)
+On the console: the customer's page, tab "Server" (G19, R-3379): `provisioning` asks, a platform admin approves, `provisioning` starts it, and the page shows the state, the moves so far with the database each left, and "End the move that was cut off". The same with commands:
 1. `cluster status --name <target> --status active` (only an active cluster takes customers).
 2. `tenant move-request --tenant <code> --cluster <target> --reason <text> --as <you>`; a second platform admin approves request `tenant_move` on the console.
 3. `tenant move --tenant <code> --cluster <target> --as <you>`: connections stop, an encrypted backup is made, restored on the target under the customer's own logins
@@ -381,7 +384,7 @@ settings `cfg.branding.accent_colour` and `cfg.branding.accent_text_colour` (#rr
 4. `tenant move-list --tenant <code>` names the source database each move left; the product never drops it: drop it by hand after the retention you choose.
 5. **If the `tenant move` process was killed** (lost session, crash), the customer stays in maintenance. Run `tenant move-abort --tenant <code> --reason <text> --as <you>`
    (review M3, R-1388): when the control plane already points at the target it records the move as switched; otherwise it gives the source its connections back, lifts
-   maintenance, drops the copy on the target and ends the move `interrupted`; the approval can be used again within its 7 days.
+   maintenance, drops the copy on the target and ends the move `interrupted`; the approval can be used again within its 7 days. It refuses while the move still runs, in whichever process.
 
 Only the production database moves (review L3): a UAT or sandbox copy stays on the source cluster, in its region. Retire it (`tenant environment retire`) and make it again after
 the move if it must follow the customer.

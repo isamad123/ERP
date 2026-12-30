@@ -36,6 +36,7 @@ internal sealed class PaymentBatchConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.DownloadedBy).HasColumnName("downloaded_by").HasColumnType("uuid");
         builder.Property(e => e.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamptz");
         builder.Property(e => e.CancelReason).HasColumnName("cancel_reason").HasColumnType("text");
+        builder.Property(e => e.Confirmations).HasColumnName("confirmations").HasColumnType("jsonb");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

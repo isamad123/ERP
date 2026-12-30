@@ -33,6 +33,9 @@ internal sealed class LocationSimulator(
     ISensitiveAccessLog accessLog) : ILocationSimulator
 {
     public const string CompanyRequired = "errors.hrm.location.company_required";
+    /// <summary>What the access log says it showed: counts, never a position.</summary>
+    public const string Precision = "simulation";
+
     public const string DaysInvalid = "errors.hrm.location.simulation_days";
     public const string DraftRequired = "errors.hrm.location.simulation_draft";
     public const int MaxDays = 90;
@@ -93,7 +96,7 @@ internal sealed class LocationSimulator(
                           join e in db.Set<AttendanceEvent>().AsNoTracking() on new { Id = v.EventId, Date = v.EventDate } equals new { e.Id, Date = e.EventDate }
                           where v.CompanyId == company && v.EventDate >= since && v.EventDate <= today
                           orderby v.EventDate, v.Id
-                          select new { v.EmploymentId, v.EventDate, v.CapturedAt, v.Position, v.AccuracyM, v.LocationStatus, v.Result, v.NetworkStatus, v.RiskFlags, v.Reason, e.Direction, e.IsException })
+                          select new { v.EmploymentId, v.EventDate, v.CapturedAt, v.Position, v.AccuracyM, v.LocationStatus, v.Result, v.AtFieldDuty, v.NetworkStatus, v.RiskFlags, v.Reason, e.Direction, e.IsException })
             .Take(MaxPunches + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         var truncated = rows.Count > MaxPunches;
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
@@ -135,7 +138,7 @@ internal sealed class LocationSimulator(
 
             var flags = r.RiskFlags.RootElement;
             bool Flag(string name) => flags.TryGetProperty(name, out var f) && f.ValueKind == JsonValueKind.True;
-            var facts = new CaptureFacts(r.Direction, status, judgements, mine is { Sites.Count: > 0 }, false, Flag("mock_reported"), Flag("mock_seen_on_device"), Flag("clock_skew"),
+            var facts = new CaptureFacts(r.Direction, status, judgements, mine is { Sites.Count: > 0 }, r.AtFieldDuty, r.AccuracyM, Flag("mock_reported"), Flag("mock_seen_on_device"), Flag("clock_skew"),
                 Flag("late_sync"), r.NetworkStatus == "offline", r.Reason);
             var decision = LocationCaptureRules.Decide(draft, facts);
 
@@ -162,7 +165,7 @@ internal sealed class LocationSimulator(
         if (opened > 0)
         {
             await accessLog.RecordAsync("hrm.location_evidence", null, ["position"], "view", opened, "policy_simulation",
-                LocationMapRules.ViewScope(company, since, today, null, null, null, "simulation"), cancellationToken).ConfigureAwait(false);
+                LocationMapRules.ViewScope(company, since, today, null, null, null, Precision), cancellationToken).ConfigureAwait(false);
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new

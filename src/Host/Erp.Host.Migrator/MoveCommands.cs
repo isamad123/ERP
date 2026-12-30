@@ -51,14 +51,14 @@ internal static class MoveCommands
                 var outcome = await moves.AbortAsync(await authorize(PlatformPermissions.TenantsLifecycle, command, ct).ConfigureAwait(false), option("tenant"), option("reason"), ct).ConfigureAwait(false);
                 await output.WriteLineAsync(outcome.WasSwitched
                     ? $"{option("tenant")}: the move had switched before it stopped; recorded as moved (the source database is kept for you to drop)"
-                    : $"{option("tenant")}: move ended as interrupted; the source serves again{(outcome.TargetDropped ? " and the copy on the target was dropped" : string.Empty)}; the approved request can be run again within its 7 days").ConfigureAwait(false);
+                    : $"{option("tenant")}: move ended as interrupted; the source serves again{(outcome.TargetDropped ? " and the copy on the target was dropped" : outcome.CopyLeft is { } left ? $"; the target could not be reached, so drop the copy there by hand ({left})" : string.Empty)}; the approved request can be run again within its 7 days").ConfigureAwait(false);
                 return 0;
             }
 
             case "tenant move-list":
                 foreach (var m in await moves.ListAsync(option("tenant"), ct).ConfigureAwait(false))
                 {
-                    await output.WriteLineAsync($"{m.StartedAt:yyyy-MM-dd HH:mm}Z {m.Status}{(m.FailureCode is { } f ? " (" + f + ")" : string.Empty)}: {m.FromCluster}/{m.FromDatabase} ({m.FromRegion}) -> {m.ToCluster}/{m.ToDatabase} ({m.ToRegion})").ConfigureAwait(false);
+                    await output.WriteLineAsync($"{m.StartedAt:yyyy-MM-dd HH:mm}Z {m.Status}{(m.FailureCode is { } f ? " (" + f + ")" : string.Empty)}: {m.FromCluster}/{m.FromDatabase} ({m.FromRegion}) -> {m.ToCluster}/{(m.ToDatabase.Length == 0 ? "no copy yet" : m.ToDatabase)} ({m.ToRegion})").ConfigureAwait(false);
                 }
 
                 return 0;

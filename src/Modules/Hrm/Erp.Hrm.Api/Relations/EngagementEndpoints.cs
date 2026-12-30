@@ -51,8 +51,12 @@ public static class EngagementEndpoints
             PersonEndpoints.Answer(await s.PollsAsync(companyId, ct).ConfigureAwait(false))), "catalog", Polls, EngagementPermissions.PollsManage);
         Tag(app.MapPost(Base + "/polls", async (PollWrite body, IEngagementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreatePollAsync(body, ct).ConfigureAwait(false))), "create", Polls, EngagementPermissions.PollsManage);
-        Tag(app.MapPost(Base + "/polls/{id:guid}/open", async (Guid id, IEngagementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.OpenPollAsync(id, ct).ConfigureAwait(false))), "record_action", Polls, EngagementPermissions.PollsManage);
+        Tag(app.MapPut(Base + "/polls/{id:guid}", async (Guid id, PollWrite body, IEngagementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UpdatePollAsync(id, body, ct).ConfigureAwait(false))), "record_action", Polls, EngagementPermissions.PollsManage);
+        Tag(app.MapDelete(Base + "/polls/{id:guid}", async (Guid id, [FromQuery] long? rowVersion, IEngagementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DeletePollAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Polls, EngagementPermissions.PollsManage);
+        Tag(app.MapPost(Base + "/polls/{id:guid}/open", async (Guid id, [FromQuery] long? rowVersion, IEngagementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.OpenPollAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Polls, EngagementPermissions.PollsManage);
         Tag(app.MapPost(Base + "/polls/{id:guid}/close", async (Guid id, IEngagementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ClosePollAsync(id, ct).ConfigureAwait(false))), "record_action", Polls, EngagementPermissions.PollsManage);
         Tag(app.MapGet(Base + "/polls/{id:guid}/results", async (Guid id, [FromQuery] string? by, IEngagementService s, CancellationToken ct) =>
@@ -67,8 +71,12 @@ public static class EngagementEndpoints
             PersonEndpoints.Answer(await s.SurveysAsync(companyId, ct).ConfigureAwait(false))), "catalog", Surveys, EngagementPermissions.SurveysManage);
         Tag(app.MapPost(Base + "/surveys", async (SurveyWrite body, IEngagementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateSurveyAsync(body, ct).ConfigureAwait(false))), "create", Surveys, EngagementPermissions.SurveysManage);
-        Tag(app.MapPost(Base + "/surveys/{id:guid}/open", async (Guid id, IEngagementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.OpenSurveyAsync(id, ct).ConfigureAwait(false))), "record_action", Surveys, EngagementPermissions.SurveysManage);
+        Tag(app.MapPut(Base + "/surveys/{id:guid}", async (Guid id, SurveyWrite body, IEngagementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UpdateSurveyAsync(id, body, ct).ConfigureAwait(false))), "record_action", Surveys, EngagementPermissions.SurveysManage);
+        Tag(app.MapDelete(Base + "/surveys/{id:guid}", async (Guid id, [FromQuery] long? rowVersion, IEngagementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DeleteSurveyAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Surveys, EngagementPermissions.SurveysManage);
+        Tag(app.MapPost(Base + "/surveys/{id:guid}/open", async (Guid id, [FromQuery] long? rowVersion, IEngagementService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.OpenSurveyAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Surveys, EngagementPermissions.SurveysManage);
         Tag(app.MapPost(Base + "/surveys/{id:guid}/close", async (Guid id, IEngagementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CloseSurveyAsync(id, ct).ConfigureAwait(false))), "record_action", Surveys, EngagementPermissions.SurveysManage);
         Tag(app.MapGet(Base + "/surveys/{id:guid}/results", async (Guid id, [FromQuery] string? by, IEngagementService s, CancellationToken ct) =>

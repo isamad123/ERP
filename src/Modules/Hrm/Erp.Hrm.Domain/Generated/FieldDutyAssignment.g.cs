@@ -57,6 +57,9 @@ public sealed partial class FieldDutyAssignment : global::Erp.BuildingBlocks.Dom
     /// <summary>cancel_reason</summary>
     public string? CancelReason { get; set; }
 
+    /// <summary>duty_request_id: the approved hrm.duty_requests row this assignment came from (plain uuid: a request is never deleted; G25, R-3786)</summary>
+    public global::System.Guid? DutyRequestId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

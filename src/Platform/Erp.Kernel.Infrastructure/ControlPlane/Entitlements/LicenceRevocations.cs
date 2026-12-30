@@ -177,7 +177,7 @@ public sealed class LicenceRevocations(ControlPlaneOptions options, ISecretStore
         await using var command = Sql.Command(cp, null, """
             select distinct t.code from cp.entitlements e join cp.tenants t on t.id = e.tenant_id
             join cp.licence_revocations r on r.licence_id = e.licence_id
-            where e.status not in ('superseded', 'scheduled') and t.status in ('active', 'suspended') order by t.code
+            where e.status not in ('superseded', 'scheduled') and t.status in ('active', 'suspended', 'offboarding') order by t.code
             """, []);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var codes = new List<string>();

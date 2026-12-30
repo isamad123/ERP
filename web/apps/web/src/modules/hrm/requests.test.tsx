@@ -3,6 +3,7 @@
 // the server's words, withdrawing goes through the approval endpoint, the exception queue filters and opens the form for its day, and a person without the
 // permission is told so and nothing is sent.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import PLACES from '../../../../../../tests/WebAnswers/duty-places.json';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -113,6 +114,25 @@ describe('requests screen', () => {
     const send = await screen.findByRole('button', { name: 'Send request' });
     expect((send as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('combobox', { name: /^Employee/ })).toBeTruthy();
+  });
+
+  it('G25 FR-HRM-ATT-14 a field duty names its place from the real list of the server, and nothing else asks for one', async () => {
+    serve((method, url) => (method === 'POST' ? json({ id: 'new', status: 'submitted', instanceId: 'w9', onBehalf: false }) : url.includes('/duty-places') ? json(PLACES) : json({ items: [], next: null })));
+    show(<RequestsScreen />, shell(['hrm.duty_requests.read', 'hrm.duty_requests.create']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask for duty' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Kind of duty/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Official visit' }));
+    expect(screen.queryByRole('button', { name: /Place/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Kind of duty/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Field duty' }));
+    await waitFor(() => expect(sent.some((c) => c.url.endsWith('/duty-places'))).toBe(true));
+    await userEvent.click(await screen.findByRole('button', { name: /Place/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Customer/ }));
+    const days = screen.getAllByRole('spinbutton');
+    for (const [i, v] of ['01', '05', '2031', '01', '06', '2031'].entries()) await userEvent.type(days[i]!, v);
+    await userEvent.type(screen.getByRole('textbox', { name: /Purpose/ }), 'Meter reading');
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    await waitFor(() => expect(sent.find((c) => c.method === 'POST')?.body).toEqual({ kind: 'field_duty', startDate: '2031-01-05', endDate: '2031-01-06', purpose: 'Meter reading', siteId: PLACES.sites[0]!.id }));
   });
 
   it('FR-HRM-ATT-11 a person without the permission is told so and nothing is sent', () => {

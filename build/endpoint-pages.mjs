@@ -2,7 +2,8 @@
 // Reads the TypeScript source with the compiler, follows every request from the page that makes it, through helper functions, constants and the list and form engine,
 // to the network call, and compares what it finds with the server's own list of endpoints. An endpoint nobody calls fails until it stands on the reviewed list
 // `build/endpoints-without-page.txt` with a reason, so a function can never again stay without a page unnoticed. How to use it: `docs/runbooks/endpoint-pages.md`.
-//   node build/endpoint-pages.mjs --endpoints <file>    compare (the file is written by the test EndpointPagesTests with ERP_ENDPOINTS_OUT=<file>)
+//   node build/endpoint-pages.mjs --endpoints <file>    compare (the file is written by the test EndpointPagesTests with ERP_ENDPOINTS_OUT=<file>);
+//                               with --roles <file> (ERP_ROLES_OUT) also what each shipped role lacks on the pages it opens (role-pages.mjs)
 //   node build/endpoint-pages.mjs --self-test           the check on a small made-up application
 //   options: --calls (print every call found), --list <file> (another reviewed list)
 import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -35,8 +36,10 @@ const paramsIn = (value) => value.flatMap((a) => a.filter((p) => p.param));
 /**
  * One program: its entries, the functions whose arguments are a request (`seeds`: file ending and name to a reader of the arguments) and the components of the list and form
  * engine. Answers the calls that code reached from an entry makes: `{ method, path, at }` with `{}` where a value stands.
+ * With `roots` (a function that is given the program's source files and a finder, and answers `[{ id, node }]`) it answers beside them, for each root, the calls reached from it
+ * alone and the texts of `marks` (a set) written in that code: what one page asks for, and which rights it names itself (`role-pages.mjs`).
  */
-export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, skip = [], queued = null, paths = {} }) {
+export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, skip = [], queued = null, paths = {} }, { roots = null, marks = null, apart = [] } = {}) {
   const config = ts.readConfigFile(tsconfig, ts.sys.readFile).config;
   const options = { ...ts.parseJsonConfigFileContent({ ...config, files: [], include: [] }, ts.sys, dirname(tsconfig)).options, noEmit: true, allowJs: false };
   if (Object.keys(paths).length) { options.baseUrl = root; options.paths = { ...options.paths, ...paths }; }
@@ -71,9 +74,10 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
   };
   /** A member of an interface stands for the properties written against that interface (an api object typed by its interface). */
   const written = new Map();
+  let alone = false; // one page is being followed: a property many places write (the cells of a table) leads to the page's own by itself, and never to those of the others
   const declarationsOf = (symbol) => {
     const list = (symbol?.declarations ?? []).filter((d) => own(d.getSourceFile()));
-    return list.flatMap((d) => (ts.isPropertySignature(d) || ts.isMethodSignature(d) ? written.get(d) ?? [d] : [d]));
+    return list.flatMap((d) => (ts.isPropertySignature(d) || ts.isMethodSignature(d) ? (alone && written.get(d)?.length > 1 ? [d] : written.get(d) ?? [d]) : [d]));
   };
   /** What a call or a mention may stand for; `api[action]` stands for each member the type of `action` names. */
   const targetsOf = (node) => {
@@ -360,12 +364,13 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
 
   // -------------------------------------------------------------------- from the entries to everything they lead to
 
-  const reachedPieces = new Set();
-  const reachedFiles = new Set();
   const asValue = new Set(); // functions handed on by name: their parameters are given somewhere the check cannot see
+  const walk = (start, without = []) => { // `without`: files whose own statements do not count (the lists of all pages)
+    const reachedPieces = new Set();
+  const reachedFiles = new Set();
   const queue = [];
   const reachFile = (sf) => {
-    if (!own(sf) || reachedFiles.has(sf) || sf.fileName.endsWith('.json')) return;
+    if (!own(sf) || reachedFiles.has(sf) || sf.fileName.endsWith('.json') || without.some((f) => sf.fileName.endsWith(f))) return;
     reachedFiles.add(sf);
     for (const s of sf.statements) {
       if (ts.isImportDeclaration(s) || (ts.isExportDeclaration(s) && s.moduleSpecifier)) {
@@ -378,21 +383,16 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
   const moduleAt = (specifier) => checker.getSymbolAtLocation(specifier)?.declarations?.find(ts.isSourceFile);
   const reachPiece = (p) => { if (!reachedPieces.has(p)) { reachedPieces.add(p); queue.push(p); } };
   const reachDeclaration = (d) => {
-    if (!own(d.getSourceFile()) || ts.isSourceFile(d)) return;
+    if (!own(d.getSourceFile()) || ts.isSourceFile(d) || without.some((f) => d.getSourceFile().fileName.endsWith(f))) return;
     reachFile(d.getSourceFile());
     reachPiece(pieceOf(d));
   };
-  for (const e of entries) {
-    const sf = program.getSourceFile(e);
-    if (!sf) throw new Error(`entry not found: ${e}`);
-    reachFile(sf);
-    const all = (n) => { if (ts.isSourceFile(n.parent) || lazyMember(n)) reachPiece(n); ts.forEachChild(n, all); };
-    for (const s of sf.statements) all(s);
-  }
+  start({ reachFile, reachPiece });
   /** What a file loaded later is loaded for: the names taken out of it, or its default export (a lazy page). What `.then((m) => m.x)` uses is found by itself. */
   const reachTaken = (load, sf) => {
     let p = load.parent;
     while (ts.isAwaitExpression(p) || ts.isAsExpression(p) || ts.isParenthesizedExpression(p)) p = p.parent;
+    if (alone && ts.isPropertyAccessExpression(p) && p.name.text === 'then') return; // one page of a file that holds several
     const names = ts.isVariableDeclaration(p) && ts.isObjectBindingPattern(p.name) ? p.name.elements.map((e) => (e.propertyName ?? e.name).getText()) : load.expression.kind === ts.SyntaxKind.ImportKeyword ? ['default'] : null;
     const symbol = checker.getSymbolAtLocation(sf);
     for (const s of symbol ? checker.getExportsOfModule(symbol) : []) if (!names || names.includes(s.name)) for (const d of declarationsOf(real(s))) { reachDeclaration(d); const fn = functionOf(d); if (fn) asValue.add(fn); }
@@ -430,6 +430,8 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
     };
     visit(piece);
   }
+  return { reachedPieces, reachedFiles };
+  };
   function isCallee(n) {
     let e = n;
     while (e.parent && ((ts.isPropertyAccessExpression(e.parent) && e.parent.name === e) || ts.isNonNullExpression(e.parent) || ts.isParenthesizedExpression(e.parent))) e = e.parent;
@@ -440,7 +442,15 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
 
   // -------------------------------------------------------------------- the calls themselves
 
-  const calls = new Map();
+  const { reachedPieces, reachedFiles } = walk(({ reachFile, reachPiece }) => {
+    for (const e of entries) {
+      const sf = program.getSourceFile(e);
+      if (!sf) throw new Error(`entry not found: ${e}`);
+      reachFile(sf);
+      const all = (n) => { if (ts.isSourceFile(n.parent) || lazyMember(n)) reachPiece(n); ts.forEachChild(n, all); };
+      for (const s of sf.statements) all(s);
+    }
+  });
   const open = (value) => value.flatMap((alt) => alt.reduce((all, part) => {
     if (!part.param) return all.map((a) => merge([...a, part]));
     const fn = part.param.parent;
@@ -450,17 +460,40 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
     return join2(all, part.or ? cap(uniq([...v, ...open(part.or)])) : v);
   }, [[]]));
   const named = (fn) => ts.isFunctionDeclaration(fn) || ts.isMethodDeclaration(fn) || (fn.parent && (ts.isVariableDeclaration(fn.parent) || lazyMember(fn.parent))) || (fn.parent && ts.isCallExpression(fn.parent) && ts.isVariableDeclaration(fn.parent.parent) && /^(useCallback|memo|forwardRef)$/.test(fn.parent.expression.getText()));
-  for (const piece of reachedPieces) {
-    for (const i of itemsOf(piece)) {
-      const methods = open(i.method).map(show);
-      for (const p of open(i.path)) for (const m of methods) {
-        const path = address(show(p));
-        const k = `${m} ${path} ${where(i.at)}`;
-        if (!calls.has(k)) calls.set(k, { method: m, path, at: where(i.at) });
-      }
+  const callsCache = new Map();
+  const callsOf = (piece) => {
+    if (!callsCache.has(piece)) {
+      callsCache.set(piece, itemsOf(piece).flatMap((i) => {
+        const methods = open(i.method).map(show);
+        return open(i.path).flatMap((p) => methods.map((m) => ({ method: m, path: address(show(p)), at: where(i.at) })));
+      }));
     }
-  }
-  return { links: [...new Set(links)], calls: [...calls.values()].sort((a, b) => (a.path + a.method < b.path + b.method ? -1 : 1)), files: sources.length, reached: reachedFiles.size, unreached: sources.filter((sf) => !reachedFiles.has(sf)).map((sf) => relative(root, sf.fileName)) };
+    return callsCache.get(piece);
+  };
+  const callsIn = (pieces) => {
+    const calls = new Map();
+    for (const piece of pieces) for (const c of callsOf(piece)) { const k = `${c.method} ${c.path} ${c.at}`; if (!calls.has(k)) calls.set(k, c); }
+    return calls;
+  };
+  const calls = callsIn(reachedPieces);
+  const marksCache = new Map();
+  const marksOf = (piece) => {
+    if (!marksCache.has(piece)) {
+      const found = new Set();
+      const visit = (n) => { if (n !== piece && lazyMember(n)) return; if (ts.isStringLiteralLike(n) && marks.has(n.text)) found.add(n.text); ts.forEachChild(n, visit); };
+      visit(piece);
+      marksCache.set(piece, found);
+    }
+    return marksCache.get(piece);
+  };
+  alone = true;
+  if (roots) { itemsCache.clear(); callsCache.clear(); }
+  const pages = roots ? roots({ source: (file) => program.getSourceFile(join(root, file)), strip }).map(({ id, node, ...rest }) => {
+    // The page alone: from its own declaration, not from the file that lists the pages.
+    const from = walk(({ reachPiece }) => reachPiece(ts.isIdentifier(node) ? pieceOf(declarationOf(node)) : node), apart);
+    return { id, ...rest, calls: [...callsIn(from.reachedPieces).values()], marks: marks ? new Set([...from.reachedPieces].flatMap((p) => [...marksOf(p)])) : new Set() };
+  }) : null;
+  return { pages, links: [...new Set(links)], calls: [...calls.values()].sort((a, b) => (a.path + a.method < b.path + b.method ? -1 : 1)), files: sources.length, reached: reachedFiles.size, unreached: sources.filter((sf) => !reachedFiles.has(sf)).map((sf) => relative(root, sf.fileName)) };
 }
 
 /** A value that is not given is no text (`${suffix}`), but a whole segment of an address is never empty: there it is a value nobody could read. */
@@ -487,7 +520,7 @@ export function match(call, endpoints) {
 }
 
 export function readEndpoints(content) {
-  return content.split('\n').filter(Boolean).map((l) => { const [method, path, ...flags] = l.split(' '); return { method, path, key: `${method} ${path}`, generated: flags.includes('generated'), segments: pattern(path) }; });
+  return content.split('\n').filter(Boolean).map((l) => { const [method, path, ...flags] = l.split(' '); return { method, path, key: `${method} ${path}`, generated: flags.includes('generated'), permission: flags.find((f) => f.startsWith('permission='))?.slice(11) ?? null, segments: pattern(path) }; });
 }
 
 /** The reviewed list: `[code] why` opens a group, each line of it is one endpoint. */
@@ -549,7 +582,7 @@ export function compare({ endpoints, web, phone, groups, links = [] }) {
 
 /** The first two arguments are the method and the address. */
 const methodPath = (args, r) => [{ method: r.evaluate(args[0]), path: r.evaluate(args[1]) }];
-const viaFetch = (args, r) => { const m = args[1] ? r.valueAt(args[1], ['method']) : r.text('GET'); return [{ method: m, path: r.evaluate(args[0]) }]; };
+export const viaFetch = (args, r) => { const m = args[1] ? r.valueAt(args[1], ['method']) : r.text('GET'); return [{ method: m, path: r.evaluate(args[0]) }]; };
 const viaRequest = (args, r) => [{ method: r.valueAt(args[0], ['method']), path: r.valueAt(args[0], ['path']) }];
 
 const files = (folder) => ts.sys.readDirectory(join(REPO, folder), ['.ts', '.tsx'], ['**/node_modules', '**/*.d.ts'], undefined).filter((f) => !/\.test\.tsx?$|test-support|\.spec\.ts$/.test(f));
@@ -649,20 +682,30 @@ function selfTest() {
 }
 
 const LIST = join(REPO, 'build/endpoints-without-page.txt');
-const main = () => {
+const main = async () => {
   const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
   if (process.argv.includes('--self-test')) { selfTest(); return; }
   const from = arg('--endpoints');
   if (!from) { console.error('usage: node build/endpoint-pages.mjs --endpoints <file> | --self-test'); process.exit(2); }
   const endpoints = readEndpoints(readFileSync(from, 'utf8'));
   if (endpoints.length < 1500) throw new Error(`only ${endpoints.length} endpoints in ${from}: the list of the server is not complete`);
-  const web = readCalls(webApplication());
+  // The same reading of the source also answers what every page asks for: does each shipped role that opens it hold those rights? (role-pages.mjs, R-3267)
+  const forRoles = arg('--roles') ? await import('./role-pages.mjs') : null;
+  const roles = forRoles?.readRoles(readFileSync(arg('--roles'), 'utf8'));
+  const web = readCalls(webApplication(), forRoles ? forRoles.roleOptions(roles) : {});
   const phone = readCalls(phoneApplication());
   if (process.argv.includes('--calls')) for (const [name, r] of [['web', web], ['phone', phone]]) for (const c of r.calls) console.log(name, c.method, c.path, c.at);
   const result = compare({ endpoints, web: web.calls, phone: phone.calls, links: web.links, groups: readList(readFileSync(arg('--list') ?? LIST, 'utf8')) });
   console.log(`${endpoints.length} endpoints; ${result.byWeb.size} called by a page, ${result.byPhone.size} by the phone app, ${result.listed.size} on the reviewed list (${web.reached} of ${web.files} web files reached).`);
   for (const n of result.notes) console.log(`note: ${n}`);
   for (const f of result.failures) console.error(f);
+  if (forRoles) {
+    const answer = forRoles.checkRoles({ pages: web.pages, endpoints, roles });
+    console.log(`${web.pages.length} pages and tiles compared with ${roles.size} shipped roles; ${answer.findings.length} rights are missing somewhere, each reviewed or named here.`);
+    if (process.argv.includes('--findings')) for (const f of answer.findings) console.log(`${f.page} ${f.permission} ${f.roles.join(' ')}\t${f.asks ? 'asks for it itself; ' : ''}${f.at}`);
+    for (const f of answer.failures) console.error(f);
+    result.failures.push(...answer.failures);
+  }
   if (result.failures.length) { console.error(`\n${result.failures.length} finding(s). What to do: docs/runbooks/endpoint-pages.md`); process.exit(1); }
 };
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main().catch((e) => { console.error(e); process.exit(1); }); // not awaited: role-pages.mjs imports this file

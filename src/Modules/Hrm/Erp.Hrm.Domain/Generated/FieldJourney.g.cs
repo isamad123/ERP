@@ -54,6 +54,9 @@ public sealed partial class FieldJourney : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>withdrawn_by</summary>
     public global::System.Guid? WithdrawnBy { get; set; }
 
+    /// <summary>growth_asked_at: when a second person was asked because the unit or rule of a version one person made alone names more people than one person may assign (X1, R-3335); once per version</summary>
+    public global::System.DateTimeOffset? GrowthAskedAt { get; set; }
+
     /// <summary>valid_from</summary>
     public global::System.DateOnly ValidFrom { get; set; }
 

@@ -29,7 +29,7 @@
     "currencyCode",
     "reviewCycleId",
     "basisComponentId",
-    "exceptionReason"
+    "exceptionApprovedBy"
   ],
   "search": [
     "name"
@@ -145,16 +145,6 @@
       "filter": true,
       "labelKey": "fields.hrm.increment_cycles.basis_component_id",
       "references": "hrm.pay_components"
-    },
-    {
-      "column": "exception_reason",
-      "field": "exceptionReason",
-      "kind": "Text",
-      "required": false,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.hrm.increment_cycles.exception_reason"
     },
     {
       "column": "exception_approved_by",

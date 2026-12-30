@@ -264,8 +264,143 @@ internal static class LeaveTransfers
             }
         }
 
+        await MoveLatenessAsync(db, services, from, to, separation, now, actor, ct).ConfigureAwait(false);
         await ReleaseLiabilityAsync(db, services, from, to, separation, now, actor, ct).ConfigureAwait(false);
         return posted;
+    }
+
+    /// <summary>
+    /// Leave for lateness that a correction of a closed month gave back, or took again, after the last day (R-3818, R-3823): it follows the leave that moved. Each such entry of the old company goes into the
+    /// type the leave went to by a further pair, dated on the entry's day and posted once. What was usable only until a day keeps that day, as the first pairs do. It stays where nothing moves: the leave was
+    /// paid out or lapsed, the type waits for HR's mapping or for a year-end (then it goes along when that is done), or the leave year in the new company is closed. Answers the entries that stay.
+    /// </summary>
+    public static async Task<List<LeaveLedger>> MoveLatenessAsync(HrmDbContext db, IServiceProvider services, Employment from, Employment to, EmploymentEvent separation, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        var late = await LatenessAsync(db, from, separation, ct).ConfigureAwait(false);
+        if (late.Count == 0)
+        {
+            return [];
+        }
+
+        var lastDay = separation.EffectiveDate.AddDays(-1);
+        var items = await PlanAsync(db, services, from, to, separation, ct).ConfigureAwait(false);
+        var carried = to.Status != "separated" && (TransferApplier.CarryOver(separation)?.Leave ?? "carry") == "carry"; // somebody who has left the new company as well: HR decides
+        var policies = new LeavePolicyReader(PolicyResolver.For(db, services));
+        var years = new LeaveYearSetting(services.GetRequiredService<ISettings>());
+        var stay = new List<LeaveLedger>();
+        foreach (var type in late.GroupBy(l => l.Entry.LeaveTypeId).OrderBy(g => g.Key))
+        {
+            await LeaveLedgerStore.LockAsync(db, from.Id, type.Key, ct).ConfigureAwait(false);
+            var item = items.Find(i => i.LeaveTypeId == type.Key);
+            var target = !carried || item?.Status is NeedsMapping or WaitingYearEnd ? null : item is not null ? item.TargetTypeId : await SameTypeAsync(db, type.Key, to.CompanyId, ct).ConfigureAwait(false);
+            var oldRules = (await policies.AtAsync(from.Id, lastDay, ct).ConfigureAwait(false))?.For(await CodeAsync(db, type.Key, ct).ConfigureAwait(false));
+            var lastYear = (await years.YearAsync(from.CompanyId, oldRules, lastDay, ct).ConfigureAwait(false)).Year;
+            foreach (var (entry, taken) in type)
+            {
+                // Leave of a year before the last day's is carried by that year's end first, and goes along with the rest.
+                if (target is not { } into || entry.LeaveYear != lastYear)
+                {
+                    stay.Add(entry);
+                    continue;
+                }
+
+                var rules = (await policies.AtAsync(to.Id, entry.EntryDate, ct).ConfigureAwait(false))?.For(await CodeAsync(db, into, ct).ConfigureAwait(false));
+                var year = await years.YearAsync(to.CompanyId, rules, entry.EntryDate, ct).ConfigureAwait(false);
+                if (await LeaveYearEnds.ClosedAsync(db, to.CompanyId, into, year.Year, ct).ConfigureAwait(false))
+                {
+                    stay.Add(entry);
+                    continue;
+                }
+
+                await LeaveLedgerStore.LockAsync(db, to.Id, into, ct).ConfigureAwait(false);
+                var rest = entry.Quantity;
+                foreach (var (lot, quantity) in entry.Quantity > 0m ? await LotsOfAsync(db, from.Id, taken, lastDay, ct).ConfigureAwait(false) : [])
+                {
+                    var part = Math.Min(rest, quantity);
+                    if (part <= 0m || lot.ExpiresOn < entry.EntryDate)
+                    {
+                        continue; // ran out since: it comes back as leave that does not, as in one company (LeaveLots)
+                    }
+
+                    await PairAsync(entry, into, year.Year, part, lot.ExpiresOn, LatenessSourceIdOf(entry.Id, lot.LotId)).ConfigureAwait(false);
+                    rest -= part;
+                }
+
+                if (rest != 0m)
+                {
+                    await PairAsync(entry, into, year.Year, rest, null, LatenessSourceIdOf(entry.Id)).ConfigureAwait(false);
+                }
+            }
+        }
+
+        return stay;
+
+        // A reason of its own: these pairs stand after the last day, like the entry they move, so what the move itself reckons up to that day never sees them.
+        async Task PairAsync(LeaveLedger entry, Guid into, int year, decimal quantity, DateOnly? expires, Guid source)
+        {
+            var reason = Marker(separation) + ":lateness";
+            await InsertAsync(db, from.CompanyId, from.Id, entry.LeaveTypeId, entry.LeaveYear, entry.EntryDate, "transfer_out", -quantity, null, Source, source, reason, now, actor, ct).ConfigureAwait(false);
+            await InsertAsync(db, to.CompanyId, to.Id, into, year, entry.EntryDate, "transfer_in", quantity, expires, Source, source, reason, now, actor, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The entries for lateness after the last day that corrections made for deductions up to that day and that no pair has moved yet, each with the entry that first took the leave.</summary>
+    private static async Task<List<(LeaveLedger Entry, LeaveLedger Taken)>> LatenessAsync(HrmDbContext db, Employment from, EmploymentEvent separation, CancellationToken ct)
+    {
+        var first = separation.EffectiveDate;
+        var entries = await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.EmploymentId == from.Id && x.SourceType == LeavePenaltyUsage.Source && x.EntryDate >= first)
+            .OrderBy(x => x.EntryDate).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+        if (entries.Count == 0)
+        {
+            return [];
+        }
+
+        var late = new List<(LeaveLedger Entry, LeaveLedger Taken)>();
+        foreach (var root in await db.Set<AttendancePenalty>().AsNoTracking().Where(p => p.EmploymentId == from.Id && p.WorkDate < first && p.LeaveEntryId != null).Select(p => p.LeaveEntryId).ToListAsync(ct).ConfigureAwait(false))
+        {
+            if (await LeavePenaltyUsage.TakenAsync(db, root, ct).ConfigureAwait(false) is { } taken)
+            {
+                var own = taken.Select(t => t.Entry.Id).ToHashSet();
+                late.AddRange(entries.Where(e => e.Id != taken[0].Entry.Id && (own.Contains(e.Id) || (e.ReversesEntryId is { } r && own.Contains(r)))).Select(e => (e, taken[0].Entry)));
+            }
+        }
+
+        var moved = await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.EmploymentId == from.Id && x.SourceType == Source && x.EntryDate >= first)
+            .GroupBy(x => x.SourceId!.Value).Select(g => g.Key).ToListAsync(ct).ConfigureAwait(false);
+        var open = new List<(LeaveLedger Entry, LeaveLedger Taken)>();
+        foreach (var x in late)
+        {
+            var lots = x.Entry.Quantity > 0m ? await LotsOfAsync(db, from.Id, x.Taken, first.AddDays(-1), ct).ConfigureAwait(false) : [];
+            if (!moved.Contains(LatenessSourceIdOf(x.Entry.Id)) && !lots.Exists(l => moved.Contains(LatenessSourceIdOf(x.Entry.Id, l.Lot.LotId))))
+            {
+                open.Add(x);
+            }
+        }
+
+        return open;
+    }
+
+    /// <summary>What the entry took of leave usable only until a day: the lots still open on the last day with it and without it.</summary>
+    private static async Task<List<(OpenLot Lot, decimal Quantity)>> LotsOfAsync(HrmDbContext db, Guid employmentId, LeaveLedger taken, DateOnly lastDay, CancellationToken ct)
+    {
+        var moves = await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.EmploymentId == employmentId && x.LeaveTypeId == taken.LeaveTypeId && x.SourceType == Source).Select(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+        var lines = (await LeaveBalances.LinesAsync(db, employmentId, taken.LeaveTypeId, taken.LeaveYear, ct).ConfigureAwait(false))
+            .Where(l => l.Date <= lastDay && l.ReversesEntryId != taken.Id && !moves.Contains(l.Id)).ToList();
+        var with = LeaveLots.Project(lines, lastDay).Open.ToDictionary(l => l.LotId, l => l.Remaining);
+        return [.. LeaveLots.Project(lines.Where(l => l.Id != taken.Id), lastDay).Open.Select(l => (l, l.Remaining - with.GetValueOrDefault(l.LotId))).Where(l => l.Item2 > 0m)];
+    }
+
+    private static Guid LatenessSourceIdOf(Guid entryId, Guid? lotId = null) => new(SHA256.HashData(Encoding.UTF8.GetBytes(
+        string.Create(CultureInfo.InvariantCulture, $"hrm.leave_transfer|lateness|{entryId:D}{(lotId is { } l ? "|" + l.ToString("D") : string.Empty)}"))).AsSpan(0, 16));
+
+    private static Task<string> CodeAsync(HrmDbContext db, Guid typeId, CancellationToken ct) => db.Set<LeaveType>().AsNoTracking().Where(t => t.Id == typeId).Select(t => t.Code).FirstAsync(ct);
+
+    /// <summary>The active leave type of the company with the same code, counting and unit, or null.</summary>
+    private static async Task<Guid?> SameTypeAsync(HrmDbContext db, Guid typeId, Guid companyId, CancellationToken ct)
+    {
+        var type = await db.Set<LeaveType>().AsNoTracking().FirstAsync(t => t.Id == typeId, ct).ConfigureAwait(false);
+        return (await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == companyId && !t.IsDeleted && t.IsActive && t.Counting == type.Counting && t.Unit == type.Unit).ToListAsync(ct).ConfigureAwait(false))
+            .Find(t => string.Equals(t.Code, type.Code, StringComparison.OrdinalIgnoreCase))?.Id;
     }
 
     /// <summary>
@@ -293,9 +428,13 @@ internal static class LeaveTransfers
         var entries = await (from x in db.Set<LeaveLedger>().AsNoTracking()
                              join t in db.Set<LeaveType>().AsNoTracking() on x.LeaveTypeId equals t.Id
                              where x.EmploymentId == old.Id && x.EntryDate >= first && Counted.Contains(x.Kind) && x.SourceType != LeaveUsage.Source && x.SourceType != Source
+                                   && (x.SourceType != LeavePenaltyUsage.Source || db.Set<AttendancePenalty>().Any(p => p.LeaveEntryId == x.Id)) // taken again by a correction: below
                                    && x.ReversesEntryId == null && !db.Set<LeaveLedger>().Any(r => r.ReversesEntryId == x.Id)
                              select new LeaveAfterLastDay(t.Id, t.Code, x.EntryDate, x.Kind, x.Quantity, null)).ToListAsync(ct).ConfigureAwait(false);
-        return [.. days.Concat(entries).OrderBy(x => x.Date).ThenBy(x => x.Code, StringComparer.Ordinal).ThenBy(x => x.Kind, StringComparer.Ordinal)];
+        // Leave for lateness that a correction gave back or took again and that did not go along (R-3818): HR sees it here, whatever the reason.
+        var lateness = (await LatenessAsync(db, old, separation, ct).ConfigureAwait(false)).Select(x => x.Entry).ToList();
+        var codes = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == old.CompanyId).ToDictionaryAsync(t => t.Id, t => t.Code, ct).ConfigureAwait(false);
+        return [.. days.Concat(entries).Concat(lateness.Select(x => new LeaveAfterLastDay(x.LeaveTypeId, codes[x.LeaveTypeId], x.EntryDate, x.Kind, x.Quantity, null))).OrderBy(x => x.Date).ThenBy(x => x.Code, StringComparer.Ordinal).ThenBy(x => x.Kind, StringComparer.Ordinal)];
     }
 
     /// <summary>Tells HR once of the move that days after the last one stay in the old company (R-2553): the days, and no type and no reason of any leave.</summary>
@@ -470,6 +609,7 @@ internal sealed class LeaveTransferService(HrmDbContext db, IServiceProvider ser
             }
         }
 
+        await LeaveTransfers.MoveLatenessAsync(db, services, from, to, separation, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false);
         await LeaveTransfers.ReleaseLiabilityAsync(db, services, from, to, separation, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { posted });

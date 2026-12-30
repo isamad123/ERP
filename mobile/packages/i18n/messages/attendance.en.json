@@ -1,6 +1,7 @@
 {
   "_comment": "Texts of the attendance function of the app (slice S1.68a). Every key has its Urdu text in attendance.ur.json (build/i18n-gate.py).",
   "att.tab.today": "Punch",
+  "att.tab.shifts": "My shifts",
   "att.tab.month": "My month",
   "att.tab.exceptions": "Exceptions",
   "att.tab.correct": "Ask for a correction",
@@ -35,6 +36,7 @@
   "att.state.rejected": "Not accepted",
   "att.result.inside": "Inside your work site",
   "att.result.outside": "Outside your work site",
+  "att.result.field_duty": "At your field duty place",
   "att.result.accuracy_insufficient": "The position was not precise enough",
   "att.result.location_unavailable": "No position was available",
   "att.result.services_disabled": "Location was turned off",

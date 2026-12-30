@@ -17,6 +17,9 @@ public sealed record TenantMove(Guid Id, string FromCluster, string ToCluster, s
 /// <summary>What a move did: switched, or failed with the reason and nothing switched.</summary>
 public sealed record TenantMoveOutcome(Guid MoveId, bool Switched, string? FailureCode, int TablesCompared, IReadOnlyList<string> Differences);
 
+/// <summary>Another process is moving this customer at this moment: it can neither be moved again nor be ended (R-3720).</summary>
+public sealed class TenantMoveRunsException(string code) : InvalidOperationException($"A move of {code} is running in another process; it ends by itself, moved or as before. Only a move whose process is gone can be ended.");
+
 /// <summary>
 /// Moving a customer's database to another cluster or region (S1.74a-r1, FR-KRN-TEN-06, ruling R-1252). <see cref="AskAsync"/> records the request
 /// <c>tenant_move</c> for a second platform admin; once approved, <see cref="MoveAsync"/>: maintenance on; the customer's logins may no longer connect to the
@@ -30,9 +33,12 @@ public sealed record TenantMoveOutcome(Guid MoveId, bool Switched, string? Failu
 /// Review S1.74a2 M3 (R-1388): a move stopped in this process (cancelled) is cleaned up like a failed one; a copy restored on the target is dropped whenever the
 /// move does not switch; an error after the switch is reported from what the control plane holds, never guessed; an approved request runs within 7 days of its
 /// approval; and <see cref="AbortAsync"/> (<c>tenant move-abort</c>) recovers a move whose process was killed. <paramref name="beforeVerify"/> is for tests only.
+/// <paramref name="requests"/> is the login that owns the requests, where <paramref name="options"/> is the console's login for customers, which has no right to them (G19, R-3372); null: one login does both (the operator's command).
 /// </remarks>
-public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secrets, IClock clock, Func<string, CancellationToken, Task>? beforeVerify = null)
+public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secrets, IClock clock, Func<string, CancellationToken, Task>? beforeVerify = null, ControlPlaneOptions? requests = null)
 {
+    private ControlPlaneOptions Requests => requests ?? options;
+
     public const string Running = "running";
     public const string Switched = "switched";
     public const string Failed = "failed";
@@ -48,10 +54,16 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
 
         await using var cp = await OpenAsync(ct).ConfigureAwait(false);
         await using var tx = await cp.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var (tenantId, fromCluster) = await SourceAsync(cp, tx, code, ct).ConfigureAwait(false);
+        // G19: an advisory lock as the console's other requests take it, because the console asks with a login that may only read customers (G31, A34).
+        if (await Sql.ScalarAsync<Guid?>(cp, tx, "select id from cp.tenants where code = $1", ct, code).ConfigureAwait(false) is { } known)
+        {
+            await PlatformRequestStore.LockCustomerAsync(cp, tx, known, ct).ConfigureAwait(false);
+        }
+
+        var (tenantId, fromCluster) = await SourceAsync(cp, tx, code, ct, locked: false).ConfigureAwait(false);
         var target = await TargetAsync(cp, tx, toCluster, fromCluster, ct).ConfigureAwait(false);
-        if (await Sql.ScalarAsync<bool>(cp, tx, "select exists (select 1 from cp.platform_requests where tenant_id = $1 and kind = $2 and (status = 'approved' or (status = 'pending' and expires_at > $3)))",
-                ct, tenantId, PlatformRequestKinds.TenantMove, clock.UtcNow).ConfigureAwait(false))
+        if (await Sql.ScalarAsync<bool>(cp, tx, "select exists (select 1 from cp.platform_requests where tenant_id = $1 and kind = $2 and ((status = 'approved' and decided_at > $4) or (status = 'pending' and expires_at > $3)))",
+                ct, tenantId, PlatformRequestKinds.TenantMove, clock.UtcNow, clock.UtcNow - PlatformRequestRules.Lifetime).ConfigureAwait(false))
         {
             throw new InvalidOperationException($"A move of {code} is already asked for or approved.");
         }
@@ -66,6 +78,8 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
     public async Task<TenantMoveOutcome> MoveAsync(PlatformActor actor, string code, string toCluster, string backupFolder, byte[] backupKey, string? postgresBin, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        // Held until this move has ended: nobody else moves the customer, and nobody ends this move while it runs (R-3720).
+        await using var claim = await CustomerClaim.TryAsync(options, CustomerClaim.Move, code, ct).ConfigureAwait(false) ?? throw new TenantMoveRunsException(code);
         var now = clock.UtcNow;
         Guid moveId, requestId, databaseId, tenantId;
         ClusterInfo source, target;
@@ -76,9 +90,10 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
             Guid fromClusterId;
             (tenantId, fromClusterId) = await SourceAsync(cp, tx, code, ct).ConfigureAwait(false);
             target = await TargetAsync(cp, tx, toCluster, fromClusterId, ct).ConfigureAwait(false);
-            requestId = await Sql.ScalarAsync<Guid?>(cp, tx, """
+            await using var asked = await PlatformConsole.PlatformDb.OpenAsync(Requests, ct).ConfigureAwait(false);
+            requestId = await Sql.ScalarAsync<Guid?>(asked, null, """
                 select id from cp.platform_requests where tenant_id = $1 and kind = $2 and status = 'approved' and payload ->> 'to_cluster' = $3 and decided_at > $4
-                order by decided_at desc limit 1 for update
+                order by decided_at desc limit 1
                 """, ct, tenantId, PlatformRequestKinds.TenantMove, target.Name, now - PlatformRequestRules.Lifetime).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"No approved request moves {code} to {target.Name} (an approval is good for 7 days); ask with tenant move-request and have another platform admin approve it.");
             var sourceName = await Sql.ScalarAsync<string>(cp, tx, "select name from cp.db_clusters where id = $1", ct, fromClusterId).ConfigureAwait(false);
@@ -98,7 +113,7 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
                 insert into cp.tenant_moves (id, tenant_id, tenant_database_id, platform_request_id, from_cluster_id, to_cluster_id, from_region_code, to_region_code,
                     from_database, to_database, started_by, started_at, status, created_at, created_by, updated_at, updated_by)
                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'running', $12, $11, $12, $11)
-                """, ct, moveId, tenantId, databaseId, requestId, source.Id, target.Id, fromRegion, toRegion, fromDatabase, TenantLogins.DatabaseName(code), actor.Id, now).ConfigureAwait(false);
+                """, ct, moveId, tenantId, databaseId, requestId, source.Id, target.Id, fromRegion, toRegion, fromDatabase, NoCopy, actor.Id, now).ConfigureAwait(false);
             await Sql.ExecuteAsync(cp, tx, """
                 update cp.tenant_databases set status = 'maintenance', maintenance_reason = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1
                 """, ct, databaseId, "tenant move to " + target.Name, now, actor.Id).ConfigureAwait(false);
@@ -110,10 +125,10 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
         var appSecretRef = "tenant/" + code;
         var toDatabase = TenantLogins.DatabaseName(code);
         var file = Path.Combine(backupFolder, $"{code}-move-{now:yyyyMMddHHmmss}-{moveId.ToString("N")[..6]}.erpbak");
-        var restored = false;
         var switching = false;
         try
         {
+            await claim.CheckAsync(ct).ConfigureAwait(false);
             // Nothing written after the snapshot: the customer's logins (all but the backup login) lose connect on the source and their sessions end.
             await SourceConnectAsync(admin, source, fromDatabase, code, allow: false, ct).ConfigureAwait(false);
             Directory.CreateDirectory(backupFolder);
@@ -129,13 +144,15 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
                 }
             }
 
-            await RecordTargetNameAsync(moveId, toDatabase, ct).ConfigureAwait(false);
-            restored = true; // from here a failure drops the target copy (review L2), until the switch
-            var verification = await new TenantBackup(options, secrets, clock, postgresBin).RestoreForMoveAsync(actor, code, file, target, toDatabase, backupKey, ct, beforeVerify).ConfigureAwait(false);
+            // The copy says which move made it, and only then does the move name it: whatever drops a copy later asks for this word.
+            var verification = await new TenantBackup(options, secrets, clock, postgresBin).RestoreForMoveAsync(actor, code, file, target, toDatabase, backupKey, ct, async (connection, token) =>
+            {
+                await Sql.ExecuteAsync(connection, null, $"comment on database {Sql.Identifier(toDatabase)} is '{CopyWord(moveId)}'", token).ConfigureAwait(false);
+                await RecordTargetNameAsync(moveId, toDatabase, token).ConfigureAwait(false);
+            }, beforeVerify).ConfigureAwait(false);
             if (!verification.Verified)
             {
-                await DropTargetAsync(admin, target, toDatabase).ConfigureAwait(false);
-                return await FailAsync(actor, code, moveId, databaseId, requestId, source, fromDatabase, "verification", verification).ConfigureAwait(false);
+                return await FailAsync(actor, code, moveId, databaseId, requestId, source, target, fromDatabase, toDatabase, "verification", verification).ConfigureAwait(false);
             }
 
             await using (var connection = await admin.OpenAdminAsync(target, "postgres", ct).ConfigureAwait(false))
@@ -143,14 +160,15 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
                 await ClusterAdministrator.GrantDatabaseAsync(connection, toDatabase, code, ct).ConfigureAwait(false);
             }
 
+            await claim.CheckAsync(ct).ConfigureAwait(false);
             switching = true;
-            await SwitchAsync(actor, code, moveId, tenantId, databaseId, requestId, source, target, toDatabase, fromRegion, toRegion, verification, ct).ConfigureAwait(false);
+            await SwitchAsync(actor, code, moveId, tenantId, databaseId, requestId, source, target, fromDatabase, toDatabase, fromRegion, toRegion, verification, ct).ConfigureAwait(false);
             return new TenantMoveOutcome(moveId, true, null, verification.TablesCompared, []);
         }
         catch (Exception e)
         {
             // An error at the switch's commit may come after the server committed it: the control plane says what happened.
-            if (switching && await SwitchedAsync(databaseId, target.Id).ConfigureAwait(false))
+            if (switching && await SwitchedAsync(databaseId, target.Id, toDatabase).ConfigureAwait(false))
             {
                 await MarkSwitchedAsync(moveId, requestId, actor).ConfigureAwait(false);
                 if (e is OperationCanceledException)
@@ -161,13 +179,8 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
                 return new TenantMoveOutcome(moveId, true, null, 0, []);
             }
 
-            if (restored)
-            {
-                await DropTargetAsync(new ClusterAdministrator(secrets), target, toDatabase).ConfigureAwait(false);
-            }
-
-            var failure = e is OperationCanceledException ? "interrupted" : Migration.MigrationFailure.Describe(e).Item1;
-            var outcome = await FailAsync(actor, code, moveId, databaseId, requestId, source, fromDatabase, failure, null).ConfigureAwait(false);
+            var failure = e is OperationCanceledException ? "interrupted" : e is MoveEndedException ? EndedElsewhere : Migration.MigrationFailure.Describe(e).Item1;
+            var outcome = await FailAsync(actor, code, moveId, databaseId, requestId, source, target, fromDatabase, toDatabase, failure, null).ConfigureAwait(false);
             if (e is OperationCanceledException)
             {
                 throw;
@@ -177,13 +190,13 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
         }
     }
 
-    /// <summary>The result of <see cref="AbortAsync"/>: the move ended, whether its switch had in fact happened, and whether a target copy was dropped.</summary>
-    public sealed record AbortOutcome(Guid MoveId, bool WasSwitched, bool TargetDropped);
+    /// <summary>The result of <see cref="AbortAsync"/>: the move ended, whether its switch had in fact happened, whether a target copy was dropped, and where one is left because its server could not be reached.</summary>
+    public sealed record AbortOutcome(Guid MoveId, bool WasSwitched, bool TargetDropped, string? CopyLeft = null);
 
     /// <summary>
     /// <c>tenant move-abort</c> (review S1.74a2 M3, R-1388): ends a move left <c>running</c> by a process that was killed. When the control plane already points at the
     /// target, the move is recorded as switched (nothing else is touched). Otherwise the customer's logins get connect on the source again, maintenance is lifted,
-    /// a copy on the target that is not the source is dropped, and the move ends <c>failed</c> (<c>interrupted</c>); the approved request stays usable (within its 7 days).
+    /// the copy this move made on the target is dropped, and the move ends <c>failed</c> (<c>interrupted</c>); the approved request stays usable (within its 7 days).
     /// </summary>
     public async Task<AbortOutcome> AbortAsync(PlatformActor actor, string code, string reason, CancellationToken ct)
     {
@@ -193,6 +206,7 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
             throw new ArgumentException("A reason is required.", nameof(reason));
         }
 
+        await using var claim = await CustomerClaim.TryAsync(options, CustomerClaim.Move, code, ct).ConfigureAwait(false) ?? throw new TenantMoveRunsException(code);
         Guid moveId, databaseId, requestId, toClusterId, fromClusterId;
         string fromDatabase, toDatabase;
         await using (var cp = await OpenAsync(ct).ConfigureAwait(false))
@@ -206,7 +220,7 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
             (moveId, databaseId, requestId, toClusterId, fromClusterId, fromDatabase, toDatabase) = row;
         }
 
-        if (await SwitchedAsync(databaseId, toClusterId).ConfigureAwait(false))
+        if (await SwitchedAsync(databaseId, toClusterId, toDatabase).ConfigureAwait(false))
         {
             await MarkSwitchedAsync(moveId, requestId, actor).ConfigureAwait(false);
             return new AbortOutcome(moveId, true, false);
@@ -220,39 +234,28 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
         }
 
         var admin = new ClusterAdministrator(secrets);
-        var dropped = false;
-        if (!(target.Host == source.Host && target.Port == source.Port && toDatabase == fromDatabase))
-        {
-            await using var connection = await admin.OpenAdminAsync(target, "postgres", ct).ConfigureAwait(false);
-            dropped = await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_database where datname = $1)", ct, toDatabase).ConfigureAwait(false);
-        }
-
-        if (dropped)
-        {
-            await DropTargetAsync(admin, target, toDatabase).ConfigureAwait(false);
-        }
-
-        await SourceConnectAsync(admin, source, fromDatabase, code, allow: true, CancellationToken.None).ConfigureAwait(false);
-        var now = clock.UtcNow;
-        await using (var cp = await OpenAsync(CancellationToken.None).ConfigureAwait(false))
-        await using (var tx = await cp.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false))
-        {
-            await Sql.ExecuteAsync(cp, tx, """
-                update cp.tenant_databases set status = 'ready', maintenance_reason = null, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and status = 'maintenance'
-                """, CancellationToken.None, databaseId, now, actor.Id).ConfigureAwait(false);
-            await FinishAsync(cp, tx, moveId, Failed, "interrupted", null, now, actor.Id, CancellationToken.None).ConfigureAwait(false);
-            await PlatformAudit.WriteAsync(cp, tx, clock, actor, "tenant.move_aborted", null, new { code, move = moveId, reason = reason.Trim(), target_dropped = dropped }, CancellationToken.None).ConfigureAwait(false);
-            await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-
-        return new AbortOutcome(moveId, false, dropped);
+        var copy = await EndAsync(admin, code, moveId, databaseId, source, target, fromDatabase, toDatabase, "interrupted", null, actor,
+                (cp, tx, copy) => PlatformAudit.WriteAsync(cp, tx, clock, actor, "tenant.move_aborted", null, new { code, move = moveId, reason = reason.Trim(), copy }, CancellationToken.None)).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"{code} has no move running.");
+        return new AbortOutcome(moveId, false, copy == CopyDropped, copy == CopyLeft ? $"{target.Name}: {toDatabase}" : null);
     }
 
-    private async Task<bool> SwitchedAsync(Guid databaseId, Guid targetClusterId)
+    /// <summary>What a move that has made no copy yet names as its target.</summary>
+    private const string NoCopy = "";
+
+    /// <summary>The failure code of a move that found itself ended by somebody else: it changed nothing and dropped its own copy.</summary>
+    public const string EndedElsewhere = "ended";
+
+    private static string CopyWord(Guid moveId) => "erp tenant move " + moveId.ToString("D");
+
+    /// <summary>The move is no longer the one the control plane knows as running, or the customer's database is no longer the one it copied: nothing may be switched.</summary>
+    private sealed class MoveEndedException() : Exception("The move was ended elsewhere.");
+
+    private async Task<bool> SwitchedAsync(Guid databaseId, Guid targetClusterId, string toDatabase)
     {
         await using var cp = await OpenAsync(CancellationToken.None).ConfigureAwait(false);
-        return await Sql.ScalarAsync<bool>(cp, null, "select exists (select 1 from cp.tenant_databases where id = $1 and db_cluster_id = $2)", CancellationToken.None,
-            databaseId, targetClusterId).ConfigureAwait(false);
+        return await Sql.ScalarAsync<bool>(cp, null, "select exists (select 1 from cp.tenant_databases where id = $1 and db_cluster_id = $2 and database_name = $3)", CancellationToken.None,
+            databaseId, targetClusterId, toDatabase).ConfigureAwait(false);
     }
 
     /// <summary>The switch committed but its caller did not learn it: the move and the request say so now (idempotent).</summary>
@@ -264,10 +267,8 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
         await Sql.ExecuteAsync(cp, tx, """
             update cp.tenant_moves set status = $2, finished_at = coalesce(finished_at, $3), updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1 and status = 'running'
             """, CancellationToken.None, moveId, Switched, now, actor.Id).ConfigureAwait(false);
-        await Sql.ExecuteAsync(cp, tx, """
-            update cp.platform_requests set status = 'applied', applied_by = $2, applied_at = $3, updated_at = $3, updated_by = $2, row_version = row_version + 1 where id = $1 and status = 'approved'
-            """, CancellationToken.None, requestId, actor.Id, now).ConfigureAwait(false);
         await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+        await PlatformConsole.PlatformRequestStore.EndApprovedAsync(Requests, requestId, PlatformRequestStatuses.Applied, actor.Id, now, new { move = moveId, switched = true }, CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>The moves of a customer, newest first (console read and <c>tenant move</c> output).</summary>
@@ -316,19 +317,27 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
     private async Task RecordTargetNameAsync(Guid moveId, string toDatabase, CancellationToken ct)
     {
         await using var cp = await OpenAsync(ct).ConfigureAwait(false);
-        await Sql.ExecuteAsync(cp, null, "update cp.tenant_moves set to_database = $2 where id = $1", ct, moveId, toDatabase).ConfigureAwait(false);
+        if (await Sql.ExecuteAsync(cp, null, "update cp.tenant_moves set to_database = $2 where id = $1 and status = 'running'", ct, moveId, toDatabase).ConfigureAwait(false) != 1)
+        {
+            throw new MoveEndedException();
+        }
     }
 
-    private async Task SwitchAsync(PlatformActor actor, string code, Guid moveId, Guid tenantId, Guid databaseId, Guid requestId, ClusterInfo source, ClusterInfo target, string toDatabase,
+    private async Task SwitchAsync(PlatformActor actor, string code, Guid moveId, Guid tenantId, Guid databaseId, Guid requestId, ClusterInfo source, ClusterInfo target, string fromDatabase, string toDatabase,
         string fromRegion, string toRegion, RestoreVerification verification, CancellationToken ct)
     {
         var now = clock.UtcNow;
         await using var cp = await OpenAsync(ct).ConfigureAwait(false);
         await using var tx = await cp.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await Sql.ExecuteAsync(cp, tx, """
+        // Only while this move is the running one and the customer's database is the one it copied, closed since then (R-3720).
+        if (!await StillRunsAsync(cp, tx, moveId, ct).ConfigureAwait(false) || await Sql.ExecuteAsync(cp, tx, """
             update cp.tenant_databases set db_cluster_id = $2, database_name = $3, status = 'ready', maintenance_reason = null, updated_at = $4, updated_by = $5, row_version = row_version + 1
-            where id = $1
-            """, ct, databaseId, target.Id, toDatabase, now, actor.Id).ConfigureAwait(false);
+            where id = $1 and status = 'maintenance' and db_cluster_id = $6 and database_name = $7
+            """, ct, databaseId, target.Id, toDatabase, now, actor.Id, source.Id, fromDatabase).ConfigureAwait(false) != 1)
+        {
+            throw new MoveEndedException();
+        }
+
         if (!string.Equals(fromRegion, toRegion, StringComparison.Ordinal))
         {
             await Sql.ExecuteAsync(cp, tx, "update cp.tenants set region_code = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1",
@@ -336,38 +345,81 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
         }
 
         await FinishAsync(cp, tx, moveId, Switched, null, Summary(verification), now, actor.Id, ct).ConfigureAwait(false);
-        await Sql.ExecuteAsync(cp, tx, """
-            update cp.platform_requests set status = 'applied', applied_by = $2, applied_at = $3, result = $4, updated_at = $3, updated_by = $2, row_version = row_version + 1 where id = $1
-            """, ct, requestId, actor.Id, now, new Identity.JsonPayload(new JsonObject { ["move"] = moveId.ToString(), ["switched"] = true }.ToJsonString())).ConfigureAwait(false);
         await PlatformAudit.WriteAsync(cp, tx, clock, actor, "tenant.move_switch", tenantId,
             new { code, from = source.Name, to = target.Name, from_region = fromRegion, to_region = toRegion, tables = verification.TablesCompared, move = moveId, source_database_kept = true }, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
+        // After the switch: if this fails, the caller finds the customer on the target and says it once more (MarkSwitchedAsync).
+        await PlatformConsole.PlatformRequestStore.EndApprovedAsync(Requests, requestId, PlatformRequestStatuses.Applied, actor.Id, now, new { move = moveId, switched = true }, ct).ConfigureAwait(false);
     }
 
-    private async Task<TenantMoveOutcome> FailAsync(PlatformActor actor, string code, Guid moveId, Guid databaseId, Guid requestId, ClusterInfo source, string fromDatabase, string failure,
+    private async Task<TenantMoveOutcome> FailAsync(PlatformActor actor, string code, Guid moveId, Guid databaseId, Guid requestId, ClusterInfo source, ClusterInfo target, string fromDatabase, string toDatabase, string failure,
         RestoreVerification? verification)
     {
         // Never with the caller's token: whatever happened, the source must serve again.
         var ct = CancellationToken.None;
-        await SourceConnectAsync(new ClusterAdministrator(secrets), source, fromDatabase, code, allow: true, ct).ConfigureAwait(false);
+        var admin = new ClusterAdministrator(secrets);
+        if (await EndAsync(admin, code, moveId, databaseId, source, target, fromDatabase, toDatabase, failure, verification, actor,
+                (cp, tx, copy) => PlatformAudit.WriteAsync(cp, tx, clock, actor, "tenant.move_failed", null, new { code, move = moveId, failure, copy }, ct)).ConfigureAwait(false) is null)
+        {
+            // Somebody ended it: the source, its maintenance and the request are theirs. The copy is this move's own, and goes unless it is what the customer is served from.
+            if (!await SwitchedAsync(databaseId, target.Id, toDatabase).ConfigureAwait(false))
+            {
+                await DropCopyAsync(admin, target, toDatabase, moveId).ConfigureAwait(false);
+            }
+
+            return new TenantMoveOutcome(moveId, false, EndedElsewhere, 0, []);
+        }
+
+        var now = clock.UtcNow;
+        if (failure != "interrupted")
+        {
+            // An interrupted move keeps its approved request (it may run again within the 7 days); any other failure ends it.
+            await PlatformConsole.PlatformRequestStore.EndApprovedAsync(Requests, requestId, PlatformRequestStatuses.Failed, actor.Id, now, new { move = moveId, error = failure }, ct).ConfigureAwait(false);
+        }
+
+        return new TenantMoveOutcome(moveId, false, failure, verification?.TablesCompared ?? 0, verification?.Differences ?? []);
+    }
+
+    /// <summary>Whether the control plane still knows this move as running; holds its row until the transaction ends, so that a switch and an end never both happen.</summary>
+    private static async Task<bool> StillRunsAsync(NpgsqlConnection cp, NpgsqlTransaction tx, Guid moveId, CancellationToken ct) =>
+        await Sql.ScalarAsync<Guid?>(cp, tx, "select id from cp.tenant_moves where id = $1 and status = 'running' for update", ct, moveId).ConfigureAwait(false) is not null;
+
+    private const string CopyNone = "none", CopyDropped = "dropped", CopyLeft = "left";
+
+    /// <summary>
+    /// Ends a running move that switched nothing: its copy goes, the source serves again and the row says why. Everything happens while the move's row is held, so a switch that is on its way comes first or not at all.
+    /// Answers what became of the copy (a target server that is gone must not keep the customer closed: the copy is then left and named), or null, and nothing touched, when the move is not running any more.
+    /// </summary>
+    private async Task<string?> EndAsync(ClusterAdministrator admin, string code, Guid moveId, Guid databaseId, ClusterInfo source, ClusterInfo target, string fromDatabase, string toDatabase, string failure,
+        RestoreVerification? verification, PlatformActor actor, Func<NpgsqlConnection, NpgsqlTransaction, string, Task> audit)
+    {
+        var ct = CancellationToken.None;
         var now = clock.UtcNow;
         await using var cp = await OpenAsync(ct).ConfigureAwait(false);
         await using var tx = await cp.BeginTransactionAsync(ct).ConfigureAwait(false);
+        if (!await StillRunsAsync(cp, tx, moveId, ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        string copy;
+        try
+        {
+            copy = await DropCopyAsync(admin, target, toDatabase, moveId).ConfigureAwait(false) ? CopyDropped : CopyNone;
+        }
+        catch (Exception e) when (e is NpgsqlException or TimeoutException or InvalidOperationException)
+        {
+            copy = CopyLeft;
+        }
+
+        await SourceConnectAsync(admin, source, fromDatabase, code, allow: true, ct).ConfigureAwait(false);
         await Sql.ExecuteAsync(cp, tx, """
             update cp.tenant_databases set status = 'ready', maintenance_reason = null, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and status = 'maintenance'
             """, ct, databaseId, now, actor.Id).ConfigureAwait(false);
         await FinishAsync(cp, tx, moveId, Failed, failure.Length > 40 ? failure[..40] : failure, verification is null ? null : Summary(verification), now, actor.Id, ct).ConfigureAwait(false);
-        if (failure != "interrupted")
-        {
-            // An interrupted move keeps its approved request (it may run again within the 7 days); any other failure ends it.
-            await Sql.ExecuteAsync(cp, tx, """
-                update cp.platform_requests set status = 'failed', applied_by = $2, applied_at = $3, result = $4, updated_at = $3, updated_by = $2, row_version = row_version + 1 where id = $1
-                """, ct, requestId, actor.Id, now, new Identity.JsonPayload(new JsonObject { ["move"] = moveId.ToString(), ["error"] = failure }.ToJsonString())).ConfigureAwait(false);
-        }
-
-        await PlatformAudit.WriteAsync(cp, tx, clock, actor, "tenant.move_failed", null, new { code, move = moveId, failure }, ct).ConfigureAwait(false);
+        await audit(cp, tx, copy).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
-        return new TenantMoveOutcome(moveId, false, failure, verification?.TablesCompared ?? 0, verification?.Differences ?? []);
+        return copy;
     }
 
     private static async Task FinishAsync(NpgsqlConnection cp, NpgsqlTransaction tx, Guid moveId, string status, string? failure, JsonObject? verification, DateTimeOffset now, Guid actor, CancellationToken ct) =>
@@ -403,17 +455,31 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
         }
     }
 
-    private static async Task DropTargetAsync(ClusterAdministrator admin, ClusterInfo target, string database)
+    /// <summary>
+    /// Drops the copy this move made: the database of that name that carries the move's own word (<see cref="CopyWord"/>).
+    /// </summary>
+    private static async Task<bool> DropCopyAsync(ClusterAdministrator admin, ClusterInfo target, string database, Guid moveId)
     {
+        if (database == NoCopy)
+        {
+            return false;
+        }
+
         await using var connection = await admin.OpenAdminAsync(target, "postgres", CancellationToken.None).ConfigureAwait(false);
+        if (!await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_database where datname = $1 and shobj_description(oid, 'pg_database') = $2)", CancellationToken.None, database, CopyWord(moveId)).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         await Sql.ExecuteAsync(connection, null, $"drop database if exists {Sql.Identifier(database)} with (force)", CancellationToken.None).ConfigureAwait(false);
+        return true;
     }
 
-    private static async Task<(Guid TenantId, Guid ClusterId)> SourceAsync(NpgsqlConnection cp, NpgsqlTransaction tx, string code, CancellationToken ct)
+    private static async Task<(Guid TenantId, Guid ClusterId)> SourceAsync(NpgsqlConnection cp, NpgsqlTransaction tx, string code, CancellationToken ct, bool locked = true)
     {
-        await using var command = Sql.Command(cp, tx, """
+        await using var command = Sql.Command(cp, tx, $"""
             select t.id, d.db_cluster_id from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
-            where t.code = $1 and t.status in ('active', 'suspended') for update of t
+            where t.code = $1 and t.status in ('active', 'suspended') {(locked ? "for update of t" : string.Empty)}
             """, [code]);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         return await reader.ReadAsync(ct).ConfigureAwait(false)

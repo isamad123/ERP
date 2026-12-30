@@ -8,12 +8,14 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Itg;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Infrastructure.Audit;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -30,6 +32,7 @@ public sealed record PortableExportOptions(long PartBytes = 64 * 1024 * 1024, in
 /// The job <see cref="PortableExportCodes.Job"/> (S1.74b2, FR-ADM-DAT-09, R-1518): reads the customer's business tables in one repeatable-read transaction, writes CSV (configuration as
 /// JSON) into zip parts, opens the field-encrypted columns with the customer's key, records every left-out table and column with its reason, and writes a manifest of row counts
 /// and SHA-256 per file (in the last part). It runs as the requester and reads no sensitive value they may not read themselves (R-1604), records what it showed in the access log, and marks every part with who it was made for (R-1605).
+/// The attached files follow the rows (slice G19, R-3370, <see cref="PortableExportAttachments"/>).
 /// Values are written as stored text, without the spreadsheet formula protection of the export centre: these files are for migration, not Excel.
 /// </summary>
 public sealed class PortableExportJob : IJobHandler
@@ -384,9 +387,22 @@ public sealed class PortableExportJob : IJobHandler
             }
         }
 
+        // The files are listed in the snapshot of the rows; their contents are read after it, so that hours of copying hold no transaction open.
+        var attached = await PortableExportAttachments.ReadAsync(c, tx, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        var attachments = new PortableExportAttachments([.. sp.GetServices<IAttachmentOwner>()], sp.GetRequiredService<IFileStore>(), sp.GetRequiredService<FileEncryption>());
+        var indexNo = 0;
+        await attachments.WriteAsync(attached, (name, bytes) => zip.AddAsync(name, bytes, CompressionLevel.Fastest), async rows =>
+        {
+            var name = $"files/index.{++indexNo:D4}.csv";
+            var bytes = Csv([.. PortableExportAttachments.IndexColumns], rows);
+            var part = await zip.AddAsync(name, bytes).ConfigureAwait(false);
+            listed.Add(new JsonObject { ["name"] = name, ["table"] = "doc.files", ["rows"] = rows.Count, ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(bytes)), ["part"] = part });
+        }, c, ct).ConfigureAwait(false);
+
         var manifest = new JsonObject
         {
-            ["format"] = "erp.portable-export/1",
+            ["format"] = "erp.portable-export/2",
             ["tenant"] = code,
             ["takenAt"] = takenAt,
             ["requestedBy"] = requester.ToString("D"),
@@ -395,18 +411,23 @@ public sealed class PortableExportJob : IJobHandler
             ["omittedTables"] = omittedTables,
             ["omittedColumns"] = omittedColumns,
             ["omittedSchemas"] = new JsonArray(new JsonObject { ["schema"] = "aud", ["reason"] = "audit" }, new JsonObject { ["schema"] = "job", ["reason"] = "machinery" }, new JsonObject { ["schema"] = "meta", ["reason"] = "machinery" }),
-            ["note"] = "Values are raw text for migration (not spreadsheet-safe). Attached files and the audit chain are not included. A table or column marked not_readable_by_requester needs a requester who holds its read or reveal permission for all companies.",
+            ["attachments"] = new JsonObject { ["files"] = attachments.Written.Files, ["bytes"] = attachments.Written.Bytes, ["omitted"] = attachments.Omitted, ["lost"] = attachments.Lost },
+            ["note"] = "Values are raw text for migration (not spreadsheet-safe). The attached files are under files/ and named with their record and checksum in files/index; the change log is not included. A table, column or kind of file marked not_readable_by_requester needs a requester who holds its read or reveal permission for all companies.",
         }.ToJsonString();
         var manifestBytes = Utf8.GetBytes(manifest);
         await zip.AddAsync("manifest.json", manifestBytes).ConfigureAwait(false);
         await zip.CloseAsync().ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
 
         // The access log is written before anyone can download (the export is not marked done until this returns).
         var accessLog = sp.GetRequiredService<ISensitiveAccessLog>();
         foreach (var (table, names, rows) in shown)
         {
             await accessLog.RecordAsync(table, null, names, "export", rows, ct).ConfigureAwait(false);
+        }
+
+        foreach (var (ownerType, count) in attachments.Sensitive)
+        {
+            await accessLog.RecordAsync("doc.files", null, ["content"], "export", count, null, ownerType, ct).ConfigureAwait(false);
         }
 
         await using var audit = await IdentityDb.OpenAsync(tenant.DataSource, ct).ConfigureAwait(false);
@@ -416,6 +437,8 @@ public sealed class PortableExportJob : IJobHandler
             {
                 ["export_id"] = id.ToString(),
                 ["tables"] = new JsonArray([.. shown.Select(s => (JsonNode?)new JsonObject { ["table"] = s.Table, ["fields"] = new JsonArray([.. s.Fields.Select(f => (JsonNode?)JsonValue.Create(f))]), ["rows"] = s.Rows })]),
+                ["attached_files"] = attachments.Written.Files,
+                ["sensitive_files"] = attachments.Sensitive.Values.Sum(),
             }, requester), ct).ConfigureAwait(false);
         await auditTx.CommitAsync(ct).ConfigureAwait(false);
         return (manifest, Convert.ToHexStringLower(SHA256.HashData(manifestBytes)));
@@ -503,7 +526,7 @@ public sealed class PortableExportJob : IJobHandler
         private int _number;
 
         /// <summary>Adds one file and answers the part number it went into.</summary>
-        public async Task<int> AddAsync(string name, byte[] content)
+        public async Task<int> AddAsync(string name, byte[] content, CompressionLevel level = CompressionLevel.Optimal)
         {
             if (_zip is null)
             {
@@ -512,7 +535,7 @@ public sealed class PortableExportJob : IJobHandler
                 await mark.WriteAsync(Utf8.GetBytes(watermark)).ConfigureAwait(false);
             }
 
-            var entry = _zip.CreateEntry(name, CompressionLevel.Optimal);
+            var entry = _zip.CreateEntry(name, level);
             await using (var s = entry.Open())
             {
                 await s.WriteAsync(content).ConfigureAwait(false);

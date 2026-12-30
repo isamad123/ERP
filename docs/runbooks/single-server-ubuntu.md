@@ -1,4 +1,4 @@
-# Runbook: production and test on one Ubuntu 24.04 server (CR-229, R-3208 to R-3219, R-3320 to R-3327)
+# Runbook: production and test on one Ubuntu 24.04 server (CR-229, R-3208 to R-3219, R-3320 to R-3328; CR-240, R-3390 to R-3397, R-3740 to R-3749)
 
 For the person, or the assistant session on the owner's computer, that sets up one rented server with **two separate installations**: `prod` for real customers and `test` for trying things out. Every step is a command
 to run over SSH. Steps 3 to 11 are the scripts of the release package (`deploy/server/`), and `build/release/test/two-instances-test.sh` runs the same scripts from the first step to the rebuild after a loss.
@@ -11,7 +11,7 @@ Prices are rough classes of December 2026, without tax; look at the provider's o
 | **The server** | One rented virtual server: 6 processors, 12 GB of memory, 200 GB of disk, Ubuntu 24.04, x86-64. You get an address of numbers (IP) and a first password | 7 to 15 € |
 | **Names in the DNS** | A domain of your own (you probably have one) and the login of the place where its entries are kept. Before step 7, four entries of the type A point to the server: for example `app`, `console`, `test`, `test-console` | 1 to 2 €, the domain |
 | **A mail account for sending** | A "relay" (SMTP) of a mail provider with your domain set up in it (they tell you which DNS entries: SPF, DKIM); two logins, one for production and one for test. A server that sends mail by itself lands in the spam folder | 0 to 20 € for 10,000 e-mails |
-| **Backup storage elsewhere** | Storage at **another provider** than the server's, S3-compatible or SFTP, in two separate places (production, test). To begin with 100 GB; plan the size of all databases and files times three. If the provider offers "object lock" or "versions", switch it on | 1 to 10 € up to 1 TB |
+| **Backup storage elsewhere** | Storage at **another provider** than the server's, S3-compatible or SFTP, in three separate places (production, production's continuous copy, test). To begin with 100 GB; "What the copies cost" in step 8a says how to plan. If the provider offers "object lock" or "versions", switch it on | 1 to 10 € up to 1 TB; look whether the provider asks money for each request or for downloads |
 | **A vault for keys** | A password manager that also keeps files, with a second person who can open it when you cannot. Not on the server, not at the backup's provider. **Without what lies in it, no backup can ever be opened** | 0 to 10 € |
 | **An hour for each of these** | You order, you pay, you accept the terms (Let's Encrypt's, too), you keep the keys; the session does the rest | |
 
@@ -171,8 +171,8 @@ Then the same for the second administrator, who opens their own link (go-live li
 loads the right settings and leaves the secret store in the right hands. A file it makes (`--out`) comes where you ask for it, over no other file.
 
 ## 8. Backups to another place
-**1. Where they go.** In `/etc/erp/prod/backup.env` and `/etc/erp/test/backup.env` fill in `RESTIC_REPOSITORY`, a different one for each (`s3:https://<provider>/<bucket>/prod` or `sftp:<user>@<host>:/prod`), and the storage's login. The
-password is there already. For SFTP the server's root needs a key of its own: `sudo ssh-keygen -t ed25519 -N '' -f /root/.ssh/id_ed25519`, give the `.pub` half to the provider, then `sudo ssh <user>@<host>` once and compare the fingerprint it
+**1. Where they go.** In `/etc/erp/prod/backup.env` and `/etc/erp/test/backup.env` fill in `RESTIC_REPOSITORY`, a different one for each (`s3:https://<provider>/<bucket>/prod` or `sftp:<user>@<host>:/prod`), and the storage's login. **Each installation has
+a storage login of its own** that reaches its own places and no other (the scripts refuse the same one twice). An installation set up with a release older than this step 8a gets a new login, new places and a new password once, after its update. The password is there already. For SFTP the server's root needs a key of its own: `sudo ssh-keygen -t ed25519 -N '' -f /root/.ssh/id_ed25519`, give the `.pub` half to the provider, then `sudo ssh <user>@<host>` once and compare the fingerprint it
 shows with the one on the provider's page before you say `yes` (a wrong one means that somebody stands in between).
 
 **2. The first backup of each:** `sudo deploy/server/backup.sh --instance prod --init yes`, then `test`.
@@ -197,10 +197,85 @@ rm ~/erp-settings-<date>.tar.gz
 - **Not in it:** the keys that open the secret store. They are in the vault, never beside the backup. Without the vault the backup is worthless, by design.
 - **The trial restore** fetches the backup, restores every database into a temporary server, compares the number of rows of every table with the numbers noted at the backup, and opens the secret store. It touches nothing in service, and does not begin when it would
   leave less than a tenth of the disk free. Do it **every month** (without `--vault-copy` when no setting changed); the daily check reminds after 40 days.
-- **At most a day of work can be lost.** For payroll days run it once more by hand, or take a second time of day. A continuous copy (minutes instead of a day) is not set up here; the go-live list, G6, asks for it, so the owner decides
-  for the first real customer.
-- Somebody who takes over the server can also delete the backups it may write. Use a storage login that may not delete, or the provider's object lock (then clean up from another computer).
+- **With this alone, at most a day of work can be lost.** That is accepted while you try things out. **Before the first real customer works on `prod`, step 8a is switched on, too** (the owner's decision, R-3369; go-live list, G6).
+- Somebody who takes over the server can also delete the backups it may write. Use the provider's object lock or versions (step 8a says more).
 - People who were erased in the product still stand in the backups until these end, at most 12 months. Tell the customers so.
+
+## 8a. The continuous copy: minutes instead of a day
+The daily backup stays. Beside it, `prod` sends its work of the last five minutes to the other provider, day and night: the database's log, the files and the secret store, encrypted before they leave the server. **When the server is lost, about 5 minutes of work
+are lost, at most about 10.** Every moment of the last 14 days can be brought back.
+
+**Switch it on** (needs no restart and nobody has to stop working):
+1. In `/etc/erp/prod/backup.env` fill in `RESTIC_REPOSITORY_CONTINUOUS`: **another place** than the daily backup's, for example `s3:https://<provider>/<bucket>/prod-continuous`. Login and password are the ones that stand there already.
+2. ```bash
+   sudo deploy/server/continuous.sh --instance prod --start yes --base-at 23:15 --mail prod
+   sudo deploy/server/restore.sh --instance prod --trial yes --at latest          # prove it
+   ```
+   The first copy reads all databases and files once and takes as long as they need to travel (100 GB at 100 Mbit/s: more than two hours). The window may be closed meanwhile: the timers go on with it, and for the first six hours no alarm comes. `--base-at` is the time (UTC) of the daily base copy: a quiet hour, not that of the daily backup.
+3. The settings file changed, so: the vault again (step 8, points 3 and 4).
+
+**What happens by itself**
+- **Every 5 minutes** a copy. **Every day** a new base copy, from which a restore starts. Whatever is older than 16 days is given up at the other place and cleaned away once a week, so people who were erased in the product are gone from here after about 23 days at the latest.
+- **An e-mail within the hour when it stops:** every 15 minutes somebody looks whether the last complete copy is younger than 30 minutes. The e-mail holds the last messages; a second one comes after a day, and one when it works again.
+- **The other provider does not answer:** people go on working. The log waits on the server, up to 10 GB and never into the last tenth of the disk; beyond that it is thrown away, so that the database never stops because of its backup. When the provider
+  answers again, the copy goes on by itself: what waited is carried off, and if something was thrown away, a new base copy is made. The moments between the first piece thrown away and that base copy cannot be brought back; a restore that is asked for one refuses and names the last moment it can bring back. Until then the loss would be larger; the e-mail
+  says since when, and why log was thrown away.
+- **The daily check** shows until when the copy reaches, and reminds of the trial after 40 days. Do both trials every month: this one and the one of step 8. They are two different ways, so one mistake does not spoil both.
+
+**When the e-mail came:** `sudo journalctl -u erp-copy-prod -u erp-base-prod --since -2h` says why. 
+| It says | What to do |
+| --- | --- |
+| the other place does not answer; the login ended; the storage is full | Repair that at the provider, then `sudo systemctl start erp-copy-prod` |
+| more than 10000 MB waited to be copied | Nothing, when the provider answers again. Did one day write that much without an outage (a large import)? Also nothing: a new base copy follows by itself |
+| less than a tenth of the disk was free | Make room (step 12); no base copy begins before |
+| the repository is already locked | A run that was cut short left its lock; the next run takes it away by itself, at the latest half an hour later |
+| the place is damaged | Name a new, empty one in `backup.env` and run the command of point 2 again: the list of base copies begins anew there. The old place still opens with the old line until you delete it. Then the vault again (step 8, points 3 and 4) |
+
+If nothing of that helps: switch it off and on, `continuous.sh --instance prod --stop yes`, then the command of point 2. `--stop yes` also ends it for good; the daily check then goes on saying that the production has no continuous copy.
+
+**What it needs on this machine** (measured 2026-12-29 on 4 processors, a storage on the same machine, so without the way through the internet):
+
+| | Duration | Memory | Processor |
+| --- | --- | --- | --- |
+| A copy with nothing new, 50,000 files | 2 s | 50 MB | 1 s |
+| A copy after a hard hour: 1.5 GB of log and 50,000 new files (1 GB) | 13 to 17 s | 110 MB | 23 s |
+| A base copy of 1.2 GB of databases (2.1 GB: 23 s) | 19 s | 80 MB | 26 s |
+| A trial of 2.1 GB of databases and 1 GB of files | 45 s | not measured | not measured |
+
+It has the lowest share of processor and disk, and at most 1.5 GB of memory. Worked out from that, not measured on such a machine: on 6 processors and 12 GB an ordinary day should not feel it, and a base copy of 50 GB takes about 10 to 15 minutes, or as long as the way through the internet needs. The log that waits here
+for two days needs some hundred MB to a few GB of the disk.
+
+**What the copies cost.** You pay for the place they take. Plan, for `prod`:
+
+| | Takes about |
+| --- | --- |
+| Continuous copy | once the databases, compressed (half their size), and once the files; for each of 16 days what changed: 0.1 to 2 GB of log, and between a tenth and all of the compressed databases (in the test, changing one row in a thousand all over a table meant storing all of it again) |
+| Daily backup | the databases compressed, up to 34 times, and once the files |
+
+For 5 GB of databases and 10 GB of files that is 100 GB at most, about 1 €; for 50 GB and 100 GB it can become 1 to 2 TB, 5 to 25 € a month. Look at the real figure after a month: `sudo bash -c 'set -a; . /etc/erp/prod/backup.env; RESTIC_REPOSITORY=$RESTIC_REPOSITORY_CONTINUOUS restic stats --mode raw-data'`.
+The copies make some 5,000 requests a day at the storage; most providers ask nothing or a few cents for that. A download (trial, restore) can cost money, too.
+
+**Against somebody who took over the server:** as in step 8, the login can also delete. With "versions" and "object lock" at the provider for 14 days or more, what was deleted can be brought back. A login that may not delete at all does not suit here: each copy
+removes its own small lock, and old copies must go.
+
+## 8b. One customer goes back to the minute before a mistake
+Somebody deleted the wrong thing at 10:14 and it cannot be repaired in the program. **Everything this customer entered after that minute is lost or must be entered again**, so read "When a customer must go back to a backup" in `tenant-backup-restore.md` first (bank
+files, numbered documents) and ask the owner. Times are UTC: 10:14 in Pakistan is 05:14.
+```bash
+sudo psql -h /run/erp-prod-db -U postgres -d erp_control_plane -c "select t.code, d.database_name from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id"     # which database
+sudo deploy/server/restore.sh --instance prod --trial yes --at "2026-12-29 05:13" --bring-back <database>
+```
+**When it refuses because work before that moment is missing**, it names the moment the copy does reach: run it again with exactly that moment, fraction of the second included, and tell the customer what is lacking. `--at latest` takes the last moment there is; its lines say which one that was.
+A line "… is left out" names a database whose deletion was cut short; nobody can open it, and nothing is lost.
+
+Nobody notices that yet: the copy stands beside the one in service, and the last lines say its name (`erp_r_…`). It needs free disk for all databases once and this one a second time. Then, in an agreed quiet moment, stop both hosts and change over (all customers of
+`prod` are offline for a minute):
+```bash
+sudo systemctl stop erp-api-prod erp-worker-prod
+sudo bash -c '. /etc/erp/prod/erp.env; export ERP_PG_ADMIN_PASSWORD; deploy/put-in-service.sh --code <code> --restored <erp_r_…> --pg-host 127.0.0.1 --pg-port 5432'
+sudo systemctl start erp-api-prod erp-worker-prod
+```
+Files stay as they are: a file handed in later lies there without a record, harmless; one deleted meanwhile must be fetched from the backup.
 
 ## 9. The daily check
 `sudo deploy/server/check.sh` lists disk, memory, services, ClamAV, backups, trial restores, the vault's copy, addresses, certificates and the separation of the two, and ends with the number of things to look at.
@@ -246,7 +321,9 @@ More room for `prod`: a larger disk at the provider, or `test` leaves the machin
 ## 13. Switch test off and on
 ```bash
 sudo systemctl disable --now erp-api-test erp-worker-test postgresql@16-test && sudo systemctl disable --now erp-backup-test.timer
+sudo systemctl disable --now erp-copy-test.timer erp-base-test.timer      # only when step 8a was done for test, too
 sudo systemctl enable --now postgresql@16-test erp-api-test erp-worker-test  && sudo systemctl enable --now erp-backup-test.timer
+sudo systemctl enable --now erp-copy-test.timer erp-base-test.timer       # as above
 ```
 Off, it needs no memory and no processor, only its 40 GB. Do that on payroll days or when production needs the room. The check then says "switched off on purpose". (A switched-off `prod` is a thing to look at.)
 
@@ -258,12 +335,14 @@ sudo /opt/erp/prod/erp-<version>/deploy/server/remove.sh --instance test --yes-d
 It refuses `prod`, and it refuses while the last backup is older than a day. Later a new `test` starts with step 4.
 
 ## 14. The machine is gone
-Order a new one and point the names to it. Steps 1 to 3 as above (with the release that was in use: the backup names it), then, for each installation:
+**The old machine must never write again:** switch it off at the provider for good, and change the storage's login. If it came back, both would write into one place under one name, and nobody could tell the copies apart. Order a new one and point the names to it. Steps 1 to 3 as above (with the release that was in use: the backup names it), then, for each installation:
 1. Bring the settings from the vault with `scp` and put them back: `sudo install -d -m 700 /etc/erp/<name> && sudo tar -C /etc/erp -xzf erp-settings-<date>.tar.gz <name>`. For an SFTP storage, root's new key goes to its provider first (step 8).
 2. `instance.sh` as in step 4, with the same ports. It keeps the settings that came back.
-3. `sudo deploy/server/restore.sh --instance <name> --rebuild yes`, then `install.sh` as in step 6, then steps 7 to 9. People sign in with their passwords and authenticators of before.
+3. `sudo deploy/server/restore.sh --instance <name> --rebuild yes --at latest` when step 8a was switched on (without `--at latest`: the last daily backup), then `install.sh` as in step 6, then steps 7 to 9, and step 8a again. If it says that a store carries the mark of another installation: it is the mark of the lost machine; take it over (`customer-leaves.md`, "After a restore"). People sign in with their passwords and authenticators of before.
 
-The test does exactly this with `test`. How long it takes depends on the databases: about 25 MB a second (`sizing-guide.md`) plus the download.
+The test does exactly this with `test`, both ways. How long it takes depends on the databases: about 25 MB a second (`sizing-guide.md`) plus the download.
+
+**An image or snapshot of the provider instead of the backup:** the copy is taken for the original. While the original still runs, or may start again, the copy gets its own bucket and folders in `erp.env` (`file-store.md`) and other addresses **before its first start**.
 
 ## A new customer with their own domain
 Every customer has one **first address**: it stands in the links of all e-mails, and the phone finds it by the company code. More can be added. All of them open the same company.
@@ -285,7 +364,11 @@ sudo deploy/server/migrator.sh prod tenant domain verify --tenant <code> --host 
 `verify` asks `http://hr.customer.example/.well-known/erp-domain/<token>` and must say `verified, served from now on`; the proxy answers this address over plain http, also before there is a certificate. `tenant domain list` shows what a customer
 has, `tenant domain remove` ends a domain; its certificate goes at the next run. A removed name is never served again.
 
-**An added domain cannot become the first address today.** E-mails go on naming the old one, and so does the company code. So ask for the customer's final name before creating the customer. The old address stays in service in any case.
+**C. Another address becomes the first one:** links in e-mails and the company code of the phone name it from then on. It must be served already (B). The old one stays in service, so links sent before and phones set up before go on working; it can be removed later
+like any other.
+```bash
+sudo deploy/server/migrator.sh prod tenant domain make-first --tenant <code> --host hr.customer.example --as <your e-mail> --otp <code>
+```
 
 ## Sizes
 **Measured** (2026-12-28, both installations on one machine with 4 processors, one small customer each, nobody working):
@@ -316,5 +399,5 @@ ClamAV with all signatures: 1,010 MB. Two documents printed at the same moment: 
   `instance.sh` never overwrites either.
 
 ## What this does not give
-A second machine that takes over; a continuous copy of the databases; protection against somebody who is root on the server (root sees both installations, and both share the machine's kernel: when they must be separate from each other's
+A second machine that takes over (with the copies a new one must be set up first: some hours); protection against somebody who is root on the server (root sees both installations, and both share the machine's kernel: when they must be separate from each other's
 administrators too, they need two machines); an e-mail when the whole machine is down (use an outside watcher on `https://app.example.com/health`; it asks nothing about people).

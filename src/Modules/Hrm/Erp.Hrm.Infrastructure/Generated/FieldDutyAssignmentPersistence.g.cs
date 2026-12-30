@@ -31,6 +31,7 @@ internal sealed class FieldDutyAssignmentConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamptz");
         builder.Property(e => e.CancelledBy).HasColumnName("cancelled_by").HasColumnType("uuid");
         builder.Property(e => e.CancelReason).HasColumnName("cancel_reason").HasColumnType("text");
+        builder.Property(e => e.DutyRequestId).HasColumnName("duty_request_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -77,6 +78,12 @@ internal sealed class FieldDutyAssignmentRepository(
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FieldDutyAssignment>> ListByCompanyAsync(global::System.Guid companyId, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken) =>
         await PageAsync((await QueryAsync(cancellationToken).ConfigureAwait(false)).Where(e => e.CompanyId == companyId), page, cancellationToken).ConfigureAwait(false);
+
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FieldDutyAssignment>> FindByDutyRequestIdAsync(global::System.Guid? dutyRequestId, global::System.Threading.CancellationToken cancellationToken)
+    {
+        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.DutyRequestId == dutyRequestId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FieldDutyAssignment>> FindByCompanyIdAndEmploymentIdAndValidFromAsync(global::System.Guid companyId, global::System.Guid employmentId, global::System.DateOnly validFrom, global::System.Threading.CancellationToken cancellationToken)
     {

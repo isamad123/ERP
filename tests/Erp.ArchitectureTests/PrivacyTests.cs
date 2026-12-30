@@ -87,6 +87,7 @@ public sealed partial class PrivacyTests
         ["hrm.candidate_verifications.email_hash"] = "keyed hash of the address a one-time code was sent to; the address itself is not stored with the code (S1.66a)",
         ["hrm.candidate_verifications.code_hash"] = "keyed hash of a one-time code, a secret never stored (S1.66a)",
         ["hrm.offers.token_hash"] = "keyed hash of a single-use offer link's random token, a secret never stored (S1.66c, R-1171)",
+        ["hrm.kiosk_pins.start_code_hash"] = "keyed hash of a one-time start code HR hands out for the PIN of the shared check-in screen, a secret never stored (G21, R-3403)",
         ["hrm.public_rate_windows.key_hash"] = "keyed hash of a client address for the careers call limit; the address is never stored (S1.66a, R-692)",
         ["hrm.case_anonymous_reporters.code_hash"] = "keyed hash of an anonymous reporter's random follow-up code, a secret shown once and never stored (S1.72b, R-1292)",
     };
@@ -262,6 +263,8 @@ public sealed partial class PrivacyTests
         "hrm.payment_lines.account_title", "hrm.payment_lines.account_number", "hrm.payment_lines.iban", // the account paid: the original is in hrm.employee_bank_accounts, kept under the person's key
         "wf.workflow_instances.context", // the values of a request, of any kind and about any number of people; frozen in the row itself
         "hrm.benefit_claims.file_ids", "hrm.parallel_runs.file_id", // which files a record has: the claim is located through its enrolment, a comparison is about many people (review S1.84 M2)
+        "hrm.benefit_claims.payment_moved_reason", // why payroll moved the payment of a claim: free text beside a medical claim (R-3539)
+        "hrm.benefit_claims.decision_reason", // health data that stands in the claim only (G8, R-3315): the change log says that it was written, never what
         "iam.maker_checker_requests.payload", // what a held change would write, of any kind; kept in the row itself
     };
 
@@ -276,6 +279,7 @@ public sealed partial class PrivacyTests
         ["hrm.privacy_requests.plan"] = "categories, counts and reasons of an erasure; no value of the person", ["hrm.privacy_requests.outcome"] = "categories, counts and reasons of an erasure; no value of the person",
         ["hrm.pay_runs.stage_log"] = "who moved the run on, when and with which reason, and counts; never an amount (S1.38a)",
         ["hrm.final_settlement_items.title"] = "the label of an open item (a loan, an asset, a task)",
+        ["hrm.payment_batches.confirmations"] = "who confirmed payments as made, when, with which reference and why (G23); no amount, no account and nobody paid",
         ["hrm.service_requests.details"] = "what the person asks HR for; no copy of a classed field",
         ["hrm.person_qualifications.details"] = "degree, institute and year; qualifications have no class (GHR-02)",
         ["hrm.learning_records.feedback"] = "the person's opinion of a course", ["hrm.session_enrollments.feedback"] = "the person's opinion of a course",

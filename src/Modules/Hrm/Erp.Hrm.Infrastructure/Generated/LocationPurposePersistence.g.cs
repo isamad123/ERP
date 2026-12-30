@@ -27,6 +27,7 @@ internal sealed class LocationPurposeConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.Note).HasColumnName("note").HasColumnType("text");
         builder.Property(e => e.ReviewedBy).HasColumnName("reviewed_by").HasColumnType("uuid");
         builder.Property(e => e.ReviewedAt).HasColumnName("reviewed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.ChangedAt).HasColumnName("changed_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

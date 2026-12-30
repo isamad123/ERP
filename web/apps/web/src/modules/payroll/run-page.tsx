@@ -118,6 +118,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
     if (typeof x.blocking === 'number' && x.blocking > 0) lines.push(t('run.lock.blocking', { count: count(x.blocking) }));
     if (typeof x.yearToDateChanged === 'number' && x.yearToDateChanged > 0 && Array.isArray(x.employeeNumbers)) lines.push(t('run.lock.yearToDate', { count: count(x.yearToDateChanged), numbers: x.employeeNumbers.slice(0, 20).join(', ') + (x.yearToDateChanged > 20 ? ' …' : '') }));
     const cause = error.key.replace('errors.hrm.pay.run.', '');
+    if (cause === 'inputs_waiting') return { tone: 'warning', text, link: { to: '/payroll/inputs', text: t('nav.payInputs' as MessageKey) }, ...(typeof x.employees === 'number' && Array.isArray(x.employeeNumbers) ? { lines: [t('run.lock.inputsWaiting', { count: x.employees, numbers: x.employeeNumbers.slice(0, 20).join(', ') + (x.employees > 20 ? ' …' : '') })] } : {}) };
     if (cause === 'not_live') return { tone: 'danger', text, link: { to: '/setup', text: t('run.lock.notLive.link') } };
     if (['changed_since_approval', 'blocking_at_lock', 'inputs_since_calculation', 'retro_changed', 'loan_changed', 'year_to_date_changed'].includes(cause)) {
       return { tone: 'warning', text: `${t('run.lock.sentBack')} ${text}`, lines: [...lines, t(`run.lock.sentBack.next.${cause}` as MessageKey)] };

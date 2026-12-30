@@ -1,7 +1,7 @@
 // One customer in the vendor console (slice S1.17b Build items 8 and 9; FR-ADM-PLT-03, -11): its facts, domains, entitlement and usage, the entitlement history and a
 // change asked for with a second person's approval, and the lifecycle actions: suspend and resume (asked for, approved by another person), legal hold (platform
 // administrators), backup now and the backup history. The server decides every rule; this page asks and shows the answer.
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
@@ -12,6 +12,9 @@ import { changeBody, EDITIONS, EMPTY_CHANGE, type ChangeDraft, sizeOf } from './
 import { useProblem } from './sign-in';
 import './customers-messages';
 import '../modules/admin/users.css';
+
+const LeavingTab = lazy(() => import('./leaving'));
+const MoveTab = lazy(() => import('./leaving-move'));
 
 const STATE_CHIP: Record<string, Status> = { running: 'pending', succeeded: 'approved', failed: 'rejected', unknown: 'info' };
 const ENTITLEMENT_CHIP: Record<string, Status> = { active: 'active', warning: 'pending', grace: 'pending', read_only: 'blocked', locked: 'rejected', superseded: 'inactive', scheduled: 'pending' };
@@ -43,6 +46,8 @@ export default function CustomerPage() {
         { id: 'overview', title: t('pcc.tab.overview'), content: <Overview d={d} lang={lang} can={can} /> },
         { id: 'entitlements', title: t('pcc.tab.entitlements'), content: <Entitlements d={d} code={code} can={can} lang={lang} /> },
         { id: 'backups', title: t('pcc.tab.backups'), content: <Backups code={code} can={can} lang={lang} /> },
+        { id: 'move', title: t('pcc.tab.server'), content: <Suspense fallback={<Skeleton lines={4} />}><MoveTab code={code} status={row.status} can={can} /></Suspense> },
+        { id: 'leaving', title: t('pcc.tab.leaving'), content: <Suspense fallback={<Skeleton lines={5} />}><LeavingTab code={code} can={can} /></Suspense> },
       ]} />
       <p className="erp-muted">{t('pcc.detail.noData')}</p>
     </div>

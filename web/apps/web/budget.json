@@ -73,7 +73,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(salary)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 22,
-      "allowanceKb": 31
+      "allowanceKb": 33
     },
     "tax-compliance": {
       "match": [
@@ -93,8 +93,8 @@
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(benefits|my-benefits|allowances|increments)(?=[-._A-Z]|$)"
       ],
-      "measuredKb": 18.2,
-      "allowanceKb": 22
+      "measuredKb": 27.8,
+      "allowanceKb": 29
     },
     "expenses": {
       "match": [
@@ -143,7 +143,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(case|cases|my-cases|helpdesk|announcements|polls|surveys|engagement)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 64.6,
-      "allowanceKb": 70
+      "allowanceKb": 73
     },
     "self-service-reports": {
       "match": [
@@ -157,7 +157,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(access|admin|api-clients|apiClients|audit|branding|config|configure|connectors|currencies|custom-fields|delegations|doctemplates|exports|fields|flags|groups|health|home|imports|jobs|labels|language|languages|licence|notification-log|notify|numbering|ops|option-lists|packs|pagedesign|page-design|phones|roles|routes|scopes|settings|setup|sod|support-access|sync-health|tpl|translations|users|version|devices-admin|approval-cards|approvals|templates|texts|identity|kernel|menu|supportAccess|workflow)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 209.5,
-      "allowanceKb": 284
+      "allowanceKb": 288
     },
     "company-setup": {
       "match": [
@@ -192,7 +192,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(self|contracts)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 22.9,
-      "allowanceKb": 23
+      "allowanceKb": 25
     },
     "module-registry": {
       "match": [
@@ -209,7 +209,7 @@
         "^apps/web/platform\\.html$"
       ],
       "measuredKb": 71.4,
-      "allowanceKb": 72
+      "allowanceKb": 88
     },
     "anonymous-report": {
       "match": [
@@ -227,7 +227,7 @@
         "^generated/"
       ],
       "measuredKb": 280.5,
-      "allowanceKb": 326
+      "allowanceKb": 335
     }
   }
 }

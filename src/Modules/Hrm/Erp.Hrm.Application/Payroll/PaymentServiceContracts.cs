@@ -17,8 +17,17 @@ public sealed record PaymentLineMarkRequest(string Status, string? Reference, Da
 /// <summary>Load a bank's reply: the file text and how to read it (else the neutral example layout) and the file name for the record.</summary>
 public sealed record PaymentReplyRequest(string Content, ReplyMapping? Mapping, string? FileName);
 
-/// <summary>Pay failed lines again: the lines (all failed lines of the batch when empty), an optional value date for the new batch.</summary>
-public sealed record PaymentReissueRequest(IReadOnlyList<Guid>? LineIds, Guid? TemplateId, Guid? CompanyBankAccountId, DateOnly? ValueDate);
+/// <summary>
+/// Pay failed lines again: the lines (all failed lines of the batch when empty), an optional value date for the new batch. A line whose account is still the one the bank refused is not sent again
+/// (G23, R-3633) unless <see cref="SameAccountReason"/> says why that account is right; <see cref="OnlyCorrected"/> leaves such lines waiting and pays the others.
+/// </summary>
+public sealed record PaymentReissueRequest(IReadOnlyList<Guid>? LineIds, Guid? TemplateId, Guid? CompanyBankAccountId, DateOnly? ValueDate, string? SameAccountReason = null, bool? OnlyCorrected = null);
+
+/// <summary>
+/// The waiting payments of a bank or wallet batch were made, says somebody who has no file of the bank (G23, R-3635): the date the bank paid, the bank's reference, why it is known, and the numbers of
+/// the lines the bank did not confirm, which go on waiting.
+/// </summary>
+public sealed record PaymentConfirmRequest(DateOnly? ValueDate, string? Reference, string? Reason, IReadOnlyList<int>? ExceptLineNos);
 
 public interface IPaymentBatchService
 {
@@ -44,6 +53,8 @@ public interface IPaymentStatusService
     Task<PeopleResult> ImportReplyAsync(Guid batchId, PaymentReplyRequest request, CancellationToken cancellationToken);
 
     Task<PeopleResult> MarkAsync(Guid lineId, PaymentLineMarkRequest request, CancellationToken cancellationToken);
+
+    Task<PeopleResult> ConfirmAsync(Guid batchId, PaymentConfirmRequest request, CancellationToken cancellationToken);
 
     Task<PeopleResult> FailedQueueAsync(Guid? runId, int limit, int offset, CancellationToken cancellationToken);
 

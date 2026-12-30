@@ -124,3 +124,14 @@
   direction: ltr;
   text-align: start;
 }
+
+/* The certificate of a deletion prints alone (slice G19). */
+@media print {
+  .erp-console-noprint,
+  .erp-console-top,
+  .erp-console-side,
+  .erp-console [role='tablist'],
+  .erp-console .erp-page-header {
+    display: none;
+  }
+}

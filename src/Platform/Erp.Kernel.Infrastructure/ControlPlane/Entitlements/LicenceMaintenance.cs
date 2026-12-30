@@ -64,7 +64,7 @@ public sealed class LicenceMaintenance(ControlPlaneOptions options, ISecretStore
             await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var command = Sql.Command(cp, null, """
                 select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
-                where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating') and ($1::text is null or t.code = $1)
+                where t.status in ('active', 'suspended', 'offboarding') and d.status in ('ready', 'migrating') and ($1::text is null or t.code = $1)
                 order by t.code
                 """, [onlyTenantCode]);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

@@ -16,6 +16,9 @@ public static class AttendanceConsequencePermissions
     /// <summary>Ask for a lateness penalty to be waived, with a reason (FR-HRM-ATT-13); an approver other than the employee decides (FR-XM-32).</summary>
     public const string PenaltyWaive = "hrm.attendance_penalties.waive";
 
+    /// <summary>Read the deductions for lateness (generated).</summary>
+    public const string PenaltyRead = "hrm.attendance_penalties.read";
+
     /// <summary>Every code declared in permissions.json for these services (kept in step by a unit test).</summary>
     public static IReadOnlyList<string> HandWritten { get; } = [OvertimeSubmit, PenaltyWaive];
 }

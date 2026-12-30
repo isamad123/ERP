@@ -1,0 +1,14 @@
+{
+  "punch": {
+    "eventId": "01a2c1bd-08e8-70fd-8184-6a99049c64bc",
+    "status": "stored",
+    "eventAt": "2026-12-29T12:18:41+00:00",
+    "direction": "in",
+    "source": "kiosk",
+    "isDuplicate": false,
+    "flagged": false,
+    "review": false
+  },
+  "firstName": "t100884",
+  "pinNeededFrom": "2027-01-12"
+}

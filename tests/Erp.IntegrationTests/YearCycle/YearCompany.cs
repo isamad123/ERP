@@ -84,7 +84,7 @@ internal sealed partial class YearCompany : IAsyncDisposable
 
     public Guid SecondFinance { get; private set; }
 
-    /// <summary>Makes, validates and downloads payment batches; <see cref="Marker"/> marks their lines paid.</summary>
+    /// <summary>Makes, validates and downloads payment batches; <see cref="Marker"/> marks their lines paid and loads the bank's reply (whoever made a batch does not).</summary>
     public Guid Officer { get; private set; }
 
     public Guid Marker { get; private set; }
@@ -100,6 +100,9 @@ internal sealed partial class YearCompany : IAsyncDisposable
     public Guid Structure { get; private set; }
 
     public Guid ExpenseCategory { get; private set; }
+
+    /// <summary>The TEST medical plans by whether their claims come with the salary (that one has the yearly limit) or wait for a payment run (G8).</summary>
+    public Dictionary<bool, Guid> MedicalPlans { get; } = [];
 
     public Guid CompanyAccount { get; private set; }
 
@@ -259,6 +262,7 @@ internal sealed partial class YearCompany : IAsyncDisposable
         await Add(Parts.LeaverLeave, "earning", 10, Version("manual", "none", new { taxable = false }), oneTime: true);
         await Add(Parts.AdvancePaid, "reimbursement", 11, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.Claim, "reimbursement", 12, Version("manual", "none", new { }), oneTime: true);
+        await Add(Parts.Medical, "reimbursement", 14, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.Released, "reimbursement", 13, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.Loan, "deduction", 22, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.NoticeRecovery, "deduction", 23, Version("manual", "none", new { }), oneTime: true);
@@ -298,8 +302,8 @@ internal sealed partial class YearCompany : IAsyncDisposable
         await TableAsync("test.year_social_ee", "rate", RulesFrom, null, (null, null, null, TestRules.SocialEmployee));
         await TableAsync("test.year_social_er", "rate", RulesFrom, null, (null, null, null, TestRules.SocialEmployer));
         await TableAsync("test.year_social_top", "ceiling", RulesFrom, null, (null, null, TestRules.SocialCeiling, null));
-        await SchemeAsync(FundScheme, "provident_fund", "test.year_fund", "test.year_fund", Parts.FundEmployee, Parts.FundEmployer, new { method = "none" }, 0.01m);
-        await SchemeAsync("test_social", "statutory", "test.year_social_ee", "test.year_social_er", Parts.SocialEmployee, Parts.SocialEmployer, new { method = "table", table = "test.year_social_top", proRata = "none" }, 1m);
+        await SchemeAsync(FundScheme, "provident_fund", "test.year_fund", "test.year_fund", Parts.FundEmployee, Parts.FundEmployer, new { method = "none" }, 0.01m, "this_month"); // G7 (R-3767): a difference of an earlier month counts in the month it is paid
+        await SchemeAsync("test_social", "statutory", "test.year_social_ee", "test.year_social_er", Parts.SocialEmployee, Parts.SocialEmployer, new { method = "table", table = "test.year_social_top", proRata = "none" }, 1m, "not_counted"); // and here it does not count at all
 
         // Saturday and Sunday are off; leave; notice; settlement; gratuity.
         await AssignedAsync("shift", new { weeklyOffKind = "fixed", offDays = new[] { 6, 7 } }, Everybody);
@@ -378,6 +382,16 @@ internal sealed partial class YearCompany : IAsyncDisposable
             flagsBlockSubmit = false, isActive = true,
         });
 
+        foreach (var withSalary in new[] { true, false })
+        {
+            MedicalPlans[withSalary] = await CreatedAsync("/api/hrm/comp/benefit-plans", new
+            {
+                companyId = Company, code = withSalary ? "YEAR-OPD" : "YEAR-HOSPITAL", name = new { en = "TEST medical", ur = "ٹیسٹ طبی" }, kind = "medical", eligibilityRule = new { conditions = Array.Empty<object>() },
+                coverage = withSalary ? (object)new { yearlyLimit = TestRules.MedicalYearLimit, limitYearStartMonth = TestRules.MedicalYearStartMonth } : new { },
+                claimsPaidVia = withSalary ? "payroll" : "payment_run", claimComponentId = Components[Parts.Medical].Id,
+            }, SecondHr);
+        }
+
         var (bonus, _) = await _h.ActivePolicyAsync(Hr, Company, "bonus", new
         {
             bonusKind = "annual", componentCode = Components[Parts.Spot].Code, basis = "percent_of_component", percent = TestRules.BonusRunPercent, basisComponentCode = Components[Parts.Basic].Code, runKind = "off_cycle",
@@ -450,10 +464,10 @@ internal sealed partial class YearCompany : IAsyncDisposable
         return policy;
     }
 
-    private async Task SchemeAsync(string code, string purpose, string employeeRate, string employerRate, string employeePart, string employerPart, object ceiling, decimal unit) =>
+    private async Task SchemeAsync(string code, string purpose, string employeeRate, string employerRate, string employeePart, string employerPart, object ceiling, decimal unit, string arrears) =>
         await _h.ActivePolicyAsync(Hr, Company, "contribution_scheme", new
         {
-            purpose, provincial = false, @base = new { method = "components", include = new[] { "test_base" } }, ceiling,
+            purpose, provincial = false, @base = new { method = "components", include = new[] { "test_base" }, arrears }, ceiling,
             employee = new { method = "rate", rateTable = employeeRate, component = Components[employeePart].Code },
             employer = new { method = "rate", rateTable = employerRate, component = Components[employerPart].Code },
             rounding = new { unit, mode = "half_up" }, registrationNumberRequired = false,

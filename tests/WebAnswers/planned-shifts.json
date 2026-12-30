@@ -1,0 +1,55 @@
+{
+  "employmentId": "01a2c1d9-cc30-7df9-944d-b238794e0e73",
+  "employeeNo": "EMP-00003",
+  "own": true,
+  "today": "2026-12-29",
+  "from": "2026-12-30",
+  "to": "2027-01-01",
+  "days": [
+    {
+      "date": "2026-12-30",
+      "dayType": "working",
+      "source": "roster",
+      "shiftCode": "S62451CF8",
+      "shiftName": {
+        "en": "Shift S62451CF8",
+        "ur": "شفٹ S62451CF8"
+      },
+      "start": "09:00:00",
+      "end": "17:00:00",
+      "breakMinutes": 0,
+      "crossesMidnight": false,
+      "season": null,
+      "holiday": null,
+      "place": null
+    },
+    {
+      "date": "2026-12-31",
+      "dayType": "weekly_off",
+      "source": "roster",
+      "shiftCode": null,
+      "shiftName": null,
+      "start": null,
+      "end": null,
+      "breakMinutes": null,
+      "crossesMidnight": false,
+      "season": null,
+      "holiday": null,
+      "place": null
+    },
+    {
+      "date": "2027-01-01",
+      "dayType": "none",
+      "source": "none",
+      "shiftCode": null,
+      "shiftName": null,
+      "start": null,
+      "end": null,
+      "breakMinutes": null,
+      "crossesMidnight": false,
+      "season": null,
+      "holiday": null,
+      "place": null
+    }
+  ]
+}

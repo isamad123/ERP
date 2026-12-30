@@ -85,9 +85,10 @@ const RESULT_STATUS: Record<string, Status> = {
   unrecognized_location: 'info',
 };
 
-/** The verdict of a punch's location check as a chip with its words. */
-export function ResultChip({ result }: { result: string | null }) {
+/** The verdict of a punch's location check as a chip with its words. A punch at the place of a field duty is no punch from a wrong place (R-3787): it says where it was. */
+export function ResultChip({ result, atFieldDuty }: { result: string | null; atFieldDuty?: boolean | undefined }) {
   const { t } = useText();
+  if (result && atFieldDuty) return <StatusChip status="approved" label={t('loc.result.at_field_duty')} />;
   if (!result) return <span className="erp-muted">{t('loc.result.none')}</span>;
   return <StatusChip status={RESULT_STATUS[result] ?? 'info'} label={t(`loc.result.${result}` as MessageKey)} />;
 }
@@ -185,7 +186,7 @@ function EvidenceFacts({ evidence: v }: { evidence: Evidence }) {
         {fact('loc.evidence.deviceTime', v.deviceTime ? f.instant(v.deviceTime) : t('loc.none'))}
         {fact('loc.evidence.receivedAt', f.instant(v.receivedAt))}
         {fact('loc.col.direction', v.direction ? t(`loc.direction.${v.direction}` as MessageKey) : t('loc.none'))}
-        {fact('loc.col.result', <ResultChip result={v.result} />)}
+        {fact('loc.col.result', <ResultChip result={v.result} atFieldDuty={v.atFieldDuty} />)}
         {fact('loc.evidence.mode', t(`loc.mode.${v.mode}` as MessageKey))}
         {fact('loc.col.distance', v.distanceM !== null ? f.metres(v.distanceM) : t('loc.none'))}
         {fact('loc.evidence.band', v.distanceBand ? t(`loc.band.${v.distanceBand}` as MessageKey) : t('loc.none'))}

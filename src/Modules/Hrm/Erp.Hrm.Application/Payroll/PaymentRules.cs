@@ -1,4 +1,5 @@
 using System.Globalization;
+using Erp.BuildingBlocks.Domain.Texts;
 using Erp.Hrm.Application.Employments;
 
 namespace Erp.Hrm.Application.Payroll;
@@ -26,6 +27,9 @@ public static class PaymentSplitRules
     public const string NoInstruction = "no_instruction";
     public const string NoPayableNet = "no_payable_net";
     public const string NoRemainderAccount = "no_remainder_account";
+
+    /// <summary>The note of a line that pays a refused one again.</summary>
+    public const string PaidAgain = "reissued";
 
     public static SplitPlan Plan(decimal net, int decimals, IReadOnlyCollection<SplitAccount> accounts)
     {
@@ -75,10 +79,15 @@ public static class PaymentSplitRules
 public sealed record PaymentFinding(string Code, int? LineNo, bool Blocking);
 
 /// <summary>What the validation looks at on one line (the bank-file template says which of the account fields it needs).</summary>
-public sealed record PaymentLineFacts(int LineNo, Guid ResultId, decimal Amount, string Mode, Guid? BankId, string? Iban, string? AccountNumber, string? Reference, Guid? AccountId);
+public sealed record PaymentLineFacts(int LineNo, Guid ResultId, decimal Amount, string Mode, Guid? BankId, string? Iban, string? AccountNumber, string? Reference, Guid? AccountId, bool AccountEnded = false);
 
 /// <summary>What the template needs of each line: the fields it uses (from the template's used placeholders).</summary>
-public sealed record PaymentTemplateNeeds(bool Iban, bool AccountNumber, bool Bank)
+/// <param name="Iban">The layout prints the IBAN of every line.</param>
+/// <param name="AccountNumber">The layout prints the account number of every line.</param>
+/// <param name="Bank">The layout prints the bank's code of every line.</param>
+/// <param name="IbanIfAny">The layout prints the IBAN of a line that has one and nothing otherwise (G23, R-3630).</param>
+/// <param name="AccountNumberIfAny">The same for the account number.</param>
+public sealed record PaymentTemplateNeeds(bool Iban, bool AccountNumber, bool Bank, bool IbanIfAny = false, bool AccountNumberIfAny = false)
 {
     public static PaymentTemplateNeeds None { get; } = new(false, false, false);
 }
@@ -86,7 +95,7 @@ public sealed record PaymentTemplateNeeds(bool Iban, bool AccountNumber, bool Ba
 /// <summary>
 /// The checks before a bank file is downloaded (slice S1.40a Build item 3; FR-HRM-PAY-23): zero or negative amounts, missing bank data for the fields the template uses, an IBAN
 /// that fails the ISO check, the same account twice for one result, a reference used twice, and the batch total against its lines. A shared account between two employees is a
-/// warning (HR answers it, FR-HRM-EMP-18). No number of any bank is built in: what a template requires is what it uses, and a bank's own account format arrives with its template data (R-178).
+/// warning (HR answers it, FR-HRM-EMP-18). A layout that prints "the IBAN if there is one" or "the account number if there is one" is content with either (G23, R-3630), never with neither. No number of any bank is built in: what a template requires is what it uses, and a bank's own account format arrives with its template data (R-178).
 /// </summary>
 public static class PaymentChecks
 {
@@ -99,11 +108,23 @@ public static class PaymentChecks
     public const string DuplicateLine = "duplicate_line";
     public const string DuplicateReference = "duplicate_reference";
     public const string SharedAccount = "shared_account";
+    /// <summary>The account of the line was in force on the payment date and has ended since (R-3717): a warning, the late pay still goes there.</summary>
+    public const string AccountEnded = "account_ended";
     public const string TotalMismatch = "total_mismatch";
     public const string RunTotalMismatch = "run_total_mismatch";
     public const string RunNotFinalized = "run_not_finalized";
     public const string TemplateMissing = "template_missing";
     public const string AccountMissingCompany = "company_account_missing";
+
+    /// <summary>A name or a number of the line does not fit into the file's layout (review point R-3795).</summary>
+    public const string TextUnfit = "text_unfit";
+
+    /// <summary>The same for the company's own account.</summary>
+    public const string CompanyTextUnfit = "company_text_unfit";
+
+    /// <summary>Whether a printed value fits where the layout prints it: one line, none of the signs that divide the fields there, not wider than its column.</summary>
+    public static bool Fits(string? value, string signs, int? width) =>
+        string.IsNullOrEmpty(value) || (OneLineText.Holds(value) && value.AsSpan().IndexOfAny(signs) < 0 && (width is null || value.Length <= width));
 
     public static IReadOnlyList<PaymentFinding> Lines(IReadOnlyList<PaymentLineFacts> lines, PaymentTemplateNeeds needs, decimal batchTotal)
     {
@@ -134,26 +155,27 @@ public static class PaymentChecks
                 found.Add(new PaymentFinding(BankMissing, line.LineNo, true));
             }
 
-            if (needs.AccountNumber && string.IsNullOrWhiteSpace(line.AccountNumber))
+            var hasIban = !string.IsNullOrWhiteSpace(line.Iban);
+            var hasNumber = !string.IsNullOrWhiteSpace(line.AccountNumber);
+            if (needs.AccountNumber && !hasNumber)
             {
                 found.Add(new PaymentFinding(AccountMissing, line.LineNo, true));
             }
 
-            if (needs.Iban)
+            if (needs.Iban && !hasIban)
             {
-                if (string.IsNullOrWhiteSpace(line.Iban))
-                {
-                    found.Add(new PaymentFinding(IbanMissing, line.LineNo, true));
-                }
-                else if (Iban.Check(Iban.Normalize(line.Iban)) is not null)
-                {
-                    found.Add(new PaymentFinding(IbanInvalid, line.LineNo, true));
-                }
+                found.Add(new PaymentFinding(IbanMissing, line.LineNo, true));
+            }
+            else if ((needs.Iban || needs.IbanIfAny) && hasIban && Iban.Check(Iban.Normalize(line.Iban!)) is not null)
+            {
+                found.Add(new PaymentFinding(IbanInvalid, line.LineNo, true));
             }
 
-            if (!needs.Iban && !needs.AccountNumber && string.IsNullOrWhiteSpace(line.Iban) && string.IsNullOrWhiteSpace(line.AccountNumber))
+            // A bank payment with no account at all, whatever the layout; or one whose layout would print none of what it has, so the file would not say where the money goes.
+            var printed = (hasIban && (needs.Iban || needs.IbanIfAny)) || (hasNumber && (needs.AccountNumber || needs.AccountNumberIfAny));
+            if (!needs.Iban && !needs.AccountNumber && (needs.IbanIfAny || needs.AccountNumberIfAny ? !printed : !hasIban && !hasNumber))
             {
-                found.Add(new PaymentFinding(AccountMissing, line.LineNo, true)); // a bank payment with no account at all, whatever the template
+                found.Add(new PaymentFinding(AccountMissing, line.LineNo, true));
             }
         }
 
@@ -173,6 +195,7 @@ public static class PaymentChecks
             found.AddRange(group.Select(l => new PaymentFinding(SharedAccount, l.LineNo, false)));
         }
 
+        found.AddRange(lines.Where(l => l.AccountEnded).Select(l => new PaymentFinding(AccountEnded, l.LineNo, false)));
         if (lines.Sum(l => l.Amount) != batchTotal)
         {
             found.Add(new PaymentFinding(TotalMismatch, null, true));
@@ -183,6 +206,62 @@ public static class PaymentChecks
 
     /// <summary>The totals of a run against its batches: every active line of the run adds up to the net of the results that are paid (FR-HRM-PAY-23: totals equal run totals).</summary>
     public static PaymentFinding? RunTotal(decimal runNet, decimal activeLines) => runNet == activeLines ? null : new PaymentFinding(RunTotalMismatch, null, true);
+}
+
+/// <summary>Where a payment goes, as the bank is told it.</summary>
+public sealed record PaymentTarget(string? Mode, Guid? BankId, string? Iban, string? AccountNumber, string? Title);
+
+/// <summary>Whether a refused payment would go to the same place again (G23, R-3633; FR-HRM-PAY-25).</summary>
+public static class PaymentTargets
+{
+    /// <summary>The payment would go to another account now.</summary>
+    public const string Corrected = "corrected";
+
+    /// <summary>It would go to the account the bank refused.</summary>
+    public const string Unchanged = "same";
+
+    /// <summary>The person has no account in force that takes it.</summary>
+    public const string None = "none";
+
+    /// <summary>What the list of failed payments says of an account, for its texts.</summary>
+    public static IReadOnlyList<string> States { get; } = [Corrected, Unchanged, None];
+
+    /// <summary>The same way of paying, bank, IBAN, account number and account title. Spaces and capitals of an IBAN or a title do not count; a corrected title does, for a bank refuses a wrong name too.</summary>
+    public static bool Same(PaymentTarget refused, PaymentTarget now)
+    {
+        ArgumentNullException.ThrowIfNull(refused);
+        ArgumentNullException.ThrowIfNull(now);
+        return refused.Mode == now.Mode && refused.BankId == now.BankId
+            && Iban.Normalize(refused.Iban ?? string.Empty) == Iban.Normalize(now.Iban ?? string.Empty)
+            && string.Equals(Squeezed(refused.AccountNumber), Squeezed(now.AccountNumber), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Squeezed(refused.Title), Squeezed(now.Title), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Squeezed(string? text) => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+}
+
+/// <summary>Who may say that the bank made the payments of a batch, with or without a file of the bank (G23, R-3635, R-3636, review point R-3796; FR-HRM-PAY-25, FR-XM-32).</summary>
+public static class PaymentConfirmations
+{
+    /// <summary>The caller may confirm.</summary>
+    public const string Yes = "yes";
+
+    /// <summary>The caller made the batch and nobody else could confirm it: they may, and it is recorded as done alone.</summary>
+    public const string Alone = "alone";
+
+    /// <summary>The caller made the batch and somebody else can confirm it: they may not.</summary>
+    public const string SomebodyElse = "somebody_else";
+
+    /// <summary>The answers a page can get, for its texts.</summary>
+    public static IReadOnlyList<string> All { get; } = [Yes, Alone, SomebodyElse];
+
+    /// <summary>The source of a kept entry that came from a file of the bank; an entry without a source says that the bank sent none.</summary>
+    public const string Reply = "reply";
+
+    public static string Decide(Guid maker, Guid caller, bool anybodyElse) => maker != caller ? Yes : anybodyElse ? SomebodyElse : Alone;
+
+    /// <summary>The bank makes a payment after it was sent and not in the future: between the day of the download and today.</summary>
+    public static bool DateFits(DateOnly valueDate, DateOnly downloadedOn, DateOnly today) => valueDate >= downloadedOn && valueDate <= today;
 }
 
 /// <summary>The reference of a payment line, the same in the file and in the bank's reply (unique, never reused).</summary>

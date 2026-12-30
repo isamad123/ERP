@@ -51,6 +51,24 @@ public sealed class GratuityUnitTests
         new(asOf, Start, end ?? asOf, kind, "test_gratuity", Guid.CreateVersion7(), rule ?? Rule(), ruleMet, "PKR", parts ?? Compensation(), periods, tables ?? [Cap(500_000m)], problem, problem is null ? null : "detail");
 
     [Fact]
+    public void G7_FR_HRM_PAY_26_R_3765_a_reason_for_leaving_the_company_named_earns_nothing_and_a_missing_one_is_never_guessed()
+    {
+        // TEST ONLY policy and reasons: 5 counted years x 60,000 = 300,000 unless the reason recorded is one the policy names.
+        var asOf = new DateOnly(2024, 9, 15);
+        IReadOnlyList<string> named = ["test_misconduct"];
+        GratuityOutcome Of(string? kind, string? reason) => GratuityCalculation.Calculate(Frozen(asOf, kind: kind) with { ExitReason = GratuityExitReason.Of(named, kind, reason) });
+        var excluded = Of("termination", "test_misconduct");
+        Assert.Equal((GratuityAmount.NotEntitled, 0m, GratuityCalculation.ExitReasonExcluded), (excluded.Status, excluded.Amount, excluded.ReasonKey));
+        Assert.DoesNotContain(excluded.Steps, x => x.Contains("test_misconduct", StringComparison.Ordinal)); // the reason itself is not for everybody who reads the figure
+        Assert.Equal(300_000m, Of("termination", "test_redundancy").Amount);
+        Assert.Equal(300_000m, Of("resignation", null).Amount); // only a termination needs its reason
+        var missing = Of("termination", null);
+        Assert.Equal((GratuityAmount.Incomplete, (decimal?)null, GratuityCalculation.ExitReasonMissing), (missing.Status, missing.Amount, missing.ReasonKey));
+        Assert.Null(GratuityExitReason.Of([], "termination", "test_misconduct")); // no reason named: everything as before
+        Assert.Null(GratuityExitReason.Of(named, null, null)); // nobody is leaving: the figure of today
+    }
+
+    [Fact]
     public void FR_HRM_PAY_26_FR_HRM_CMP_07_the_gratuity_at_three_dates_matches_a_hand_worked_table()
     {
         // TEST ONLY policy and figures. Service from 15 March 2020; wage 60,000 (BASIC flagged, HOUSE not); one wage per counted year; cap 500,000.
@@ -263,7 +281,7 @@ public sealed class GratuityUnitTests
         var (pen, pur) = (Read(Path.Combine(pol, "policies.en.json")), Read(Path.Combine(pol, "policies.ur.json")));
         var type = new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)]).Find(GratuityPolicy.PolicyType)!;
         var titles = System.Text.RegularExpressions.Regex.Matches(type.Schema.GetRawText(), "\"title\":\\s*\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(28, titles.Count); // S1.54c adds the employer-fund exclusion (3)
+        Assert.Equal(29, titles.Count); // S1.54c adds the employer-fund exclusion (3), G7 the excluded reasons for leaving (1)
         Assert.All([.. titles, "hrm.policy.type.gratuity"], k => Assert.True(pen.ContainsKey(k) && pur.ContainsKey(k), k));
     }
 }

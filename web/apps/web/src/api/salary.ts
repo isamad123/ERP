@@ -40,10 +40,15 @@ export interface StructureLine {
 export interface StructureDetail extends StructureRow { assignRule: AssignRule | null; rowVersion: number; asOf: string; components: StructureLine[]; history: StructureLine[]; pending: number }
 export interface StructureItem { componentId: string; evaluationOrder: number; defaultAmount: string | null; defaultPercent: string | null; isMandatory: boolean; currencyCode?: string }
 
+export interface InputsWaiting {
+  requests: number; mine: number; /** Requests that ended by age, decided by nobody (R-3612). */ ended: number;
+  own: { requestId: string; kind: 'entry' | 'cancellation'; requestedAt: string; lines: number; ended: boolean }[]; cancelling: string[];
+}
+
 export interface SalaryLine { id: string; componentId: string; componentCode: string; kind: string; units: string | null; amount?: string | null; percent?: string | null }
-export interface SalaryRow { id: string; structureId: string; currencyCode: string; validFrom: string; validTo: string | null; current: boolean; reasonCode: string | null; grossAmount?: string | null; lines: SalaryLine[] }
+export interface SalaryRow { id: string; structureId: string; currencyCode: string; validFrom: string; validTo: string | null; current: boolean; /** Corrected from its first day: in force on no day (G7, R-3768). */ replaced: boolean; reasonCode: string | null; grossAmount?: string | null; lines: SalaryLine[] }
 export interface SalaryAnswer { employmentId: string; asOf: string; current: SalaryRow | null; history: SalaryRow[]; pending: number; mayChange: boolean; /** The last day of a month payroll locked without this employee: a salary from then or before pays nothing for it. */ lockedUntil?: string | null }
-export interface SalaryBody { structureId: string; validFrom: string; reasonCode: string; notes?: string; reason?: string; lines: { componentId: string; amount?: string; percent?: string; units?: string }[] }
+export interface SalaryBody { structureId: string; validFrom: string; reasonCode: string; notes?: string; reason?: string; correction?: true; lines: { componentId: string; amount?: string; percent?: string; units?: string }[] }
 /** A change that waits for a second person (202), or one in force at once. */
 export interface Saved { status?: 'pending' | 'applied'; requestId?: string }
 
@@ -110,8 +115,11 @@ export const salaryApi = {
 
   inputs: (filter: { payPeriodId: string; status?: string; after?: string }, signal?: AbortSignal) =>
     call<Page<InputRow>>('GET', `/api/hrm/pay-inputs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)), limit: '100' }).toString()}`, { signal }),
-  addInput: (body: InputBody) => call<unknown>('POST', '/api/hrm/pay-inputs', { body: { items: [body] } }),
-  cancelInput: (id: string) => call<unknown>('POST', `/api/hrm/pay-inputs/${enc(id)}/cancel`),
+  /** What waits for a second person in the period (R-3415): how many requests, the reader's own ones, and the inputs whose cancellation waits. */
+  inputsWaiting: (payPeriodId: string, signal?: AbortSignal) => call<InputsWaiting>('GET', `/api/hrm/pay-inputs/waiting?payPeriodId=${enc(payPeriodId)}`, { signal }),
+  takeBack: (requestId: string) => call<unknown>('POST', `/api/hrm/pay-inputs/waiting/${enc(requestId)}/take-back`),
+  addInput: (body: InputBody) => call<Saved | undefined>('POST', '/api/hrm/pay-inputs', { body: { items: [body] } }),
+  cancelInput: (id: string) => call<Saved | undefined>('POST', `/api/hrm/pay-inputs/${enc(id)}/cancel`),
   /** Who the inputs are about (at most 100 employments a call). */
   people: async (ids: string[], signal?: AbortSignal): Promise<Page<PersonOf>> => {
     let answer: Page<PersonOf> | undefined;

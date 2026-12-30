@@ -105,6 +105,27 @@ public sealed class ContributionUnitTests
     }
 
     [Fact]
+    public void G7_FR_HRM_PAY_20_R_3767_a_scheme_that_says_how_arrears_count_is_calculated_and_one_that_does_not_reads_and_writes_as_before()
+    {
+        // TEST ONLY scheme: 6% of 40,000, and of 10,000 arrears of an earlier month under a ceiling of 45,000.
+        var tables = new[] { RateByRegion("test.prov_rate", ("TA", 0.06m)), Amount("test.ceiling", 45_000m, "ceiling") };
+        ContributionFrozen With(string? word) => Frozen("TA", Applicable("test_pessi", ProvincialScheme("test.ceiling") with { Arrears = word }, tables));
+        IReadOnlyList<StatutoryLine> Lines(decimal arrears) => [Line("BASIC", "earning", 40_000m, "test_base"), Line("BASIC", "earning", arrears, "test_base") with { PeriodStart = new DateOnly(2027, 4, 1) }];
+        ContributionOutcome Of(string? word, decimal arrears) => Calc(With(word), "TEST_PROV_ER", "employer_contribution", Lines(arrears));
+
+        Assert.Equal((2_700m, 45_000m), (Of("this_month", 10_000m).Amount, Of("this_month", 10_000m).Base)); // in the month it is paid, under that month's ceiling
+        Assert.Equal((2_400m, 40_000m), (Of("not_counted", 10_000m).Amount, Of("not_counted", 10_000m).Base));
+        Assert.Equal((2_100m, 35_000m), (Of("this_month", -5_000m).Amount, Of("this_month", -5_000m).Base)); // too much was paid before: it counts the other way
+        Assert.True(Of("this_month", -50_000m).Amount is 0m, "a base is never below zero");
+        Assert.Contains(Of("not_counted", 10_000m).Steps, s => s.Contains("2027-04-01", StringComparison.Ordinal)); // the reader sees what was left out
+
+        // Without the word: not calculated, and nothing of it in a stored snapshot.
+        Assert.Equal(ContributionCalculation.ArrearsInBase, Of(null, 10_000m).Problem);
+        Assert.DoesNotContain("arrears", JsonSerializer.Serialize(With(null), JsonSerializerOptions.Web), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"arrears\":\"this_month\"", JsonSerializer.Serialize(With("this_month"), JsonSerializerOptions.Web), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FR_HRM_PAY_15_R_446_an_off_cycle_payment_in_a_component_base_stops_the_employee_and_a_base_it_does_not_reach_gives_nothing()
     {
         // S1.39b (AS-4): how a bonus or other off-cycle payment counts against the month's base and ceiling is statutory. TEST ONLY scheme and tables.
@@ -284,7 +305,7 @@ public sealed class ContributionUnitTests
         var (pen, pur) = (Read(Path.Combine(pol, "policies.en.json")), Read(Path.Combine(pol, "policies.ur.json")));
         var type = new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)]).Find(ContributionSchemePolicy.PolicyType)!;
         var titles = System.Text.RegularExpressions.Regex.Matches(type.Schema.GetRawText(), "\"title\":\\s*\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(27, titles.Count);
+        Assert.Equal(28, titles.Count); // G7 adds how arrears count in the base (1)
         Assert.All([.. titles, "hrm.policy.type.contribution_scheme"], k => Assert.True(pen.ContainsKey(k) && pur.ContainsKey(k), k));
     }
 

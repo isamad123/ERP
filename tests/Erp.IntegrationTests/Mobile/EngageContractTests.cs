@@ -119,9 +119,9 @@ public sealed class EngageContractTests(TenancyFixture fx) : IAsyncLifetime
         var announcement = await MadeAsync(hr, engagement + "/announcements", new { companyId = org.Company, title = "Office closed", body = "<p>The office is closed.</p>", audienceRule = new { }, critical = true });
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{engagement}/announcements/{announcement}/publish", new { }, Ct)).Status);
         var poll = await MadeAsync(hr, engagement + "/polls", new { companyId = org.Company, question = "Tea?", options = new[] { new { code = "yes", text = "Yes" }, new { code = "no", text = "No" } }, anonymous = true, audienceRule = new { }, closesOn = today.AddDays(3) });
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{engagement}/polls/{poll}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{engagement}/polls/{poll}/open?rowVersion=1", new { }, Ct)).Status);
         var survey = await MadeAsync(hr, engagement + "/surveys", new { companyId = org.Company, kind = "pulse", title = "Pulse", anonymous = true, segmentRule = new { }, opensOn = today, closesOn = today.AddDays(3), questions = new[] { new { code = "q1", text = "Work?", type = "rating" } } });
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{engagement}/surveys/{survey}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{engagement}/surveys/{survey}/open?rowVersion=1", new { }, Ct)).Status);
 
         var kinds = await _h.GetAsync(employee, "/api/hrm/me/service-kinds", Ct);
         var letter = kinds.Json.GetProperty("items").EnumerateArray().First(k => k.GetProperty("isLetter").GetBoolean()).GetProperty("code").GetString();

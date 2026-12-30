@@ -38,7 +38,7 @@ export default function ExportsScreen() {
   const rows: ExportView[] = list.data?.items ?? [];
   const when = (value: string | null) => (value ? formatDateTime(value, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : '–');
   // Generated tables are named by their table label (customer overrides apply); the screens' own lists have their own names.
-  const listName = (source: string) => (source === 'aud.change_log' ? t('exp.source.aud.change_log') : source === 'iam.user_overview' ? t('exp.source.iam.user_overview') : label(`entities.${source}`));
+  const listName = (source: string) => (source === 'aud.change_log' ? t('exp.source.aud.change_log') : source === 'aud.exceptions' ? t('exp.source.aud.exceptions') : source === 'iam.user_overview' ? t('exp.source.iam.user_overview') : label(`entities.${source}`));
   const download = async (view: ExportView) => {
     try { await exportsApi.download(view); void queryClient.invalidateQueries({ queryKey: KEY }); } catch (e) { toast.error(e instanceof ApiProblem ? server(e.key) ?? t('exp.download.error') : t('exp.download.error')); }
   };

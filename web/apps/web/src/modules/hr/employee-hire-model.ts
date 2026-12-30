@@ -1,6 +1,7 @@
 // The hire form's data, its steps, the checks the screen makes before a step is left, and the bodies sent to the server (slice S1.21a Build items 2 and 3; FR-HRM-EMP-02, -04, -07, -18, FR-ADM-UXA-05).
 // The checks only spare the person a round trip; the server decides everything again (formats, duplicates, limits, permissions). Pure functions, so they are tested without a screen.
 import type { HireBody, HirePerson } from '../../api/employees';
+import { hasBank } from './employee-accounts-model';
 
 export const STEPS = ['person', 'identifiers', 'contacts', 'employment', 'bank', 'review'] as const;
 /** The steps of a hire, and the step a hire from an offer has beside them: the salary structure (G15). */
@@ -70,7 +71,7 @@ export function stepProblems(form: HireForm, step: Step, move = false): Problems
     else if (!isIsoDate(form.joiningDate)) problems.joiningDate = 'emp.error.date';
   }
   if (step === 'bank' && form.bankUse) {
-    if (form.paymentMode === 'bank_transfer') {
+    if (hasBank(form.paymentMode)) {
       if (form.bankId === '') problems.bankId = REQUIRED;
       if (form.iban.trim() === '' && form.accountNumber.trim() === '') problems.iban = REQUIRED;
     }
@@ -121,7 +122,7 @@ export function toHireBody(form: HireForm): HireBody {
 }
 
 /** The payment account sent after the hire, or null when the person chose none (bank details are optional at hire, slice ruling Q3). */
-export function toBankBody(form: HireForm): Record<string, unknown> | null {
+export function toBankBody(form: HireForm): { reason: string; changes: Record<string, unknown>[] } | null {
   if (!form.bankUse) return null;
   return {
     reason: 'hire',

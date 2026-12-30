@@ -163,5 +163,8 @@
   "eng.dir.col.title": "Job title",
   "eng.dir.col.unit": "Unit",
   "eng.dir.col.phone": "Work telephone",
-  "eng.dir.col.email": "Work e-mail"
+  "eng.dir.col.email": "Work e-mail",
+  "eng.delete": "Delete",
+  "eng.delete.text": "Delete the draft “{title}”? It cannot be brought back.",
+  "eng.deleted": "Deleted."
 }

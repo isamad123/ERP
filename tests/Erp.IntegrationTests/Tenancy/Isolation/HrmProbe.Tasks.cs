@@ -221,6 +221,8 @@ public sealed partial class HrmProbe
             case "GET /api/hrm/task-reports/{code}":
                 await TaskAsync("assigned");
                 return ($"/api/hrm/task-reports/department-performance?companyId={company}", null, markers);
+            case "GET /api/hrm/field-duty-assignments/sites": // G25: names of the company's sites
+                return ($"/api/hrm/field-duty-assignments/sites?companyId={company}", null, markers);
             case "GET /api/hrm/field-duty-assignments":
             case "POST /api/hrm/field-duty-assignments":
             case "POST /api/hrm/field-duty-assignments/{id:guid}/cancel":

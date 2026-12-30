@@ -50,6 +50,8 @@ Class B parts (rights, pay, bank accounts, salary in letters, licences) need a f
 
 ## G1. Rights of the ready-made roles
 
+**Built** (CR-231, `docs/slices/G1-role-rights.md`): all eight lines, a ready-made role for shared check-in screens, and in the second instalment A17, A24, A25, A29, A30, B89, B98, B119 and the test R-3463 recommends (it found and repaired three more faults, B132 of part G29 among them). What is left of B4: a template cannot be limited by job.
+
 Class B, medium. Depends on: Nothing. Do this first: other parts need the rights. A14 is ruled: two ready-made roles, one for cases and one for their auditor (R-3258). Add a test that compares, for each page, what it calls with what each ready-made role that opens it holds: it would have found all of these. A right of the auditor or of a masked role is reviewed one by one.
 
 | No. | Requirement | What is missing | Where to start |

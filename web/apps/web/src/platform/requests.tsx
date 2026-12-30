@@ -1,7 +1,7 @@
 // Requests waiting for a second person (slice S1.17b Build items 8 and 9; FR-ADM-PLT-03, -10, -11; ruling Q7): entitlement changes, suspend and resume, and the
 // held changes of platform admins and licensing people. Nobody decides their own request nor one of a person whose account they created or reset; the server
 // refuses and says why. An approved entitlement change waits for the issuer's signed file, which is sent here and must carry exactly the approved payload.
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast, type Status } from '@erp/ui';
@@ -11,6 +11,8 @@ import { useConsoleSession } from './ConsoleApp';
 import { useProblem } from './sign-in';
 import './customers-messages';
 import '../modules/admin/users.css';
+
+const LeavingRequest = lazy(() => import('./leaving-request'));
 
 const CHIP: Record<string, Status> = { pending: 'pending', approved: 'approved', rejected: 'rejected', withdrawn: 'inactive', expired: 'inactive', applied: 'approved', failed: 'rejected' };
 type Action = { kind: 'approve' | 'reject' | 'apply'; row: RequestRow } | null;
@@ -111,6 +113,7 @@ function DecisionDialog({ action, onClose, onDone }: { action: NonNullable<Actio
         <p><strong>{t(`pcc.kind.${row.kind}` as MessageKey)}</strong>{row.tenantCode ? <> · <bdi className="erp-code">{row.tenantCode}</bdi></> : null}
           {row.kind === 'push_relay_unblock' ? <> · <RelayLicence row={row} /></> : null}</p>
         <p><bdi>{row.reason}</bdi></p>
+        {['tenant_close', 'tenant_delete', 'tenant_move', 'tenant_resume'].includes(row.kind) && <Suspense fallback={<Skeleton lines={3} />}><LeavingRequest row={row} /></Suspense>}
         {row.kind === 'fleet_rollback' && <Banner tone="warning">{t('pcc.requests.rollbackLoss', { backup: when(lost?.backup_taken_at), since: when(lost?.maintenance_since) })}</Banner>}
         {row.kind === 'entitlement_change' && <ScrollRegion label={t('pcc.requests.payload')}><pre className="erp-code erp-console-json">{payload}</pre></ScrollRegion>}
         {kind !== 'apply' && <TextAreaField label={t('pcc.requests.note')} value={note} onChange={setNote} maxLength={500} />}

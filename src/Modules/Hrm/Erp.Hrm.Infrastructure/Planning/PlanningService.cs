@@ -560,10 +560,13 @@ internal sealed class PlanningService(
                             join p in db.Set<Domain.Generated.Person>().AsNoTracking() on e.PersonId equals p.Id
                             where ids.Contains(e.Id)
                             select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName }).ToDictionaryAsync(x => x.Id, cancellationToken).ConfigureAwait(false);
+        // R-3263 (gap B54): the customer's ratings with their labels come with the list, so naming a successor needs no right to read option lists. A rating switched off keeps its label for those who hold it.
+        var ratings = await options.ItemsAsync(PlanningEvents.ReadinessList, false, cancellationToken).ConfigureAwait(false);
         string? NameOf(Guid i) => people.TryGetValue(i, out var p) ? string.Join(' ', new[] { p.FirstName, p.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))) : null;
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             asOf = today,
+            readiness = ratings.Select(i => new { code = i.Code, label = i.Label, isActive = i.IsActive }).ToList(),
             items = roles.Select(r =>
             {
                 var mine = candidates.Where(c => c.CriticalRoleId == r.Id).OrderBy(c => c.Readiness, StringComparer.Ordinal).ThenBy(c => c.Id).ToList();

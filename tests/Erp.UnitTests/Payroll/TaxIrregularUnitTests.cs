@@ -42,6 +42,16 @@ public sealed class TaxIrregularUnitTests
                     new TaxIrregularTreatment(arrears, arrears == TaxIrregular.SeparateRate ? "test.irregular_rate" : null))
                 : null);
 
+    [Theory]
+    [InlineData("taxable", null, TaxIrregular.SeparateRate, true)] // ordinary pay: taxed with the month
+    [InlineData("taxable", "test_bonus", TaxIrregular.InMonth, true)]
+    [InlineData("taxable", "test_bonus", TaxIrregular.SeparateRate, false)] // stands alone
+    [InlineData("taxable", "test_bonus", TaxIrregular.Exempt, false)]
+    [InlineData("taxable", "test_unknown", TaxIrregular.Exempt, true)] // the rule does not say
+    [InlineData("test_other", null, TaxIrregular.InMonth, false)] // enters no base
+    public void FR_HRM_CMP_05_R3544_a_component_taxed_with_the_month_is_known_before_a_run_that_pays_no_month(string flag, string? kind, string treatment, bool needs) =>
+        Assert.Equal(needs, TaxRulePolicy.NeedsTheMonth(Rule(treatment), [flag], kind));
+
     private static StatutoryLine Line(string code, decimal amount, string? kind = null, DateOnly? periodStart = null) =>
         new(Guid.CreateVersion7(), code, "earning", amount, Taxable, kind, periodStart);
 

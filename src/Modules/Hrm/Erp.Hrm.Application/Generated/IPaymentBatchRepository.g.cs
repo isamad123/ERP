@@ -63,6 +63,7 @@ public static class PaymentBatchAccess
         new("downloaded_by", "DownloadedBy", null),
         new("cancelled_at", "CancelledAt", null),
         new("cancel_reason", "CancelReason", null),
+        new("confirmations", "Confirmations", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

@@ -11,6 +11,7 @@ import { ApiProblem } from '../../api/client';
 import { attendanceApi } from '../../api/attendance';
 import { devicesApi, type DeviceRow, type LogFilter, type LogRow, type MapRow, type UnmappedRow } from '../../api/devices';
 import { useShell } from '../../shell/context';
+import KioskPinsTab from './attendance-pins';
 import './devices-messages';
 
 const SOURCES = ['web', 'qr', 'kiosk', 'biometric', 'hr_entry', 'import', 'mobile', 'regularization'];
@@ -46,6 +47,7 @@ export default function DevicesScreen() {
           { id: 'maps', title: t('dev.tab.maps'), content: <MapsTab company={company} note={setNote} /> },
           { id: 'unmapped', title: t('dev.tab.unmapped'), content: <UnmappedTab company={company} note={setNote} /> },
           { id: 'log', title: t('dev.tab.log'), content: <LogTab company={company} /> },
+          ...(can('hrm.kiosk_pins.manage') ? [{ id: 'pins', title: t('dev.tab.pins'), content: <KioskPinsTab key={company} company={company} /> }] : []),
         ]} />
       </div>
     </div>

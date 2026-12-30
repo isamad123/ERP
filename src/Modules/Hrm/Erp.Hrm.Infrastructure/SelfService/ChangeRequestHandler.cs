@@ -7,6 +7,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Policies;
+using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -79,6 +80,12 @@ internal sealed class ChangeRequestHandler(IServiceProvider services, IClock clo
                 row.Status = "cancelled";
                 decision = "cancelled";
                 break;
+        }
+
+        // G14: the proof the decision was taken on stays named on the request (the change log and the privacy tools read it there).
+        if (services.GetService<IRecordFiles>() is { } files)
+        {
+            row.FileIds = [.. await files.CurrentAsync(SelfServiceNames.ChangeFiles, row.Id, transaction, cancellationToken).ConfigureAwait(false)];
         }
 
         EmploymentApplier.Bump(row, now, actor.UserId);

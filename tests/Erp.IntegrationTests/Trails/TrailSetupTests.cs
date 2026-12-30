@@ -278,8 +278,9 @@ public sealed class TrailSetupTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         Assert.Equal(1L, await CountAsync("select count(*) from hrm.trail_assignments where company_id = $1 and people_count = 3 and created_by = $2 and approved_by = $3", r.Org.Company, r.Org.Hr, r.Second));
 
-        // Two people alone (the company's number is 2); a protected one never alone, and the preview says so.
-        Assert.Equal(HttpStatusCode.Created, (await Post(r.Named(day, null, employment, hrEmployment))).Status);
+        // Two people alone (the company's number is 2) by somebody who has assigned nobody yet; the first maker has assigned three already (X1, R-3334). A protected one never alone, and the preview says so.
+        Assert.Equal(HttpStatusCode.Accepted, (await Post(r.Named(day, null, employment, hrEmployment))).Status);
+        Assert.Equal(HttpStatusCode.Created, (await Post(r.Named(day, null, employment, hrEmployment), r.Second)).Status);
         Assert.Equal(HttpStatusCode.Accepted, (await Post(r.Named(day, null, manager))).Status);
         var preview = await Post(r.Named(day, null, manager), path: "/preview");
         Assert.True(preview.Status == HttpStatusCode.OK, preview.Body);

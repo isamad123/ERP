@@ -10,10 +10,14 @@ using Erp.Hrm.Contracts.Trails;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Attendance.Sites;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll;
+using Erp.Hrm.Infrastructure.Policies;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Contracts.Org;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -116,7 +120,7 @@ internal sealed class TrailPolicyWriter(HrmDbContext db)
 /// longer than a year, lets one person alone assign more people, takes somebody off the protected list or shows a supervisory role more (R-1949) waits for a second person (kind <c>hrm.trail.policy_change</c>).
 /// </summary>
 internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, ICallerAccess caller, IHeldChanges held, TrailGate gate, AttendanceSettingReader settings,
-    IRoleDirectory roles, IDataScopeFilter scope) : ITrailPolicyService
+    IRoleDirectory roles, IDataScopeFilter scope, IOrgStructure org, EmploymentApplier applier) : ITrailPolicyService
 {
     private readonly TrailPolicyWriter _writer = new(db);
     private readonly TrailWhoSees _who = new(roles);
@@ -211,6 +215,7 @@ internal sealed class TrailPolicyService(HrmDbContext db, IClock clock, ICurrent
             }
 
             var row = await _writer.AddAsync(plan, before, actor.UserId, null, now, ct).ConfigureAwait(false);
+            await new TrailCoverage(db, org).CloseAsync(company, await applier.ZoneAsync(company, ct).ConfigureAwait(false), now, now, actor.UserId, ct).ConfigureAwait(false); // fewer people may be assigned alone, or more are protected (R-3336)
             return new PeopleResult(PeopleOutcome.Created, Body: await BodyAsync(row, plan.Protected, ct).ConfigureAwait(false));
         }, TrailPolicyWriter.Refusal, ct).ConfigureAwait(false);
     }
@@ -329,7 +334,10 @@ internal sealed class TrailPolicyChangeHandler(IServiceProvider services, ICalle
             return null;
         }
 
-        await writer.AddAsync(plan with { Protected = kept }, before, change.RequestedBy, actor.UserId, clock.UtcNow, ct).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        await writer.AddAsync(plan with { Protected = kept }, before, change.RequestedBy, actor.UserId, now, ct).ConfigureAwait(false);
+        var zone = await new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).ZoneAsync(plan.CompanyId, ct).ConfigureAwait(false);
+        await new TrailCoverage(db, services.GetRequiredService<IOrgStructure>()).CloseAsync(plan.CompanyId, zone, now, now, actor.UserId, ct).ConfigureAwait(false); // R-3336
         return null;
     }
 }

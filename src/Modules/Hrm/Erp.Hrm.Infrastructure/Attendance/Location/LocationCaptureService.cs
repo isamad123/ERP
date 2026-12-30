@@ -266,7 +266,7 @@ internal sealed class LocationCaptureService(
         }
 
         var inAssignment = policy.Mode == AttendanceLocationPolicy.ModeFieldDuty && await fieldDuty.CoversAsync(e.Id, at, position, ct).ConfigureAwait(false);
-        var facts = new CaptureFacts(punch.Direction!, punch.LocationStatus!, judgements, mine is { Sites.Count: > 0 }, inAssignment, punch.MockLocation == true,
+        var facts = new CaptureFacts(punch.Direction!, punch.LocationStatus!, judgements, mine is { Sites.Count: > 0 }, inAssignment, position is null ? null : punch.AccuracyM, punch.MockLocation == true,
             phone.RiskSignals.Contains("mock_location_seen", StringComparer.Ordinal), current.ClockFlagged, current.LateForReview, sentLater, punch.Reason);
         return new Judged(LocationCaptureRules.Decide(policy, facts), position, facts);
     }
@@ -317,7 +317,7 @@ internal sealed class LocationCaptureService(
             AttendanceException? exception = null;
             if (!duplicate && kind is not null)
             {
-                exception = await ExceptionAsync(e, eventId, eventDate, decision!, punch.Reason, now, ct).ConfigureAwait(false);
+                exception = await LocationExceptionRaiser.RaiseAsync(db, workflow, approvers, applier, e, eventId, eventDate, decision!, punch.Reason, now, actor.UserId, ct).ConfigureAwait(false);
             }
 
             // S1.81b (CR-199 Part B, R-1937): the only place a work-time trail begins: a check-in on the person's own phone that is stored and no duplicate (one held for review too), in this transaction.
@@ -339,6 +339,7 @@ internal sealed class LocationCaptureService(
                 result = decision?.Result,
                 distanceM = decision?.DistanceM,
                 siteId = decision?.SiteId,
+                atFieldDuty = decision?.AtFieldDuty == true,
                 flagged = exception is not null,
                 exceptionId = exception?.Id,
                 exceptionKind = exception?.Kind,
@@ -382,58 +383,11 @@ internal sealed class LocationCaptureService(
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             insert into hrm.location_evidence (id, company_id, event_id, event_date, employment_id, captured_at, device_time, received_at, position, accuracy_m, grid_cell,
                 location_status, result, mode, policy_version_id, site_id, fence_id, distance_m, device_id, platform, app_version, network_status, risk_flags, reason,
-                retention_until, created_at, created_by)
+                retention_until, at_field_duty, created_at, created_by)
             values ({id}, {e.CompanyId}, {eventId}, {eventDate}, {e.Id}, {capturedAt}, {current.DeviceTime}, {current.ReceivedAt}, {sealedPosition}, {accuracy}, {cell},
                 {punch.LocationStatus}, {d.Result}, {applied.Parsed.Mode}, {applied.VersionId}, {d.SiteId}, {d.FenceId}, {d.DistanceM}, {phone.DeviceId}, {phone.Platform},
-                {phone.AppVersion}, {network}, {flags}::jsonb, {reason}, {until}, {now}, {actor.UserId})
+                {phone.AppVersion}, {network}, {flags}::jsonb, {reason}, {until}, {d.AtFieldDuty}, {now}, {actor.UserId})
             """, ct).ConfigureAwait(false);
-    }
-
-    private async Task<AttendanceException> ExceptionAsync(Employment e, Guid eventId, DateOnly eventDate, CaptureDecision d, string? reason, DateTimeOffset now, CancellationToken ct)
-    {
-        var row = new AttendanceException
-        {
-            Id = Guid.CreateVersion7(now),
-            CompanyId = e.CompanyId,
-            EmploymentId = e.Id,
-            WorkDate = eventDate,
-            Kind = d.ExceptionKind!,
-            Status = "open",
-            EventId = eventId,
-            EventDate = eventDate,
-            Severity = d.Severity,
-            Route = d.Route,
-            DistanceM = d.DistanceM,
-            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
-            CreatedAt = now,
-            CreatedBy = actor.UserId,
-            UpdatedAt = now,
-            UpdatedBy = actor.UserId,
-        };
-        db.Add(row);
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        if (d.Route is { } route)
-        {
-            var values = LocationExceptionReview.Values(row, e, route, await LocationExceptionReview.ReviewerAsync(approvers, e.Id, route, eventDate, ct).ConfigureAwait(false));
-            var started = await workflow.StartAsync(new WorkflowStartRequest(LocationNames.ExceptionDocumentType, row.Id, e.CompanyId, e.UserRef is { } subject ? [subject] : [], values),
-                db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
-            row.WorkflowInstanceId = started.InstanceId;
-            row.RowVersion++;
-        }
-
-        applier.RaiseFor(LocationNames.ExceptionRaised, LocationNames.AggregateType, row.Id, now, actor.UserId, new Dictionary<string, object?>
-        {
-            ["exception_id"] = row.Id,
-            ["employment_id"] = e.Id,
-            ["company_id"] = e.CompanyId,
-            ["user_id"] = e.UserRef,
-            ["work_date"] = eventDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            ["kind"] = row.Kind,
-            ["review"] = row.Route is not null,
-            ["link"] = "/time/punch",
-        });
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        return row;
     }
 
     private sealed record AppliedPolicy(Guid VersionId, AttendanceLocationPolicy Parsed);

@@ -102,7 +102,7 @@ internal sealed class MovementRow : IPlacedRow, INamedRow
     [Column("first_name")] public string FirstName { get; set; } = string.Empty;
     [Column("last_name")] public string? LastName { get; set; }
     [Column("kind")] public string Kind { get; set; } = string.Empty;
-    [Column("reason_code")] public string ReasonCode { get; set; } = string.Empty;
+    [Column("reason_code")] public string? ReasonCode { get; set; }
     [Column("effective_date")] public DateOnly EffectiveDate { get; set; }
     [Column("movement")] public string Movement { get; set; } = string.Empty;
     [Column("org_unit_id")] public Guid? OrgUnitId { get; set; }

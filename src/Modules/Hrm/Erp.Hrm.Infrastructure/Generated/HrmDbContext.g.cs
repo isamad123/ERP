@@ -132,6 +132,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.KbArticleVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.KbArticleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.KbVoteConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.KioskPinConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LearningRecordConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveLedgerConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveRequestDayConfiguration());
@@ -408,6 +409,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IKbArticleVersionRepository, global::Erp.Hrm.Infrastructure.Generated.KbArticleVersionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IKbArticleRepository, global::Erp.Hrm.Infrastructure.Generated.KbArticleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IKbVoteRepository, global::Erp.Hrm.Infrastructure.Generated.KbVoteRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IKioskPinRepository, global::Erp.Hrm.Infrastructure.Generated.KioskPinRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILearningRecordRepository, global::Erp.Hrm.Infrastructure.Generated.LearningRecordRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveLedgerRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveLedgerRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveRequestDayRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveRequestDayRepository>();

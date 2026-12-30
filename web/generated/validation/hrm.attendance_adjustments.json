@@ -43,7 +43,8 @@
       "enum": [
         "attendance",
         "leave_cancellation",
-        "overtime"
+        "overtime",
+        "penalty_waiver"
       ]
     },
     "leaveRequestId": {

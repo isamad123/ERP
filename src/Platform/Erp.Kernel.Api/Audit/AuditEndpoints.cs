@@ -65,6 +65,12 @@ public static class AuditEndpoints
                     : Results.Ok(await s.SecurityEventsAsync(new SecurityEventQuery(eventType, severity, actor, subject, from, to, cursor, limit ?? AuditLimits.DefaultPage), ct).ConfigureAwait(false)), ct)),
             "query", "aud.security_events", AuditPermissions.ViewSecurityEvents);
 
+        // G7 (B77, R-3766; FR-XM-32): one report of every decision where a rule was overridden.
+        Wide(aud.MapGet("/exceptions", ([FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? cursor, [FromQuery] int? limit, IExceptionReport s, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.ViewSecurityEvents, async () =>
+                Results.Ok(await s.ReadAsync(from, to, cursor, limit ?? AuditLimits.DefaultPage, ct).ConfigureAwait(false)), ct)),
+            "query", "aud.security_events", AuditPermissions.ViewSecurityEvents);
+
         Tag(aud.MapGet("/my-sign-ins", ([FromQuery] string? cursor, [FromQuery] int? limit, IAuditQueryService s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, "iam.self.manage", async () =>
                 Results.Ok(await s.MySignInsAsync(cursor, limit ?? AuditLimits.DefaultPage, ct).ConfigureAwait(false)), ct)),

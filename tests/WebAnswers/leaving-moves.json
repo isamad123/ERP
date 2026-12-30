@@ -1,0 +1,15 @@
+[
+  {
+    "id": "01a2c20f-dc08-7f59-a04c-8581541cca2c",
+    "fromCluster": "it-5b1bcf",
+    "toCluster": "g19-mc1d7ea950",
+    "fromRegion": "pk-1",
+    "toRegion": "pk-1",
+    "fromDatabase": "erp_t_mc1d7ea950",
+    "status": "switched",
+    "failureCode": null,
+    "startedAt": "2026-12-29T13:49:09+00:00",
+    "finishedAt": "2026-12-29T13:49:09+00:00",
+    "startedBy": "p4c49b683c5@vendor.test"
+  }
+]

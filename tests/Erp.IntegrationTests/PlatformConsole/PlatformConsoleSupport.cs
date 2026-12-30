@@ -77,7 +77,8 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
     /// (the customers' sign-in page) and a probe that asks this very host the way the smoke test asks a customer's address in production.
     /// </summary>
     /// <summary>S1.63a: <paramref name="migrationsRoot"/> is a release of the test's own (a failing migration); <paramref name="extra"/> adds services (a log capture).</summary>
-    public static async Task<PlatformHarness> StartOperationsAsync(TenancyFixture fx, CancellationToken ct, bool backups = true, string? migrationsRoot = null, Action<IServiceCollection>? extra = null)
+    public static async Task<PlatformHarness> StartOperationsAsync(TenancyFixture fx, CancellationToken ct, bool backups = true, string? migrationsRoot = null, Action<IServiceCollection>? extra = null,
+        IReadOnlyDictionary<string, string?>? more = null)
     {
         var clock = new TestClock();
         var mail = new TestMailServer();
@@ -88,6 +89,11 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
         {
             settings["Backup:Folder"] = Path.Combine(root, "backups");
             settings["ERP_BACKUP_KEY"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        }
+
+        foreach (var (key, value) in more ?? new Dictionary<string, string?>())
+        {
+            settings[key] = value;
         }
 
         WebApplication? self = null;

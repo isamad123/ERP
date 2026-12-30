@@ -107,6 +107,10 @@
         {
           "value": "early_salary_payment",
           "labelKey": "options.itg.account_mappings.source_kind.early_salary_payment"
+        },
+        {
+          "value": "benefit_claim",
+          "labelKey": "options.itg.account_mappings.source_kind.benefit_claim"
         }
       ],
       "sortable": true

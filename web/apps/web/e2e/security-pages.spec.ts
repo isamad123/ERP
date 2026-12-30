@@ -194,7 +194,7 @@ test('the pages read in Urdu, fit a phone, refuse who may not open them, and kee
   }
   await display(auditor.context, { language: 'ur' });
   await auditor.page.setViewportSize({ width: 360, height: 800 });
-  for (const [tab, shown] of [['looks', 'table'], ['complete', '#sec-archives ~ .erp-panel']] as const) {
+  for (const [tab, shown] of [['exceptions', 'form.erp-filters'], ['looks', 'table'], ['complete', '#sec-archives ~ .erp-panel']] as const) {
     await auditor.page.goto(`/admin/audit?tab=${tab}`);
     await expect(auditor.page.locator(`main ${shown}`).first()).toBeVisible();
     await fitsWidth(auditor.page);

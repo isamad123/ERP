@@ -62,7 +62,7 @@ function MyPunches() {
                 <th scope="row">{f.day(p.workDate)}</th>
                 <td>{f.instant(p.capturedAt)}</td>
                 <td>{p.direction ? t(`loc.direction.${p.direction}` as MessageKey) : ''}</td>
-                <td><ResultChip result={p.result} /></td>
+                <td><ResultChip result={p.result} atFieldDuty={p.atFieldDuty} /></td>
                 <td className="erp-num">{f.metres(p.distanceM)}</td>
                 <td>{p.position
                   ? <span dir="ltr">{`${f.coordinate(p.position.latitude)}, ${f.coordinate(p.position.longitude)}`}{p.position.accuracyM !== null ? ` ± ${f.metres(p.position.accuracyM)}` : ''}</span>

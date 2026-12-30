@@ -95,5 +95,7 @@
  "jrn.run.state.waiting": "برآمد کے انتظار میں",
  "jrn.run.empty": "اس رن کے ابھی کوئی جرنل واقعات نہیں ہیں۔",
  "jrn.run.export": "جرنل برآمد کریں اور پوسٹ شدہ نشان لگائیں",
- "jrn.run.done.posted": "جرنل برآمد ہو گیا اور رن پوسٹ شدہ نشان زد ہو گیا۔"
+ "jrn.run.done.posted": "جرنل برآمد ہو گیا اور رن پوسٹ شدہ نشان زد ہو گیا۔",
+ "jrn.kind.benefit_claim": "مراعات کا دعویٰ",
+ "jrn.source.hrm.benefit_claim.approved": "منظور شدہ مراعات کا دعویٰ"
 }

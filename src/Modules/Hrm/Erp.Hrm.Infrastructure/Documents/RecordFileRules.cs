@@ -57,11 +57,14 @@ internal static class RecordFileRules
     /// <summary>Receipts: every one counts as sensitive, because a receipt may show an illness and nobody marks it (S1.84b, R-2295).</summary>
     public static FieldCatalog ExpenseClaims { get; } = Of(ExpenseClaimAccess.Fields, Files, Personal);
 
+    /// <summary>Proof of a change of personal data: certificates of a marriage, a birth, an address (G14).</summary>
+    public static FieldCatalog ChangeRequests { get; } = Of(ChangeRequestAccess.Fields, Files, Personal);
+
     /// <summary>Compliance filings somebody marked sensitive; an ordinary filing is a paper of the company (review L5).</summary>
     public static FieldCatalog ComplianceTasks { get; } = Of(ComplianceTaskAccess.Fields, Files, Personal);
 
     /// <summary>The records whose file field is no column. After the entries: static members are made in their order.</summary>
-    public static IReadOnlyList<FieldCatalog> HandWritten { get; } = [TaxDeclarations, Checklists, Goals, Applications, Assessments, ReferenceChecks, ExpenseClaims, ComplianceTasks];
+    public static IReadOnlyList<FieldCatalog> HandWritten { get; } = [TaxDeclarations, Checklists, Goals, Applications, Assessments, ReferenceChecks, ExpenseClaims, ComplianceTasks, ChangeRequests];
 
     /// <summary>
     /// Whether the roles granting <c>resource.action</c> whose data scope (<paramref name="scope"/>) covers the row show the record's files. The caller has checked the permission and

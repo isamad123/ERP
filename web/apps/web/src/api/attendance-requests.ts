@@ -14,7 +14,9 @@ export interface ExceptionFilter { companyId?: string; status?: string; kind?: s
 export interface RegularizationBody {
   employmentId?: string; exceptionId?: string; workDate?: string; requestedInTime?: string; requestedInDayOffset?: number; requestedOutTime?: string; requestedOutDayOffset?: number; reason: string;
 }
-export interface DutyBody { employmentId?: string; kind: string; startDate: string; endDate: string; startTime?: string; endTime?: string; purpose: string }
+export interface DutyBody { employmentId?: string; kind: string; startDate: string; endDate: string; startTime?: string; endTime?: string; purpose: string; siteId?: string }
+/** A site of the company by name only (G25; tests/WebAnswers/duty-places.json and field-duty.json are real answers). */
+export interface PlaceName { id: string; code: string; name: Record<string, string> }
 export interface Requested { id: string; employmentId: string; status: string; instanceId: string; onBehalf: boolean; rowVersion: number }
 
 const query = (values: Record<string, string | undefined>) => {
@@ -26,11 +28,12 @@ export const attendanceRequestsApi = {
   exceptions: (filter: ExceptionFilter, signal?: AbortSignal) => requestJson<ExceptionQueue>('GET', '/api/hrm/attendance/exceptions' + query({ ...filter, limit: '200' }), { signal }),
   regularize: (body: RegularizationBody) => requestJson<Requested>('POST', '/api/hrm/attendance/regularization-requests', { body }),
   duty: (body: DutyBody) => requestJson<Requested>('POST', '/api/hrm/attendance/duty-requests', { body }),
+  dutyPlaces: async (employment: string | undefined, signal?: AbortSignal) => (await requestJson<{ sites: PlaceName[] }>('GET', '/api/hrm/attendance/duty-places' + query({ employment }), { signal })).sites,
   withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${instanceId}/withdraw`, { body: { reason } }),
 };
 
 // Proof files of a request (S1.30b, R-161; FR-KRN-DOC-01): the file belongs to the request as its owner, through the kernel's attachment service.
-export const PROOF_OWNER = { correction: 'hrm.regularization_requests', duty: 'hrm.duty_requests', leave: 'hrm.leave_requests', expense: 'hrm.expense_claims', learning: 'hrm.learning_uploads', goals: 'hrm.goals', compliance: 'hrm.compliance_tasks', tax: 'hrm.tax_declarations', previousEmployer: 'hrm.previous_employer_income', companyFund: 'hrm.company_contributions', taxElection: 'hrm.tax_elections' } as const;
+export const PROOF_OWNER = { correction: 'hrm.regularization_requests', duty: 'hrm.duty_requests', leave: 'hrm.leave_requests', expense: 'hrm.expense_claims', learning: 'hrm.learning_uploads', goals: 'hrm.goals', compliance: 'hrm.compliance_tasks', tax: 'hrm.tax_declarations', previousEmployer: 'hrm.previous_employer_income', companyFund: 'hrm.company_contributions', taxElection: 'hrm.tax_elections', benefitClaim: 'hrm.benefit_claims', change: 'hrm.change_requests', service: 'hrm.service_requests', ticket: 'hrm.helpdesk_tickets' } as const;
 export type ProofOwner = (typeof PROOF_OWNER)[keyof typeof PROOF_OWNER];
 export interface ProofFile { id: string; fileName: string; contentType?: string; sizeBytes?: number; versionNo?: number }
 export const PROOF_ACCEPT = 'image/png,image/jpeg,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv';
