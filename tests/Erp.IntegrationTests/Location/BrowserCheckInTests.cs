@@ -108,7 +108,20 @@ public sealed class BrowserCheckInTests(TenancyFixture fx) : IAsyncLifetime
     {
         var r = await LocationRig.CreateAsync(_h);
         async Task<JsonElement> AgeAsync() => (await _h.GetAsync(r.Org.Hr, $"{Root}/location-notices?companyId={r.Org.Company}", Ct)).Json.GetProperty("outdated");
-        async Task<int> WaitingAsync() => (await _h.GetAsync(r.Org.Hr, "/api/hrm/workspaces/hr?source=location_notice&pageSize=50", Ct)).Json.GetProperty("items").EnumerateArray().Count(i => i.GetProperty("id").GetString() == r.Org.Company.ToString());
+        // Page by page: a changed purpose is the whole customer's, so the other companies of this customer wait for a new notice too.
+        async Task<int> WaitingAsync()
+        {
+            for (var (page, found) = (1, 0); ; page++)
+            {
+                var items = (await _h.GetAsync(r.Org.Hr, $"/api/hrm/workspaces/hr?source=location_notice&pageSize=50&page={page}", Ct)).Json.GetProperty("items").EnumerateArray().ToList();
+                found += items.Count(i => i.GetProperty("id").GetString() == r.Org.Company.ToString());
+                if (items.Count < 50)
+                {
+                    return found;
+                }
+            }
+        }
+
         Assert.Equal(JsonValueKind.Null, (await AgeAsync()).ValueKind);
         Assert.Equal(0, await WaitingAsync());
 

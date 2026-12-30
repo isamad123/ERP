@@ -6,6 +6,7 @@ import { accessible, display, field, fitsWidth, noProblems, openPage, person, se
 
 const mark = Math.random().toString(36).slice(2, 7).toUpperCase();
 const GRADE = `G${mark}`;
+let employee: string; // the full name of the person the salary seed made
 let hr: Person;
 let payroll: Person;
 let admin: Person;
@@ -45,7 +46,7 @@ async function everywhere(someone: Person, path: string, name: string, heading: 
 }
 
 test.beforeAll(async ({ browser }) => {
-  await server.salarySeed();
+  employee = (await server.salarySeed()).name;
   hr = await person(browser, { permissions: [], baselineRole: 'hr_admin', displayName: 'Hina Hr' });
   payroll = await person(browser, { permissions: [], baselineRole: 'payroll_manager', displayName: 'Mina Pay' });
   await server.company(`OWN${mark}`, `Owned ${mark}`, `زیر ملکیت ${mark}`);
@@ -128,7 +129,7 @@ test('FR-HRM-CMP-02 HR makes a raise cycle and corrects it, once open only by na
   await expect(page.getByRole('heading', { level: 2, name: `Cycle ${mark} corrected` })).toBeVisible();
   await page.getByRole('button', { name: 'Open the cycle' }).click();
   await page.getByRole('button', { name: `Change Cycle ${mark} corrected` }).click();
-  await expect(dialog(page)).toContainText('only the name and the budget can still be changed');
+  await expect(dialog(page)).toContainText('only the name, the budget and the suggested percentages can still be changed');
   await dialog(page).getByRole('textbox', { name: /^Budget/ }).fill('1,250,000.5');
   await dialog(page).getByRole('button', { name: 'Save the change' }).click();
   await expect(dialog(page)).toBeHidden();
@@ -146,8 +147,9 @@ test('FR-HRM-CMP-05 HR enrols an employee and changes the enrolment from a day',
   await expect(dialog(page)).toBeHidden();
   await page.getByRole('tab', { name: 'Enrolments' }).click();
   await page.getByRole('button', { name: 'Enrol an employee' }).click();
-  await dialog(page).getByRole('combobox', { name: /Employee/ }).press('ArrowDown');
-  await page.getByRole('option', { name: /\d/ }).first().click(); // an employee number, not "Searching"
+  // The person made here: another file of the shard may have hired somebody who joins after the first day of the cover.
+  await dialog(page).getByRole('combobox', { name: /Employee/ }).fill(employee);
+  await page.getByRole('option', { name: new RegExp(employee) }).first().click();
   await pick(page, dialog(page), /Plan$/, new RegExp(`Medical ${mark}`));
   await typeDate(dialog(page), /Covered from/, '2026-01-01');
   await field(page, 'Policy number').fill(`P-${mark}`);
