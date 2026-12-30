@@ -6,7 +6,6 @@ using Erp.Kernel.Infrastructure.ControlPlane.Environments;
 using Erp.Kernel.Infrastructure.ControlPlane.Masking;
 using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Identity;
-using Erp.Kernel.Infrastructure.Packs;
 using Npgsql;
 
 namespace Erp.IntegrationTests.Environments;
@@ -142,9 +141,7 @@ public sealed class EnvironmentRepeatTests(TenancyFixture fx)
     {
         var h = await AccessHarness.ForTenantAsync(fx, "en");
         await EnvironmentTests.LicenseAsync(fx, h.Code);
-        var key = await PackTestSupport.KeyAsync(fx);
-        var folder = Path.Combine(Erp.CodeGen.RepositoryRoot.Find(AppContext.BaseDirectory), "packs", "country-pk");
-        await PackCatalog.PublishAsync(fx.Options.ConnectionString, fx.Admin, PackArchive.Sign(PackArchive.Build(folder, PackTestSupport.Handlers).Pack, key.KeyId, key.Key.ExportECPrivateKeyPem()), fx.Clock, Ct);
+        await PackTestSupport.PublishPakistanAsync(fx);
         var admin = await h.UserAsync(Ct, null, "tenant_admin");
         var installed = await h.PostAsync(admin, "/api/cfg/packs/install", new { packId = "country-pk" }, Ct);
         Assert.True(installed.Status == HttpStatusCode.OK, installed.Body);

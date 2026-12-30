@@ -377,6 +377,69 @@ public sealed partial class PortableExportTests(TenancyFixture fx) : IAsyncLifet
         Assert.DoesNotContain("MARK-SALARY-LETTER", all, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("hrm.compensation_assignments", false)]
+    [InlineData("hrm.compensation_lines", false)]
+    public async Task G9_FR_ADM_DAT_09_FR_HRM_DOC_08_R3302_a_letter_that_states_a_salary_is_in_the_copy_only_where_the_field_rules_show_salaries(string? masked, bool there)
+    {
+        await GiveAsync("payroll_manager");
+        if (masked is not null)
+        {
+            await _rig.ExecAsync("delete from iam.field_policies where resource_type = $1 and role_id = (select id from iam.roles where code = 'payroll_manager')", Ct, masked);
+            await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), id, $1, 'class:salary', 'masked', now(), $2, now(), $2 from iam.roles where code = 'payroll_manager'", Ct, masked, BaselineSeed.SystemUserId);
+        }
+
+        foreach (var (salary, marker) in new[] { (true, "MARK-SALARY-LETTER"), (false, "MARK-PLAIN-LETTER") })
+        {
+            await SeedAsync($$"""insert into hrm.employee_letters (id, company_id, created_at, created_by, updated_at, updated_by, status, letter_no, employment_id, template_id, letter_type, data, contains_salary) values (gen_random_uuid(), $1, now(), $2, now(), $2, 'draft', '{{marker}}', gen_random_uuid(), gen_random_uuid(), 'experience', '{"v":"{{marker}}"}', {{(salary ? "true" : "false")}})""", _rig.Docs.Company, BaselineSeed.SystemUserId);
+        }
+
+        var (_, _, all) = await ExportAsync();
+        Assert.DoesNotContain("MARK-PLAIN-LETTER", all, StringComparison.Ordinal); // HR's, as on the page of letters (R-3526)
+        Assert.Equal(there, all.Contains("MARK-SALARY-LETTER", StringComparison.Ordinal));
+    }
+
+    /// <summary>The copy of all data asks the same right as the page (R-3526).</summary>
+    [Fact]
+    public async Task R3526_FR_ADM_DAT_09_the_copy_of_all_data_asks_for_letters_what_the_page_asks()
+    {
+        await GiveAsync("auditor");
+        foreach (var (status, salary, marker) in new[] { ("draft", false, "MARK-PLAIN-DRAFT"), ("issued", false, "MARK-PLAIN-GIVEN"), ("issued", true, "MARK-SALARY-GIVEN") })
+        {
+            await SeedAsync($$"""insert into hrm.employee_letters (id, company_id, created_at, created_by, updated_at, updated_by, status, letter_no, employment_id, template_id, letter_type, data, contains_salary) values (gen_random_uuid(), $1, now(), $2, now(), $2, '{{status}}', '{{marker}}', gen_random_uuid(), gen_random_uuid(), 'experience', '{"v":"{{marker}}"}', {{(salary ? "true" : "false")}})""", _rig.Docs.Company, BaselineSeed.SystemUserId);
+        }
+
+        var all = (await ExportAsync()).All;
+        foreach (var marker in new[] { "MARK-PLAIN-DRAFT", "MARK-PLAIN-GIVEN", "MARK-SALARY-GIVEN" })
+        {
+            Assert.DoesNotContain(marker, all, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task R3524_FR_ADM_DAT_09_the_copy_of_all_data_holds_the_requesters_own_letters_once_they_are_given()
+    {
+        await GiveAsync("hr_admin", "payroll_manager");
+        const string Std = "id, company_id, created_at, created_by, updated_at, updated_by";
+        foreach (var (user, letters) in new[] { (_rig.Admin, new[] { ("draft", "MARK-OWN-DRAFT"), ("issued", "MARK-OWN-GIVEN") }), (Guid.NewGuid(), [("draft", "MARK-OTHER-DRAFT")]) })
+        {
+            var employment = Guid.CreateVersion7();
+            await SeedAsync($"insert into hrm.employments ({Std}, person_id, employee_no, employee_type, joining_date, service_start_date, status, user_ref) values ($1, $2, now(), $3, now(), $3, gen_random_uuid(), $4, 'permanent', '2026-01-01', '2026-01-01', 'active', $5)",
+                employment, _rig.Docs.Company, BaselineSeed.SystemUserId, "W" + Guid.NewGuid().ToString("N")[..8], user);
+            foreach (var (status, marker) in letters)
+            {
+                await SeedAsync($$"""insert into hrm.employee_letters ({{Std}}, status, letter_no, employment_id, template_id, letter_type, data) values (gen_random_uuid(), $1, now(), $2, now(), $2, '{{status}}', '{{marker}}', $3, gen_random_uuid(), 'experience', '{"v":"{{marker}}"}')""",
+                    _rig.Docs.Company, BaselineSeed.SystemUserId, employment);
+            }
+        }
+
+        var all = (await ExportAsync()).All;
+        Assert.Contains("MARK-OTHER-DRAFT", all, StringComparison.Ordinal);
+        Assert.Contains("MARK-OWN-GIVEN", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-OWN-DRAFT", all, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task S1100_R_3161_FR_ADM_DAT_09_what_was_done_to_the_requesters_own_loan_is_not_in_their_copy()
     {

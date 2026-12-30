@@ -66,6 +66,42 @@ public sealed class ExitInterviewTests(TenancyFixture fx) : IAsyncLifetime
     private static JsonElement Entry(JsonElement exit, string kind) => exit.GetProperty("interview").EnumerateArray().Single(i => i.GetProperty("kind").GetString() == kind);
 
     [Fact]
+    public async Task G30_FR_HRM_ONB_05_the_leavers_task_list_says_when_the_exit_form_is_sent_and_tells_nobody_else()
+    {
+        var l = await LeaverAsync();
+        async Task<JsonElement> TaskAsync(Guid user, string query) =>
+            (await _h.GetAsync(user, "/api/hrm/checklist-tasks?pageSize=200" + query, Ct)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("actionKind").GetString() == "form").Clone();
+        var task = await TaskAsync(l.User, string.Empty);
+        Assert.False(task.GetProperty("actionDone").GetBoolean());
+        Web.WebAnswers.Same("leaver-tasks", (await _h.GetAsync(l.User, "/api/hrm/checklist-tasks?pageSize=200", Ct)).Json, "ownerKind", "status", "kind", "actionKind");
+        var id = task.GetProperty("id").GetGuid();
+        var early = await _h.PostAsync(l.User, $"/api/hrm/checklist-tasks/{id}/done", new { rowVersion = task.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, early.Status);
+
+        var response = (await _h.PostAsync(l.User, $"/api/hrm/checklist-tasks/{id}/start-form", null, Ct)).Json.GetProperty("responseId").GetGuid();
+        var saved = await _h.PutAsync(l.User, $"/api/hrm/form-responses/{response}/answers", new { answers = new { why = Secret }, rowVersion = 1 }, Ct);
+        Assert.True(saved.Status == HttpStatusCode.OK, saved.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(l.User, $"/api/hrm/form-responses/{response}/submit", null, Ct)).Status);
+        Assert.True((await TaskAsync(l.User, string.Empty)).GetProperty("actionDone").GetBoolean());
+        foreach (var other in new[] { l.Org.Hr, l.Org.Approver })
+        {
+            Assert.Equal(JsonValueKind.Null, (await TaskAsync(other, $"&mine=false&employmentId={l.Employment}")).GetProperty("actionDone").ValueKind);
+        }
+
+        Assert.DoesNotContain("\"actionDone\":true", (await _h.GetAsync(l.Manager, $"/api/hrm/checklist-tasks?mine=false&employmentId={l.Employment}", Ct)).Body, StringComparison.Ordinal);
+
+        // HR, who reads several, is told whose form it is.
+        Assert.Contains((await TaskAsync(l.User, string.Empty)).GetProperty("employeeNo").GetString()!, (await _h.GetAsync(l.Org.Approver, "/api/hrm/form-responses/mine?contextType=exit", Ct)).Body, StringComparison.Ordinal);
+
+        // The task is closed, and the clearance no longer names it.
+        string Open(string body) => body.Contains("Exit form", StringComparison.Ordinal) ? "open" : "closed";
+        Assert.Equal("open", Open((await _h.GetAsync(l.Org.Approver, $"/api/hrm/employments/{l.Employment}/clearance", Ct)).Body));
+        task = await TaskAsync(l.User, string.Empty);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(l.User, $"/api/hrm/checklist-tasks/{id}/done", new { rowVersion = task.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
+        Assert.Equal("closed", Open((await _h.GetAsync(l.Org.Approver, $"/api/hrm/employments/{l.Employment}/clearance", Ct)).Body));
+    }
+
+    [Fact]
     public async Task S171c_FR_HRM_ONB_05_ONB_16_exit_answers_are_read_only_by_HR_with_exit_data_and_never_shown_back_to_the_leaver_or_to_the_manager()
     {
         var l = await LeaverAsync();

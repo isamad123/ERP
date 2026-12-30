@@ -574,4 +574,74 @@ public sealed class VaultTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.DeleteAsync(r.User, $"{Documents}/{entry}", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Org.Hr, $"{Documents}/{entry}", Ct)).Status);
     }
+
+    // ------------------------------------------------------------------ the rules of keeping reach a paper's file (G9, B45, R-3309)
+
+    private async Task RuleAsync(string type, int months, string action, DateTimeOffset savedAt) => await _h.ExecAsync("""
+        insert into doc.retention_rules (id, document_type, keep_months, action_after, created_at, created_by, updated_at, updated_by, row_version) values ($1, $2, $3, $4, $5, $6, $5, $6, 1)
+        on conflict (document_type) do update set keep_months = excluded.keep_months, action_after = excluded.action_after, updated_at = excluded.updated_at
+        """, Ct, Guid.CreateVersion7(), type, months, action, savedAt, Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+
+    private async Task<(int Archived, int Deleted)> KeepingAsync()
+    {
+        await using var c = await _h.OwnerAsync(ct: Ct);
+        return await Kernel.Infrastructure.Documents.DocumentRetentionJob.ApplyAsync(c, _h.App.Services.GetRequiredService<Kernel.Infrastructure.Documents.IFileStore>(), _h.Clock.UtcNow, null, Ct);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-DOC-01")]
+    [Trait("Requirement", "FR-KRN-DOC-04")]
+    public async Task G9_FR_HRM_DOC_01_B45_the_file_of_a_paper_carries_its_type_whatever_the_uploader_sends_and_a_rule_of_keeping_ends_it()
+    {
+        var r = await SetUpAsync();
+        var entry = await RequestAsync(r, "degree", 10);
+        await HandInAsync(r.User, entry, "keeping", dates: null);
+        var file = await _h.ScalarAsync<Guid>("select file_id from hrm.employee_documents where id = $1", Ct, entry);
+        Assert.Equal("degree", await _h.ScalarAsync<string>("select document_type from doc.files where id = $1", Ct, file));
+
+        await RuleAsync("degree", 12, "delete", _h.Clock.UtcNow);
+        await KeepingAsync();
+        Assert.Equal("clean", await _h.ScalarAsync<string>("select status from doc.files where id = $1", Ct, file)); // its time is not over
+        await _h.ExecAsync("update doc.files set created_at = created_at - interval '13 months' where id = $1", Ct, file);
+        await KeepingAsync();
+        Assert.Equal("deleted", await _h.ScalarAsync<string>("select status from doc.files where id = $1", Ct, file));
+        await _h.ExecAsync("delete from doc.retention_rules where document_type = 'degree'", Ct);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-DOC-01")]
+    [Trait("Requirement", "FR-KRN-DOC-04")]
+    public async Task G9_FR_HRM_DOC_01_R3309_a_file_from_before_gets_its_type_from_the_daily_job_and_an_older_rule_lists_it_instead_of_destroying_it()
+    {
+        var r = await SetUpAsync();
+        var entry = await RequestAsync(r, "experience_certificate", 10);
+        await HandInAsync(r.User, entry, "older");
+        var file = await _h.ScalarAsync<Guid>("select file_id from hrm.employee_documents where id = $1", Ct, entry);
+        await _h.ExecAsync("update doc.files set document_type = null, created_at = created_at - interval '5 years' where id = $1", Ct, file); // as every such file was stored until now
+        await RuleAsync("experience_certificate", 12, "delete", _h.Clock.UtcNow.AddDays(-1));
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunJobAsync(rig, rig.Worker(), "hrm.document_expiry_reminders");
+        Assert.Equal("experience_certificate", await _h.ScalarAsync<string>("select document_type from doc.files where id = $1", Ct, file));
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'doc.files' and entity_id = $1 and changes::text like '%document_type%'", Ct, file));
+
+        // The rule was saved when it did not reach the file: nothing is destroyed; the file waits for a person.
+        await KeepingAsync();
+        Assert.Equal("clean", await _h.ScalarAsync<string>("select status from doc.files where id = $1", Ct, file));
+        // The paper of an employee is named to whoever may read it (R-3526): the shipped HR administrator, not somebody who only administers.
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        Assert.DoesNotContain(file.ToString(), (await _h.GetAsync(admin, "/api/doc/attachments/retention-review", Ct)).Body, StringComparison.Ordinal);
+        async Task<JsonElement?> DueAsync() => (await _h.GetAsync(hr, "/api/doc/attachments/retention-review", Ct)).Json.EnumerateArray().Cast<JsonElement?>().FirstOrDefault(x => x!.Value.GetProperty("fileId").GetGuid() == file);
+        Assert.True((await DueAsync())!.Value.GetProperty("ruleOlder").GetBoolean());
+
+        // Saved again as it stands, on the page of the rules: now it is meant for these files too.
+        var rule = (await _h.GetAsync(admin, "/api/doc/retention-rules?limit=200", Ct)).Json.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("documentType").GetString() == "experience_certificate");
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var saved = await _h.PutAsync(admin, $"/api/doc/retention-rules/{rule.GetProperty("id").GetGuid()}", new { documentType = "experience_certificate", keepMonths = 12, actionAfter = "delete", rowVersion = rule.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True((int)saved.Status is >= 200 and < 300, saved.Body);
+        Assert.Null(await DueAsync());
+        await KeepingAsync();
+        Assert.Equal("deleted", await _h.ScalarAsync<string>("select status from doc.files where id = $1", Ct, file));
+        await _h.ExecAsync("delete from doc.retention_rules where document_type = 'experience_certificate'", Ct);
+    }
 }

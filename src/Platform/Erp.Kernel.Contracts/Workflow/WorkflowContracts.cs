@@ -121,6 +121,15 @@ public interface IWorkflowOutcomeHandler
     Task OnOutcomeAsync(WorkflowOutcome outcome, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What a module asks of whoever approves a step of its requests (additive, G9, R-3526): asked on every approval of every step, also of the bulk check, before anything is written. A refusal is a
+/// <see cref="WorkflowException"/>. Rejecting, sending back and asking are never stopped. An <see cref="IWorkflowOutcomeHandler"/> implements it beside its own work.
+/// </summary>
+public interface IWorkflowApprovalCheck
+{
+    Task CheckApprovalAsync(Guid documentId, Guid companyId, CancellationToken cancellationToken);
+}
+
 /// <summary>Approver kinds the organisation directory answers (slice S1.10 ruling Q4).</summary>
 public static class DirectoryKinds
 {
@@ -338,8 +347,8 @@ public static class WorkflowPermissions
 /// <summary>A task waiting for the person's decision (FR-XM-29).</summary>
 public sealed record OpenApprovalTask(Guid TaskId, Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string StepKey, DateTimeOffset? DueAt);
 
-/// <summary>A request of the person, or about the person, that has not ended (running, or returned for correction).</summary>
-public sealed record OpenApprovalRequest(Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string Status, Guid RequesterUserId, bool IsRequester);
+/// <summary>A request of the person, or about the person, that has not ended (running, or returned for correction). <paramref name="Told"/>: the person made it, or its type tells its subjects (<see cref="WorkflowDocumentType.TellSubjects"/>).</summary>
+public sealed record OpenApprovalRequest(Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string Status, Guid RequesterUserId, bool IsRequester, bool Told = true);
 
 /// <summary>What is still open for one person in the approval engine.</summary>
 public sealed record OpenApprovals(IReadOnlyList<OpenApprovalTask> TasksToDecide, IReadOnlyList<OpenApprovalRequest> OpenRequests)

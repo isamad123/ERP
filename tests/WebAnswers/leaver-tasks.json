@@ -1,0 +1,82 @@
+{
+  "items": [
+    {
+      "id": "01a2c0ab-0c48-7563-ac55-b3812428a8f8",
+      "checklistId": "01a2c0ab-0c48-7405-9a44-70eebb775a24",
+      "employmentId": "01a2c0ab-0c48-7d03-987f-55f082057875",
+      "employeeNo": "EMP-00002",
+      "kind": "offboarding",
+      "seq": 10,
+      "title": {
+        "en": "Exit form",
+        "ur": "رخصتی فارم"
+      },
+      "ownerKind": "employee",
+      "ownerUserId": "01a2c0ab-1068-765d-9b9a-2b814fe7f0e2",
+      "unclaimed": false,
+      "mine": true,
+      "dueDate": "2027-01-16",
+      "isClearance": false,
+      "status": "pending",
+      "overdue": false,
+      "notes": null,
+      "completedAt": null,
+      "rowVersion": 1,
+      "actionKind": "form",
+      "actionRef": "EX5B9F2A4F",
+      "actionDone": false
+    },
+    {
+      "id": "01a2c0ab-0c48-72d4-a31f-b6ad2fe33205",
+      "checklistId": "01a2c0ab-0c48-7405-9a44-70eebb775a24",
+      "employmentId": "01a2c0ab-0c48-7d03-987f-55f082057875",
+      "employeeNo": "EMP-00002",
+      "kind": "offboarding",
+      "seq": 20,
+      "title": {
+        "en": "Exit interview",
+        "ur": "رخصتی انٹرویو"
+      },
+      "ownerKind": "employee",
+      "ownerUserId": "01a2c0ab-1068-765d-9b9a-2b814fe7f0e2",
+      "unclaimed": false,
+      "mine": true,
+      "dueDate": "2027-01-17",
+      "isClearance": false,
+      "status": "pending",
+      "overdue": false,
+      "notes": null,
+      "completedAt": null,
+      "rowVersion": 1,
+      "actionKind": "check_in",
+      "actionRef": null,
+      "actionDone": null
+    },
+    {
+      "id": "01a2c0ab-0c48-7f95-aeef-7c58426deb72",
+      "checklistId": "01a2c0ab-0c48-7405-9a44-70eebb775a24",
+      "employmentId": "01a2c0ab-0c48-7d03-987f-55f082057875",
+      "employeeNo": "EMP-00002",
+      "kind": "offboarding",
+      "seq": 30,
+      "title": {
+        "en": "Hand over the files"
+      },
+      "ownerKind": "employee",
+      "ownerUserId": "01a2c0ab-1068-765d-9b9a-2b814fe7f0e2",
+      "unclaimed": false,
+      "mine": true,
+      "dueDate": "2027-01-18",
+      "isClearance": true,
+      "status": "pending",
+      "overdue": false,
+      "notes": null,
+      "completedAt": null,
+      "rowVersion": 1,
+      "actionKind": null,
+      "actionRef": null,
+      "actionDone": null
+    }
+  ],
+  "total": 3
+}

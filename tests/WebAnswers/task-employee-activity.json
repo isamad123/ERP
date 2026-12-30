@@ -1,0 +1,103 @@
+{
+  "code": "employee_activity",
+  "group": null,
+  "groups": [],
+  "columns": [
+    "taskNo",
+    "kind",
+    "fromStatus",
+    "toStatus",
+    "capturedAt",
+    "workMinutes"
+  ],
+  "definitions": [
+    {
+      "code": "assigned",
+      "definitionKey": "hrm.task.measure.assigned"
+    },
+    {
+      "code": "completed",
+      "definitionKey": "hrm.task.measure.completed"
+    },
+    {
+      "code": "pending",
+      "definitionKey": "hrm.task.measure.pending"
+    },
+    {
+      "code": "overdue",
+      "definitionKey": "hrm.task.measure.overdue"
+    },
+    {
+      "code": "rejected",
+      "definitionKey": "hrm.task.measure.rejected"
+    },
+    {
+      "code": "returned",
+      "definitionKey": "hrm.task.measure.returned"
+    },
+    {
+      "code": "on_time_rate",
+      "definitionKey": "hrm.task.measure.on_time_rate"
+    },
+    {
+      "code": "rework_rate",
+      "definitionKey": "hrm.task.measure.rework_rate"
+    },
+    {
+      "code": "avg_turnaround_minutes",
+      "definitionKey": "hrm.task.measure.avg_turnaround_minutes"
+    },
+    {
+      "code": "avg_decision_minutes",
+      "definitionKey": "hrm.task.measure.avg_decision_minutes"
+    },
+    {
+      "code": "avg_rework_cycles",
+      "definitionKey": "hrm.task.measure.avg_rework_cycles"
+    }
+  ],
+  "total": 5,
+  "offset": 0,
+  "items": [
+    {
+      "taskNo": "TSK-2026-000001",
+      "kind": "status",
+      "fromStatus": "draft",
+      "toStatus": "assigned",
+      "capturedAt": "2026-12-29T02:21:21+00:00",
+      "workMinutes": null
+    },
+    {
+      "taskNo": "TSK-2026-000001",
+      "kind": "status",
+      "fromStatus": "assigned",
+      "toStatus": "acknowledged",
+      "capturedAt": "2026-12-29T02:21:21+00:00",
+      "workMinutes": null
+    },
+    {
+      "taskNo": "TSK-2026-000001",
+      "kind": "status",
+      "fromStatus": "acknowledged",
+      "toStatus": "in_progress",
+      "capturedAt": "2026-12-29T02:21:21+00:00",
+      "workMinutes": null
+    },
+    {
+      "taskNo": "TSK-2026-000001",
+      "kind": "status",
+      "fromStatus": "in_progress",
+      "toStatus": "submitted",
+      "capturedAt": "2026-12-29T02:21:21+00:00",
+      "workMinutes": null
+    },
+    {
+      "taskNo": "TSK-2026-000001",
+      "kind": "status",
+      "fromStatus": "submitted",
+      "toStatus": "completed",
+      "capturedAt": "2026-12-29T02:21:21+00:00",
+      "workMinutes": null
+    }
+  ]
+}

@@ -144,6 +144,37 @@ public sealed class RecordFiles(ITenantConnectionProvider tenant, IClock clock, 
         }
     }
 
+    public async Task<IReadOnlyList<Guid>> UntypedAsync(string ownerType, Guid? after, int most, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var tx = (NpgsqlTransaction)transaction;
+        return await Notifications.NotificationConsumer.ReadAsync(tx.Connection!, tx, """
+            select distinct f.owner_id from doc.files f where f.owner_type = $1 and f.document_type is null and f.storage_key <> $2 and f.owner_id > $3 order by f.owner_id limit $4
+            """, r => r.GetGuid(0), cancellationToken, ownerType, FileStatuses.PurgedKey, after ?? Guid.Empty, most).ConfigureAwait(false);
+    }
+
+    public async Task<int> GiveTypesAsync(string ownerType, IReadOnlyDictionary<Guid, string> types, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        var tx = (NpgsqlTransaction)transaction;
+        var c = tx.Connection!;
+        var now = clock.UtcNow;
+        var given = 0;
+        foreach (var (ownerId, type) in types)
+        {
+            foreach (var id in await Notifications.NotificationConsumer.ReadAsync(c, tx, """
+                update doc.files set document_type = $3, type_given_at = $4, updated_at = $4, updated_by = $5, row_version = row_version + 1
+                where owner_type = $1 and owner_id = $2 and document_type is null and storage_key <> $6 returning id
+                """, r => r.GetGuid(0), cancellationToken, ownerType, ownerId, type, now, actor.UserId, FileStatuses.PurgedKey).ConfigureAwait(false))
+            {
+                var row = (await FileRows.FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false))!;
+                await FileRows.LogAsync(c, tx, row, "update", [("document_type", null, type)], actor.UserId, audit.ActorKind, audit.Source, audit.CorrelationId, audit.IpAddress, now, cancellationToken).ConfigureAwait(false);
+                given++;
+            }
+        }
+
+        return given;
+    }
+
     private static Task<List<(Guid Id, bool Held, string? Reason)>> HoldsAsync(NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         Notifications.NotificationConsumer.ReadAsync(c, tx, "select id, legal_hold, legal_hold_reason from doc.files where id = any($1) order by id for update",
             r => (r.GetGuid(0), r.GetBoolean(1), r.IsDBNull(2) ? null : r.GetString(2)), ct, ids.ToArray());

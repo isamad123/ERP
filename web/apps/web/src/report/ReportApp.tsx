@@ -29,7 +29,7 @@ export function ReportApp() {
   // Urdu's texts are fetched before the page changes, so it changes in one step and keeps what was typed.
   const change = (next: Lang) => { void loadLocale(next).then(() => setLang(next), () => setLang(next)); };
   return (
-    <I18nRoot locale={lang}>
+    <I18nRoot locale={lang} forgiving={import.meta.env.MODE === 'production'}>
       <I18nProvider locale={localeTag(lang, DEFAULT_NUMBERS)}><Page lang={lang} onLanguage={change} /></I18nProvider>
     </I18nRoot>
   );

@@ -1,0 +1,10 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "errors.data.invalid_request",
+  "status": 400,
+  "errors": {
+    "dueAt": [
+      "errors.hrm.task.due_required"
+    ]
+  }
+}

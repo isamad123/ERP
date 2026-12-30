@@ -5,16 +5,19 @@ import { CheckboxField, SelectField, TextAreaField, TextField } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import type { Answers, AnswerValue, FormBlock, FormView } from '../../api/forms';
 import { competency, labelIn } from './forms-model';
+import './forms-messages';
 
 export interface FillProps {
   view: FormView;
   answers: Answers;
   onChange?: (id: string, value: AnswerValue) => void;
   readOnly?: boolean;
+  /** The questions open to the reader although the rest is read only (HR's own part of a probation review, G30). */
+  open?: readonly string[];
   errors?: Readonly<Record<string, readonly string[]>>;
 }
 
-export function FormFill({ view, answers, onChange, readOnly = false, errors = {} }: FillProps) {
+export function FormFill({ view, answers, onChange, readOnly = false, open = [], errors = {} }: FillProps) {
   const { t, server } = useText();
   const { locale } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
@@ -25,7 +28,8 @@ export function FormFill({ view, answers, onChange, readOnly = false, errors = {
     if (!s) return [];
     return Array.from({ length: s.max - s.min + 1 }, (_, i) => ({ id: String(s.min + i), label: `${s.min + i}` }));
   };
-  const common = (b: FormBlock) => ({ label: labelIn(b.label, lang), isRequired: b.mandatory === true, isDisabled: readOnly, help: labelIn(b.help, lang) || undefined, error: err(b.id) });
+  const shut = (b: FormBlock) => readOnly && !open.includes(b.id);
+  const common = (b: FormBlock) => ({ label: labelIn(b.label, lang), isRequired: b.mandatory === true, isDisabled: shut(b), help: labelIn(b.help, lang) || undefined, error: err(b.id) });
   return (
     <div className="erp-form-fill">
       {view.blocks.map((b) => {
@@ -58,7 +62,7 @@ export function FormFill({ view, answers, onChange, readOnly = false, errors = {
               <fieldset key={b.id} className="erp-form-group" aria-label={labelIn(b.label, lang)}>
                 <legend>{labelIn(b.label, lang)}{b.mandatory ? ' *' : ''}</legend>
                 {(b.options ?? []).map((o) => (
-                  <CheckboxField key={o.code} label={labelIn(o.label, lang) || o.code} isDisabled={readOnly} isSelected={picked.includes(o.code)}
+                  <CheckboxField key={o.code} label={labelIn(o.label, lang) || o.code} isDisabled={shut(b)} isSelected={picked.includes(o.code)}
                     onChange={(on) => set(b.id)(on ? [...picked, o.code] : picked.filter((c) => c !== o.code))} />
                 ))}
                 {err(b.id) && <p className="erp-field-error" role="alert">{err(b.id)}</p>}
@@ -74,7 +78,7 @@ export function FormFill({ view, answers, onChange, readOnly = false, errors = {
             return (
               <div key={b.id} className="erp-form-competency">
                 <SelectField {...common(b)} options={scaleOptions(b)} value={c.rating === null ? null : String(c.rating)} onChange={(id) => set(b.id)({ rating: Number(id), comment: c.comment })} />
-                <TextAreaField label={t('form.comment', { name: labelIn(b.label, lang) })} isDisabled={readOnly} value={c.comment} maxLength={8000}
+                <TextAreaField label={t('form.comment', { name: labelIn(b.label, lang) })} isDisabled={shut(b)} value={c.comment} maxLength={8000}
                   onChange={(text) => set(b.id)({ rating: c.rating, comment: text })} />
               </div>
             );

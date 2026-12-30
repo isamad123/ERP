@@ -10,6 +10,7 @@ import { ApiProblem } from '../../api/client';
 import { importsApi } from '../../api/imports';
 import { useShell } from '../../shell/context';
 import './employee-changes-messages';
+import './employees-messages';
 import './employees.css';
 
 export const EMPLOYEE_IMPORT_TYPE = 'hrm.employees';

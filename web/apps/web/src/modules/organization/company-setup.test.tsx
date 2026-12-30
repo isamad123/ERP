@@ -188,11 +188,25 @@ describe('FR-KRN-DOC-04 keeping of files', () => {
     await vi.waitFor(() => expect(writes()[1]).toMatchObject({ url: '/api/doc/attachments/f2/legal-hold', body: { hold: false, reason: null } }));
   });
 
+  it('G9 FR-HRM-DOC-01 R-3309 says of a file that got its type after the rule was saved that nothing happens by itself until the rule is saved again', async () => {
+    serveFiles((_m, u) => (u.includes('/retention-review') ? json([{ ...DUE, ruleOlder: true }, { ...DUE, fileId: 'f3', fileName: 'other.pdf' }]) : undefined));
+    show(<FilesScreen />, shell(ALL));
+    expect(await screen.findAllByText(/The rule is older than the type of this file/)).toHaveLength(1);
+  });
+
   it('a file of a record the person may not read is not opened, and the page says why', async () => {
     serveFiles((_m, u) => (u.endsWith('/content') ? problem('errors.document.not_found', 404) : undefined));
     show(<FilesScreen />, shell(ALL));
     await userEvent.click(await screen.findByRole('button', { name: 'Open old-policy.pdf' }));
     expect(await screen.findByText(/may not read the record this file belongs to/)).toBeTruthy();
+  });
+
+  it('R-3527 says from which day the months of a rule are counted', async () => {
+    serveFiles();
+    show(<FilesScreen />, shell(ALL));
+    await userEvent.click(await screen.findByRole('tab', { name: 'How long files are kept' }));
+    await userEvent.click(await screen.findByRole('row', { name: /policy/ }).then((row) => within(row).getByText('policy')));
+    expect(dialog().getByText(/Counted from the day the file was stored, also for people who still work here/)).toBeTruthy();
   });
 
   it('a rule that destroys files is sent only after the tick, and a change of the time asks for it again; the legal minimum stays', async () => {

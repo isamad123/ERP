@@ -12,7 +12,7 @@ import InternalJobsScreen from './self-jobs';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const row = { id: 'j1', title: 'Senior buyer', location: { en: 'Lahore', ur: 'لاہور' }, department: { en: 'Buying' }, employmentType: 'permanent', language: 'en', publishedAt: '2026-12-01T06:00:00Z', closesAt: '2026-12-31T06:00:00Z', applied: false, applicationId: null };
+const row = { id: 'j1', title: 'Senior buyer', location: { en: 'Lahore', ur: 'لاہور' }, department: { en: 'Buying' }, employmentType: 'permanent', language: 'en', publishedAt: '2026-12-01T06:00:00Z', closesAt: '2026-12-31T06:00:00Z', closesOn: '2026-12-31', applied: false, applicationId: null };
 const q = (id: string, kind: string, required: boolean, en: string) => ({ id, kind, required, text: { en, ur: `${en} (ur)` }, options: kind === 'choice' ? [{ code: 'day', label: { en: 'Day shift' } }] : null });
 const job = (extra: Partial<JobDetail> = {}): JobDetail => ({ ...row, description: '<p>Buys <strong>steel</strong></p><script>alert(1)</script>', noticeVersion: 'v3', notice: { en: 'We keep your details for one year.', ur: 'ہم آپ کی تفصیلات ایک سال رکھتے ہیں۔' }, questions: [q('q1', 'text', true, 'Why you?'), q('q2', 'number', false, 'Years'), q('q3', 'yes_no', true, 'Can travel?'), q('q4', 'choice', false, 'Shift')], ...extra });
 const mine = { items: [{ id: 'a1', postingId: 'j1', postingTitle: 'Senior buyer', status: 'active', submittedAt: '2026-12-20T06:00:00Z', withdrawnAt: null }, { id: 'a2', postingId: 'j2', postingTitle: 'Clerk', status: 'rejected', submittedAt: '2026-11-20T06:00:00Z', withdrawnAt: null }] };
