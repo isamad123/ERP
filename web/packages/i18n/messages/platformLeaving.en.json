@@ -77,7 +77,7 @@
   "pcl.stopped.midway": "The deletion stopped. It goes on from here when a platform administrator starts it again; it cannot be taken back.",
   "pcl.stopped.where": "Where: {places}",
   "pcl.stop.server_unreachable": "A database server did not answer.",
-  "pcl.stop.server_rights": "The console may not remove what is on a database server. The operator command \"cluster credentials\" gives it the right.",
+  "pcl.stop.server_rights": "The console has no right on this server (\"cluster credentials\").",
   "pcl.stop.foreign_database": "A database carries this customer's name but belongs to somebody else. Find out what it is first.",
   "pcl.stop.files_unreachable": "The file store could not be read.",
   "pcl.stop.secrets_unreachable": "The key store could not be read.",

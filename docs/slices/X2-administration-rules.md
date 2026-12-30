@@ -26,7 +26,7 @@ The people who administer an installation, a customer or one company see and cha
 7. **Checklists** (R-3477, R-3478): waiving a task asks the right for the checklist's company. The window where a reason is written says that the person of the checklist can read it.
 8. **Helpdesk** (R-3479): on a request of one's own everybody is the requester; internal notes are read and written by the others only.
 9. **Grievances** (R-3480): who raises one can say that it is about somebody of HR and choose the person. The person named is a party: never on the team, never told; the next of the intake takes it in, or a designated auditor of cases when
-   nobody of the intake may. Naming any colleague is part G36.
+   nobody of the intake may. Any colleague is found in the staff directory (G1).
 10. **Four small ones**: the draft of a claim keeps the quantity and the rate the person is not shown (R-3486); the answers about a shift follow the customer's classes and a new version keeps what was not shown (R-3487); a headcount plan has one
     line for a post (R-3488); a goal without a target is shown as one measured by its completion (R-3489).
 
@@ -34,6 +34,7 @@ The people who administer an installation, a customer or one company see and cha
     with a login of that customer or with the rights of the database's owner, and the login of the server works on the server only (R-3771); the automatic lock after wrong passwords leaves the person at work (R-3770); a decision about a phone
     and an approval lock in one order (R-3772); the second administrator is asked for with the waiting time of a request in view, and one whose account is closed is told by e-mail (R-3773); every action on an account is for the people of
     the companies the right covers (R-3774, R-3777); the logs follow the rule for parties of a case (R-3775); `cluster credentials` keeps the credential the server takes, and a store keeps its owner and group (R-3778).
+12. **With the packages of #538**: closing and deleting a customer, moving one on the console and going back to a chosen moment follow the same rules; one database server registered under two names is one server for all of them.
 
 ## Rules
 - The hosts never open the operator's store; a new host setting never names it. Nothing a role gives by itself is widened.
