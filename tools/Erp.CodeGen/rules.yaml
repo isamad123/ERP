@@ -6647,6 +6647,94 @@ functions:
       create trigger tg_expense_claims_payment_run before insert or update on hrm.expense_claims
           for each row execute function hrm.tg_expense_claims_payment_run();
 
+  # G8 (CR-236; FR-HRM-CMP-05, FR-XM-05, FR-XM-27, FR-XM-32; the way of hrm.tg_expense_claims_payment_run): a new claim is always "submitted" and is never deleted; a decided claim keeps
+  # its amounts, its patient, its decision with the reason and receipts, and the way it is paid; an approval is never above the claim. A claim of a payment_run plan joins one
+  # expense_payment run while approved and unpaid, set once and cleared only before that run's review or at its cancellation. A claim the company pays is paid only by its payment's answer,
+  # one paid outside never carries a payment, and a finished payment never changes. Nobody decides a claim they made. One step is allowed after the decision (R-3539): a claim that waits for
+  # a salary goes to a later month or to a payment run, once its payroll input is cancelled. The privacy tools' erasure (transaction setting erp.privacy_erasure) may clear the texts and the
+  # list of receipts and nothing else. Refused with constraint ck_benefit_claims_payment.
+  - slice: S1.44c
+    name: hrm.tg_benefit_claims_payment
+    purpose: "A new benefit claim is submitted and never deleted; a decided one never changes its amounts, patient, decision or, but for the one move away from a salary that does not come, its way of payment; it joins one expense_payment run at most and is paid only by the payment that carries it; refused with constraint ck_benefit_claims_payment."
+    triggers:
+      - [hrm.benefit_claims, tg_benefit_claims_payment]
+    sql: |
+      create or replace function hrm.tg_benefit_claims_payment() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_run hrm.pay_runs%rowtype;
+          v_company_pays boolean;
+          v_moved boolean;
+          v_erasure boolean := coalesce(current_setting('erp.privacy_erasure', true), '') = 'on';
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'benefit claim %: a claim is never deleted', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          v_company_pays := coalesce(new.paid_via in ('payroll', 'payment_run'), false);
+          if tg_op = 'INSERT' then
+              if new.status <> 'submitted' or new.payment_status <> 'none' or new.payment_run_id is not null or new.pay_input_id is not null then
+                  raise exception 'benefit claim %: a new claim waits for its decision and has no payment', new.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+              end if;
+              return new;
+          end if;
+          -- The one move after the decision: from the salary to a payment run. Its payroll input is cancelled first, so nothing pays the claim twice.
+          v_moved := old.status = 'approved' and new.status = 'approved' and coalesce(old.paid_via, '') = 'payroll' and coalesce(new.paid_via, '') = 'payment_run' and old.payment_status = 'pending'
+              and new.payment_status = 'pending' and new.pay_input_id is null and new.payment_moved_by is not null
+              and not exists (select 1 from hrm.pay_inputs i where i.source_type = 'benefit_claim' and i.source_id = old.id and i.status <> 'cancelled');
+          if old.status <> 'submitted' and ((new.amount_claimed, new.amount_approved, new.enrollment_id, new.claim_date, new.patient_relation_id, new.decided_by, new.decided_at)
+                 is distinct from (old.amount_claimed, old.amount_approved, old.enrollment_id, old.claim_date, old.patient_relation_id, old.decided_by, old.decided_at)
+                 or (new.paid_via is distinct from old.paid_via and not v_moved)
+                 or (new.decision_reason is distinct from old.decision_reason and not (v_erasure and new.decision_reason is null))
+                 or (new.file_ids is distinct from old.file_ids and not (v_erasure and new.file_ids <@ old.file_ids))) then
+              raise exception 'benefit claim %: a decided claim never changes', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          if old.status = 'paid' and (new.payment_status, new.payment_reference, new.payment_line_id, new.payment_run_id, new.pay_input_id, new.pay_period_id, new.paid_at)
+                 is distinct from (old.payment_status, old.payment_reference, old.payment_line_id, old.payment_run_id, old.pay_input_id, old.pay_period_id, old.paid_at) then
+              raise exception 'benefit claim %: a finished payment never changes', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          if new.pay_input_id is distinct from old.pay_input_id and old.pay_input_id is not null
+             and not exists (select 1 from hrm.pay_inputs i where i.id = old.pay_input_id and i.status = 'cancelled') then
+              raise exception 'benefit claim %: its payroll input is still live', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          if new.status is distinct from old.status and not ((old.status = 'submitted' and new.status in ('approved', 'rejected')) or (old.status = 'approved' and new.status = 'paid')) then
+              raise exception 'benefit claim %: % never becomes %', old.id, old.status, new.status using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          if old.status = 'submitted' and new.status = 'approved' and (coalesce(new.amount_approved, -1) not between 0 and new.amount_claimed or new.decided_by = new.created_by) then
+              raise exception 'benefit claim %: an approval is not its maker''s and never above the claim', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          if new.status = 'paid' and old.status <> 'paid' and v_company_pays and new.payment_status <> 'paid' then
+              raise exception 'benefit claim %: the company pays it, so only its payment marks it paid', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          if not v_company_pays and (new.payment_run_id is not null or new.pay_input_id is not null or new.payment_status <> 'none') then
+              raise exception 'benefit claim %: a claim paid outside carries no payment', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          if new.payment_run_id is not distinct from old.payment_run_id then
+              return new;
+          end if;
+          if old.payment_run_id is not null and new.payment_run_id is not null then
+              raise exception 'benefit claim %: a claim is never moved from one payment run to another', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+          end if;
+          if new.payment_run_id is not null then
+              select * into v_run from hrm.pay_runs r where r.id = new.payment_run_id;
+              if v_run.id is null or v_run.kind <> 'expense_payment' or v_run.company_id <> new.company_id or v_run.status <> 'created'
+                 or new.status <> 'approved' or new.paid_via <> 'payment_run' or new.payment_status <> 'pending'
+                 or not exists (select 1 from hrm.benefit_enrollments e join hrm.benefit_plans p on p.id = e.plan_id where e.id = new.enrollment_id and p.currency_code = v_run.currency_code) then
+                  raise exception 'benefit claim %: only an approved, unpaid claim of a plan paid by a run joins a new expense_payment run of its company and currency', old.id
+                      using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+              end if;
+          else
+              select * into v_run from hrm.pay_runs r where r.id = old.payment_run_id;
+              if v_run.status not in ('created', 'inputs_imported', 'calculated', 'validated', 'cancelled') or old.status <> 'approved' or old.payment_status <> 'pending' then
+                  raise exception 'benefit claim %: the payment run is in review or final; the claim stays with it', old.id using errcode = '23514', constraint = 'ck_benefit_claims_payment';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_benefit_claims_payment on hrm.benefit_claims;
+      create trigger tg_benefit_claims_payment before insert or update or delete on hrm.benefit_claims
+          for each row execute function hrm.tg_benefit_claims_payment();
+
   # S1.62b (CR-138; slice S1.62 Build item 10, FR-XM-27, FR-HRM-PAY-09): a held result that a held_release run pays, or has reserved, is never reversed: the release run's result is
   # its payment, so a reversal and its correction run would pay the period again. The result row is held for no key update, as the hold's reservation holds it. Refused with
   # constraint ck_pay_result_reversal_released.

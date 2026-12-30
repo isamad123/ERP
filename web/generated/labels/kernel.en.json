@@ -1163,6 +1163,7 @@
   "options.iam.users.status.disabled": "Disabled",
   "options.iam.users.status.invited": "Invited",
   "options.iam.users.status.locked": "Locked",
+  "options.itg.account_mappings.source_kind.benefit_claim": "Benefit claim",
   "options.itg.account_mappings.source_kind.early_salary_payment": "Early salary payment",
   "options.itg.account_mappings.source_kind.expense": "Expense",
   "options.itg.account_mappings.source_kind.expense_reimbursement": "Expense reimbursement",

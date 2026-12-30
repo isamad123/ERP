@@ -77,6 +77,9 @@ internal sealed record Story(string Key, string Says, DateOnly Joined, IReadOnly
 
     public IReadOnlyList<Claim> Claims { get; init; } = [];
 
+    /// <summary>Medical bills under the benefit plans (G8).</summary>
+    public IReadOnlyList<Treatment> Treatments { get; init; } = [];
+
     public IReadOnlyList<Hold> Holds { get; init; } = [];
 
     public IReadOnlyList<OneTime> OneTimes { get; init; } = [];
@@ -120,6 +123,10 @@ internal static class TestRules
     public const decimal OvertimePerHour = 250m;
     public const decimal LatePerDay = 300m;
     public const decimal PaidOutLeavePerDay = 1_500m;
+
+    // The TEST medical plan: what it pays in a benefit year, and the month that year starts in.
+    public const decimal MedicalYearLimit = 10_000m;
+    public const int MedicalYearStartMonth = 7;
 
     // The TEST fund and social contribution.
     public const decimal FundRate = 0.10m;
@@ -205,7 +212,7 @@ internal sealed partial class YearScript
     public static string Name(DateOnly month) => month.ToString("MMM yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>Fourteen months, everybody.</summary>
-    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. EarlySalary(), .. Crowd(seed, 6)])
+    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. EarlySalary(), .. Crowd(seed, 6), .. Medical()])
     {
         Reopened = (Day(2031, 7, 1), "CROWD-1", 2_500m),
         BonusRunMonth = Day(2032, 4, 1),

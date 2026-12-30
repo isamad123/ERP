@@ -19,7 +19,7 @@ namespace Erp.IntegrationTests.Privacy;
 [Collection(TenancyGroup.Name)]
 [Trait("Requirement", "NFR-06")]
 [Trait("Requirement", "NFR-19")]
-public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Requests = "/api/hrm/privacy-requests";
     private static readonly string[] IdentityOnly = ["identity"];

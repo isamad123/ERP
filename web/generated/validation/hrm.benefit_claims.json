@@ -46,6 +46,81 @@
         "format": "uuid"
       }
     },
+    "decisionReason": {
+      "type": "string",
+      "nullable": true
+    },
+    "decidedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "paidVia": {
+      "type": "string",
+      "enum": [
+        "outside",
+        "payroll",
+        "payment_run"
+      ],
+      "nullable": true
+    },
+    "paymentStatus": {
+      "type": "string",
+      "enum": [
+        "none",
+        "pending",
+        "paid",
+        "failed"
+      ]
+    },
+    "paymentReference": {
+      "type": "string",
+      "nullable": true
+    },
+    "paymentLineId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "paymentRunId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "payInputId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "payPeriodId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "paidAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "paymentMovedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "paymentMovedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "paymentMovedReason": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

@@ -101,6 +101,9 @@ internal sealed partial class YearCompany : IAsyncDisposable
 
     public Guid ExpenseCategory { get; private set; }
 
+    /// <summary>The TEST medical plans by whether their claims come with the salary (that one has the yearly limit) or wait for a payment run (G8).</summary>
+    public Dictionary<bool, Guid> MedicalPlans { get; } = [];
+
     public Guid CompanyAccount { get; private set; }
 
     public Guid BankFileTemplate { get; private set; }
@@ -259,6 +262,7 @@ internal sealed partial class YearCompany : IAsyncDisposable
         await Add(Parts.LeaverLeave, "earning", 10, Version("manual", "none", new { taxable = false }), oneTime: true);
         await Add(Parts.AdvancePaid, "reimbursement", 11, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.Claim, "reimbursement", 12, Version("manual", "none", new { }), oneTime: true);
+        await Add(Parts.Medical, "reimbursement", 14, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.Released, "reimbursement", 13, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.Loan, "deduction", 22, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.NoticeRecovery, "deduction", 23, Version("manual", "none", new { }), oneTime: true);
@@ -377,6 +381,16 @@ internal sealed partial class YearCompany : IAsyncDisposable
             companyId = Company, code = "TRAVEL", nameI18n = new { en = "TEST travel", ur = "ٹیسٹ سفر" }, requiresReceipt = false, reimbursementComponentId = Components[Parts.Claim].Id, kind = "general",
             flagsBlockSubmit = false, isActive = true,
         });
+
+        foreach (var withSalary in new[] { true, false })
+        {
+            MedicalPlans[withSalary] = await CreatedAsync("/api/hrm/comp/benefit-plans", new
+            {
+                companyId = Company, code = withSalary ? "YEAR-OPD" : "YEAR-HOSPITAL", name = new { en = "TEST medical", ur = "ٹیسٹ طبی" }, kind = "medical", eligibilityRule = new { conditions = Array.Empty<object>() },
+                coverage = withSalary ? (object)new { yearlyLimit = TestRules.MedicalYearLimit, limitYearStartMonth = TestRules.MedicalYearStartMonth } : new { },
+                claimsPaidVia = withSalary ? "payroll" : "payment_run", claimComponentId = Components[Parts.Medical].Id,
+            }, SecondHr);
+        }
 
         var (bonus, _) = await _h.ActivePolicyAsync(Hr, Company, "bonus", new
         {

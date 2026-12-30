@@ -5,15 +5,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, TextField, useToast } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, lost } from '../../api/client';
-import { incrementApi, type Component, type Cycle, type CycleAction, type CycleChange, type Proposal } from '../../api/increments';
+import { incrementApi, type Cycle, type CycleAction, type Proposal } from '../../api/increments';
 import { companyName, useShell } from '../../shell/context';
 import { StaleNote, useAnswerWords, useChange } from '../../app/answer';
-import { decimalText, exactMoney, isDay } from './salary-model';
-import { ChangeDialog, DayField } from './salary-parts';
+import { CycleDialog, INCREMENTS_KEY as KEY } from './increments-cycle';
+import { decimalText, exactMoney } from './salary-model';
 import './increments-messages';
 import './runs.css';
-
-const KEY = ['hrm', 'increments'];
 
 /** The moves of a cycle shown for each status (the server refuses any that is not allowed). */
 const MOVES: Record<string, CycleAction[]> = { draft: ['open', 'close'], open: ['review', 'close'], in_review: ['reopen', 'finalize', 'close'], approved: ['reopen', 'close'], applied: ['close'], closed: [] };
@@ -72,7 +70,7 @@ function CycleList({ companyId, selected, onSelect }: { companyId: string; selec
   return (
     <div className="erp-stack">
       {writable && can('hrm.increment_cycles.create', companyId) && <div><Button variant="primary" onPress={() => setMaking(true)}>{t('inc.new')}</Button></div>}
-      {making && <CycleDialog companyId={companyId} components={cycles.data.basisComponents ?? []} cycle={null} onClose={() => setMaking(false)}
+      {making && <CycleDialog companyId={companyId} choices={cycles.data} cycle={null} onClose={() => setMaking(false)}
         onDone={async (id) => { toast.success(t('inc.new.created')); setMaking(false); await queryClient.invalidateQueries({ queryKey: KEY }); onSelect(id); }} />}
       <StaleNote query={cycles} />
       {list.length === 0 ? <EmptyState title={t('inc.empty')} /> : (
@@ -95,43 +93,6 @@ function CycleList({ companyId, selected, onSelect }: { companyId: string; selec
         </ScrollRegion>
       )}
     </div>
-  );
-}
-
-/**
- * A new cycle, or the correction of one (S1.97, R-2945): a correction sends only what was changed. Once the cycle is open its date and component are what the proposals were made from, so only the name and
- * the budget are offered; a budget the person may not see is not offered, and one that is set cannot be emptied (the server keeps the old value for an empty one).
- */
-function CycleDialog({ companyId, components, cycle, onDone, onClose }: { companyId: string; components: Component[]; cycle: Cycle | null; onDone: (id: string) => Promise<void> | void; onClose: () => void }) {
-  const { t } = useText();
-  // What stood in the form when it was filled: a value somebody else changes meanwhile is not sent back over theirs (R-3087).
-  const [before] = useState({ name: cycle?.name ?? '', date: cycle?.effectiveDate.slice(0, 10) ?? '', budget: cycle?.budget?.amount ?? '', basis: cycle?.basisComponentId ?? null });
-  const [v, setV] = useState(before);
-  const [tried, setTried] = useState(false);
-  const set = (part: Partial<typeof v>) => setV({ ...v, ...part });
-  const draft = cycle === null || cycle.status === 'draft';
-  const budget = v.budget.trim();
-  const unreadable = budget !== '' && decimalText(budget) === null;
-  const emptied = cycle !== null && before.budget !== '' && budget === '';
-  const choices = components.some((c) => c.id === before.basis) || !before.basis ? components : [{ id: before.basis, code: t('inc.edit.sameComponent') }, ...components];
-  const change: CycleChange = {
-    ...(v.name.trim() !== before.name ? { name: v.name.trim() } : {}), ...(draft && v.date !== before.date ? { effectiveDate: v.date } : {}),
-    ...(budget !== '' && decimalText(budget) !== before.budget ? { budgetAmount: decimalText(budget) ?? '' } : {}), ...(draft && v.basis && v.basis !== before.basis ? { basisComponentId: v.basis } : {}),
-  };
-  const nothing = cycle !== null && Object.keys(change).length === 0;
-  return (
-    <ChangeDialog<{ id: string } | unknown> title={cycle ? t('inc.edit.of', { name: cycle.name }) : t('inc.new')} action={t(cycle ? 'inc.edit.save' : 'inc.new.save')} reload={KEY} onClose={onClose}
-      {...(cycle && !draft ? { help: t('inc.edit.open') } : {})}
-      ready={() => { setTried(true); return v.name.trim() !== '' && isDay(v.date) && v.basis !== null && !unreadable && !emptied && !nothing; }}
-      send={() => (cycle ? incrementApi.change(cycle.id, change) : incrementApi.create({ companyId, name: v.name.trim(), effectiveDate: v.date, budgetAmount: decimalText(budget), basisComponentId: v.basis ?? '' }))}
-      onDone={(made) => onDone(cycle?.id ?? (made as { id: string }).id)}>
-      <TextField label={t('inc.new.name')} value={v.name} onChange={(name) => set({ name })} isRequired error={tried && v.name.trim() === '' ? t('inc.edit.needName') : null} />
-      {draft && <DayField label={t('inc.new.date')} value={v.date} onChange={(date) => set({ date })} error={tried && !isDay(v.date) ? t('sal.need.date') : null} />}
-      {(cycle === null || cycle.budget) && <TextField label={t(cycle ? 'inc.edit.budget' : 'inc.new.budget')} autoComplete="off" maxLength={24} value={v.budget} onChange={(b) => set({ budget: b })} error={unreadable ? t('sal.need.number') : emptied ? t('inc.edit.budgetEmpty') : null} />}
-      {draft && <SelectField label={t('inc.new.basis')} isRequired options={choices.map((c) => ({ id: c.id, label: c.code }))} value={v.basis} onChange={(basis) => set({ basis })} error={tried && v.basis === null ? t('sal.need.choice') : null} />}
-      {!cycle && <p className="erp-muted">{t('inc.new.everyone')}</p>}
-      {tried && nothing && <Banner tone="info">{t('ans.nothing')}</Banner>}
-    </ChangeDialog>
   );
 }
 
@@ -160,11 +121,13 @@ function CyclePage({ cycleId, companyId }: { cycleId: string; companyId: string 
   if (cycle.isPending) return <Skeleton lines={4} />;
   if (cycle.data === undefined || lost(cycle)) return <ErrorPanel message={t('inc.error')} reference={cycle.error instanceof ApiProblem ? cycle.error.reference : null} action={<Button variant="secondary" onPress={() => { void cycle.refetch(); }}>{t('inc.retry')}</Button>} />;
   const c = cycle.data;
+  const linked = cycles.data?.reviewCycles?.find((r) => r.id === c.reviewCycleId)?.name;
   const mayUpdate = writable && can('hrm.increment_cycles.update', companyId);
   return (
     <section className="erp-stack" aria-label={c.name}>
       <h2>{c.name}</h2>
       <p className="erp-muted">{shown.day(c.effectiveDate)} · {t(`inc.status.${c.status}` as MessageKey)}</p>
+      <p className="erp-muted">{t('inc.who.count', { count: c.eligibilityRule?.conditions?.length ?? 0 })}{linked ? ` · ${t('inc.review.linked', { name: linked })}` : ''}</p>
       <BudgetFacts cycle={c} />
       <StaleNote query={cycle} />
       {change.problem && <Banner tone="danger">{change.problem}</Banner>}
@@ -181,7 +144,7 @@ function CyclePage({ cycleId, companyId }: { cycleId: string; companyId: string 
         {writable && can('hrm.increment_cycles.exception', companyId) && c.status !== 'applied' && c.status !== 'closed' && <Button variant="secondary" onPress={() => setExcepting(true)}>{t('inc.action.exception')}</Button>}
       </div>
       {excepting && <ExceptionDialog cycleId={cycleId} reread={refresh} onClose={() => setExcepting(false)} />}
-      {editing && <CycleDialog companyId={companyId} components={cycles.data?.basisComponents ?? []} cycle={c} onClose={() => setEditing(false)}
+      {editing && <CycleDialog companyId={companyId} choices={cycles.data ?? {}} cycle={c} onClose={() => setEditing(false)}
         onDone={async () => { toast.success(t('inc.edit.done')); setEditing(false); await refresh(); }} />}
       <Proposals cycle={c} companyId={companyId} />
     </section>

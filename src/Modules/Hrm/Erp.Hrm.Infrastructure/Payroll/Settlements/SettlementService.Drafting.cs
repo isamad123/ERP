@@ -385,7 +385,7 @@ internal sealed partial class SettlementService
 
                     // Review S1.43 finding 3 (FR-XM-29): a claim is "recovered" only when the settlement's run pays it (approved, its payroll input in the run's period); any
                     // other claim is finished at its source (submitted and decided, or cancelled) or written off with approval.
-                    if (item.Source == ExpenseSource && (!Guid.TryParse(item.ItemKey, out var claimId) || row.PayRunId is not { } claimRun
+                    if (item.Source is ExpenseSource or Compensation.BenefitClaimOpenItemSource.SourceCode && (!Guid.TryParse(item.ItemKey, out var claimId) || row.PayRunId is not { } claimRun
                         || !await SettlementReadiness.ClaimInRunAsync(db, claimId, row, claimRun, consumed: false, ct2).ConfigureAwait(false)))
                     {
                         return PeopleResult.Conflict(SettlementReadiness.ClaimNotInRun, new Dictionary<string, object?> { ["claimIds"] = new[] { item.ItemKey } });
@@ -426,6 +426,11 @@ internal sealed partial class SettlementService
                     item.Status = "resolved";
                     break;
                 default:
+                    if (item.Source == ExpenseSource && Guid.TryParse(item.ItemKey, out var expenseId) && await SettlementReadiness.ClaimStillOpenAsync(db, expenseId, ct2).ConfigureAwait(false))
+                    {
+                        return PeopleResult.Conflict(SettlementReadiness.ClaimStillPaid); // R-3540: it would be written off and paid all the same
+                    }
+
                     var amount = item.Source == "loans" && outstanding.TryGetValue(item.ItemKey, out var owed) ? owed.PrincipalOutstanding : early ?? item.Amount;
                     if (item.Source == TravelAdvanceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var tripId))
                     {

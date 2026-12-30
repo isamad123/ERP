@@ -93,8 +93,8 @@
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(benefits|my-benefits|allowances|increments)(?=[-._A-Z]|$)"
       ],
-      "measuredKb": 18.2,
-      "allowanceKb": 22
+      "measuredKb": 27.8,
+      "allowanceKb": 29
     },
     "expenses": {
       "match": [

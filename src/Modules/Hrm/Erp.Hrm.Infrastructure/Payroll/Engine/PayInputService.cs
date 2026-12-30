@@ -46,6 +46,7 @@ internal sealed class PayInputService(
     public const string Duplicate = "errors.hrm.pay.input.duplicate";
     public const string Consumed = "errors.hrm.pay.input.consumed";
     public const string Cancelled = "errors.hrm.pay.input.cancelled";
+    public const string OfBenefitClaim = "errors.hrm.pay.input.of_benefit_claim";
 
     /// <summary>The source types a person may enter (the import centre writes <c>import</c>; providers of later slices use their own sources).</summary>
     public static readonly string[] EnteredSources = ["manual", "bonus"];
@@ -269,6 +270,11 @@ internal sealed class PayInputService(
         if (owner is { } own && own == actor.UserId)
         {
             return PeopleResult.Forbidden(OwnPay);
+        }
+
+        if (row.SourceType == Erp.Hrm.Contracts.Compensation.BenefitClaimEvents.PayInputSource && row.Status == "pending")
+        {
+            return PeopleResult.Conflict(OfBenefitClaim); // G8: the claim would stay approved and never be paid, and nobody would be told
         }
 
         switch (row.Status)

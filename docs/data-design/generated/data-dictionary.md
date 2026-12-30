@@ -2197,20 +2197,46 @@ Requirements: CMP-05. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| decision_reason | text | yes |  | why a claim was refused or approved for less; health data (G8, R-3315) |
+| decided_by | uuid | yes |  |  |
+| decided_at | timestamp with time zone | yes |  |  |
+| paid_via | text | yes |  | how the claim is paid, taken from its plan at the approval (G8, R-3310); null: decided before G8, paid outside |
+| payment_status | text | no | 'none'::text | default none; what the payment that carries the claim answered (G8) |
+| payment_reference | text | yes |  | reference of the payment line, set by the payment's answer |
+| payment_line_id | uuid | yes |  | the payment line that paid it (no foreign key, as hrm.expense_claims) |
+| payment_run_id | uuid | yes |  | fk hrm.pay_runs; the expense_payment run that pays a claim of a payment_run plan (set when the run is made, cleared when it is cancelled before review) |
+| pay_input_id | uuid | yes |  | fk hrm.pay_inputs; the payroll input of a claim of a payroll plan |
+| pay_period_id | uuid | yes |  | fk hrm.pay_periods; the period of the payment |
+| paid_at | timestamp with time zone | yes |  |  |
+| payment_moved_at | timestamp with time zone | yes |  | when a claim that waited for a salary was given to a later month or to a payment run (G8, R-3539) |
+| payment_moved_by | uuid | yes |  |  |
+| payment_moved_reason | text | yes |  | why the payment was moved; free text beside a medical claim, so classed as the decision's reason |
 
 Constraints:
 
+- `ck_benefit_claims_paid_via` CHECK ((paid_via = ANY (ARRAY['outside'::text, 'payroll'::text, 'payment_run'::text])))
+- `ck_benefit_claims_payment_status` CHECK ((payment_status = ANY (ARRAY['none'::text, 'pending'::text, 'paid'::text, 'failed'::text])))
 - `ck_benefit_claims_status` CHECK ((status = ANY (ARRAY['submitted'::text, 'approved'::text, 'rejected'::text, 'paid'::text])))
 - `fk_benefit_claims_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_benefit_claims_enrollment_id` FOREIGN KEY (company_id, enrollment_id) REFERENCES hrm.benefit_enrollments(company_id, id)
 - `fk_benefit_claims_patient_relation_id` FOREIGN KEY (patient_relation_id) REFERENCES hrm.person_relations(id)
+- `fk_benefit_claims_pay_input_id` FOREIGN KEY (company_id, pay_input_id) REFERENCES hrm.pay_inputs(company_id, id)
+- `fk_benefit_claims_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_benefit_claims_payment_run_id` FOREIGN KEY (company_id, payment_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `pk_benefit_claims` PRIMARY KEY (id)
 
 Indexes:
 
 - `ix_benefit_claims_company_id` CREATE INDEX ix_benefit_claims_company_id ON hrm.benefit_claims USING btree (company_id)
 - `ix_benefit_claims_company_id_enrollment_id` CREATE INDEX ix_benefit_claims_company_id_enrollment_id ON hrm.benefit_claims USING btree (company_id, enrollment_id)
+- `ix_benefit_claims_company_id_pay_input_id` CREATE INDEX ix_benefit_claims_company_id_pay_input_id ON hrm.benefit_claims USING btree (company_id, pay_input_id)
+- `ix_benefit_claims_company_id_pay_period_id` CREATE INDEX ix_benefit_claims_company_id_pay_period_id ON hrm.benefit_claims USING btree (company_id, pay_period_id)
+- `ix_benefit_claims_company_id_payment_run_id` CREATE INDEX ix_benefit_claims_company_id_payment_run_id ON hrm.benefit_claims USING btree (company_id, payment_run_id)
 - `ix_benefit_claims_patient_relation_id` CREATE INDEX ix_benefit_claims_patient_relation_id ON hrm.benefit_claims USING btree (patient_relation_id)
+
+Triggers:
+
+- `tg_benefit_claims_payment` CREATE TRIGGER tg_benefit_claims_payment BEFORE INSERT OR DELETE OR UPDATE ON hrm.benefit_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_benefit_claims_payment()
 
 ### hrm.benefit_enrollments
 
@@ -2277,12 +2303,16 @@ Requirements: CMP-05. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| claims_paid_via | text | no | 'outside'::text | default outside; how approved claims are paid (G8, R-3310): outside: the insurer or somebody else, nothing is paid or booked here; payroll: with the next salary; payment_run: a run of its own |
+| claim_component_id | uuid | yes |  | fk hrm.pay_components; the earning or reimbursement that carries an approved claim the company pays (G8, R-3311) |
 
 Constraints:
 
+- `ck_benefit_plans_claims_paid_via` CHECK ((claims_paid_via = ANY (ARRAY['outside'::text, 'payroll'::text, 'payment_run'::text])))
 - `ck_benefit_plans_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
 - `ck_benefit_plans_kind` CHECK ((kind = ANY (ARRAY['medical'::text, 'life_insurance'::text, 'other_insurance'::text, 'other'::text])))
 - `ck_benefit_plans_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `fk_benefit_plans_claim_component_id` FOREIGN KEY (company_id, claim_component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_benefit_plans_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_benefit_plans_employee_premium_component_id` FOREIGN KEY (company_id, employee_premium_component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_benefit_plans_employer_premium_component_id` FOREIGN KEY (company_id, employer_premium_component_id) REFERENCES hrm.pay_components(company_id, id)
@@ -2291,6 +2321,7 @@ Constraints:
 
 Indexes:
 
+- `ix_benefit_plans_company_id_claim_component_id` CREATE INDEX ix_benefit_plans_company_id_claim_component_id ON hrm.benefit_plans USING btree (company_id, claim_component_id)
 - `ix_benefit_plans_company_id_employee_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employee_premium_component_id ON hrm.benefit_plans USING btree (company_id, employee_premium_component_id)
 - `ix_benefit_plans_company_id_employer_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employer_premium_component_id ON hrm.benefit_plans USING btree (company_id, employer_premium_component_id)
 - `uq_benefit_plans_company_id_code` CREATE UNIQUE INDEX uq_benefit_plans_company_id_code ON hrm.benefit_plans USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
@@ -13808,7 +13839,7 @@ Constraints:
 
 - `ck_account_mappings_allocation_key_code` CHECK ((((length(allocation_key) >= 1) AND (length(allocation_key) <= 40)) AND (allocation_key = btrim(allocation_key))))
 - `ck_account_mappings_source_key_code` CHECK ((((length(source_key) >= 1) AND (length(source_key) <= 40)) AND (source_key = btrim(source_key))))
-- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text, 'expense_reimbursement'::text, 'held_salary_release'::text, 'early_salary_payment'::text])))
+- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text, 'expense_reimbursement'::text, 'held_salary_release'::text, 'early_salary_payment'::text, 'benefit_claim'::text])))
 - `fk_account_mappings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `pk_account_mappings` PRIMARY KEY (id)
 - `uq_account_mappings_company_id_source_kind_source_key_278e9789` UNIQUE NULLS NOT DISTINCT (company_id, source_kind, source_key, allocation_key)
@@ -16097,6 +16128,7 @@ Constraints:
 - `hrm.tg_attendance_penalties_rules` 
 - `hrm.tg_attendance_periods_lock` 
 - `hrm.tg_attendance_sites_rules` 
+- `hrm.tg_benefit_claims_payment` 
 - `hrm.tg_bulk_updates_fixed` 
 - `hrm.tg_case_actions_rules` 
 - `hrm.tg_case_exports_rules` 

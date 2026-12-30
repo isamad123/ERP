@@ -1244,10 +1244,14 @@
     - [employee_premium_component_id, uuid, opt, fk hrm.pay_components]
     - [employer_premium_component_id, uuid, opt, fk hrm.pay_components]
     - [currency_code, char(3), req]
+    - [claims_paid_via, "enum(outside,payroll,payment_run)", req, "default outside; how approved claims are paid (G8, R-3310): outside: the insurer or somebody else, nothing is paid or booked here; payroll: with the next salary; payment_run: a run of its own"]
+    - [claim_component_id, uuid, opt, "fk hrm.pay_components; the earning or reimbursement that carries an approved claim the company pays (G8, R-3311)"]
   unique: [[company_id, lower(code)]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   api_actions: [read]
+  # G8 (CR-236; generator key S1.44c): how claims of the plan are paid. The yearly limit is the customer's data in coverage (yearlyLimit, yearlyLimits by level, limitYearStartMonth).
+  added_in: {S1.44c: [claims_paid_via, claim_component_id]}
   reqs: [CMP-05]
 
 - table: hrm.benefit_enrollments
@@ -1277,11 +1281,27 @@
     - [amount_claimed, money, req]
     - [amount_approved, money, opt]
     - [file_ids, "uuid[]", req]
+    - [decision_reason, text, opt, "why a claim was refused or approved for less; health data (G8, R-3315)"]
+    - [decided_by, uuid, opt]
+    - [decided_at, ts, opt]
+    - [paid_via, "enum(outside,payroll,payment_run)", opt, "how the claim is paid, taken from its plan at the approval (G8, R-3310); null: decided before G8, paid outside"]
+    - [payment_status, "enum(none,pending,paid,failed)", req, "default none; what the payment that carries the claim answered (G8)"]
+    - [payment_reference, text, opt, "reference of the payment line, set by the payment's answer"]
+    - [payment_line_id, uuid, opt, "the payment line that paid it (no foreign key, as hrm.expense_claims)"]
+    - [payment_run_id, uuid, opt, "fk hrm.pay_runs; the expense_payment run that pays a claim of a payment_run plan (set when the run is made, cleared when it is cancelled before review)"]
+    - [pay_input_id, uuid, opt, "fk hrm.pay_inputs; the payroll input of a claim of a payroll plan"]
+    - [pay_period_id, uuid, opt, "fk hrm.pay_periods; the period of the payment"]
+    - [paid_at, ts, opt]
+    - [payment_moved_at, ts, opt, "when a claim that waited for a salary was given to a later month or to a payment run (G8, R-3539)"]
+    - [payment_moved_by, uuid, opt]
+    - [payment_moved_reason, text, opt, "why the payment was moved; free text beside a medical claim, so classed as the decision's reason"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
-  field_class: {amount_claimed: salary, amount_approved: salary, file_ids: restricted}
-  field_class_no_subject: [file_ids]
+  field_class: {amount_claimed: salary, amount_approved: salary, file_ids: restricted, decision_reason: restricted, payment_moved_reason: restricted}
+  field_class_no_subject: [file_ids, decision_reason, payment_moved_reason]
   api_actions: [read]
+  # G8 (CR-236; generator key S1.44c): the decision and the payment, as hrm.expense_claims keeps them.
+  added_in: {S1.44c: [decision_reason, decided_by, decided_at, paid_via, payment_status, payment_reference, payment_line_id, payment_run_id, pay_input_id, pay_period_id, paid_at, payment_moved_at, payment_moved_by, payment_moved_reason]}
   reqs: [CMP-05]
 
 - table: hrm.provident_fund_accounts
