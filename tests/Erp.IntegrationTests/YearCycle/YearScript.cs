@@ -94,6 +94,9 @@ internal sealed record Story(string Key, string Says, DateOnly Joined, IReadOnly
 
     public DateOnly? MovesUnitOn { get; init; }
 
+    /// <summary>The month whose payroll leaves this person out: no salary of it, now or later (G29).</summary>
+    public DateOnly? LeftOutOf { get; init; }
+
     public IReadOnlyList<Trip> Trips { get; init; } = [];
 
     /// <summary>The months in which a part of the salary is paid before the month is over (prepared for CR-201, R-2377).</summary>
@@ -216,7 +219,7 @@ internal sealed partial class YearScript
     public static string Name(DateOnly month) => month.ToString("MMM yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>Fourteen months, everybody.</summary>
-    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. EarlySalary(), .. Crowd(seed, 6), .. Medical(), .. Corrections()])
+    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. EarlySalary(), .. Crowd(seed, 6), .. Medical(), .. Corrections(), .. LeftOut()])
     {
         Reopened = (Day(2031, 7, 1), "CROWD-1", 2_500m),
         BonusRunMonth = Day(2032, 4, 1),

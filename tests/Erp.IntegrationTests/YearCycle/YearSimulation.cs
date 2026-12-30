@@ -360,6 +360,16 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
             run = await MakeAsync(month, Runs.Regular, new { });
             await CalculateAsync(run);
         });
+        foreach (var s in y.Script.People.Where(p => p.LeftOutOf == month))
+        {
+            await DoAsync($"{name}: {s.Key} is left out of the regular run", async () =>
+            {
+                var left = await y.PostAsync(y.Checker, $"{PayRuns}/{run}/flags/resolve", new { action = "exclude", employmentIds = new[] { Of(s).Employment }, reason = "TEST on leave of absence, paid by nobody" }, Ct);
+                Assert.True(left.Status == HttpStatusCode.OK, left.Body);
+                await CalculateAsync(run, "recalculate", new { reason = "TEST left out", freshSnapshot = true, acceptOpenItems = true });
+            });
+        }
+
         foreach (var s in y.Script.People.Where(p => p.Holds.Any(h => h.Month == month)))
         {
             await DoAsync($"{name}: the salary of {s.Key} is held", async () =>
