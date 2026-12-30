@@ -4,7 +4,9 @@ Fresh review, class B (a secret of a person), high effort. Reviewed head `3ce981
 Measured against `docs/slices/G21-kiosk-pin.md`, R-3401, R-3403 to R-3409, R-3331 and FR-HRM-ATT-01.
 **Run** means reproduced with throwaway tests on the real API host, PostgreSQL 16 and Chromium. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**Verdict: DO NOT MERGE YET.** High 0, Medium 5, Low 5. The secret itself is kept well: it was found nowhere, and answers and their timing give nothing away. What holds the merge is who can get round it (R-3827, R-3828), what happens on a busy morning (R-3829, R-3830), codes lost on paper (R-3831), and two small points of protection (R-3832, R-3833).
+**The latest verdict is at the end of this page: MERGE `29c445ea60b613c2705ece1af7ab0c9340392826`.**
+
+**Verdict of the first round (`3ce98165`): DO NOT MERGE YET.** High 0, Medium 5, Low 5. The secret itself is kept well: it was found nowhere, and answers and their timing give nothing away. What holds the merge is who can get round it (R-3827, R-3828), what happens on a busy morning (R-3829, R-3830), codes lost on paper (R-3831), and two small points of protection (R-3832, R-3833).
 
 ## Findings
 
@@ -37,3 +39,42 @@ Measured against `docs/slices/G21-kiosk-pin.md`, R-3401, R-3403 to R-3409, R-333
 Build without warnings. All passed: unit and architecture suites; kiosk PIN 12 of 12; attendance 119; privacy, environments, support access, portable export and data design 1,072; devices (phone gate) 58; tenant isolation for the kiosk's addresses 7; web tests of attendance, answers and client 76, types clean; browser `kiosk-pin`. Not run: the other isolation cases, the rest of the web and browser tests, the full CI (it has not run on this branch).
 
 Merge order as in the pull request: X1 (#517) first.
+
+# Second round: the repairs
+
+Reviewed head `29c445ea60b613c2705ece1af7ab0c9340392826`: the commits `52c5ab69`, `a14b834c`, `a00c0669`, `29c445ea`, and what the two joins (`a03c62d9`, `533d2c69`) did to the files of G21 (its services are the same before and after them). What else came with the joins (X1 `77bc4339`, the shared branch `71bdd692`) is reviewed elsewhere.
+
+**Verdict: MERGE `29c445ea60b613c2705ece1af7ab0c9340392826`.** All that held the merge is repaired. Three new lows, for later.
+
+| No | Now | How it was checked |
+|---|---|---|
+| R-3827 | repaired | Run: the giver's own session is refused (404) with the common answer; at another sign-in the code works and the person gets the notice of a chosen PIN; both notices cannot be muted. Somebody without a sign-in still hears nothing; the runbook says to hand the code over in person (ruled by the coordinator). |
+| R-3828 | repaired | Run: with a PIN once chosen, the number alone is refused after a start code and also after the code has ended. |
+| R-3829 | repaired | Run: 495 calls side by side (codes for 30 people, their own PINs, wrong PINs at six screens, old counters to clear away at each): no server error; the first round had 22 in 20 rounds. |
+| R-3830 | repaired; see N1 | Run: twenty wrong PINs of one person no longer stop the screen, ten numbers do. A guesser with a PIN of their own gains nothing by using it between guesses: the tenth guess still stops the screen. Slips at the very same moment are taken off exactly, no count falls to zero or below. Worked out for 200 people in ten minutes: with 10% wrong first tries the screen stops on none of the mornings when they correct themselves and on 12% when half of them give up. |
+| R-3831 | repaired | Run: 50 codes on two sheets, in English and in Urdu, as a table; looked at. |
+| R-3832 (a) | repaired | Unit tests for every kind named. More than 99% of six-digit and 93% of four-digit PINs stay free. (b) stays for later. |
+| R-3833 | repaired | The nine faults of the first round were put in again: each is noticed now. Of ten new ones in the repaired code nine are noticed (N3). |
+| R-3834 | repaired | Run: the row goes with the event of leaving, other people's stay. |
+| R-3835 | repaired | Run: the same key for another person makes that person's own check-in. The page makes a new key for another number or direction. |
+| R-3836 | repaired | Web test with Urdu and Arabic digits in number and PIN; the start code by reading. |
+
+Answers still take the same time: unknown 49.3, with a PIN 49.6, without one 48.9 ms (medians of 90); start code of an unknown number 33.5, of a known one 34.6 ms (of 60).
+
+## New, for later
+
+| No | Severity | What happens | Proposed repair |
+|---|---|---|---|
+| **N1** | Low, run | **In the changeover, a PIN left out still stops the screen.** Somebody who has a PIN and presses "Check in" with the number alone, once every ten seconds, stops the screen for everybody after ten times (a colleague with the right PIN gets 429). A PIN left out counts for the screen but never pauses the number, so what R-3830 repaired for wrong PINs does not hold for missing ones. Ends with the changeover. | From the fifth time at one screen within the pause, a number without its PIN no longer counts for the screen; the same for unknown numbers. |
+| **N2** | Low, run | **HR's list says "None yet" for somebody whose PIN ended with a start code that has run out.** In the changeover that reads as "can go on with the number alone", which is no longer so (R-3828). The person's own page says it rightly. | A word of its own for these people, or the page's sentence beside them. |
+| **N3** | Low, run | One fault is noticed by no test: a PIN left out for a number that is already paused counts for the screen again. | A case beside the one for R-3830, with N1. |
+
+## A test of another part that depends on the order
+
+`ExitReviewTests.G30_R_1752_FR_HRM_ONB_12_…` (G30, joined with `71bdd692`) failed four times when its class ran on this head, and passed alone and on `71bdd692`. It is not from G21 and shows no fault of the product: the test recognises a notice by the employee number alone, and every company has an `EMP-00003`; when another test has already recorded the exit of its own third employee, that notice is taken for this one. The order of the tests changes from build to build, so it can fail in any full run. Repair: look for the notice by its link or company.
+
+## Suites run on this head
+
+Build without warnings. Passed: unit 3,128; architecture 102; kiosk PIN 27; the other attendance tests 107; notifications and privacy 45; phone gate 7; tenant isolation for the kiosk's addresses 7; web tests of attendance, devices and the menu 49, types clean; text gate; browser `kiosk-pin` (three scenarios). Separations: 44 of 45, the one above. Not run: the rest of the suites and the full CI, which has not run on this branch.
+
+Merge order: the shared branch and X1 (#517) first; both are contained here.
