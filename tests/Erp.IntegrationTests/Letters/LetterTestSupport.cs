@@ -9,10 +9,10 @@ namespace Erp.IntegrationTests.Letters;
 /// </summary>
 internal sealed class TestLetterSalarySource : ILetterFieldSource
 {
-    public const string Path = "salary.test_gross";
+    public const string Path = "test_salary.gross";
 
     public IReadOnlyList<TemplateFieldDefinition> Fields { get; } = [new(Path, "text", TemplateFieldClasses.Salary)];
 
-    public Task<IReadOnlyDictionary<string, object?>> ValuesAsync(Guid employmentId, IReadOnlyCollection<string> paths, DateOnly asOf, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyDictionary<string, object?>> ValuesAsync(LetterFieldRequest request, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyDictionary<string, object?>>(new Dictionary<string, object?> { [Path] = "PKR 100,000" });
 }

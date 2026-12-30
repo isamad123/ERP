@@ -186,4 +186,33 @@ internal static class OfferSupport
     public static Task<NpgsqlConnection> OwnerAsync(AccessHarness h) => h.OwnerAsync(ct: Ct);
 
     public static string Utf8(byte[] bytes) => Encoding.UTF8.GetString(bytes);
+
+    /// <summary>A salary structure with the offer's pay component in it, made through the real pay set-up API.</summary>
+    public static async Task<Guid> StructureAsync(AccessHarness h, OfferCase c, string name = "Structure", bool approval = false)
+    {
+        await using (var o = await OwnerAsync(h))
+        {
+            await CareersSupport.SetAsync(o, "hrm.pay.change_approval", "false", Ct); // the structure is written at once
+        }
+
+        var admin = await h.UserAsync(Ct, null, "payroll_manager");
+        var today = h.Today;
+        var component = await h.ScalarAsync<Guid>("select id from hrm.pay_components where company_id = $1 and code = $2", Ct, c.Rig.Company, c.Component);
+        var structure = await h.PostAsync(admin, "/api/hrm/salary-structures", new { companyId = c.Rig.Company, code = "S" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = name, ur = "ڈھانچہ" } }, Ct);
+        Assert.True(structure.Status == HttpStatusCode.Created, structure.Body);
+        var id = structure.Json.GetProperty("id").GetGuid();
+        var set = await h.PutAsync(admin, $"/api/hrm/salary-structures/{id}", new
+        {
+            rowVersion = await h.ScalarAsync<long>("select row_version from hrm.salary_structures where id = $1", Ct, id),
+            components = new { validFrom = today.AddYears(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), items = new[] { new { componentId = component, evaluationOrder = 1, defaultAmount = (decimal?)1m, defaultPercent = (decimal?)null, isMandatory = true } } },
+        }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        if (approval)
+        {
+            await using var o = await OwnerAsync(h);
+            await CareersSupport.SetAsync(o, "hrm.pay.change_approval", "true", Ct);
+        }
+
+        return id;
+    }
 }

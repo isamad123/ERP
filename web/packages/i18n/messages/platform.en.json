@@ -118,6 +118,7 @@
   "errors.platform.email_invalid": "Enter a valid e-mail address.",
   "errors.platform.role_invalid": "Choose one of the platform roles.",
   "errors.platform.reason_required": "Give a reason (it is kept in the platform audit).",
+  "errors.platform.link_on_server": "A new link comes from the server (command platform admin-link). A link from you would bar this person from approving your requests, and nobody else could.",
   "errors.platform.last_admin": "This is the last platform administrator who can sign in. Add another one first.",
   "errors.platform.not_on_yourself": "You cannot do this to your own account. Ask another platform administrator.",
   "errors.platform.session_ended": "Your session has ended. Sign in again.",

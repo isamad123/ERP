@@ -53,6 +53,7 @@ public sealed class ClockReset(ControlPlaneOptions options, ISecretStore secrets
         }
 
         await using var tx = await cp.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await PlatformRequestStore.LockCustomerAsync(cp, tx, tenant.TenantId, ct).ConfigureAwait(false); // the question and the new request are one step (G31)
         if (await Sql.ScalarAsync<bool>(cp, tx, "select exists (select 1 from cp.platform_requests where tenant_id = $1 and kind = $2 and (status = 'approved' and decided_at > $3 or (status = 'pending' and expires_at > $4)))",
                 ct, tenant.TenantId, PlatformRequestKinds.LicenceClockReset, now - ApplyWithin, now).ConfigureAwait(false))
         {

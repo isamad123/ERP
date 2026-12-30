@@ -1,6 +1,6 @@
 // Pure helpers of the form screens (slice S1.48b): names in the reader's language, a new block of each kind, moving blocks, and the answer of a block as the screen holds it.
 import type { MessageKey } from '@erp/i18n';
-import type { Answers, AnswerValue, BlockKind, FormBlock, FormSchema, Labels } from '../../api/forms';
+import type { Answers, AnswerValue, BlockKind, FormBlock, FormSchema, Labels, Role } from '../../api/forms';
 
 export const KINDS: readonly BlockKind[] = ['section', 'text', 'long_text', 'choice', 'multi_choice', 'yes_no', 'number', 'rating', 'competency'];
 
@@ -68,10 +68,37 @@ export function compact(answers: Answers): Answers {
   return Object.fromEntries(Object.entries(answers).filter(([, v]) => {
     if (v === null || v === undefined || v === '') return false;
     if (Array.isArray(v)) return v.length > 0;
-    if (typeof v === 'object') return v.rating !== null && v.rating !== undefined;
+    if (typeof v === 'object') return (v.rating !== null && v.rating !== undefined) || !!v.comment?.trim(); // a comment typed before the mark is kept
     return true;
   }));
 }
+
+/** One answer in a form two of them can be compared by: a mark and its comment in one order, nothing typed as nothing (R-3706). */
+const plain = (value: AnswerValue | undefined): string => {
+  const kept = compact({ v: value ?? null }).v ?? null;
+  return JSON.stringify(kept !== null && typeof kept === 'object' && !Array.isArray(kept) ? [kept.rating ?? null, kept.comment?.trim() ?? ''] : kept);
+};
+export const sameAnswer = (a: AnswerValue | undefined, b: AnswerValue | undefined): boolean => plain(a) === plain(b);
+
+/** What the page shows after a new reading: an answer changed since `was` stays as typed, every other one is what the server holds now (R-3706). */
+export function keepTyped(typed: Answers, was: Answers, now: Answers): Answers {
+  return Object.fromEntries([...new Set([...Object.keys(typed), ...Object.keys(now)])].map((id) => [id, (sameAnswer(typed[id], was[id]) ? now[id] : typed[id]) ?? null]));
+}
+
+/** An answer in words, for telling somebody what another person wrote. */
+export function answerText(block: FormBlock, value: AnswerValue | undefined, locale: string, words: { yes: string; no: string }): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'boolean') return value ? words.yes : words.no;
+  if (typeof value === 'object' && !Array.isArray(value)) return [value.rating ?? '', value.comment ?? ''].filter((x) => x !== '').join(' · ');
+  const option = (code: string) => labelIn(block.options?.find((o) => o.code === code)?.label, locale) || code;
+  return Array.isArray(value) ? value.map(option).join(', ') : block.kind === 'choice' ? option(String(value)) : String(value);
+}
+
+/** The required questions of a role without an answer (G30: a probation review is complete before its outcome is proposed; the server checks again). */
+export const missing = (blocks: readonly FormBlock[], answers: Answers, role: Role): string[] => blocks
+  .filter((b) => b.kind !== 'section' && b.mandatory && (b.access ?? [role]).includes(role))
+  .filter((b) => { const v = compact({ [b.id]: answers[b.id] ?? null })[b.id]; return v === undefined || (b.kind === 'competency' && competency(v).rating === null); })
+  .map((b) => b.id);
 
 /** The text key of a response's status: a leaver's exit form has no sign-off, so a sent one was "sent to HR" and waits for nobody (S1.71c). */
 export const responseStatusKey = (contextType: string, status: string): MessageKey =>

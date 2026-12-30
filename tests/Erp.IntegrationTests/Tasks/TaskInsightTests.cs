@@ -5,6 +5,7 @@ using Erp.Hrm.Application.Tasks;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Web;
 
 namespace Erp.IntegrationTests.Tasks;
 
@@ -177,6 +178,15 @@ public sealed class TaskInsightTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(colleagueNo, overdue.Json.GetProperty("items")[0].GetProperty("employeeNo").GetString());
         Assert.True(overdue.Json.GetProperty("items")[0].GetProperty("ageDays").GetInt32() >= 2);
         Assert.Equal(0, (await _h.GetAsync(r.OtherManagerUser, $"/api/hrm/task-reports/overdue?companyId={r.Org.Company}", Ct)).Json.GetProperty("total").GetInt32());
+
+        // G33 (B170): the activity of one person needs the person; the line manager reads it for the team, another unit's manager reads nothing.
+        var activity = $"/api/hrm/task-reports/employee-activity?companyId={r.Org.Company}";
+        var nobody = await _h.GetAsync(r.ManagerUser, activity, Ct);
+        Assert.True(nobody.Status == HttpStatusCode.BadRequest && nobody.Body.Contains("employmentId", StringComparison.Ordinal), nobody.Body);
+        var steps = await _h.GetAsync(r.ManagerUser, $"{activity}&employmentId={r.Employee}&limit=100&offset=0", Ct);
+        Assert.True(steps.Json.GetProperty("total").GetInt32() > 0, steps.Body);
+        WebAnswers.Same("task-employee-activity", steps.Json, "code", "group", "columns", "kind");
+        Assert.Equal(0, (await _h.GetAsync(r.OtherManagerUser, $"{activity}&employmentId={r.Employee}", Ct)).Json.GetProperty("total").GetInt32());
 
         // Measures: completion against due, rework and turnaround for the unit, from recorded times only.
         var performance = await _h.GetAsync(r.Org.Hr, $"/api/hrm/task-reports/department-performance?companyId={r.Org.Company}", Ct);

@@ -138,7 +138,7 @@ function CreateDialog({ companyId, types, initialType, onClose, onCreated }: { c
         <NamePair label={t('pol.col.name')} value={name} onChange={setName} errors={{ en: errors.name ?? errors['name.en'] }} />
         <h3 className="erp-h3">{t('pol.version.parameters')}</h3>
         <p className="erp-small erp-muted">{t('pol.create.draft')}</p>
-        {type && <ParameterForm schema={type.schema} value={parameters} onChange={setParameters} errors={errors} />}
+        {type && <ParameterForm schema={type.schema} value={parameters} onChange={setParameters} errors={errors} companyId={companyId} />}
       </div>
     </Dialog>
   );
@@ -344,7 +344,7 @@ function DraftCard({ policy, version, type, canManage }: { policy: PolicyView; v
       {version.isOverridden && <Banner tone="info">{t('pol.draft.override')}</Banner>}
       {pending && <Banner tone="info">{t('pol.activate.pending')}</Banner>}
       {failure && !activating && !deleting && <Banner tone="danger">{failure}</Banner>}
-      <ParameterForm schema={type.schema} value={parameters} errors={errors} {...(canManage ? { onChange: setParameters } : {})} readOnly={!canManage} />
+      <ParameterForm schema={type.schema} value={parameters} errors={errors} companyId={policy.companyId} {...(canManage ? { onChange: setParameters } : {})} readOnly={!canManage} />
       {canManage && (
         <div className="erp-config-actions">
           <Button variant="secondary" isPending={busy} isDisabled={!changed} onPress={() => { void save(); }}>{t('pol.draft.save')}</Button>

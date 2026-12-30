@@ -144,6 +144,15 @@ describe('FR-ADM-UXA-05 FR-HRM-EMP-18 the hire form', () => {
     expect((sent.filter((c) => c.method === 'POST' && c.url === '/api/hrm/employments')[1]!.body as { person: { duplicates: string } }).person.duplicates).toBe('review');
   });
 
+  it('FR-HRM-EMP-02_G15_a_lost_answer_is_not_told_as_a_refusal_and_says_how_nobody_is_hired_twice', async () => {
+    hireServer(() => { throw new TypeError('connection lost'); });
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Hire' }));
+    expect(await screen.findByText(/it is not known whether this was done/)).toBeTruthy();
+    expect(screen.getByText(/Look for the person in the list of employees before you press again/)).toBeTruthy();
+    expect(screen.queryByText(/not accepted/)).toBeNull();
+  });
+
   it('deletes the unfinished hire once the person is hired, and leaves for the new profile', async () => {
     hireServer(() => json({ person: { id: 'p10' }, employment: { id: 'e6', employeeNo: 'E-6' } }, 201));
     open();

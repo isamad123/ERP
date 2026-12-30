@@ -52,6 +52,7 @@ internal sealed partial class TaskService
         }
 
         var body = await BodyAsync(task, cancellationToken).ConfigureAwait(false);
+        await NameAsync(body, cancellationToken, "assignees", "formerAssignees").ConfigureAwait(false);
         var checkpoints = await db.Set<TaskCheckpoint>().AsNoTracking().Where(c => c.TaskId == task.Id).OrderBy(c => c.SortOrder)
             .Select(c => new { id = c.Id, c.SortOrder, c.Title, c.Required, evidenceKinds = c.EvidenceKinds, c.CompletedAt, c.CompletedBy, c.Note, rowVersion = c.RowVersion })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -84,6 +85,7 @@ internal sealed partial class TaskService
         var rows = await db.Set<TaskActivity>().AsNoTracking().Where(a => a.TaskId == task.Id && (!assignee || a.Visibility == "all"))
             .OrderBy(a => a.CapturedAt).ThenBy(a => a.Id).Take(2000).ToListAsync(cancellationToken).ConfigureAwait(false);
         var metres = await MetresShownAsync(task, rows, cancellationToken).ConfigureAwait(false);
+        var actors = await ActorsAsync(rows.Select(a => (Guid?)a.ActorUserId), task.CompanyId, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             taskId = task.Id,
@@ -92,6 +94,7 @@ internal sealed partial class TaskService
                 id = a.Id,
                 kind = a.Kind,
                 actorUserId = a.ActorUserId,
+                actor = Who(actors, a.ActorUserId),
                 capturedAt = a.CapturedAt,
                 receivedAt = a.ReceivedAt,
                 fromStatus = a.FromStatus,
@@ -105,6 +108,8 @@ internal sealed partial class TaskService
             }),
         });
     }
+
+    private static Named? Who(Dictionary<Guid, Named> actors, Guid? user) => user is { } u ? actors.GetValueOrDefault(u) : null;
 
     private const string Metres = "distance_m";
 
@@ -147,6 +152,8 @@ internal sealed partial class TaskService
 
         var rows = await db.Set<TaskSubmission>().AsNoTracking().Where(s => s.TaskId == task.Id).OrderBy(s => s.RevisionNo).ToListAsync(cancellationToken).ConfigureAwait(false);
         var fileInfo = (await files.CurrentDetailsAsync(TaskNames.OwnerType, task.Id, null, cancellationToken).ConfigureAwait(false)).ToDictionary(f => f.Id);
+        var people = await NamesAsync(rows.Select(s => s.EmploymentId), cancellationToken).ConfigureAwait(false);
+        var deciders = await ActorsAsync(rows.Select(s => s.DecidedBy), task.CompanyId, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             taskId = task.Id,
@@ -158,6 +165,8 @@ internal sealed partial class TaskService
                 submittedAt = s.SubmittedAt,
                 submittedBy = s.SubmittedBy,
                 employmentId = s.EmploymentId,
+                submitter = people.GetValueOrDefault(s.EmploymentId),
+                decider = Who(deciders, s.DecidedBy),
                 summary = s.Summary,
                 workMinutes = s.WorkMinutes,
                 answers = s.Answers?.RootElement,
@@ -278,6 +287,7 @@ internal sealed partial class TaskService
         var people = await db.Set<TaskAssignee>().AsNoTracking().Where(a => ids.Contains(a.TaskId) && a.Active)
             .Join(db.Set<Employment>().AsNoTracking(), a => a.EmploymentId, e => e.Id, (a, e) => new { a.TaskId, a.EmploymentId, e.EmployeeNo })
             .ToListAsync(ct).ConfigureAwait(false);
+        var named = await NamesAsync(people.Select(p => p.EmploymentId), ct).ConfigureAwait(false);
         var types = await db.Set<TaskType>().AsNoTracking().Where(x => page.Select(t => t.TypeId).Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Code, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -300,7 +310,7 @@ internal sealed partial class TaskService
                 parentTaskId = t.ParentTaskId,
                 blockedReason = t.BlockedReason,
                 reassignFlagged = t.ReassignFlaggedAt is not null,
-                assignees = people.Where(p => p.TaskId == t.Id).Select(p => new { p.EmploymentId, p.EmployeeNo }),
+                assignees = people.Where(p => p.TaskId == t.Id).Select(p => new { p.EmploymentId, p.EmployeeNo, named.GetValueOrDefault(p.EmploymentId)?.Name }),
                 rowVersion = t.RowVersion,
             }),
         });

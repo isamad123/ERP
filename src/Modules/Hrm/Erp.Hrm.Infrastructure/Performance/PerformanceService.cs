@@ -9,6 +9,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Org;
+using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -32,7 +33,8 @@ internal sealed partial class PerformanceService(
     IWorkflowService workflow,
     IRecordFiles files,
     IOrgStructure org,
-    ICallerAccess caller) : IPerformanceService
+    ICallerAccess caller,
+    ISettings settings) : IPerformanceService
 {
     private static readonly string[] CurrentStatuses = ["active", "on_notice"];
 

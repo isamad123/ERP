@@ -1,0 +1,75 @@
+{
+  "code": "compensation",
+  "nameKey": "reports.exec.compensation.name",
+  "unit": "money",
+  "definition": {
+    "code": "compensation",
+    "nameKey": "reports.exec.compensation.name",
+    "definitionKey": "reports.exec.compensation.definition",
+    "source": "pay.results",
+    "measure": "pay_totals",
+    "unit": "money",
+    "values": [
+      "gross",
+      "net",
+      "employerCost"
+    ],
+    "rates": {},
+    "levels": [
+      "department",
+      "location",
+      "region"
+    ],
+    "individualReport": null,
+    "fieldClass": "salary",
+    "period": false,
+    "requirement": "FR-HRM-WSP-33"
+  },
+  "asOf": "2026-12-29T02:19:50+00:00",
+  "from": null,
+  "to": null,
+  "levels": [
+    "department",
+    "location",
+    "region"
+  ],
+  "individual": null,
+  "cacheable": false,
+  "available": true,
+  "people": 11,
+  "suppressed": false,
+  "partial": false,
+  "values": {
+    "gross": "6500.0625",
+    "net": "6390.0625",
+    "employerCost": "11"
+  },
+  "rates": {},
+  "about": {
+    "currency": "PKR",
+    "periods": [
+      {
+        "from": "2026-10-16",
+        "to": "2026-10-31"
+      },
+      {
+        "from": "2026-11-01",
+        "to": "2026-11-30"
+      }
+    ],
+    "periodEnds": [
+      "2026-10-31",
+      "2026-11-30"
+    ],
+    "notYetPaid": [
+      {
+        "companyId": "01a2bf98-c827-7dbb-9a1a-235c690592ee",
+        "code": "C102308",
+        "name": {
+          "en": "Directors"
+        }
+      }
+    ],
+    "smallNotYetPaid": 0
+  }
+}

@@ -651,6 +651,95 @@
       }
     },
     {
+      "code": "hrm.salary_letter",
+      "entitlement_key": "hrm.core",
+      "name": {
+        "en": "Letter that states the salary",
+        "ur": "تنخواہ والا خط"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "letter_type",
+          "type": "text",
+          "label": {
+            "en": "Letter type",
+            "ur": "خط کی قسم"
+          }
+        },
+        {
+          "name": "letter_label",
+          "type": "text",
+          "label": {
+            "en": "Letter",
+            "ur": "خط"
+          }
+        },
+        {
+          "name": "employee",
+          "type": "user",
+          "label": {
+            "en": "Employee",
+            "ur": "ملازم"
+          }
+        },
+        {
+          "name": "employment",
+          "type": "text",
+          "label": {
+            "en": "Employment of the employee",
+            "ur": "ملازم کی ملازمت"
+          }
+        },
+        {
+          "name": "employee_no",
+          "type": "text",
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "employee"
+      ],
+      "subject_employment_field": "employment",
+      "title": {
+        "en": "{letter_label} with the salary for {employee_no}",
+        "ur": "{employee_no} کے لیے تنخواہ کے ساتھ {letter_label}"
+      },
+      "link": "/people/letters?letter={document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {
+        "steps": [
+          {
+            "key": "payroll",
+            "name": {
+              "en": "Payroll approval",
+              "ur": "پے رول کی منظوری"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "payroll_manager"
+            },
+            "fallback": {
+              "kind": "role",
+              "role": "payroll_officer"
+            }
+          }
+        ]
+      }
+    },
+    {
       "code": "hrm.goal",
       "entitlement_key": "hrm.performance",
       "name": {"en": "Goal approval", "ur": "ہدف کی منظوری"},

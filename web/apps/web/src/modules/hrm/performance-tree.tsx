@@ -83,7 +83,7 @@ function Node({ node, depth, toggled, onToggle, manage, onCascade }: { node: Tre
           <GoalChip status={g.status} waiting={g.waiting} />
         </div>
         <div className="erp-perf-node-head">
-          <span><bdi>{ownerText(g, t('perf.tree.unit'), t('perf.tree.company'))}</bdi></span>
+          <span><bdi>{ownerText(g, t('perf.level.unit'), t('perf.level.company'))}</bdi></span>
           <span>{t('perf.tree.weight', { weight: percent(g.weight) })}</span>
           <ProgressBar progress={g.progress} label={t('perf.progress.of', { goal: g.title })} />
           {canCascade(g, manage) && <Button variant="secondary" aria-label={t('perf.tree.cascadeFor', { goal: g.title })} onPress={() => onCascade(node)}>{t('perf.tree.cascade')}</Button>}

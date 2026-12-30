@@ -27,7 +27,7 @@ internal sealed partial class CareersService
         var names = await NamesAsync(rows.Select(r => r.LocationId), rows.Select(r => (Guid?)r.OrgUnitId), "en", cancellationToken).ConfigureAwait(false);
         var postings = rows.Select(p => new JobBoardPosting(
             p.PublicId, p.Title, RichText.Sanitize(p.Description), Name(names, p.LocationId), Name(names, p.OrgUnitId), p.EmploymentType, p.Language,
-            p.PublishedAt ?? p.CreatedAt, p.ClosesAt, baseAddress.TrimEnd('/') + "/careers/" + p.PublicId)).ToList();
+            PostingAudience.Since(p.PublishedAt, p.PublicFrom) ?? p.CreatedAt, p.ClosesAt, baseAddress.TrimEnd('/') + "/careers/" + p.PublicId)).ToList();
         return new CareersResult(200, publisher.Build(postings, chosen), Cacheable: true);
     }
 }

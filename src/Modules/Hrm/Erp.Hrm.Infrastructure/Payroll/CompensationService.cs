@@ -5,17 +5,21 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Recruitment;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Payroll;
+using Erp.Hrm.Contracts.Recruitment;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Hrm.Infrastructure.Recruitment;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using JobApplication = Erp.Hrm.Domain.Generated.Application;
 
 namespace Erp.Hrm.Infrastructure.Payroll;
 
@@ -128,11 +132,115 @@ internal sealed class CompensationService(
             request.IncrementProposalId,
             request.Correction == true);
 
+        return await SaveAsync(employment, plan, request.Reason, alwaysHeld: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> RequestForOfferAsync(Guid offerId, Guid? structureId, string? reasonCode, DateOnly? payFrom, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var offer = await db.Set<Offer>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == offerId, cancellationToken).ConfigureAwait(false);
+        var application = offer is null ? null : await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == offer.ApplicationId, cancellationToken).ConfigureAwait(false);
+        if (offer is null || application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.OffersHire, Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        // Only what was approved, accepted and countersigned, and only for the employment this very offer filled.
+        var employment = offer.EmploymentId is { } id ? await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, cancellationToken).ConfigureAwait(false) : null;
+        if (employment is null || offer.Status != OfferCodes.Accepted || offer.CountersignedAt is null || employment.CompanyId != application.CompanyId)
+        {
+            return PeopleResult.Conflict(OfferService.NotAccepted);
+        }
+
+        if (employment.UserRef is { } own && own == actor.UserId)
+        {
+            return PeopleResult.Forbidden(CompensationChangeHandler.OwnPay);
+        }
+
+        if (structureId is not { } structure)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["structureId"] = [OfferService.StructureRequired] });
+        }
+
+        var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == offerId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var components = await ComponentIdsAsync(employment.CompanyId, [.. lines.Select(l => l.ComponentCode)], cancellationToken).ConfigureAwait(false);
+        if (lines.Count == 0 || lines.Any(l => !components.ContainsKey(l.ComponentCode)))
+        {
+            return PeopleResult.Conflict(OfferService.ComponentUnknown);
+        }
+
+        // A salary change from the offer's first day or later is recorded already: the pay of the offer then needs a day after it, which HR names and payroll approves (R-3574).
+        var latest = await LatestPayAsync(db, employment.Id, offer.StartDate, cancellationToken).ConfigureAwait(false);
+        if (payFrom is { } day && day != offer.StartDate && (latest is null || day <= latest))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["payFrom"] = [OfferService.PayFromRefused] });
+        }
+
+        if (latest is not null && (payFrom ?? offer.StartDate) <= latest)
+        {
+            return PeopleResult.Conflict(OfferService.LaterPay);
+        }
+
+        // The pay of a promotion or a transfer goes with it: it is always held while that waits for its own approval (R-3572).
+        var move = offer.MoveEventId is { } eventId ? await db.Set<EmploymentEvent>().AsNoTracking().Where(e => e.Id == eventId).Select(e => e.Kind).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) : null;
+        var waits = offer.MoveEventId is { } moving && await EventStandings.OfAsync(db, moving, cancellationToken).ConfigureAwait(false) == EventStanding.Waiting;
+        var usual = move switch { null => OfferService.FirstPay, "promotion" => "promotion_pay", _ => "structure_change" };
+
+        // The currency is the offer's: a structure in another currency is refused by the plan's check, its amounts are never taken for that currency.
+        var plan = new CompensationPlan(
+            employment.Id, employment.CompanyId, structure, payFrom ?? offer.StartDate, string.IsNullOrWhiteSpace(reasonCode) ? usual : reasonCode.Trim(), OfferService.PayNote(offer.Id), lines[0].CurrencyCode,
+            [.. lines.Select(l => new CompensationLineDto(components[l.ComponentCode], ComponentRules.Money(l.Amount), null, null))], MoveEventId: offer.MoveEventId);
+        var alwaysHeld = waits || !await MayChangeAsync(employment, cancellationToken).ConfigureAwait(false);
+        await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.offers where id = {offerId} for update", cancellationToken).ConfigureAwait(false); // before the employment, as the hire does
+        var result = await SaveAsync(employment, plan, OfferService.PayReasonKey, alwaysHeld, cancellationToken).ConfigureAwait(false);
+        if (result.Outcome is not (PeopleOutcome.Pending or PeopleOutcome.Created))
+        {
+            return result; // nothing was written
+        }
+
+        // The offer names its own request, so its page never takes another change of this person's salary for it (R-3574).
+        var asked = result.Outcome == PeopleOutcome.Pending ? JsonSerializer.SerializeToElement(result.Body, JsonSerializerOptions.Web).GetProperty("requestId").GetGuid() : (Guid?)null;
+        var row = await db.Set<Offer>().FirstAsync(o => o.Id == offerId, cancellationToken).ConfigureAwait(false);
+        if (row.PayRequestId != asked)
+        {
+            row.PayRequestId = asked;
+            EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>The start of the latest salary arrangement of an employment that starts on a day or after it; null when there is none (R-3574).</summary>
+    internal static Task<DateOnly?> LatestPayAsync(HrmDbContext db, Guid employmentId, DateOnly from, CancellationToken ct) =>
+        CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()).Where(a => a.EmploymentId == employmentId && a.ValidFrom >= from).MaxAsync(a => (DateOnly?)a.ValidFrom, ct);
+
+    public async Task<IReadOnlyList<StructureChoice>> StructureChoicesAsync(Guid companyId, DateOnly from, string? currency, IReadOnlyCollection<string> componentCodes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(componentCodes);
+        var known = await ComponentIdsAsync(companyId, componentCodes, cancellationToken).ConfigureAwait(false);
+        var found = await CompensationPlanner.FitAsync(db, companyId, from, currency, [.. componentCodes.Select(c => known.TryGetValue(c, out var id) ? id : (Guid?)null)], cancellationToken).ConfigureAwait(false);
+        return [.. found.Select(f => new StructureChoice(f.Structure.Id, f.Structure.Code, f.Structure.NameI18n.Deserialize<Dictionary<string, string>>() ?? [], f.Problem))];
+    }
+
+    private async Task<Dictionary<string, Guid>> ComponentIdsAsync(Guid companyId, IReadOnlyCollection<string> codes, CancellationToken ct) =>
+        await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == companyId && !c.IsDeleted && codes.Contains(c.Code)).ToDictionaryAsync(c => c.Code, c => c.Id, StringComparer.Ordinal, ct).ConfigureAwait(false);
+
+    /// <summary>Checks the plan under the employment's lock and applies it, or holds it for a second person: by the setting, or always for a caller who has no right over salaries.</summary>
+    private async Task<PeopleResult> SaveAsync(Employment employment, CompensationPlan plan, string? reason, bool alwaysHeld, CancellationToken cancellationToken)
+    {
+        var employmentId = employment.Id;
         try
         {
-            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.employments where id = {employmentId} for update", cancellationToken).ConfigureAwait(false);
-            var (problems, problem) = await CompensationPlanner.CheckAsync(db, employment, plan, cancellationToken).ConfigureAwait(false);
+            var (problems, problem) = await CompensationPlanner.CheckAsync(db, employment, plan, deciding: false, cancellationToken).ConfigureAwait(false);
             if (problem is not null)
             {
                 await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
@@ -146,11 +254,11 @@ internal sealed class CompensationService(
             }
 
             var approval = await settings.GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)employment.CompanyId, cancellationToken).ConfigureAwait(false);
-            if (plan.Correction || approval.Value.ValueKind != JsonValueKind.False) // a correction reaches back: always a second person (R-3768)
+            if (alwaysHeld || plan.Correction || approval.Value.ValueKind != JsonValueKind.False) // a correction reaches back: always a second person (R-3768)
             {
                 var payload = PayHeldChanges.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), plan);
                 var requestId = await held.SubmitAsync(
-                    new HeldChangeRequest(PayHeldChanges.CompensationKind, EmploymentAccess.Scope.Resource, employment.Id, payload, string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim()),
+                    new HeldChangeRequest(PayHeldChanges.CompensationKind, EmploymentAccess.Scope.Resource, employment.Id, payload, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()),
                     tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId });

@@ -36,6 +36,9 @@
   "errors.hrm.form.response.not_submitted": "صرف جمع شدہ جواب کی منظوری ہو سکتی ہے۔",
   "errors.hrm.form.response.not_yours": "صرف جواب دینے والا یا ایچ آر یہ جواب تبدیل کر سکتا ہے۔",
   "errors.hrm.form.response.schema_broken": "اس جواب کا فارم پڑھا نہیں جا سکتا۔",
+  "errors.hrm.form.response.with_proposal": "یہ فارم مجوزہ نتیجے کے ساتھ آزمائشی مدت کے جائزوں سے بھیجا جاتا ہے۔",
+  "errors.hrm.form.response.probation_elsewhere": "آزمائشی مدت کے جائزے کا فارم آزمائشی مدت کے جائزوں سے شروع کیا جاتا ہے۔",
+  "errors.hrm.form.in_use": "آزمائشی مدت کی ایک پالیسی میں یہ فارم مقرر ہے۔ پہلے پالیسی میں دوسرا فارم مقرر کریں، پھر اسے ختم کریں۔",
   "permissions.hrm.form_definitions.design": "فارم بنانا اور تبدیل کرنا، ورژن شائع کرنا اور فارم ریٹائر کرنا",
   "permissions.hrm.form_responses.respond": "فارم کے جواب دینا اور اپنے کردار کے جواب دیکھنا"
 }

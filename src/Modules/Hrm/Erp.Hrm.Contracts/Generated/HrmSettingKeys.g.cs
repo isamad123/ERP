@@ -551,6 +551,18 @@ public static class HrmSettingKeys
     /// <summary>An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver.</summary>
     public const string HrmRecOfferFinanceThreshold = "hrm.rec.offer_finance_threshold";
 
+    /// <summary>Your own words above the list of jobs: who you are and what it is like to work with you.</summary>
+    public const string HrmRecCareersIntroEn = "hrm.rec.careers_intro_en";
+
+    /// <summary>The same introduction in Urdu; when empty the English one is shown on the Urdu page.</summary>
+    public const string HrmRecCareersIntroUr = "hrm.rec.careers_intro_ur";
+
+    /// <summary>Whether the careers page lists the jobs newest first, or under a heading per department or per place.</summary>
+    public const string HrmRecCareersGroup = "hrm.rec.careers_group";
+
+    /// <summary>Whether a candidate gets an e-mail when an application is rejected.</summary>
+    public const string HrmRecRejectionMessage = "hrm.rec.rejection_message";
+
     /// <summary>Whether an employee's line manager is told when the employee applies to an internal posting.</summary>
     public const string HrmRecInternalNotifyManager = "hrm.rec.internal_notify_manager";
 

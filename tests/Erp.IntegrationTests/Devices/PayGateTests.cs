@@ -186,7 +186,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/performance/assignments/{id:guid}/decline", "POST /api/hrm/performance/assignments/{id:guid}/submit", "POST /api/hrm/performance/cycles/{id:guid}/assignments/generate",
             "POST /api/hrm/performance/goals", "POST /api/hrm/performance/goals/{id:guid}/cancel", "POST /api/hrm/performance/goals/{id:guid}/cascade",
             "POST /api/hrm/performance/goals/{id:guid}/progress", "POST /api/hrm/performance/goals/{id:guid}/submit", "POST /api/hrm/performance/goals/{id:guid}/versions",
-            "POST /api/hrm/performance/participants/{id:guid}/acknowledge", "POST /api/hrm/performance/participants/{id:guid}/assignments", "POST /api/hrm/recruitment/interviews/{id:guid}/respond",
+            "POST /api/hrm/performance/participants/{id:guid}/acknowledge", "POST /api/hrm/performance/participants/{id:guid}/assignments", "POST /api/hrm/performance/participants/{id:guid}/assignments/stop", "POST /api/hrm/recruitment/interviews/{id:guid}/respond",
             "POST /api/hrm/recruitment/scorecards/{id:guid}/submit", "PUT /api/hrm/form-responses/{id:guid}/answers", "PUT /api/hrm/performance/assignments/{id:guid}/answers",
             "PUT /api/hrm/performance/goals/{id:guid}", "PUT /api/hrm/recruitment/scorecards/{id:guid}",
         ],

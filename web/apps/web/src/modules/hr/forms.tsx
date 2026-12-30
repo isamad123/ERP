@@ -61,11 +61,12 @@ function MyResponses() {
       {mine.isSuccess && mine.data.length > 0 && (
         <ScrollRegion label={t('form.mine')}>
           <table className="erp-table">
-            <thead><tr><th scope="col">{t('form.col.context')}</th><th scope="col">{t('form.col.status')}</th><th scope="col">{t('form.col.submitted')}</th><th scope="col"><span className="erp-visually-hidden">{t('form.col.open')}</span></th></tr></thead>
+            <thead><tr><th scope="col">{t('form.col.context')}</th><th scope="col">{t('form.col.employee')}</th><th scope="col">{t('form.col.status')}</th><th scope="col">{t('form.col.submitted')}</th><th scope="col"><span className="erp-visually-hidden">{t('form.col.open')}</span></th></tr></thead>
             <tbody>
               {mine.data.map((r: ResponseRow) => (
                 <tr key={r.id}>
                   <td>{t(`form.context.${r.contextType}` as MessageKey)}</td>
+                  <td><bdi>{r.employeeNo ?? ''}</bdi></td>
                   <td><StatusChip status={CHIP[r.status]} label={t(responseStatusKey(r.contextType, r.status))} /></td>
                   <td>{r.submittedAt ? formatDate(r.submittedAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : ''}</td>
                   <td><Button variant="secondary" onPress={() => { void navigate(`${FORMS_PATH}/responses/${r.id}`); }}>{t('form.open')}</Button></td>

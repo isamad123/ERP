@@ -3,7 +3,10 @@
 // checks the values against the same schema on every save and its refusals are shown beside the fields.
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, IconButton, SelectField, SwitchField, TextField, type Option } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { useQuery } from '@tanstack/react-query';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formsApi } from '../../api/forms';
+import { labelIn } from './forms-model';
 import type { Json, JsonObject, ParamSchema } from '../../api/policies';
 import { defaultFor, errorAt, fieldsOf, parseNumber, showValue } from './policies-model';
 import './policies-messages';
@@ -18,13 +21,18 @@ interface Props {
   /** Server field errors by path (`parameters.months` or `months`), already in words. */
   errors?: Record<string, string>;
   readOnly?: boolean;
+  /** The company of the policy: its probation review forms are offered by name (G30). */
+  companyId?: string;
 }
 
-export function ParameterForm({ schema, value, onChange, errors = {}, readOnly = false }: Props) {
+/** The parameter that names a form of the company (G30, FR-HRM-ONB-12). */
+const REVIEW_FORM = 'hrm.policy.param.probation.review_form';
+
+export function ParameterForm({ schema, value, onChange, errors = {}, readOnly = false, companyId }: Props) {
   return (
     <div className="erp-stack">
       {fieldsOf(schema).map((f) => (
-        <ParameterField key={f.key} path={f.key} name={f.key} schema={f.schema} required={f.required} value={value[f.key]} errors={errors} readOnly={readOnly || !onChange}
+        <ParameterField key={f.key} path={f.key} name={f.key} schema={f.schema} required={f.required} value={value[f.key]} errors={errors} readOnly={readOnly || !onChange} companyId={companyId}
           onChange={(v) => {
             // The key keeps its place, so an unchanged form compares equal to the stored parameters.
             const kept = Object.entries(value).filter(([k]) => k !== f.key || v !== undefined).map(([k, old]) => [k, k === f.key ? v : old] as const);
@@ -40,8 +48,19 @@ function useLabel() {
   return (schema: ParamSchema, name: string) => (schema.title ? server(schema.title) : null) ?? name;
 }
 
-function ParameterField({ path, name, schema, required, value, onChange, errors, readOnly }: {
-  path: string; name: string; schema: ParamSchema; required: boolean; value: Json | undefined; onChange: (v: Json | undefined) => void; errors: Record<string, string>; readOnly: boolean;
+/** The published probation review forms of the company by name; the code as typed when the list cannot be read. */
+function ReviewFormField({ companyId, label, value, error, readOnly, onChange }: { companyId: string; label: string; value: string; error: string | null; readOnly: boolean; onChange: (v: string | undefined) => void }) {
+  const { t } = useText();
+  const { locale } = useLocaleSettings();
+  const forms = useQuery({ queryKey: ['hrm', 'forms', 'list', companyId], queryFn: ({ signal }) => formsApi.list(companyId, signal), retry: false });
+  if (forms.isError) return <TextField label={label} value={value} isCode isReadOnly={readOnly} error={error} onChange={(v) => onChange(v.trim() || undefined)} />;
+  const found = (forms.data ?? []).filter((f) => f.purpose === 'probation_review' && f.isActive && f.activeVersionId !== null).map((f) => ({ id: f.code, label: `${labelIn(f.nameI18n, locale)} (${f.code})` }));
+  const options: Option[] = [{ id: '', label: t('pol.form.noReviewForm') }, ...found, ...(value && !found.some((o) => o.id === value) ? [{ id: value, label: value }] : [])];
+  return <SelectField label={label} help={t('pol.form.reviewForm.help')} options={options} value={value} isDisabled={readOnly || forms.isPending} error={error} onChange={(v) => onChange(v || undefined)} />;
+}
+
+function ParameterField({ path, name, schema, required, value, onChange, errors, readOnly, companyId }: {
+  path: string; name: string; schema: ParamSchema; required: boolean; value: Json | undefined; onChange: (v: Json | undefined) => void; errors: Record<string, string>; readOnly: boolean; companyId?: string | undefined;
 }) {
   const { t, server } = useText();
   const label = useLabel()(schema, name);
@@ -60,6 +79,7 @@ function ParameterField({ path, name, schema, required, value, onChange, errors,
         onChange={(id) => onChange(id === '' ? undefined : (schema.enum ?? []).find((v) => showValue(v) === id) ?? id)} />
     );
   }
+  if (companyId && schema.title === REVIEW_FORM) return <ReviewFormField companyId={companyId} label={label} value={typeof value === 'string' ? value : ''} error={error} readOnly={readOnly} onChange={onChange} />;
   switch (schema.type) {
     case 'boolean':
       return <SwitchField label={label} isSelected={value === true} onChange={(v) => onChange(v)} isDisabled={readOnly} />;

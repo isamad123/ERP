@@ -79,7 +79,7 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
         var group = await _h.PostAsync(hr, "/api/hrm/pay-groups", new { companyId = company, code, nameI18n = new { en = "Group " + code, ur = "گروپ " + code }, frequency = "monthly", taxYearStartMonth = 1, cutOffDay = 25, paymentDay = 28 }, Ct);
         Assert.True(group.Status == HttpStatusCode.Created, group.Body);
         var payGroup = group.Json.GetProperty("id").GetGuid();
-        foreach (var year in new[] { monday.AddDays(-40).Year, monday.AddDays(20).Year }.Distinct())
+        foreach (var year in new[] { monday.AddDays(-40).Year, monday.AddDays(20).Year, Today.Year }.Distinct())
         {
             var generated = await _h.PostAsync(hr, $"/api/hrm/pay-groups/{payGroup}/periods/generate", new { taxYear = year }, Ct);
             Assert.True(generated.Status == HttpStatusCode.Created, generated.Body);

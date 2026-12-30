@@ -1,7 +1,110 @@
 {
   "module": "kernel",
-  "version": 3,
-  "about": "Masking profile of the kernel tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
+  "version": 4,
+  "about": "Masking profile of the kernel tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column). A new column that holds only names of things (nobody of the list below) is named under nobody, else one word of a name found there refuses the copy (G31, R-3502; test G31_a_word_a_person_shares_with_a_bank).",
+  "nobody": {
+    "reason": "Names of things, not of people: companies, places, banks, holidays, lists, settings, packs, codes. A word of a person's name often stands in them (Habib Bank, Iqbal Day), so one word there is no proof that a real person's value is left. In things, two neighbouring words of one person's name still are; in businesses (often called after people) names are not compared. Addresses, phone numbers and numbers of people are searched for everywhere. A column not listed is searched word by word (G31, R-3502). The question for each column: can somebody be named in it? What people write in their own words (descriptions, notes, reasons, instructions, the body of a notice or an article) gets a masking rule instead, and in doubt too (review G31 M1).",
+    "reasons": {
+      "cfg.feature_flags.description_i18n": "the product's own text, written by nobody at the customer",
+      "cfg.feature_flags.help_i18n": "the product's own text, written by nobody at the customer",
+      "cfg.settings.description_i18n": "the product's own text, written by nobody at the customer",
+      "cfg.settings.help_i18n": "the product's own text, written by nobody at the customer",
+      "iam.permissions.description_i18n": "the product's own text, written by nobody at the customer"
+    },
+    "things": [
+      "*.*_code",
+      "*.*_codes",
+      "*.*_key",
+      "*.*_kind",
+      "*.*_status",
+      "*.*_type",
+      "*.checksum",
+      "*.code",
+      "*.consumer",
+      "*.from_currency",
+      "*.key",
+      "*.kind",
+      "*.language",
+      "*.module_id",
+      "*.name_i18n",
+      "*.time_zone",
+      "*.to_currency",
+      "*.version",
+      "cfg.config_versions.name",
+      "cfg.custom_objects.fields",
+      "cfg.custom_objects.read_roles",
+      "cfg.custom_objects.write_roles",
+      "cfg.feature_flags.description_i18n",
+      "cfg.feature_flags.help_i18n",
+      "cfg.home_layouts.links",
+      "cfg.installed_packs.manifest",
+      "cfg.installed_packs.pack_id",
+      "cfg.numbering_schemes.pattern",
+      "cfg.pack_items.conflict_value",
+      "cfg.pack_items.pack_id",
+      "cfg.pack_items.pack_value",
+      "cfg.setting_value_history.layer",
+      "cfg.setting_value_history.new_value",
+      "cfg.setting_value_history.old_value",
+      "cfg.setting_values.value",
+      "cfg.settings.description_i18n",
+      "cfg.settings.help_i18n",
+      "cfg.setup_tasks.module_id",
+      "cfg.status_model_rules.action",
+      "doc.generated_documents.mark",
+      "doc.printers.name",
+      "doc.printers.routes",
+      "iam.api_clients.name",
+      "iam.api_clients.scopes",
+      "iam.data_scopes.definition",
+      "iam.permissions.description_i18n",
+      "iam.security_alert_rules.name",
+      "iam.sod_findings.action",
+      "iam.sod_findings.detail",
+      "itg.account_mappings.credit_account",
+      "itg.account_mappings.debit_account",
+      "itg.accounting_events.lines",
+      "itg.accounting_events.source_module",
+      "itg.connectors.config",
+      "itg.connectors.provider",
+      "itg.export_jobs.sensitive_classes",
+      "itg.file_exchanges.file_name",
+      "itg.file_exchanges.file_pattern",
+      "itg.file_exchanges.folder",
+      "itg.file_exchanges.name",
+      "itg.file_exchanges.source",
+      "itg.import_batch_rows.table_name",
+      "itg.import_batches.mapping",
+      "itg.import_templates.mapping",
+      "itg.journal_exports.format",
+      "itg.report_schedules.name",
+      "itg.report_schedules.source",
+      "itg.webhook_endpoints.name",
+      "itg.webhook_endpoints.secret_ref",
+      "itg.webhook_endpoints.url",
+      "meta.local_entitlement.payload",
+      "meta.local_entitlement.state",
+      "ntf.preferences.channel",
+      "ntf.preferences.event_group",
+      "ntf.subscriptions.audience",
+      "ntf.subscriptions.name",
+      "org.companies.default_language",
+      "org.company_bank_accounts.salary_file_format",
+      "ref.banks.iban_prefix",
+      "ref.currencies.symbol",
+      "wf.workflow_history.event"
+    ],
+    "businesses": [
+      "org.branches.name_i18n",
+      "org.companies.legal_name",
+      "org.companies.name_i18n",
+      "org.company_bank_accounts.account_title",
+      "org.company_registrations.authority",
+      "org.locations.address",
+      "org.locations.name_i18n",
+      "ref.banks.name_i18n"
+    ]
+  },
   "tables": {
     "iam.users": {
       "columns": {
@@ -12,7 +115,9 @@
           "strategy": "username"
         },
         "display_name": {
-          "strategy": "name"
+          "strategy": "name",
+          "pairs": false,
+          "reason": "an account is often called after a function (Payroll Manager), which is a position's title too; people with an employment are searched for by their person record"
         }
       },
       "except": "is_system"
@@ -223,11 +328,27 @@
     },
     "cfg.custom_field_defs": {
       "scan": false,
-      "reason": "the product's own texts and the customer's configuration words (names of settings, roles, permissions, templates, routes, lists); no person's record"
+      "reason": "the product's own texts and the customer's configuration words (names of settings, roles, permissions, templates, routes, lists); no person's record",
+      "columns": {
+        "help_i18n": {
+          "strategy": "json_text"
+        }
+      }
     },
     "iam.roles": {
       "scan": false,
-      "reason": "the product's own texts and the customer's configuration words (names of settings, roles, permissions, templates, routes, lists); no person's record"
+      "reason": "the product's own texts and the customer's configuration words (names of settings, roles, permissions, templates, routes, lists); no person's record",
+      "columns": {
+        "description_i18n": {
+          "strategy": "json_text",
+          "when": {
+            "column": "source",
+            "in": [
+              "tenant"
+            ]
+          }
+        }
+      }
     },
     "iam.permissions": {
       "scan": false,
@@ -415,6 +536,12 @@
       "columns": {
         "reason": {
           "strategy": "text"
+        },
+        "file_name": {
+          "strategy": "file_name"
+        },
+        "filter": {
+          "strategy": "json_text"
         }
       }
     },
@@ -422,6 +549,164 @@
       "columns": {
         "note": {
           "strategy": "text"
+        }
+      }
+    },
+    "cfg.numbering_voids": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "cfg.setting_value_history": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        },
+        "old_value": {
+          "strategy": "json_text",
+          "when": {
+            "column": "setting_key",
+            "in": [
+              "cfg.branding.banner_en",
+              "cfg.branding.banner_ur",
+              "cfg.branding.terms_en",
+              "cfg.branding.terms_ur",
+              "hrm.erl.anonymous_notice_en",
+              "hrm.erl.anonymous_notice_ur",
+              "hrm.rec.careers_intro_en",
+              "hrm.rec.careers_intro_ur",
+              "hrm.rec.privacy_notice_en",
+              "hrm.rec.privacy_notice_ur",
+              "hrm.trail.legal_review_by",
+              "ntf.email.sender_name"
+            ]
+          }
+        },
+        "new_value": {
+          "strategy": "json_text",
+          "when": {
+            "column": "setting_key",
+            "in": [
+              "cfg.branding.banner_en",
+              "cfg.branding.banner_ur",
+              "cfg.branding.terms_en",
+              "cfg.branding.terms_ur",
+              "hrm.erl.anonymous_notice_en",
+              "hrm.erl.anonymous_notice_ur",
+              "hrm.rec.careers_intro_en",
+              "hrm.rec.careers_intro_ur",
+              "hrm.rec.privacy_notice_en",
+              "hrm.rec.privacy_notice_ur",
+              "hrm.trail.legal_review_by",
+              "ntf.email.sender_name"
+            ]
+          }
+        }
+      }
+    },
+    "cfg.setup_tasks": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "cfg.field_classifications": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "iam.user_group_roles": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "org.fiscal_periods": {
+      "columns": {
+        "close_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "itg.import_batches": {
+      "columns": {
+        "file_name": {
+          "strategy": "file_name"
+        }
+      }
+    },
+    "itg.report_schedules": {
+      "columns": {
+        "definition": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "cfg.saved_views": {
+      "action": "clear",
+      "reason": "people's own list filters of production; what they searched for can be a person's name"
+    },
+    "cfg.home_layouts": {
+      "columns": {
+        "welcome": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "iam.sod_rules": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        },
+        "description_i18n": {
+          "strategy": "json_text",
+          "when": {
+            "column": "source",
+            "in": [
+              "tenant"
+            ]
+          }
+        }
+      }
+    },
+    "cfg.pack_items": {
+      "columns": {
+        "validation": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "cfg.text_overrides": {
+      "action": "clear",
+      "reason": "the customer's own wording of the pages, sentences in which somebody can be named; the copy shows the product's texts"
+    },
+    "cfg.setting_values": {
+      "columns": {
+        "value": {
+          "strategy": "json_text",
+          "when": {
+            "column": "setting_key",
+            "in": [
+              "cfg.branding.banner_en",
+              "cfg.branding.banner_ur",
+              "cfg.branding.terms_en",
+              "cfg.branding.terms_ur",
+              "hrm.erl.anonymous_notice_en",
+              "hrm.erl.anonymous_notice_ur",
+              "hrm.rec.careers_intro_en",
+              "hrm.rec.careers_intro_ur",
+              "hrm.rec.privacy_notice_en",
+              "hrm.rec.privacy_notice_ur",
+              "hrm.trail.legal_review_by",
+              "ntf.email.sender_name"
+            ]
+          }
         }
       }
     }

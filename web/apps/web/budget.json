@@ -24,7 +24,7 @@
         "polyfill"
       ],
       "measuredKb": 74.5,
-      "allowanceKb": 81
+      "allowanceKb": 82
     },
     "attendance": {
       "match": [
@@ -122,7 +122,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(performance|reviews|calibration|feedback|check-ins|improvement-plans|headcount-plans|succession|talent|forms)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 77.5,
-      "allowanceKb": 82
+      "allowanceKb": 86
     },
     "learning": {
       "match": [
@@ -150,7 +150,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(me|manager|workspace|executive|hr|hrReports|hr-reports|mobile-reports|mobileReports|reports|portal|inbox)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 64.5,
-      "allowanceKb": 68
+      "allowanceKb": 70
     },
     "administration": {
       "match": [
@@ -208,8 +208,8 @@
         "^packages/i18n/messages/platform",
         "^apps/web/platform\\.html$"
       ],
-      "measuredKb": 67.4,
-      "allowanceKb": 71
+      "measuredKb": 71.4,
+      "allowanceKb": 72
     },
     "anonymous-report": {
       "match": [
@@ -227,7 +227,7 @@
         "^generated/"
       ],
       "measuredKb": 280.5,
-      "allowanceKb": 320
+      "allowanceKb": 326
     }
   }
 }

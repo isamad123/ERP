@@ -1,0 +1,39 @@
+{
+  "available": true,
+  "leaveYear": 2026,
+  "leaveYears": [
+    2026
+  ],
+  "byType": [
+    {
+      "code": "A-DAY",
+      "unit": "day",
+      "people": 1,
+      "balance": "12.5"
+    },
+    {
+      "code": "B-HALF",
+      "unit": "half_day",
+      "people": 1,
+      "balance": "7"
+    },
+    {
+      "code": "C-HOUR",
+      "unit": "hour",
+      "people": 1,
+      "balance": "40"
+    }
+  ],
+  "valuationDrill": {
+    "code": "leave_liability",
+    "query": {
+      "companyId": "01a2bfbf-39e5-741c-a534-58b63157bb3b"
+    }
+  },
+  "drill": {
+    "code": "balance_summary",
+    "query": {
+      "companyId": "01a2bfbf-39e5-741c-a534-58b63157bb3b"
+    }
+  }
+}

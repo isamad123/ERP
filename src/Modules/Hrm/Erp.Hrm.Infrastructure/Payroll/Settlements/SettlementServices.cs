@@ -42,6 +42,7 @@ public static class SettlementServices
         services.AddHrmSettlementEngine();
         services.TryAddScoped<ISettlementService, SettlementService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ILetterFieldSource, SettlementLetterFields>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ILetterFieldSource, SalaryLetterFields>()); // G9 (R-3300): the salary of a certificate, an offer, an appointment, an increment
         return services;
     }
 }

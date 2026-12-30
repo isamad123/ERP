@@ -221,5 +221,6 @@
   "flow.tp.change": "Change scorecard template",
   "flow.tp.changeNamed": "Edit {name}",
   "flow.err.scale": "Write a whole number, in digits only.",
-  "flow.err.weight": "Write a number above 0, with a point for decimals (1.5)."
+  "flow.err.weight": "Write a number above 0, with a point for decimals (1.5).",
+  "flow.setup.texts": "Texts"
 }
