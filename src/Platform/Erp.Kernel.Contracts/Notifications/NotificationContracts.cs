@@ -62,10 +62,13 @@ public static class NotificationChannels
     public const string InApp = "in_app";
     public const string Email = "email";
 
-    /// <summary>A push message to the person's phones (slice S1.61b, FR-KRN-NTF-08): a rule may name it; a person's preferences cover in-app and e-mail only (R-717).</summary>
+    /// <summary>A push message to the person's phones (slice S1.61b, FR-KRN-NTF-08): a rule may name it, and a person may switch it off by group (part G12, R-3640).</summary>
     public const string Push = "push";
 
     public static IReadOnlyList<string> All { get; } = [InApp, Email];
+
+    /// <summary>The channels of a person's own choices (part G12).</summary>
+    public static IReadOnlyList<string> PreferenceChannels { get; } = [InApp, Email, Push];
 
     /// <summary>The channels a customer's notification rule may name (S1.61b adds push).</summary>
     public static IReadOnlyList<string> RuleChannels { get; } = [InApp, Email, Push];
@@ -87,6 +90,9 @@ public static class NotificationErrors
     public const string AudienceEmpty = "errors.notification.audience_empty";
     public const string NotResendable = "errors.notification.delivery_not_resendable";
     public const string NoEmailAddress = "errors.notification.no_email_address";
+    /// <summary>A rule for an event only the person it is for hears of (R-3867).</summary>
+    public const string EventPrivate = "errors.notification.event_private";
+
     public const string AudienceUnknown = "errors.notification.audience_unknown";
     public const string MandatoryPreference = "errors.notification.mandatory_preference";
     public const string QuietHoursInvalid = "errors.notification.quiet_hours_invalid";

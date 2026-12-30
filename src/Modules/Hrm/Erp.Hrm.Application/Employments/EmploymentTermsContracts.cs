@@ -75,6 +75,9 @@ public sealed class RehireRequest
     public string? Notes { get; init; }
 
     public AssignmentInput? Assignment { get; init; }
+
+    /// <summary>The new employment's own fields (gap part G16, B84).</summary>
+    public System.Text.Json.JsonElement? Custom { get; init; }
 }
 
 /// <summary>Transfers between companies and rehires (slice S1.20c Build items 11 and 12). Answers as for the other employment services.</summary>

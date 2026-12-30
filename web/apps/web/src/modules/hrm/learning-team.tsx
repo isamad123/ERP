@@ -1,6 +1,6 @@
 // The manager's team view (slice S1.50a; FR-HRM-LND-02, LND-03, FR-XM-32): `/learning/team`. The enrolments of the people in the manager's scope that are waiting for approval, enrolled or
 // waitlisted (with the over-budget marker), the recent learning records, a link to each person's learning, and "Nominate for a course", which picks an open session and runs the same
-// enrolment check and request for that person. What is shown is the server's scope; nothing is filtered by the screen.
+// enrolment check and request for that person. What is shown is the server's scope; nothing is filtered by the screen. The two buttons of the heading take anybody of the team or, for HR, the company (G34, B163).
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
@@ -11,11 +11,11 @@ import { systemClock } from '../../session/clock';
 import { useShell } from '../../shell/context';
 import { EnrolDialog, type EnrolTarget } from './learning-enrol';
 import { isBookable, nameIn } from './learning-model';
+import { PickPerson, type Person } from './learning-person';
+import { RecordDialog } from './learning-record-form';
 import { EnrolmentChip, LEARNING, isForbidden, useLearningRefusal, useWhen } from './learning-parts';
 import './learning.css';
 import './learning-messages';
-
-interface Person { employmentId: string; label: string }
 
 export default function TeamScreen() {
   const { t } = useText();
@@ -25,11 +25,17 @@ export default function TeamScreen() {
   const refusal = useLearningRefusal();
   const [person, setPerson] = useState<Person | null>(null);
   const [target, setTarget] = useState<EnrolTarget | null>(null);
+  const [picking, setPicking] = useState<'nominate' | 'record' | null>(null);
+  const [recording, setRecording] = useState<Person | null>(null);
   useDocumentTitle(t('nav.learningTeam'));
   const allowed = can('hrm.session_enrollments.read');
   const team = useQuery({ queryKey: ['hrm', 'learning', 'team'], queryFn: ({ signal }) => learningApi.team(signal), enabled: allowed });
   const canNominate = writable && can('hrm.session_enrollments.request');
-  const heading = <PageHeader title={t('nav.learningTeam')} description={t('lrn.team.description')} />;
+  const canRecord = writable && can('hrm.learning_records.record');
+  const heading = <PageHeader title={t('nav.learningTeam')} description={t('lrn.team.description')} actions={<>
+    {canRecord && <Button variant="secondary" onPress={() => setPicking('record')}>{t('lrn.my.addExternal')}</Button>}
+    {canNominate && <Button variant="primary" onPress={() => setPicking('nominate')}>{t('lrn.team.nominate')}</Button>}
+  </>} />;
   if (!allowed) return <div className="erp-page">{heading}<EmptyState title={t('lrn.denied')}>{t('lrn.denied.body')}</EmptyState></div>;
   const who = (no: string | null, name: string | null) => `${no ?? ''} ${name ?? ''}`.trim();
   const nominate = (employmentId: string, no: string | null, name: string | null) => (
@@ -98,6 +104,9 @@ export default function TeamScreen() {
             </section>
           </>)}
       </div>
+      {picking && <PickPerson title={picking === 'record' ? t('lrn.my.addExternal') : t('lrn.team.nominate')} onClose={() => setPicking(null)}
+        onPick={(who) => { if (picking === 'record') setRecording(who); else setPerson(who); setPicking(null); }} />}
+      {recording && <RecordDialog employmentId={recording.employmentId} person={recording.label} onClose={() => setRecording(null)} />}
       {person && !target && <PickSession person={person} onPick={setTarget} onClose={() => setPerson(null)} />}
       {person && target && <EnrolDialog target={target} employmentId={person.employmentId} personLabel={person.label} onClose={() => { setTarget(null); setPerson(null); }} />}
     </div>

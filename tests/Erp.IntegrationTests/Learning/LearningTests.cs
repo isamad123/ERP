@@ -481,6 +481,112 @@ public sealed class LearningTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(o.Hr, Learning + "/records", new { employmentId = Guid.NewGuid(), title = "Nobody", completedOn = Iso(Today) }, Ct)).Status);
     }
 
+    /// <summary>B163 (G34, R-3873): with the shipped roles a manager nominates somebody of the team who never had a seat or a record and enters their outside certificate; not for another team, and nobody for themselves. HR has the company.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_02_FR_HRM_LND_03_GHR_09_a_manager_nominates_anybody_of_the_team_and_enters_their_outside_certificate_and_nobody_of_another_team()
+    {
+        var o = await OrgAsync();
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var (managerEmployment, manager) = await HireAsync(o, role: "line_manager");
+        var (e1, _) = await HireAsync(o, managerEmployment);
+        var (stranger, _) = await HireAsync(o);
+        var session = await SessionAsync(o, await CourseAsync(o), 5);
+
+        // The picker of the page: what a manager finds is the team; HR finds everybody.
+        async Task<List<Guid>> FoundAsync(Guid user) => [.. (await _h.GetAsync(user, $"/api/hrm/employee-list?companyId={o.Company}&status=active&limit=50", Ct)).Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
+        var team = await FoundAsync(manager);
+        Assert.Contains(e1, team);
+        Assert.DoesNotContain(stranger, team);
+        Assert.Contains(stranger, await FoundAsync(hr));
+
+        var nominated = await AskAsync(manager, session, e1);
+        Assert.True(nominated.Status == HttpStatusCode.Accepted, nominated.Body);
+        Assert.Equal(HttpStatusCode.NotFound, (await AskAsync(manager, session, stranger)).Status);
+
+        object Certificate(Guid employment) => new { employmentId = employment, title = "First aid", completedOn = Iso(Today.AddDays(-20)), hours = 8 };
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(manager, Learning + "/records", Certificate(e1), Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(manager, Learning + "/records", Certificate(stranger), Ct)).Status);
+        var own = await _h.PostAsync(manager, Learning + "/records", Certificate(managerEmployment), Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, own.Status);
+        Assert.Contains("errors.hrm.learning.own_record", own.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(hr, Learning + "/records", Certificate(stranger), Ct)).Status);
+    }
+
+    /// <summary>B164 (G34, R-3874): the participant says what they thought once the session is over; who runs the courses reads it with the name, a line manager, a list, an export field and the change log do not.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_03_the_participant_gives_feedback_after_the_session_and_only_HR_reads_it()
+    {
+        var o = await OrgAsync();
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var (managerEmployment, manager) = await HireAsync(o, role: "line_manager");
+        var (e1, user) = await HireAsync(o, managerEmployment);
+        var (_, other) = await HireAsync(o, managerEmployment);
+        var session = await SessionAsync(o, await CourseAsync(o), 5, 2);
+        var seat = await EnrolManagedAsync(o, session, user, manager);
+        string At(Guid enrolment) => $"{Learning}/enrolments/{enrolment}/feedback";
+        var words = "Clear and useful " + Code("F");
+
+        async Task<JsonElement> SeatAsync(Guid who) => (await _h.GetAsync(who, Learning + "/my", Ct)).Json.GetProperty("enrolments").EnumerateArray().Single(e => e.GetProperty("id").GetGuid() == seat);
+        Assert.False((await SeatAsync(user)).GetProperty("canGiveFeedback").GetBoolean());
+        var early = await _h.PostAsync(user, At(seat), new { rating = 4 }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, early.Status);
+        Assert.Contains("errors.hrm.learning.feedback_not_open", early.Body, StringComparison.Ordinal);
+
+        _h.Clock.Advance(TimeSpan.FromDays(3));
+        Assert.True((await SeatAsync(user)).GetProperty("canGiveFeedback").GetBoolean());
+        Assert.Contains("rating", (await _h.PostAsync(user, At(seat), new { comment = "no stars" }, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(user, At(seat), new { rating = 6 }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(user, At(seat), new { rating = 5, comment = new string('x', 2001) }, Ct)).Status);
+        foreach (var somebody in new[] { other, manager, hr })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(somebody, At(seat), new { rating = 1 }, Ct)).Status); // nobody speaks for somebody else
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, At(seat), new { rating = 3 }, Ct)).Status);
+        var given = await _h.PostAsync(user, At(seat), new { rating = 5, comment = $"  {words} " }, Ct); // may be sent again
+        Assert.True(given.Status == HttpStatusCode.OK, given.Body);
+        Assert.Equal((5, words), (given.Json.GetProperty("feedback").GetProperty("rating").GetInt32(), given.Json.GetProperty("feedback").GetProperty("comment").GetString()));
+        Assert.Equal(5, (await SeatAsync(user)).GetProperty("feedback").GetProperty("rating").GetInt32());
+
+        // HR records the results; what the participant said stays, on the seat and in the learning record.
+        // Neither do the results replace it when they bring one (R-3884).
+        var results = await _h.PostAsync(hr, $"{Learning}/sessions/{session}/results", new { results = new[] { new { enrolmentId = seat, outcome = "passed", attendancePct = 1, feedback = new { rating = 1, comment = "Somebody else's words" } } } }, Ct);
+        Assert.True(results.Status == HttpStatusCode.OK, results.Body);
+        var roster = await _h.GetAsync(hr, $"{Learning}/sessions/{session}", Ct);
+        Assert.Contains(words, roster.Body, StringComparison.Ordinal);
+        Assert.Equal(5, (await SeatAsync(user)).GetProperty("feedback").GetProperty("rating").GetInt32());
+        Assert.Equal("5", await _h.ScalarAsync<string>("select feedback->>'rating' from hrm.learning_records where enrollment_id = $1", Ct, seat));
+        Web.WebAnswers.Same("session-roster-feedback", roster.Json, "status");
+        Web.WebAnswers.Same("my-learning-feedback", (await SeatAsync(user)), "status");
+
+        // The line manager sees the seat and not the words, wherever they look; nor do the lists and the change log of anybody.
+        foreach (var url in new[] { $"{Learning}/sessions/{session}", $"{Learning}/team", $"/api/hrm/session-enrollments/{seat}", $"/api/hrm/learning-records?limit=200", $"/api/hrm/session-enrollments?limit=200" })
+        {
+            Assert.DoesNotContain(words, (await _h.GetAsync(manager, url, Ct)).Body, StringComparison.Ordinal);
+        }
+
+        foreach (var url in new[] { $"/api/hrm/session-enrollments/{seat}", "/api/hrm/session-enrollments?limit=200", "/api/hrm/learning-records?limit=200", $"/api/aud/history/hrm.session_enrollments/{seat}" })
+        {
+            Assert.DoesNotContain(words, (await _h.GetAsync(o.Hr, url, Ct)).Body, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(e1, await _h.ScalarAsync<Guid>("select employment_id from hrm.session_enrollments where id = $1", Ct, seat));
+    }
+
+    private async Task<Guid> EnrolManagedAsync(Org o, Guid session, Guid user, Guid manager)
+    {
+        var asked = await AskAsync(user, session);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        await ApproveAsync(manager, asked);
+        var id = asked.Json.GetProperty("id").GetGuid();
+        if (await StatusAsync(id) != "enrolled")
+        {
+            await ApproveAsync(o.Approver, asked);
+        }
+
+        return id;
+    }
+
     private async Task<Guid> UploadAsync(Guid user, Guid employment, string content)
     {
         using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(user));

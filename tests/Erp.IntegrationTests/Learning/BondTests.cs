@@ -214,4 +214,32 @@ public sealed class BondTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("fulfilled", await StatusOfAsync(ended));
         Assert.Equal("active", await StatusOfAsync(running));
     }
+
+    /// <summary>B166 (G34, R-3876): the shipped HR administrator enters a bond and reads what leaving would cost; every look is logged, and no other amount of a salary opens with it.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_06_GHR_06_the_shipped_HR_role_reads_the_amounts_of_bonds_and_no_other_salary_amount()
+    {
+        var (r, e, _, _, from, until) = await LeaverAsync();
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var bond = await BondAsync(r, e, 12_000m, from, until, "pro_rata", hr);
+        Task<long> LooksAsync() => _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.training_bonds'", Ct, hr);
+        var before = await LooksAsync();
+
+        var list = await _h.GetAsync(hr, $"{Bonds}?employmentId={e}", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.Contains("12000", list.Body, StringComparison.Ordinal);
+        var recovery = await _h.GetAsync(hr, $"{Bonds}/{bond}/recovery?lastWorkingDay={Iso(from.AddMonths(4).AddDays(-1))}", Ct);
+        Assert.Equal(8_000m, recovery.Json.GetProperty("amount").GetDecimal());
+        Assert.True(await LooksAsync() >= before + 2);
+
+        // The salary itself stays closed: the page of the pay and the generated read of the same person.
+        foreach (var url in new[] { $"/api/hrm/employments/{e}/compensation", $"/api/hrm/compensation-lines?limit=200", $"/api/hrm/compensation-assignments?limit=200" })
+        {
+            Assert.DoesNotContain("60000", (await _h.GetAsync(hr, url, Ct)).Body, StringComparison.Ordinal);
+        }
+
+        // A line manager reads no amount of a bond.
+        var manager = await _h.UserAsync(Ct, null, "line_manager");
+        Assert.DoesNotContain("12000", (await _h.GetAsync(manager, $"{Bonds}?employmentId={e}", Ct)).Body, StringComparison.Ordinal);
+    }
 }

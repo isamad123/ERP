@@ -908,6 +908,83 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((long)messages, await h.CountAsync(C, "select count(*) from ntf.outbound_messages where dedup_key like 'page-%' and status = 'sent' and attempts = 1", Ct));
     }
 
+    /// <summary>Part G12 (R-3640, R-3641): a person switches phone alerts off by group (a choice made for "system" holds for the groups split from it), quiet hours hold an alert, a mandatory notice ignores both.</summary>
+    [Fact]
+    [Trait("Requirement", "FR-HRM-NTF-04")]
+    [Trait("Requirement", "FR-KRN-NTF-04")]
+    public async Task FR_HRM_NTF_04_FR_KRN_NTF_04_G12_phone_alerts_follow_the_persons_choice_and_quiet_hours()
+    {
+        var phone = await PhoneAsync();
+        await ExecAsync("update iam.users set time_zone = 'UTC' where id = $1", phone.User);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/ntf/push-tokens", phone.Token, new { provider = RecordingPushProvider.ProviderCode, token = "tok-" + Guid.NewGuid().ToString("N") })).Status);
+        // The answer to a request (an optional notice, pushed with the general title "request"): the choice and the hours apply.
+        async Task<long> RaiseAsync()
+        {
+            var before = await h.CountAsync(C, "select count(*) from ntf.outbound_messages where channel = 'push' and user_id = $1", Ct, phone.User);
+            await ExecAsync("""
+                insert into wf.outbox_messages (id, occurred_at, event_type, aggregate_type, aggregate_id, payload, headers, published_at)
+                values ($1, now(), 'kernel.workflow.instance_completed', 'wf.workflow_instance', $1,
+                  jsonb_build_object('recipients', jsonb_build_array($2::text), 'requester_user_id', $2::text, 'outcome', 'approved', 'document_type', 'test.request', 'link', '/approvals'), '{}'::jsonb, null)
+                """, Guid.CreateVersion7(), phone.User.ToString());
+            await using var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
+            foreach (var _ in await rig.Provider(extra: RecordingPushProvider.Register).GetRequiredService<EventDispatcher>().DispatchOnceAsync(C, Ct))
+            {
+            }
+
+            return await h.CountAsync(C, "select count(*) from ntf.outbound_messages where channel = 'push' and user_id = $1", Ct, phone.User) - before;
+        }
+
+        async Task ChooseAsync(object body) => Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/ntf/centre/preferences", phone.Token, body)).Status);
+
+        Assert.Equal(1, await RaiseAsync());
+        Assert.Equal("notifications.push.request", await ScalarAsync<string>("select payload ->> 'titleKey' from ntf.outbound_messages where channel = 'push' and user_id = $1 order by created_at desc, id desc limit 1", phone.User));
+        await ChooseAsync(new { preferences = new[] { new { eventGroup = "my_requests", channel = "push", enabled = false } } });
+        Assert.Equal(0, await RaiseAsync());
+        await ChooseAsync(new { preferences = new[] { new { eventGroup = "system", channel = "push", enabled = false } } });
+
+        // What was chosen for "system" holds for a group split from it until the person chooses for that group.
+        var view = await SendAsync(HttpMethod.Get, "/api/ntf/centre/preferences", phone.Token);
+        bool On(string group, string channel) => view.Json.GetProperty("preferences").EnumerateArray().Single(p => p.GetProperty("eventGroup").GetString() == group && p.GetProperty("channel").GetString() == channel).GetProperty("enabled").GetBoolean();
+        Assert.False(On("pay", "push"));
+        Assert.True(On("pay", "email"));
+        Assert.True(On("approvals", "push"));
+        Assert.Equal("Time and attendance", view.Json.GetProperty("groupNames").GetProperty("time").GetProperty("en").GetString());
+        await ChooseAsync(new { preferences = new[] { new { eventGroup = "pay", channel = "push", enabled = true } } });
+        view = await SendAsync(HttpMethod.Get, "/api/ntf/centre/preferences", phone.Token);
+        Assert.True(On("pay", "push"));
+        Assert.False(On("time", "push"));
+
+        // Quiet hours hold the alert to their end.
+        var now = h.Clock.UtcNow;
+        var ends = now.AddHours(2);
+        await ChooseAsync(new
+        {
+            preferences = new[] { new { eventGroup = "my_requests", channel = "push", enabled = true } },
+            quietHours = new { enabled = true, from = now.AddHours(-1).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), to = ends.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) },
+        });
+        Assert.Equal(1, await RaiseAsync());
+        var held = await ScalarAsync<DateTime>("select max(next_attempt_at) from ntf.outbound_messages where channel = 'push' and user_id = $1", phone.User);
+        Assert.InRange((held - ends.UtcDateTime).TotalMinutes, -1, 0);
+
+        // A mandatory notice (a new phone on the account) ignores both.
+        await ChooseAsync(new { preferences = new[] { new { eventGroup = "system", channel = "push", enabled = false } } });
+        var rule = Guid.CreateVersion7();
+        await ExecAsync("""
+            insert into ntf.subscriptions (id, event_code, audience, channels, company_id, is_mandatory, name, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, 'iam.device.registered', jsonb_build_object('users', jsonb_build_array($2::text)), array['push'], null, false, 'push test', now(), $3, now(), $3, 1)
+            """, rule, phone.User.ToString(), BaselineSeed.SystemUserId);
+        await SignInAsync(phone.User, phone.Username);
+        await using (var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct))
+        {
+            foreach (var _ in await rig.Provider(extra: RecordingPushProvider.Register).GetRequiredService<EventDispatcher>().DispatchOnceAsync(C, Ct))
+            {
+            }
+        }
+
+        Assert.True(await h.CountAsync(C, "select count(*) from ntf.outbound_messages where channel = 'push' and user_id = $1 and event_code = 'iam.device.registered' and next_attempt_at is null", Ct, phone.User) > 0);
+        await ExecAsync("delete from ntf.subscriptions where id = $1", rule);
+    }
+
     // ------------------------------------------------------------------ push tokens (Build item 11)
 
     [Fact]

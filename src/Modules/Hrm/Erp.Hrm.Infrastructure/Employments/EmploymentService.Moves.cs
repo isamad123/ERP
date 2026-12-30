@@ -420,6 +420,7 @@ internal sealed partial class EmploymentService : IEmploymentMoves
             ReasonCode = request.ReasonCode ?? "rejoining",
             Notes = request.Notes,
             Assignment = request.Assignment,
+            Custom = request.Custom,
         };
         return await HireAsync(hire, former.Id, cancellationToken).ConfigureAwait(false);
     }

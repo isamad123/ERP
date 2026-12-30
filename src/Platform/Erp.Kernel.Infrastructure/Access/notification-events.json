@@ -1,5 +1,16 @@
 {
  "module": "kernel",
+ "groups": [
+  {"code": "approvals", "en": "Approvals", "ur": "منظوریاں"},
+  {"code": "my_requests", "en": "My requests", "ur": "میری درخواستیں"},
+  {"code": "documents", "en": "Documents", "ur": "دستاویزات"},
+  {"code": "pay", "en": "Pay", "ur": "تنخواہ"},
+  {"code": "time", "en": "Time and attendance", "ur": "وقت اور حاضری"},
+  {"code": "work", "en": "Work tasks", "ur": "کام"},
+  {"code": "talent", "en": "Learning and performance", "ur": "تربیت اور کارکردگی"},
+  {"code": "news", "en": "News", "ur": "خبریں"},
+  {"code": "system", "en": "System", "ur": "سسٹم"}
+ ],
  "events": [
   {
    "code": "workflow.automation_notice",
@@ -122,6 +133,8 @@
   },
   {
    "code": "workflow.task_assigned",
+   "push": true,
+   "push_title": "approval",
    "webhook": true,
    "source": "kernel.workflow.task_assigned",
    "group": "approvals",
@@ -158,7 +171,53 @@
    }
   },
   {
+   "code": "workflow.task_reminder",
+   "push": true,
+   "push_title": "approval",
+   "webhook": true,
+   "source": "kernel.workflow.task_reminder",
+   "group": "approvals",
+   "mandatory": false,
+   "audited": false,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {
+     "name": "document_type",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "company_id",
+     "type": "company",
+     "class": "general"
+    },
+    {
+     "name": "escalation_level",
+     "type": "number",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A request is still waiting for your approval",
+     "body": "An approval request has waited half of its time. Open it to decide."
+    },
+    "ur": {
+     "title": "ایک درخواست ابھی تک آپ کی منظوری کی منتظر ہے",
+     "body": "ایک درخواست اپنا آدھا وقت انتظار کر چکی ہے۔ فیصلے کے لیے اسے کھولیں۔"
+    }
+   }
+  },
+  {
    "code": "workflow.task_escalated",
+   "push": true,
+   "push_title": "approval",
    "webhook": true,
    "source": "kernel.workflow.task_escalated",
    "group": "approvals",
@@ -201,6 +260,8 @@
   },
   {
    "code": "workflow.info_requested",
+   "push": true,
+   "push_title": "request",
    "source": "kernel.workflow.info_requested",
    "group": "my_requests",
    "mandatory": false,
@@ -243,6 +304,8 @@
   },
   {
    "code": "workflow.request_returned",
+   "push": true,
+   "push_title": "request",
    "source": "kernel.workflow.instance_returned",
    "group": "my_requests",
    "mandatory": false,
@@ -280,6 +343,8 @@
   },
   {
    "code": "workflow.request_approved",
+   "push": true,
+   "push_title": "request",
    "source": "kernel.workflow.instance_completed",
    "group": "my_requests",
    "mandatory": false,
@@ -320,6 +385,8 @@
   },
   {
    "code": "workflow.request_rejected",
+   "push": true,
+   "push_title": "request",
    "source": "kernel.workflow.instance_completed",
    "group": "my_requests",
    "mandatory": false,

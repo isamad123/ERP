@@ -19,6 +19,7 @@ public static class SetupRegistration
         services.AddScoped<IReadinessCheck, ApprovalRoutesCheck>();
         services.AddScoped<IReadinessCheck, OtherAdministratorCheck>();
         services.AddScoped<IReadinessCheck, PacksCheck>(); // S1.23b
+        services.TryAddScoped<IApproverDirectory, ApproverDirectory>(); // G16: asked by module checks
         services.AddScoped<IReadinessService, ReadinessService>();
         services.AddScoped<IGoLiveGate, GoLiveGate>();
         return services;

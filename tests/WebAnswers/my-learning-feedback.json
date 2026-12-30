@@ -1,0 +1,25 @@
+{
+  "id": "01a2c53a-6420-71f1-8af2-c1927f9a1706",
+  "sessionId": "01a2c53a-6420-7d08-b0a3-c802bbb91a1f",
+  "courseId": "01a2c53a-6420-7eca-8a4c-116d8b68405d",
+  "courseCode": "CRS35EC12C9",
+  "courseName": {
+    "en": "Course",
+    "ur": "کورس"
+  },
+  "status": "completed",
+  "startAt": "2027-01-01T04:34:28+00:00",
+  "endAt": "2027-01-01T12:34:28+00:00",
+  "venue": "Hall 1",
+  "url": null,
+  "sessionStatus": "completed",
+  "overBudget": false,
+  "endReason": null,
+  "instanceId": "01a2c53a-6420-76ee-b300-7668e995a79f",
+  "feedback": {
+    "rating": 5,
+    "comment": "Clear and useful FD29CE346"
+  },
+  "canGiveFeedback": true,
+  "canWithdraw": false
+}

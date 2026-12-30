@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Generated;
 
-/// <summary>API view of hrm.session_enrollments. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of hrm.session_enrollments. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: feedback (CR-213).</summary>
 public sealed class SessionEnrollmentResponse
 {
     public global::System.Guid Id { get; init; }
@@ -20,7 +20,6 @@ public sealed class SessionEnrollmentResponse
     public global::System.Guid? NominatedBy { get; init; }
     public decimal? AttendancePct { get; init; }
     public decimal? AssessmentScore { get; init; }
-    public global::System.Text.Json.JsonElement? Feedback { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
     public decimal? CostAmount { get; init; }
     public string? CurrencyCode { get; init; }
@@ -91,7 +90,6 @@ internal static class SessionEnrollmentEndpoints
         NominatedBy = row.NominatedBy,
         AttendancePct = row.AttendancePct,
         AssessmentScore = row.AssessmentScore,
-        Feedback = row.Feedback?.RootElement.Clone(),
         WorkflowInstanceId = row.WorkflowInstanceId,
         CostAmount = row.CostAmount,
         CurrencyCode = row.CurrencyCode,

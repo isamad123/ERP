@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "fieldKey": "badge",
+      "dataType": "text",
+      "label": {
+        "en": "Badge",
+        "ur": null
+      },
+      "help": null,
+      "validation": {},
+      "defaultValue": null,
+      "isRequired": true,
+      "isUnique": false,
+      "section": null,
+      "seq": 10,
+      "retired": false,
+      "access": "editable",
+      "options": []
+    }
+  ]
+}

@@ -77,6 +77,7 @@ public static class RestructureRules
     public const string UnknownPosition = "errors.hrm.restructure.unknown_position";
     public const string PositionTwice = "errors.hrm.restructure.position_twice";
     public const string SameCode = "errors.hrm.restructure.same_position";
+    public const string ChangedTwice = "errors.hrm.restructure.position_changed_twice";
     public const string CodeTaken = "errors.hrm.restructure.new_code_taken";
     public const string NotHeld = "errors.hrm.restructure.person_not_in_position";
     public const string PersonTwice = "errors.hrm.restructure.person_twice";
@@ -300,7 +301,18 @@ public static class RestructureRules
         var moved = new HashSet<Guid>();
         var reportsRepointed = new HashSet<string>(StringComparer.Ordinal);
 
+        // A position starts a new version at most once on the effective date (the position service refuses a second one): a later step that would write it again stops the plan here, not at publication.
+        var written = new HashSet<string>(StringComparer.Ordinal);
+
         void Problem(int n, string error, string? subject = null) => problems.Add((n, error, subject));
+
+        void Write(int n, string code)
+        {
+            if (!written.Add(Key(code)))
+            {
+                Problem(n, ChangedTwice, code);
+            }
+        }
 
         Sim? Find(int n, string code)
         {
@@ -332,6 +344,7 @@ public static class RestructureRules
                         break;
                     }
 
+                    Write(n, p.Code);
                     if (move.OrgUnitId is { } unit)
                     {
                         p.OrgUnitId = unit;
@@ -374,8 +387,10 @@ public static class RestructureRules
 
                     touched.Add(Key(from.Code));
                     touched.Add(Key(into.Code));
+                    Write(n, from.Code);
                     if (merge.AddBudget)
                     {
+                        Write(n, into.Code);
                         into.Budget += from.Budget;
                     }
 
@@ -434,6 +449,12 @@ public static class RestructureRules
 
                         state[Key(part.Code)] = sim;
                         created.Add(Key(part.Code));
+                        Write(n, part.Code);
+                    }
+
+                    if (split.RemainingFte == 0m || split.RemainingFte != from.Budget)
+                    {
+                        Write(n, from.Code);
                     }
 
                     from.Budget = split.RemainingFte;

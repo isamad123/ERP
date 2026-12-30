@@ -62,7 +62,6 @@ public static class LearningRecordAccess
         new("outcome", "Outcome", null),
         new("score", "Score", null),
         new("attendance_pct", "AttendancePct", null),
-        new("feedback", "Feedback", null),
         new("corrects_record_id", "CorrectsRecordId", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

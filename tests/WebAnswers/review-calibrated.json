@@ -1,0 +1,218 @@
+{
+  "participantId": "01a2c53c-40b0-70d7-8f49-560dc20aa14b",
+  "released": true,
+  "status": "signed_off",
+  "cycle": {
+    "id": "01a2c53c-40b0-7a5a-afbd-fbd226771851",
+    "name": "FYAD599701",
+    "status": "in_progress",
+    "cycleType": "annual",
+    "periodStart": "2026-12-20",
+    "periodEnd": "2027-12-15",
+    "reviewTypes": [
+      "self",
+      "manager"
+    ]
+  },
+  "subject": {
+    "employmentId": "01a2c53c-40b0-7872-82c6-9c333d041f12",
+    "employeeNo": "EMP-00003",
+    "name": "t100130"
+  },
+  "subjectIsMe": true,
+  "minRespondents": 0,
+  "form": {
+    "id": "01a2c53c-40b0-79e8-91dd-9aca2fae1dbe",
+    "formId": "01a2c53c-40b0-7d81-a629-0c907b6f3051",
+    "code": "APP542760FD",
+    "nameI18n": {
+      "en": "Annual appraisal",
+      "ur": "سالانہ جائزہ"
+    },
+    "purpose": "appraisal",
+    "version": 1,
+    "status": "active",
+    "roles": [
+      "employee",
+      "manager",
+      "hr"
+    ],
+    "scales": [
+      {
+        "code": "five",
+        "name": {
+          "en": "Five points",
+          "ur": "پانچ درجے"
+        },
+        "min": 1,
+        "max": 5
+      }
+    ],
+    "blocks": [
+      {
+        "id": "s_self",
+        "kind": "section",
+        "label": {
+          "en": "Self assessment",
+          "ur": "اپنا جائزہ"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "employee"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "self_notes",
+        "kind": "long_text",
+        "label": {
+          "en": "Your notes",
+          "ur": "آپ کے نوٹس"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "employee"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "s_mgr",
+        "kind": "section",
+        "label": {
+          "en": "Assessment",
+          "ur": "جائزہ"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "manager"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "c_quality",
+        "kind": "competency",
+        "label": {
+          "en": "Quality of work",
+          "ur": "کام کا معیار"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "manager"
+        ],
+        "scale": "five",
+        "weight": 3,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "c_team",
+        "kind": "competency",
+        "label": {
+          "en": "Teamwork",
+          "ur": "ٹیم ورک"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "manager"
+        ],
+        "scale": "five",
+        "weight": 1,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "feedback",
+        "kind": "long_text",
+        "label": {
+          "en": "Feedback",
+          "ur": "رائے"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "manager"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      }
+    ]
+  },
+  "final": {
+    "rating": "4",
+    "score": 4.250000,
+    "inForce": "3"
+  },
+  "managerScore": null,
+  "signoff": {
+    "requestedAt": "2026-12-30T04:36:30+00:00",
+    "waiting": false,
+    "signedOffAt": "2026-12-30T04:36:30+00:00",
+    "acknowledgedAt": null,
+    "comment": null,
+    "rowVersion": 5
+  },
+  "groups": [
+    {
+      "reviewType": "self",
+      "anonymous": false,
+      "items": [
+        {
+          "assignmentId": "01a2c53c-40b0-7c83-9f19-75f6c8d89a69",
+          "reviewerEmploymentId": "01a2c53c-40b0-7872-82c6-9c333d041f12",
+          "name": "t100130",
+          "submittedAt": "2026-12-30T04:36:30+00:00",
+          "score": null,
+          "answersHidden": false,
+          "answers": {
+            "self_notes": "I did well"
+          }
+        }
+      ]
+    },
+    {
+      "reviewType": "manager",
+      "anonymous": false,
+      "items": [
+        {
+          "assignmentId": "01a2c53c-40b0-7d2a-8712-d0780046c5e2",
+          "reviewerEmploymentId": "01a2c53c-40b0-7826-bf77-8eb81cddda9b",
+          "name": "t100118",
+          "submittedAt": "2026-12-30T04:36:30+00:00",
+          "score": 4.250000,
+          "answersHidden": false,
+          "answers": {
+            "c_team": {
+              "rating": 5
+            },
+            "feedback": "Solid",
+            "c_quality": {
+              "rating": 4
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

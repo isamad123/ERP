@@ -278,7 +278,7 @@ internal static class LoadGenerator
         Step("loan, devices, device user");
 
         // The month before the payroll month, for the templates: calculated, validated, reviewed, approved and locked through the API (the copies' history copies it).
-        Assert.Equal(HttpStatusCode.OK, (await h.PostAsync(rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = rig.Company }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostAsync(rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = rig.Company, overrideReason = "test company, not fully set up" }, Ct)).Status);
         var historyPeriod = await h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, rig.Group, anchor.AddMonths(-1));
         var historyRun = await rig.RunAsync(historyPeriod);
         await LockRunAsync(h, rig, historyRun, approver);

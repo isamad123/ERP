@@ -115,12 +115,17 @@ public static class EmailOutbox
     }
 
     /// <summary>The person's e-mail choices for one event group: group switched on (no row = on) and quiet hours, if set.</summary>
-    internal static async Task<(bool GroupEnabled, TimeOnly? QuietFrom, TimeOnly? QuietTo)> PreferencesAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string group, CancellationToken ct)
+    /// <summary>Whether the person wants this group on <paramref name="channel"/> (e-mail or phone alert), and their quiet hours, which hold both (part G12, R-3640).</summary>
+    internal static async Task<(bool GroupEnabled, TimeOnly? QuietFrom, TimeOnly? QuietTo)> PreferencesAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string group, CancellationToken ct,
+        string channel = Contracts.Notifications.NotificationChannels.Email)
     {
+        var fallback = NotificationCatalog.FallbackGroup(group);
         var rows = await NotificationConsumer.ReadAsync(c, tx, """
-            select event_group, enabled, quiet_hours::text from ntf.preferences where user_id = $1 and channel = 'email' and event_group in ($2, $3)
-            """, r => (Group: r.GetString(0), Enabled: r.GetBoolean(1), Quiet: r.IsDBNull(2) ? null : r.GetString(2)), ct, userId, group, NotificationCentreService.QuietGroup).ConfigureAwait(false);
-        var enabled = rows.FirstOrDefault(r => r.Group == group) is not { Group: not null } row || row.Enabled;
+            select event_group, enabled, quiet_hours::text from ntf.preferences
+            where user_id = $1 and ((channel = $2 and event_group in ($3, $4)) or (channel = 'email' and event_group = $5))
+            """, r => (Group: r.GetString(0), Enabled: r.GetBoolean(1), Quiet: r.IsDBNull(2) ? null : r.GetString(2)), ct, userId, channel, group, fallback ?? group, NotificationCentreService.QuietGroup).ConfigureAwait(false);
+        var chosen = rows.Where(r => r.Group == group || r.Group == fallback).OrderBy(r => r.Group == group ? 0 : 1).FirstOrDefault();
+        var enabled = chosen.Group is null || chosen.Enabled;
         if (rows.FirstOrDefault(r => r.Group == NotificationCentreService.QuietGroup && r.Quiet is not null).Quiet is { } text)
         {
             using var doc = JsonDocument.Parse(text);

@@ -104,6 +104,44 @@ test('FR-HRM-LND-02 FR-XM-32 a colleague nominates a report from the catalogue; 
   await context.close();
 });
 
+test('G34 FR-HRM-LND-02 FR-HRM-LND-03 (B163) the manager nominates somebody who never had a seat and enters their outside certificate', async () => {
+  const page = manager.page;
+  await page.goto('/learning/team');
+  const choose = async (title: string): Promise<string> => {
+    const dialog = page.getByRole('dialog', { name: title });
+    await dialog.getByRole('button', { name: /Show options/ }).click();
+    const option = page.getByRole('option').nth(2); // the first is the manager, the second has a seat already
+    const name = (await option.innerText()).split('\n')[0] ?? '';
+    await option.click();
+    await accessible(page, `choosing a person: ${title}`);
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    return name;
+  };
+  await page.getByRole('button', { name: 'Nominate for a course', exact: true }).click();
+  await choose('Nominate for a course');
+  const session = page.getByRole('dialog');
+  await session.getByRole('button', { name: /Session/ }).click();
+  await page.getByRole('option', { name: /SAFE-1 Workplace safety/ }).click();
+  await session.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Nominate' }).click();
+  await expect(page.getByRole('dialog').getByText('Request sent')).toBeVisible();
+  await page.goto('/learning/team');
+
+  await page.getByRole('button', { name: 'Add external learning' }).click();
+  const person = await choose('Add external learning');
+  const form = page.getByRole('dialog');
+  await form.getByRole('textbox', { name: /Title/ }).fill('First aid');
+  await typeDate(page, /Completed on/, await daysAhead(page, -5));
+  await form.getByRole('button', { name: /Outcome/ }).click();
+  await page.getByRole('option', { name: 'Passed', exact: true }).click();
+  await shot(page, 'learning-outside-certificate-en-1280');
+  await form.getByRole('button', { name: 'Add record' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  const records = page.getByRole('table', { name: 'Recent learning records' });
+  await expect(records.getByRole('row').filter({ hasText: person }).getByText('First aid')).toBeVisible();
+  noProblems(page);
+});
+
 test('FR-HRM-LND-01 FR-HRM-LND-03 the learning screens in English and Urdu at two widths', async ({ browser }) => {
   const screens = [
     { path: '/learning/catalogue', name: 'catalogue', ready: 'main ul[aria-label]' },

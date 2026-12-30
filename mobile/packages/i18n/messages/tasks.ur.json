@@ -251,5 +251,6 @@
   "tf.matrix.map": "کام کے نقشے پر میرے مقامات",
   "tf.queued.files": "{count, plural, one {اس کے ساتھ # فائل جاتی ہے} other {اس کے ساتھ # فائلیں جاتی ہیں}}",
   "tf.notice.accepted": "قبول کر لیا گیا۔ مقام کے ساتھ بھیجنے کے لیے مرحلہ دوبارہ کریں۔",
-  "tf.loc.reason_title": "کام کے علاقے سے باہر"
+  "tf.loc.reason_title": "کام کے علاقے سے باہر",
+  "notifications.push.task": "کام میں خبر"
 }

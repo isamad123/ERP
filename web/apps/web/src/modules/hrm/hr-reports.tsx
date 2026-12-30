@@ -14,6 +14,7 @@ import { ApiProblem, sendText } from '../../api/client';
 import { useShell } from '../../shell/context';
 import { useRefusal } from './requests-forms';
 import { CloneDialog } from './hr-report-clone';
+import { MyReportViews, ReportViewBar, useReportViews, type ReportView } from './hr-report-views';
 import { isDenied, useNumberText, useOrgNames } from './live-parts';
 import { CODE_COLUMNS, DATE_COLUMNS, FILTER_NAMES, ISO_DAY, KNOWN_COLUMNS, KNOWN_VALUES, RUNNER, dayOf, filtersOf, isIdColumn, validDays } from './hr-dashboard-model';
 import './hr-reports-messages';
@@ -21,6 +22,7 @@ import './hr-dashboard.css';
 
 const exportApi: EngineApi = { send: sendText };
 const PAGE = 100;
+const compare = (a: unknown, b: unknown) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a ?? '').localeCompare(String(b ?? '')));
 const ALL = 'all';
 const KINDS: Record<string, string[]> = { movements: ['joiner', 'transfer', 'promotion', 'exit', 'other'], celebrations: ['birthday', 'work_anniversary'], expiries: ['contract_end', 'probation_end'] };
 
@@ -87,6 +89,7 @@ function ReportList() {
           ? <EmptyState title={t('hrRep.denied')} />
           : <ErrorPanel title={t('hrRep.loadError')} message={refusal(catalogue.error)} action={<Button variant="primary" onPress={() => { void catalogue.refetch(); }}>{t('common.retry')}</Button>} />)}
         {catalogue.data && reports.length === 0 && <EmptyState title={t('hrRep.empty')}>{t('hrRep.empty.body')}</EmptyState>}
+        <MyReportViews codes={own.map((r) => r.entry.code.slice(3))} base={RUNNER} names={(code) => server(own.find((r) => r.entry.code === `hr.${code}`)?.entry.nameKey ?? '') ?? code} />
         {group(t('hrRep.group.hr'), own)}
         {group(t('hrRep.group.other'), other)}
       </div>
@@ -108,6 +111,23 @@ function Runner() {
   const [state, setState] = useState<Record<string, string>>(() => ({ ...(code === 'strength' ? { groupBy: 'unit' } : {}), ...filtersOf(params) } as Record<string, string>));
   const [offset, setOffset] = useState(0);
   const [cloning, setCloning] = useState(false);
+  const [changing, setChanging] = useState<ReportView | null>(null);
+  const views = useReportViews(code, allowed && known);
+  // The view in hand: the one chosen here, else the one the address names (a link from the list of reports), opened once when the views arrive.
+  const [viewId, setViewId] = useState<string | null>(null);
+  const view = views.data?.find((v) => v.id === viewId) ?? null;
+  const open = (next: ReportView | null) => {
+    setViewId(next?.id ?? null);
+    setState(next ? { ...(next.definition.filters ?? {}) } : { ...(code === 'strength' ? { groupBy: 'unit' } : {}) });
+    setOffset(0);
+  };
+  const wanted = params.get('view');
+  const [followed, setFollowed] = useState(false);
+  if (!followed && wanted && views.data) {
+    setFollowed(true);
+    const found = views.data.find((v) => v.id === wanted);
+    if (found) open(found);
+  }
   const company = state.companyId ?? activeCompany?.id ?? me.defaultCompanyId ?? me.companies[0]?.id ?? '';
   const names = useOrgNames(company, allowed);
   const catalogue = useQuery({ queryKey: ['hrm', 'hr-reports', 'catalogue'], queryFn: ({ signal }) => hrReportsApi.catalogue(signal), enabled: allowed && known, staleTime: 300_000 });
@@ -140,7 +160,9 @@ function Runner() {
   const kindOptions = KINDS[code];
   const valueText = (v: string) => (KNOWN_VALUES.has(v) ? t(`hrRep.value.${v}` as MessageKey) : ownKinds.data?.employeeTypes?.find((k) => k.code === v)?.name[locale === 'ur' ? 'ur' : 'en'] ?? v);
   const label = (c: string) => (KNOWN_COLUMNS.has(c) ? t(`hrRep.col.${c}` as MessageKey) : c);
-  const columns = (entry?.columns ?? Object.keys(report.data?.items[0] ?? {})).filter((c) => !isIdColumn(c));
+  const offered = (entry?.columns ?? Object.keys(report.data?.items[0] ?? {})).filter((c) => !isIdColumn(c));
+  const kept = view?.definition.columns?.map((c) => c.field).filter((c) => offered.includes(c)) ?? [];
+  const columns = kept.length > 0 ? kept : offered;
   const cell = (c: string, row: ReportRow): ReactNode => {
     const v = row[c];
     if (c === 'dateOfBirth' && (v === null || v === undefined || v === '')) return <><span aria-hidden="true">—</span><span className="erp-visually-hidden">{t('hrRep.notAvailable')}</span></>;
@@ -159,6 +181,10 @@ function Runner() {
     return `${['type', 'movement', 'kind', 'status', 'result'].includes(group) ? t(`hrRep.sumgroup.${group}` as MessageKey) : group}: ${valueText(value)}`;
   };
   const data = report.data;
+  // The reports take no sort from the server: a saved sort orders the rows of the page shown (R-3850).
+  const sort = view?.definition.sort ?? null;
+  const rows = data && sort && columns.includes(sort.field) ? [...data.items].sort((a, b) => (sort.direction === 'desc' ? -1 : 1) * compare(a[sort.field], b[sort.field])) : data?.items ?? [];
+  const pageOnly = !!sort && !!data && (offset > 0 || data.next !== null);
   const exportColumns = columns.map((c) => ({ field: c, label: label(c) }));
   const exportQuery = Object.fromEntries(Object.entries(filter).filter(([, v]) => v !== undefined)) as Record<string, string>;
   const shown = data ? { from: offset + 1, to: offset + data.items.length } : null;
@@ -192,7 +218,10 @@ function Runner() {
             </EngineProvider>
           )}
         </form>
-        {cloning && <CloneDialog code={code} columns={columns} label={label} filters={exportQuery} onOpenChange={setCloning} />}
+        <ReportViewBar code={code} views={views.data ?? []} current={view} onOpen={open} onChange={setChanging} />
+        {cloning && <CloneDialog code={code} columns={offered} label={label} filters={exportQuery} onOpenChange={setCloning} />}
+        {changing && <CloneDialog code={code} columns={offered} label={label} filters={exportQuery} view={changing} onOpenChange={(o) => { if (!o) setChanging(null); }} />}
+        {pageOnly && <p className="erp-muted">{t('hrRep.views.pageSort')}</p>}
         {carried.length > 0 && (
           <div className="erp-hrd-chips">
             {carried.map((n) => <Button key={n} variant="quiet" icon={<X size={16} aria-hidden="true" />} onPress={() => set(n, '')}>{`${t(`hrRep.carried.${n}` as MessageKey)} · ${t('hrRep.carried.remove')}`}</Button>)}
@@ -214,7 +243,7 @@ function Runner() {
               <table className="erp-table erp-hrd-table">
                 <caption className="erp-visually-hidden">{name}</caption>
                 <thead><tr>{columns.map((c) => <th key={c} scope="col">{label(c)}</th>)}</tr></thead>
-                <tbody>{data.items.map((row, i) => <tr key={String(row.employmentId ?? row.groupId ?? row.eventId ?? '') + String(row.kind ?? '') + i}>{columns.map((c) => <td key={c}><bdi>{cell(c, row)}</bdi></td>)}</tr>)}</tbody>
+                <tbody>{rows.map((row, i) => <tr key={String(row.employmentId ?? row.groupId ?? row.eventId ?? '') + String(row.kind ?? '') + i}>{columns.map((c) => <td key={c}><bdi>{cell(c, row)}</bdi></td>)}</tr>)}</tbody>
               </table>
             </ScrollRegion>
             <div className="erp-row">

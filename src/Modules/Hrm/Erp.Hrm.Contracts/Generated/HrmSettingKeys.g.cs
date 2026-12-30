@@ -200,6 +200,12 @@ public static class HrmSettingKeys
     /// <summary>A choice can be made or changed until this many days before the holiday.</summary>
     public const string HrmAttOptionalHolidayCutoffDays = "hrm.att.optional_holiday_cutoff_days";
 
+    /// <summary>Remind a person who has not checked in this long after their shift started.</summary>
+    public const string HrmAttCheckinReminderMinutes = "hrm.att.checkin_reminder_minutes";
+
+    /// <summary>Remind a person who checked in and has not checked out this long after their shift ended.</summary>
+    public const string HrmAttCheckoutReminderMinutes = "hrm.att.checkout_reminder_minutes";
+
     /// <summary>How often the live attendance dashboard asks the server for new counts while it is open.</summary>
     public const string HrmAttDashboardRefreshSeconds = "hrm.att.dashboard_refresh_seconds";
 
@@ -340,6 +346,9 @@ public static class HrmSettingKeys
 
     /// <summary>How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown.</summary>
     public const string HrmPrfMinRespondents = "hrm.prf.min_respondents";
+
+    /// <summary>How many days before its deadline somebody is reminded of a review they have not sent yet; an empty list reminds nobody.</summary>
+    public const string HrmPrfReminderDays = "hrm.prf.reminder_days";
 
     /// <summary>How many days before the due date of required training the employee and the line manager are reminded; they are also reminded on the day, and HR is told once when it is overdue.</summary>
     public const string HrmLndReminderDays = "hrm.lnd.reminder_days";

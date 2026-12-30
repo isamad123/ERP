@@ -240,6 +240,37 @@ public sealed class ReviewUnitTests
         Assert.All(keys, k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
     }
 
+    /// <summary>B162 (G34, R-3872): the review's own rating is read by its exact score; a calibrated one by the rating itself; a rating that is no number keeps the score's suggestion.</summary>
+    [Theory]
+    [InlineData(3.6, "4", "4", "none")]
+    [InlineData(3.6, "4", "3", "none")]
+    [InlineData(3.6, "4", "5", "increment")]
+    [InlineData(4.2, "4", "3", "none")]
+    [InlineData(4.2, "4", "4", "increment")]
+    [InlineData(4.2, "4", "Exceptional", "increment")]
+    public void G34_FR_HRM_PRF_09_after_a_calibration_the_suggestion_is_read_at_the_rating_in_force(double score, string own, string inForce, string suggestion) =>
+        Assert.Equal(suggestion, ReviewRules.SuggestionInForce((decimal)score, own, inForce, [new OutcomeBand(1m, 3.99m, "none"), new OutcomeBand(4m, 5m, "increment")]));
+
+    /// <summary>B156 (G34, R-3868): the reminder of a review stands in the days before its deadline; on the day itself and after it the notice of the phase speaks.</summary>
+    [Fact]
+    public void G34_FR_HRM_PRF_01_a_review_is_reminded_on_the_days_set_before_its_deadline_and_never_twice_for_one_stage()
+    {
+        var due = new DateOnly(2032, 3, 20);
+        var leads = ReviewRules.Leads(["7", "2"]);
+        Assert.Null(ReviewRules.ReminderOn(due, due.AddDays(-8), leads));
+        Assert.Equal("before:7", ReviewRules.ReminderOn(due, due.AddDays(-7), leads));
+        Assert.Equal("before:7", ReviewRules.ReminderOn(due, due.AddDays(-3), leads)); // a day the job did not run is made up for
+        Assert.Equal("before:2", ReviewRules.ReminderOn(due, due.AddDays(-1), leads));
+        Assert.Null(ReviewRules.ReminderOn(due, due, leads));
+        Assert.Null(ReviewRules.ReminderOn(null, due, leads));
+        Assert.Null(ReviewRules.ReminderOn(due, due.AddDays(-1), []));
+        Assert.True(ReviewRules.IsNewReminder("before:7", null, leads));
+        Assert.False(ReviewRules.IsNewReminder("before:7", "before:7", leads));
+        Assert.True(ReviewRules.IsNewReminder("before:2", "before:7", leads));
+        Assert.False(ReviewRules.IsNewReminder(null, "before:7", leads));
+        Assert.Equal(("self_review", "manager_review", "manager_review"), (ReviewRules.PhaseOf("self"), ReviewRules.PhaseOf("manager"), ReviewRules.PhaseOf("peer")));
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
