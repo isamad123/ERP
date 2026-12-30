@@ -4,7 +4,9 @@ Fresh review, class B, Opus, high effort. Reviewed head `338ac0717d53501bdbec0bd
 Measured against `docs/slices/G23-payments.md`, lines B91 to B95 of `docs/release/release-1-gaps.md` and `docs/slices/release-1-gaps-parts.md`, rulings R-3630 to R-3639, FR-HRM-PAY-23, -25, -35, FR-XM-05, -06, -27 and -32.
 **Run** means reproduced with throwaway tests on the real API host and PostgreSQL 16. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**Verdict (`338ac071`): DO NOT MERGE YET.** Medium 2 (R-3797, R-3798), Low 6. Two more points about protection stand with the coordinator (R-3795, R-3796).
+**Verdict after the repairs (`7eb3e70f`): MERGE**, see "Re-check" at the end.
+
+**First verdict (`338ac071`): DO NOT MERGE YET.** Medium 2 (R-3797, R-3798), Low 6. Two more points about protection stand with the coordinator (R-3795, R-3796).
 
 What the part promises mostly holds: money was paid once in everything tried, including people pressing at the same moment; a paid payment never changes; nobody sees an amount or an account they may not see.
 
@@ -38,3 +40,31 @@ What the part promises mostly holds: money was paid once in everything tried, in
 ## Run here
 
 Solution build (0 warnings). Unit 2,970, architecture 102, the part's own payment tests 7, payment and comparison pages 50: all passed. Customer isolation for the payment and comparison addresses 26, `/confirm` among them, all passed. Frozen migrations, text gate, shard lists and scope ledger: fine. Not run: the browser files, the year simulation, the upgrade rehearsal with two packages (not run by the builder either, R-3631) and the full integration suite. No CI has run on this head.
+
+# Re-check at `7eb3e70ff5b762a5f3eec6380de5ed5734ca96e9` (2026-12-30)
+
+One commit since the first review; `main` has not moved (`32c6e2ef`). Looked at: the ten points, and what their repairs touch (the unique key of payment lines, the reading of layouts in the kernel, who counts as a second person, the bank's reply, two locks).
+
+**Verdict (`7eb3e70f`): MERGE.** No High or Medium left. Two new Low points, neither holds the merge.
+
+| No | Now | How it was checked |
+|---|---|---|
+| R-3795 | Repaired | Details with the coordinator. Run. |
+| R-3796 | Repaired as ruled | Details with the coordinator. Run, both cases of the ruling. |
+| R-3797 | Repaired | Run: the two layouts of the first review. Line 1 is no longer refused for its IBAN when the header prints the company's. The new check of the company's own account still works. |
+| R-3798 | Repaired | Run: 10,000 refused, its account closed, 40,000 paid. Paid again to the account that takes the rest, refused there too, then three people pressed "pay again" at once: one new payment, and in the end 50,000 paid. The unique key of the database is looser now, so the limit was tried by hand: one rupee more for the same salary is refused by the rule on the net. Payments of one salary are made one after the other (the database holds the salary while a payment is added, read). |
+| R-3799 | Repaired | Run: the person without an account is named, the corrected one is paid, the page offers it. |
+| R-3800 | Repaired | Read: the approver's text has no number. |
+| R-3801 | Repaired | Run: a colleague with the reach "own" or "team" does not count and the maker may confirm alone; one who reaches the company counts. It is the same rule the access engine uses for "every record of the company" (read). |
+| R-3802 | Repaired | Run: all six faults that went unnoticed are noticed now, and so are six new ones put into the repairs. |
+| R-3803 | Repaired | Run: check, cancel and download at the same moment, twelve rounds, no internal error, always one outcome. |
+| R-3804 | Repaired | Run: the test holds the comparison and sees the other wait; without the lock it fails. |
+
+## New, Low
+
+- **N1, run (page test): the batch page of a test copy crashes** when the bank's reply of that batch was loaded alone. Making a copy replaces the word `reply` in the kept entry by "[masked]"; the page then takes the entry for a confirmation, looks for its value date and stops. Only UAT and sandbox copies, no real data. Repair: tell the two kinds apart by whether there is a value date, or let the masking keep `source`.
+- **N2, run (layout read alone): a sign between two fields counts for its whole line.** In a layout such as `title,bank-account` the hyphen counts too, so a name with a hyphen ("Al-Rashid") is refused as not fitting, although only the comma divides there. Nothing wrong is sent, and the layout can go round it with `| csv`. Repair: outside the usual signs, ask it only of the fields next to the sign.
+
+## Run in the re-check
+
+Solution build (0 errors). Unit 2,994, architecture 102; payments, payment runs and comparison 42; payment and comparison pages 52; customer isolation for the payment and comparison addresses 26: all passed. Frozen migrations and text gate: fine. Not run: the browser files, the year simulation (the builder reports 98 passed), the upgrade rehearsal with two packages (still open, R-3631) and the full integration suite. No CI has run on this head: it has to be green before the merge.
