@@ -287,6 +287,63 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
             """, Ct));
     }
 
+    private static readonly string[] TheIdentity = ["identity", "account", "audit_values"];
+
+    [Fact]
+    public async Task X3_GHR_05_FR_HRM_PRV_04_an_erasure_takes_every_photo_and_the_papers_of_requests_about_time_and_leaves_receipts()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var (employment, user) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        var (neighbour, neighbourUser) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        Task<Guid> PersonAsync(Guid of) => _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, of);
+        var person = await PersonAsync(employment);
+        async Task<Guid> FileAsync(Guid by, Guid of)
+        {
+            using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(by));
+            using var form = new MultipartFormDataContent { { new StringContent("hrm.person_photos"), "OwnerType" }, { new StringContent(of.ToString()), "OwnerId" } };
+            var file = new ByteArrayContent([.. SelfService.MyProfileTests.Png(), .. Guid.NewGuid().ToByteArray()]);
+            file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            form.Add(file, "File", "one.png");
+            using var response = await client.PostAsync(new Uri("/api/doc/attachments", UriKind.Relative), form, Ct);
+            var text = await response.Content.ReadAsStringAsync(Ct);
+            Assert.True(response.StatusCode == HttpStatusCode.Created, text);
+            return System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("id").GetGuid();
+        }
+
+        // Two photos nobody took into the record, a paper of a request of each kind, and the receipt of a claim.
+        var gone = new List<Guid> { await FileAsync(user, person), await FileAsync(user, person) };
+        async Task<Guid> PaperAsync(string table)
+        {
+            var record = (Guid)(await _h.RowAsync(table, r.O.Company, new Dictionary<string, object?> { ["employment_id"] = employment }, Ct))["id"]!;
+            var file = await FileAsync(user, person);
+            await _h.ExecAsync("update doc.files set owner_type = $2, owner_id = $3 where id = $1", Ct, file, table, record);
+            return file;
+        }
+
+        foreach (var table in new[] { "hrm.duty_requests", "hrm.regularization_requests", "hrm.leave_requests" })
+        {
+            gone.Add(await PaperAsync(table));
+        }
+
+        Guid[] kept = [await PaperAsync("hrm.expense_claims"), await FileAsync(neighbourUser, await PersonAsync(neighbour))];
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $1 where id = $2", Ct, r.Today.AddDays(-400), employment);
+        await _h.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, user);
+        foreach (var category in new[] { "requests", "contact", "family", "qualifications", "documents", "identity", "payroll", "employment", "time", "tasks", "cases", "helpdesk", "assets", "engagement" })
+        {
+            await r.SettingAsync("hrm.privacy.retention." + category, 6);
+        }
+
+        var asked = await _h.PostAsync(r.Hr, Requests, new { kind = "erasure", personId = person, reason = "TEST asked to be forgotten", categories = TheIdentity }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Created, asked.Body);
+        var request = asked.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync("hrm.erasure_approval", request, r.O.Approver)).Status);
+        var done = await _h.PostAsync(r.Hr, $"{Requests}/{request}/complete", new { }, Ct);
+        Assert.True(done.Status == HttpStatusCode.OK, done.Body);
+
+        Task<long> StoredAsync(IEnumerable<Guid> files) => _h.ScalarAsync<long>("select count(*) from doc.files where id = any($1) and status <> 'deleted' and storage_key <> $2", Ct, files.ToArray(), Kernel.Contracts.Documents.FileStatuses.PurgedKey);
+        Assert.Equal((0L, 2L), (await StoredAsync(gone), await StoredAsync(kept)));
+    }
+
     private Task<long> LoggedAsync(Guid request, string action) =>
         _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.privacy_requests' and entity_id = $1 and action = $2", Ct, request, action);
 }

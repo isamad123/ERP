@@ -154,15 +154,16 @@ public sealed class BaselineWildcardTests
         }
     }
 
-    /// <summary>A permission a shipped role once named and no longer has (R-3147): the exclusion stays, so that <c>migrate</c> takes it from customers made before.</summary>
-    private static readonly HashSet<(string Role, string Permission)> TakenBack = [("hr_admin", "hrm.loans.installments_adjust")];
+    /// <summary>A permission a shipped role once named and no longer has (R-3147, R-3269): the exclusion stays, so that <c>migrate</c> takes it from customers made before.</summary>
+    private static readonly HashSet<(string Role, string Permission)> TakenBack = [("hr_admin", "hrm.loans.installments_adjust"), ("hr_admin", "hrm.attendance.kiosk"), ("hr_admin", "hrm.attendance.qr_display")];
 
     [Trait("Requirement", "FR-HRM-LON-04")]
     [Fact]
-    public void R3147_only_the_payroll_manager_of_the_shipped_roles_changes_loan_installments()
+    public void R3147_R3269_a_right_a_shipped_role_gave_back_belongs_to_the_one_role_it_is_the_work_of()
     {
         var roles = Manifests.Value.SelectMany(m => m.Roles).Select(r => r.Code).Distinct(StringComparer.Ordinal);
         Assert.Equal(["payroll_manager"], roles.Where(r => Held(r).Contains("hrm.loans.installments_adjust")));
+        Assert.All(["hrm.attendance.kiosk", "hrm.attendance.qr_display"], p => Assert.Equal(["attendance_screen"], roles.Where(r => Held(r).Contains(p))));
         Assert.All(TakenBack, t => Assert.Contains(Entries(t.Role), r => r.Except?.Contains(t.Permission) == true && !r.Permissions.Contains(t.Permission)));
     }
 
