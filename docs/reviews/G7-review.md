@@ -46,3 +46,47 @@ Not run: the browser files, the full integration and isolation suites, the secre
 - **No CI has run on this head.** The next push needs a full run.
 - A waiver asked for in an open month that still waits when the month is closed cannot be approved any more, as before. It has to be rejected or withdrawn and asked for again; only then does it become an adjustment.
 - The days of the report are days of UTC, as on the other tabs of the audit page: a decision before five in the morning in Pakistan stands under the day before.
+
+# Re-check of the repairs, 2026-12-30
+
+Head `9d2a1debd97a254b82642207db43e19216ed8152`. Read: the repair commit, and how the joined branch (`8cab4040`) was put together in payroll, salary and attendance. The other parts that came with that join have their own reviews and were not reviewed again. The throwaway tests of the first review were repeated on the real API host, the real worker and PostgreSQL 16, and new ones were added for what the repairs touch.
+
+**Verdict (`9d2a1deb`): MERGE.** High and Medium are closed. One new Low, for later.
+
+## The findings
+
+| No | Now |
+|---|---|
+| H1 (R-3817) | **Closed, run.** Attendance closed by hand, put right, then calculated and locked: 600 taken, 300 owed, for a waiver and for a corrected day (there also the 100 of a day not worked). The next month pays it once. The year simulation closes one month by hand. |
+| M1 (R-3818) | **Closed, run.** One day back after a move: 9 became 10 in the new company, 0 left in the old one. The same with a move after the first day of the next open month (the entry then stands on the first day after the last one) and with a correction approved **before** a move that takes effect later. The event sent again and the nightly job add nothing. |
+| R-3819 | Details with the coordinator. |
+| M2 (R-3820) | **Closed, run.** Refused with its field when it is saved; asked again when it takes effect. |
+| L1 (R-3821) | **Closed, run.** Table corrected while a run is calculated: 9 of 9 rounds went through, tax right each time. Amount entered for a year that is being taken away: 8 rounds, never a server error; the three that came too late were refused in words. |
+| L2 (R-3822) | **Closed, by the builder's tests.** Two of the eight were broken on purpose again (the runs held during a correction, the leave year that closes while a waiver waits), both noticed. |
+| L3 (R-3823) | **Closed, run.** Both days late after all: 9 again, as at first. Two such corrections approved at the same moment, three rounds: taken once each. The impact and the page say so before sending. |
+| L4 (R-3824) | **Closed, read.** Register, contract and program say the same. |
+| L5 (R-3825) | **Closed, by the builder's test**, which fails without the rule. |
+| L6 (R-3826) | **Closed, by the builder's test**, which fails without the line. |
+
+## New finding, for later
+
+| No | Severity | Where | What happens | Proposed repair |
+|---|---|---|---|---|
+| **L7** (number from the coordinator) | Low, run | tests | **Several lines of the repairs have no test.** 20 breakages in two copies; 10 were noticed, among them those of the High finding, the table lock, the company fund and the weekly pay. Not noticed: the entry put on the first day after the last one when the move came later (works, run here); the leave year in the new company is closed; the person has left the new company as well; leave of another leave year; leave that lapsed since; money of somebody who has left told to HR; what is said to be taken again when nothing was given back. All of them read right. Three more are with the coordinator. | A test for each, or one table of cases on `MoveLatenessAsync`. |
+
+## What was tried and holds
+
+- **Once and only once, again.** Two corrections at the same moment (four rounds), a waiver with a correction beside it, every day corrected, weekly pay in both orders, a run opened again and locked again: the same right figures as before the repairs.
+- **The entry never disturbs the move.** Its pairs carry a reason of their own and stand after the last day, so the reckoning up to the last day does not see them; each has a source of its own, so the ledger takes it once.
+- **Joined salaries.** A salary that was replaced by a correction is also left out of the letter's previous salary and of the check for a later salary of an offer.
+
+## Run here on `9d2a1deb`
+
+Solution build without errors; generator without differences; merged migrations unchanged; text gate 0 failures; licence self-test, shard and scope checks. Unit 3,081, architecture 102, year simulation 98 of 98, attendance with pay set-up and letters 212, leave with company moves 80, payroll runs 204, payments with settlements, company funds and rules 50, compensation 34, offers 28, tenant isolation of the addresses touched 51, 24 web tests of the pages touched. All passed.
+Not run: the full integration and isolation suites, the browser files, the secret scan.
+
+## Notes, not findings
+
+- **No CI has run on this head.** It needs one full run before the merge.
+- **The order of merging matters:** the head holds the joint branch with parts that are not in `main` yet. Merging this pull request brings them along.
+- Leave of a closed month that is *cancelled* by an adjustment after a move still comes back in the old company, and the list of what stayed behind does not show it. The builder says so in the handoff note; it is older than this part.
