@@ -427,6 +427,7 @@ public sealed class AuthenticatorBoxTests(TenancyFixture fx) : IAsyncLifetime
         var (one, two) = (await _h.UserAsync(Ct, code), await _h.UserAsync(Ct, code));
         async Task<Guid> AskAsync(Guid to, string role)
         {
+            _h.Clock.Advance(TimeSpan.FromMinutes(1)); // the list is in the order of asking
             var held = await GiveAsync(admin, to, role, code);
             Is(HttpStatusCode.Accepted, null, held);
             return held.Json.GetProperty("requestId").GetGuid();

@@ -134,7 +134,7 @@ public static class AccessEndpoints
             await s.ApproveTogetherAsync(body.Ids, body.ConfirmedCount, body.Reason, ct).ConfigureAwait(false) is var all && all.Error is { } refused
                 ? Results.Problem(statusCode: all.Outcome == AccessOutcome.Forbidden ? StatusCodes.Status403Forbidden : StatusCodes.Status400BadRequest, title: refused)
                 : Results.Ok(new ApproveTogetherResponse(all.Results.Count(r => r.Outcome == "approved"), all.Results.Count(r => r.Outcome != "approved"), all.Results))),
-            "record_action", requests, AccessControlPermissions.ApproveChanges);
+            "bulk", requests, AccessControlPermissions.ApproveChanges);
         // Slice S1.12d (Build item 22): pending requests in plain words for the inbox; approvers see those of others they may
         // decide, everyone with access to the requests sees their own (FR-KRN-IAM-14).
         // Holders of a module's approval permission (S1.20a held changes, e.g. hrm.persons.merge) see the list too.

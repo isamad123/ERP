@@ -40,6 +40,9 @@ public enum EndpointKind
     /// <summary>Access-control catalogue (S1.06): B's catalogue never shows A's roles.</summary>
     AccessCatalog,
 
+    /// <summary>One decision about several of A's requests (G28, approving gifts together): B's answer refuses each as not found.</summary>
+    AccessBulk,
+
     /// <summary>Audit search or list (S1.07): filters naming A's ids return nothing of A's.</summary>
     AuditQuery,
 
@@ -277,6 +280,7 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
                 case "record_action": return EndpointKind.AccessRecordAction;
                 case "query": return EndpointKind.AccessQuery;
                 case "catalog": return EndpointKind.AccessCatalog;
+                case "bulk": return EndpointKind.AccessBulk;
                 case not null: return EndpointKind.Unclassified;
             }
 

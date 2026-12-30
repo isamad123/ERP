@@ -161,6 +161,7 @@ internal static partial class RightsOfHolders
         ["GET /api/iam/maker-checker-requests/pending"] = AllCompanies,
         ["POST /api/iam/maker-checker-requests/{id:guid}/approve"] = AllCompanies,
         ["POST /api/iam/maker-checker-requests/{id:guid}/reject"] = AllCompanies,
+        ["POST /api/iam/maker-checker-requests/approve-together"] = AllCompanies,
         ["GET /api/iam/reports/permission-changes"] = AllCompanies,
         ["GET /api/iam/sod/conflicts"] = AllCompanies,
         ["GET /api/iam/sod/findings"] = AllCompanies,

@@ -35,10 +35,7 @@ export function ChangeApprovals() {
       <section aria-labelledby="erp-changes-decide" className="erp-stack">
         <h2 id="erp-changes-decide">{t('approvals.changes.toDecide')}</h2>
         {several.length > 0 && (
-          <div className="erp-stack">
-            <p className="erp-muted">{t('approvals.together.about')}</p>
-            <div className="erp-row erp-wrap">{several.map((kind) => <Button key={kind} onPress={() => setTogether(gifts(kind))}>{t(GIFTS[kind])}</Button>)}</div>
-          </div>
+          <div className="erp-row erp-wrap">{several.map((kind) => <Button key={kind} onPress={() => setTogether(gifts(kind))}>{t(GIFTS[kind])}</Button>)}</div>
         )}
         {together && <TogetherApproval items={together} onClose={() => setTogether(null)} />}
         {toDecide.length === 0

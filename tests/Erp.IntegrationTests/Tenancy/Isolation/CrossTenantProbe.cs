@@ -140,7 +140,7 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new SupportGrantProbe(fx, app).RunAsync(endpoint, ct);
         }
 
-        if (endpoint.Kind is EndpointKind.AccessCreate or EndpointKind.AccessRecordAction or EndpointKind.AccessQuery or EndpointKind.AccessCatalog)
+        if (endpoint.Kind is EndpointKind.AccessCreate or EndpointKind.AccessRecordAction or EndpointKind.AccessQuery or EndpointKind.AccessCatalog or EndpointKind.AccessBulk)
         {
             return await new AccessProbe(fx, app).RunAsync(endpoint, ct);
         }

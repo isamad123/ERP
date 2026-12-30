@@ -153,7 +153,7 @@ export function UserCreate() {
             )}
           </fieldset>
         )}
-        <CheckboxField label={t('users.box')} help={t('users.box.create')} isSelected={box} onChange={setBox} />
+        <CheckboxField label={t('users.box')} help={t('users.box.help')} isSelected={box} onChange={setBox} />
         {can('iam.users.send_invitation') && <CheckboxField label={t('users.invite.now')} help={t('users.invite.help')} isSelected={invite} onChange={setInvite} />}
         <div className="erp-form-actions">
           <Button type="submit" variant="primary" isPending={busy} isDisabled={!writable || !complete || atLimit}>{invite ? t('users.create.invite') : t('users.create.save')}</Button>

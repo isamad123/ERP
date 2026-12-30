@@ -26,7 +26,6 @@ export function AuthenticatorBoxSection({ user, access }: { user: UserRecord; ac
       <CheckboxField label={t('users.box')} help={t('users.box.help')} isSelected={box.required} isDisabled={!may} onChange={setAsk} />
       {box.required ? (
         <>
-          <p className="erp-muted">{t('users.box.why')}</p>
           <ul>
             {box.byHand && <li>{t('users.box.byHand', { when: when(box.decidedAt) })}</li>}
             {box.forEverybody && <li>{t('users.box.everybody')}</li>}
@@ -56,7 +55,7 @@ function BoxDialog({ user, tick, onClose }: { user: UserRecord; tick: boolean; o
   const kind = tick ? 'tick' : 'untick';
   const reread = () => Promise.all([client.invalidateQueries({ queryKey: accessKey(user.id) }), client.invalidateQueries({ queryKey: listKey })]);
   return (
-    <ReasonDialog isOpen title={t(`users.box.${kind}.title`, { name })} effect={t(`users.box.${kind}.effect`, { name })} confirmLabel={t(`users.box.${kind}`)} danger={!tick} problem={words} onClose={onClose}
+    <ReasonDialog isOpen title={t(`users.box.${kind}.title`, { name })} effect={t(`users.box.${kind}.effect`, { name })} confirmLabel={t(`users.bulk.kind.${kind}`)} danger={!tick} problem={words} onClose={onClose}
       onConfirm={async (reason) => {
         try {
           const answer = await users.requireAuthenticator(user.id, tick, reason);

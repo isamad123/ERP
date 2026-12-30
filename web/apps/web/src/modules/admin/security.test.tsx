@@ -46,7 +46,8 @@ describe('FR-ADM-SEC-01 the security overview', () => {
     expect(within(tile('Failed sign-ins')).getByText(/seven days: 31/)).toBeTruthy();
     expect(within(tile('Failed sign-ins')).queryByRole('link')).toBeNull();
     expect(within(tile('Second step in use')).getByText('80 / 120')).toBeTruthy();
-    expect(within(tile('Sensitive rights without a second step')).getByText('Needs attention')).toBeTruthy();
+    expect(within(tile('Powerful roles without a second step')).getByText('Needs attention')).toBeTruthy();
+    expect(within(tile('Asked for an authenticator app, none set up')).getByText('6')).toBeTruthy();
     const users = within(tile('Locked accounts')).getByRole('link', { name: 'Users' }); // what opens is the list of users, not the locked ones (R-3029)
     expect(users.getAttribute('href')).toBe('/admin/users');
     expect(within(tile('Licence')).getByText('Active')).toBeTruthy();

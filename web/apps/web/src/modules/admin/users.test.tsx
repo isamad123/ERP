@@ -205,7 +205,7 @@ describe('FR-ADM-USR-02 FR-KRN-IAM-18 create and invite', () => {
     await userEvent.type(await screen.findByRole('textbox', { name: /^Name/ }), 'New Person');
     await userEvent.type(screen.getByRole('textbox', { name: /^Username/ }), 'new.person');
     await userEvent.type(screen.getByRole('textbox', { name: /^E-mail/ }), 'new@x.test');
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Needs an authenticator app' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Needs an authenticator app/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Create and send invitation' }));
     await waitFor(() => expect(s.posted[0]?.body).toMatchObject({ username: 'new.person', mfaRequired: true }));
   });
@@ -213,6 +213,7 @@ describe('FR-ADM-USR-02 FR-KRN-IAM-18 create and invite', () => {
 
 describe('G28 FR-ADM-USR-21 the box "Needs an authenticator app"', () => {
   const NAME = 'Needs an authenticator app';
+  const BOX = /^Needs an authenticator app/; // the help text belongs to its name
   const open = async (s: Server, value = shell()) => {
     serve(s);
     show('/admin/users/u1', value);
@@ -225,55 +226,55 @@ describe('G28 FR-ADM-USR-21 the box "Needs an authenticator app"', () => {
     const s: Server = { record: record('u1', 'Amna Requester', 'active'), posted: [], box: () => json({ outcome: 'done', id: 'u1', requestId: null }) };
     const box = await open(s);
     expect(box.getByText('This person signs in without an authenticator app.')).toBeTruthy();
-    await userEvent.click(box.getByRole('checkbox', { name: NAME }));
+    await userEvent.click(box.getByRole('checkbox', { name: BOX }));
     const dialog = within(await screen.findByRole('alertdialog'));
-    expect((box.getByRole('checkbox', { name: NAME, hidden: true }) as HTMLInputElement).checked).toBe(false); // only asked for yet
-    const confirm = dialog.getByRole('button', { name: 'Tick it' });
+    expect((box.getByRole('checkbox', { name: BOX, hidden: true }) as HTMLInputElement).checked).toBe(false); // only asked for yet
+    const confirm = dialog.getByRole('button', { name: 'Ask for an authenticator app' });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
     await userEvent.type(dialog.getByRole('textbox', { name: /^Reason/ }), 'New phone');
     s.access = withBox({ required: true, byHand: true, decidedAt: '2026-12-01T05:00:00Z', setUpBy: '2026-12-08T05:00:00Z' });
     await userEvent.dblClick(confirm);
-    expect(await screen.findByText(/An administrator ticked it on/)).toBeTruthy();
+    expect(await screen.findByText(/Ticked by an administrator on/)).toBeTruthy();
     expect(screen.getByText(/The app is not set up yet/)).toBeTruthy();
     expect(s.posted).toEqual([{ method: 'POST', url: '/api/iam/users/u1/authenticator', body: { required: true, reason: 'New phone' } }]); // a double click sends once
   });
 
   it('says why it is ticked and that a request waits, with the real answer of the server, and offers no second one', async () => {
     const box = await open({ record: record('u1', 'Amna Requester', 'active'), posted: [], access: withBox(waitingBox) });
-    const tick = box.getByRole('checkbox', { name: NAME }) as HTMLInputElement;
+    const tick = box.getByRole('checkbox', { name: BOX }) as HTMLInputElement;
     expect([tick.checked, tick.disabled]).toEqual([true, true]);
-    expect(box.getByText(/The role .HR Admin. asks it\./)).toBeTruthy();
+    expect(box.getByText(/Ticked because of the role .HR Admin./)).toBeTruthy();
     expect(box.getByText('A request to untick it waits for a second administrator.')).toBeTruthy();
     cleanup();
     const off = await open({ record: record('u1', 'Amna Requester', 'active'), posted: [], access: withBox(untickedBox) });
     expect(off.getByText(/It was unticked on/)).toBeTruthy();
-    expect((off.getByRole('checkbox', { name: NAME }) as HTMLInputElement).disabled).toBe(false);
+    expect((off.getByRole('checkbox', { name: BOX }) as HTMLInputElement).disabled).toBe(false);
   });
 
   it('unticking only asks; without a clear answer nothing is claimed and the page is read again', async () => {
     const s: Server = { record: record('u1', 'Amna Requester', 'active'), posted: [], access: withBox({ required: true, forEverybody: true }), box: () => json({ outcome: 'pending', id: null, requestId: 'q1' }, 202) };
     const box = await open(s);
-    await userEvent.click(box.getByRole('checkbox', { name: NAME }));
+    await userEvent.click(box.getByRole('checkbox', { name: BOX }));
     const dialog = within(await screen.findByRole('alertdialog'));
     expect(dialog.getByText(/a second administrator decides it/)).toBeTruthy();
     await userEvent.type(dialog.getByRole('textbox', { name: /^Reason/ }), 'No phone');
     const answer = s.box;
     s.box = () => { throw new TypeError('network'); };
-    await userEvent.click(dialog.getByRole('button', { name: 'Untick it' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Stop asking for an authenticator app' }));
     expect((await dialog.findAllByText(/The server gave no clear answer/)).length).toBeGreaterThan(0);
     s.box = answer!;
-    await userEvent.click(dialog.getByRole('button', { name: 'Untick it' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Stop asking for an authenticator app' }));
     expect(await screen.findByText(/A second administrator must approve it/)).toBeTruthy();
-    expect((screen.getByRole('checkbox', { name: NAME }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: BOX }) as HTMLInputElement).checked).toBe(true);
   });
 
   it('nobody unticks their own, and without the right the box is only read', async () => {
     const own = await open({ record: record('u1', 'Me', 'active'), posted: [], access: withBox({ required: true, byHand: true, decidedAt: '2026-12-01T05:00:00Z' }) }, { ...shell(), me: { ...shell().me, userId: 'u1' } });
-    expect((own.getByRole('checkbox', { name: NAME }) as HTMLInputElement).disabled).toBe(true);
+    expect((own.getByRole('checkbox', { name: BOX }) as HTMLInputElement).disabled).toBe(true);
     expect(own.getByText('You cannot untick your own box. Another administrator can.')).toBeTruthy();
     cleanup();
     const reader = await open({ record: record('u1', 'Amna Requester', 'active'), posted: [] }, shell(['iam.users.read']));
-    expect((reader.getByRole('checkbox', { name: NAME }) as HTMLInputElement).disabled).toBe(true);
+    expect((reader.getByRole('checkbox', { name: BOX }) as HTMLInputElement).disabled).toBe(true);
   });
 
   it('the list says who was asked and has none yet, and several people are asked in one step', async () => {
