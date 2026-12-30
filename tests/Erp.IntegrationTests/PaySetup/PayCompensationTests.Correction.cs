@@ -101,4 +101,31 @@ public sealed partial class PayCompensationTests
         Assert.Contains("errors.hrm.pay.compensation_correction_day", approved.Body, StringComparison.Ordinal);
         Assert.Equal(10_000m, await AmountOnAsync(employment, s.Basic, from));
     }
+
+    [Fact]
+    public async Task G7_review_point_R_3819_FR_XM_32_salary_changes()
+    {
+        var rig = await RigAsync(approval: true);
+        var from = Today.AddDays(-100);
+        var s = await BasicStructureAsync(rig, from.AddDays(-60));
+        var (employment, other) = (await HireAsync(rig), await HireAsync(rig));
+        await _h.ExecAsync("update hrm.employments set person_id = (select person_id from hrm.employments where id = $1), is_primary = false where id = $2", Ct, employment, other);
+
+        foreach (var user in new[] { rig.Admin, rig.Second })
+        {
+            await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, user, other);
+            var own = await SalaryAsync(rig, employment, s.Structure, s.Basic, from, 50_000m, reasonCode: "initial_pay");
+            if (user == rig.Admin)
+            {
+                Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.pay.compensation_own"), (own.Status, own.Text("title")));
+                Assert.False((await _h.GetAsync(rig.Admin, $"{Employments}/{employment}/compensation", Ct)).Json.GetProperty("mayChange").GetBoolean());
+                continue;
+            }
+
+            Assert.True(own.Status == HttpStatusCode.Accepted, own.Body);
+            var decided = await _h.PostAsync(rig.Second, $"/api/iam/maker-checker-requests/{own.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "mine" }, Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, decided.Status);
+            Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.compensation_assignments where employment_id = $1", Ct, employment));
+        }
+    }
 }

@@ -112,11 +112,42 @@ public sealed partial class AttendanceConsequenceTests
         await CorrectAsync(o, employment, days[2], "late", 90);
         Assert.Equal($"{Iso(days[1])}:0", await LeftAsync(user, employment, days));
 
-        // The first day was late after all: leave that came back is not taken again, and nothing new is deducted.
-        await CorrectAsync(o, employment, days[0], "late", 25);
-        Assert.Equal(9.5m, await BalanceAsync(employment, type));
+        // The first day was late after all (R-3823): the page says so before it is sent, and the leave is taken again the way it was given back, once.
+        impact = await _h.PostAsync(o.Hr, "/api/hrm/attendance/adjustments/impact", Correction(employment, days[0], "late", 25), Ct);
+        Web.WebAnswers.Same("adjustment-impact-again", impact.Json, "kind", "action", "result", "role", "modules", "status");
+        var again = Assert.Single(impact.Json.GetProperty("takenAgain").EnumerateArray().ToList());
+        Assert.Equal((Iso(days[1]), "leave", 25, 0.5m, true), (again.GetProperty("workDate").GetString(), again.GetProperty("action").GetString(), again.GetProperty("minutesLeft").GetInt32(),
+            again.GetProperty("leaveQuantity").GetDecimal(), again.GetProperty("possible").GetBoolean()));
+        Assert.Empty(impact.Json.GetProperty("givenBack").EnumerateArray());
+        var late = await CorrectAsync(o, employment, days[0], "late", 25);
+        Assert.Equal(9m, await BalanceAsync(employment, type));
+        Assert.Equal($"usage:{Iso(on)}:-0.5", await LastEntryAsync(employment));
         Assert.Equal(before, await PenaltiesAsync(employment));
+        Assert.Equal("", await NoticesAsync("hrm.attendance.penalty_given_back", late));
+        notice = JsonDocument.Parse(await NoticesAsync("hrm.attendance.penalty_taken_again", late)).RootElement;
+        Assert.Equal((user, Iso(days[1]), "1"), (notice.GetProperty("user_id").GetGuid(), notice.GetProperty("from_date").GetString(), notice.GetProperty("days").GetString()));
+
+        // Late by other minutes: nothing new is due, nothing is taken twice. On time once more: it comes back once more, and never more than was taken.
+        await CorrectAsync(o, employment, days[0], "late", 40);
+        Assert.Equal(9m, await BalanceAsync(employment, type));
+        await CorrectAsync(o, employment, days[0], "present");
+        Assert.Equal(9.5m, await BalanceAsync(employment, type));
+        Assert.Equal($"usage_reversal:{Iso(on)}:0.5", await LastEntryAsync(employment));
+
+        // What the earlier corrections gave back is not told again: the second day on time as well gives only the third day's deduction back.
+        var third = await CorrectAsync(o, employment, days[1], "present");
+        Assert.Equal(10m, await BalanceAsync(employment, type));
+        notice = JsonDocument.Parse(await NoticesAsync("hrm.attendance.penalty_given_back", third)).RootElement;
+        Assert.Equal((Iso(days[2]), Iso(days[2]), "1"), (notice.GetProperty("from_date").GetString(), notice.GetProperty("to_date").GetString(), notice.GetProperty("days").GetString()));
     }
+
+    private Task<string> LastEntryAsync(Guid employment) =>
+        _h.ScalarAsync<string>("select kind || ':' || entry_date || ':' || trim_scale(quantity) from hrm.leave_ledger where employment_id = $1 order by created_at desc, id desc limit 1", Ct, employment);
+
+    private Task CloseLeaveYearAsync(Org o, Guid type, int year) => _h.ExecAsync("""
+        insert into hrm.leave_year_end_runs (id, company_id, leave_year, status, summary, created_at, created_by, updated_at, updated_by, row_version)
+        values (gen_random_uuid(), $1, $2, 'applied', jsonb_build_object('types', jsonb_build_array(jsonb_build_object('leaveTypeId', $3::text))), now(), $4, now(), $4, 1)
+        """, Ct, o.Company, year, type, o.Hr);
 
     private async Task<string> LeftAsync(Guid user, Guid employment, DateOnly[] days)
     {
@@ -170,10 +201,17 @@ public sealed partial class AttendanceConsequenceTests
         var (o, type, employment, user, days) = await LateWeekAsync();
         await CloseAsync(o, days[0]);
         var year = await _h.ScalarAsync<int>("select distinct leave_year from hrm.leave_ledger where employment_id = $1 and kind = 'usage'", Ct, employment);
-        await _h.ExecAsync("""
-            insert into hrm.leave_year_end_runs (id, company_id, leave_year, status, summary, created_at, created_by, updated_at, updated_by, row_version)
-            values (gen_random_uuid(), $1, $2, 'applied', jsonb_build_object('types', jsonb_build_array(jsonb_build_object('leaveTypeId', $3::text))), now(), $4, now(), $4, 1)
-            """, Ct, o.Company, year, type, o.Hr);
+
+        // Asked for while the leave year was open; it closes before the decision: the waiver would give nothing back, so it is refused in words and stays undecided.
+        var waits = await _h.PostAsync(user, $"/api/hrm/attendance/penalties/{await _h.ScalarAsync<Guid>("select id from hrm.attendance_penalties where employment_id = $1 and work_date = $2", Ct, employment, days[1])}/waiver", new { reason = "Flood" }, Ct);
+        Assert.True(waits.Status == HttpStatusCode.Accepted, waits.Body);
+        await CloseLeaveYearAsync(o, type, year);
+        var task = await TaskOfAsync(waits);
+        var late = await _h.PostAsync(o.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.Contains("errors.hrm.attendance.penalty.leave_year_closed", late.Body, StringComparison.Ordinal);
+        Assert.Equal("submitted", await _h.ScalarAsync<string>("select status from hrm.attendance_adjustments where id = $1", Ct, waits.Json.GetProperty("id").GetGuid()));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Approver, $"/api/wf/tasks/{task}/reject", new { comment = "too late" }, Ct)).Status);
+        Assert.Equal(9m, await BalanceAsync(employment, type));
 
         var penalty = await _h.ScalarAsync<Guid>("select id from hrm.attendance_penalties where employment_id = $1 and work_date = $2", Ct, employment, days[2]);
         var waiver = await _h.PostAsync(user, $"/api/hrm/attendance/penalties/{penalty}/waiver", new { reason = "Flood" }, Ct);

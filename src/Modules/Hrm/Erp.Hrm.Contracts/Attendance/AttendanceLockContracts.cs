@@ -56,6 +56,18 @@ public static class AttendanceLockEvents
     /// <summary>Leave taken for lateness is no longer due, but its leave year is closed (G7, R-3760); a notice for HR: <c>{company_id, employee_no, from_date, to_date, days, link}</c>.</summary>
     public const string PenaltyLeaveKept = "hrm.attendance.penalty_leave_kept";
 
+    /// <summary>The leave given back went on to the company the employee's leave moved to (R-3818); a notice for the employee, the same fields as <see cref="PenaltyGivenBack"/>.</summary>
+    public const string PenaltyGivenBackMoved = "hrm.attendance.penalty_given_back_moved";
+
+    /// <summary>A deduction was taken back after the employment had ended and nothing moves along by itself: HR settles it (R-3818); a notice for the employee, the same fields.</summary>
+    public const string PenaltyGivenBackEnded = "hrm.attendance.penalty_given_back_ended";
+
+    /// <summary>A later correction makes a deduction due again that an earlier one took back (R-3823); a notice for the employee, the same fields.</summary>
+    public const string PenaltyTakenAgain = "hrm.attendance.penalty_taken_again";
+
+    /// <summary>What a correction changed about lateness could not follow by itself: the employment has ended, or the leave year is closed (R-3818, R-3823); a notice for HR, the fields of <see cref="PenaltyLeaveKept"/>.</summary>
+    public const string PenaltyToSettle = "hrm.attendance.penalty_to_settle";
+
     /// <summary>HR's lock of a pay period before payroll; the document is the <c>hrm.attendance_periods</c> row.</summary>
     public const string LockDocumentType = "hrm.attendance_period_lock";
 

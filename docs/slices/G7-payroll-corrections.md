@@ -16,7 +16,7 @@ A mistake in payroll that was noticed late has a way back on a page, with a seco
 ## Build
 | Line | What is built | What stays as it is |
 | --- | --- | --- |
-| **B25** (R-3760) | When a correction of a closed month is approved, the lateness of the whole calendar month is counted again with the corrected days. A deduction that is no longer due is given back: **leave** by an entry dated on the first day of the next open month, **money** as a difference in the next open run. The page of the correction says beforehand what would be given back. The employee is told; when leave cannot be given back because its leave year is closed, HR is told instead. | The deduction in the closed month stays as it was. A correction never makes a deduction for lateness larger and never adds one. |
+| **B25** (R-3760) | When a correction of a closed month is approved, the lateness of the whole calendar month is counted again with the corrected days. A deduction that is no longer due is given back: **leave** by an entry dated on the first day of the next open month, **money** as a difference in the next open run. The page of the correction says beforehand what would be given back. The employee is told; when leave cannot be given back because its leave year is closed, HR is told instead. | The deduction in the closed month stays as it was. A correction never makes a deduction for lateness larger than it was and never adds a new one. |
 | **B25** (R-3761) | A deduction of a closed month can be waived. The request becomes an adjustment (new kind "waiver of a deduction") and goes the way of every adjustment, with the same second person and the same giving back. | An open month: the waiver of today. A waived day still counts among the late days of the month. |
 | **B34** (R-3762) | When a payment is taken back and nothing of the run is left to pay, the run counts as paid at once, whatever kind it is (R-2170, until now for early salary only). A run that was already stuck, and a run that has nothing to pay at all, is finished by "Close". A bonus that was taken back and is not to be paid again no longer keeps the month open. | A salary that was taken back still needs its correction run before the month closes. A held salary is never counted as paid. |
 | **B38** (R-3763) | "Take away the pay months of a year" on the calendar, for whoever may make them. Only while every month of the year is still to come and nothing uses it: no run, amount, loan instalment, rate, attendance result or adjustment. The refusal says what uses them. With no months left, the rhythm of the pay group can be changed. | Months in use. The way on is a new pay group; the runbook says so. |
@@ -29,7 +29,7 @@ A mistake in payroll that was noticed late has a way back on a page, with a seco
 
 ## Rulings
 - **R-3760, which months.** Lateness is counted per calendar month (S1.29b). With weekly pay one calendar month touches several pay periods: every final one is looked at again, the open ones are worked out by the engine as usual.
-- **R-3760, never more.** As with absent days (S1.54b G1): a correction must not take money or leave for something nobody decided at the time. The minutes of a deduction that stays due may go down, not up.
+- **R-3760, never more.** As with absent days (S1.54b G1): a correction must not take money or leave for something nobody decided at the time. The minutes of a deduction that stays due may go down, not up. A deduction that one correction took back becomes due again when a later one says that the day was late after all (R-3823): leave and money alike, by a later entry, never more than at first.
 - **R-3761, one way.** The waiver after closing uses the adjustment (`hrm.attendance_adjustments`), not a table of its own: list, second person, target month, history and difference exist there.
 - **R-3764, no backdating over a final run.** Payslips and certificates of final months rest on the frozen table. The tax of the year still comes right by itself in the months left, because it is worked out for the whole year.
 - **R-3768, why the old row is kept.** What was once agreed or typed stays readable (FR-XM-05). The replaced row ends on the day it began, so it is in force on no day; every reader that asks for overlapping rows leaves such rows out.
@@ -44,3 +44,17 @@ Every line has a test that fails without the repair and names its requirement, a
 
 ## Not in this slice
 Reliefs for donations and pension savings (professional). Backdating a table over final months. Checks of the bands and rates of a table and of a table that starts inside a calculated month (G24, B96 and B97). Paying a month that was locked before a hire (S1.88). An approved adjustment that changes no money keeps the state "approved" (R-443).
+
+## Fresh review (`docs/reviews/G7-review.md`, R-3817 to R-3826)
+| No | What was done |
+| --- | --- |
+| R-3817 (high) | The lock asks for everybody it pays with a decided correction in the calendar months, whenever it was decided. Eight orders tested with the review's example (before, between and after calculation and lock; a run cancelled and made again), and a month closed by hand in the year simulation. |
+| R-3818 (medium) | Leave goes on to the company the leave moved to (`LeaveTransfers.MoveLatenessAsync`); where nothing moves HR and the person are told so. Two more texts for the person, one for HR. |
+| R-3819 | Repaired. |
+| R-3820 (medium) | A reason that is not on the customer's list is refused, when the rule is saved and when it takes effect. |
+| R-3821 (low) | The table correction locks runs without their key; the missing pay period is answered in words. |
+| R-3822 (low) | A test for each of the eight breakages. The weekly one found one more gap: a deduction given back in another pay period of the month was not taken again; repaired with R-3823. |
+| R-3823 (low) | Leave is taken again as it was given back, once; the page says so first. |
+| R-3824 (low) | The reminder cannot be switched off; register and contract corrected, and the name of the parameter in R-3765. |
+| R-3825 (low) | An approved or locked company fund year holds its tables (migration `V202612240614__hrm__functions_s1_107_r1.sql`). |
+| R-3826 (low) | Loan changes are on the list; anything else is "something else". |

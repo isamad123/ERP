@@ -133,6 +133,12 @@
   "adj.back.warning": "the warning no longer counts.",
   "adj.back.lowered": "the deduction stays, for {minutes} minutes.",
   "adj.back.yearClosed": "the leave cannot be given back here, because its leave year is closed. HR adjusts the balance.",
+  "adj.back.ended": "This employment has ended. Leave follows to the new company if the leave was moved there. Anything else, money too, is left to HR.",
+  "adj.again.title": "Deductions that would apply again",
+  "adj.again.leave": "{quantity} of {type} is taken from the balance again on the first day of the next open month.",
+  "adj.again.pay_deduction": "the pay deduction is taken from the next salary again, for {minutes} minutes.",
+  "adj.again.warning": "the warning counts again.",
+  "adj.again.yearClosed": "the leave is not taken again here, because its leave year is closed. HR decides.",
   "adj.error.generic": "The adjustment could not be sent.",
   "lock.detail.waiting": "{requests} requests about this period still wait for a decision. The period is locked: a change now needs an adjustment."
 }

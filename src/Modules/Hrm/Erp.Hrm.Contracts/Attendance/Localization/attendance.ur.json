@@ -218,6 +218,7 @@
   "errors.hrm.attendance.adjustment.leave_not_found": "اس ملازم کی ایسی کوئی چھٹی کی درخواست نہیں ہے۔",
   "errors.hrm.attendance.adjustment.leave_not_approved": "درستی سے صرف منظور شدہ چھٹی منسوخ ہوتی ہے۔",
   "errors.hrm.attendance.adjustment.waiting": "ان دنوں کی ایک درستی پہلے ہی فیصلے کی منتظر ہے۔",
+  "errors.hrm.attendance.adjustment.own": "کوئی اپنی حاضری کی خود درستی یا فیصلہ نہیں کرتا۔ ایچ آر میں کسی اور سے کہیں۔",
   "errors.hrm.attendance.adjustment.not_pending": "یہ درستی فیصلے کی منتظر نہیں ہے۔",
   "errors.hrm.attendance.adjustment.leave_year_closed": "اس چھٹی کا سال اختتامِ سال سے بند ہے، اس لیے چھٹی واپس نہیں دی جا سکتی؛ درستی مسترد کریں۔",
   "errors.hrm.attendance.lock.adjustments_open": "اس مدت کی درستیاں منتظر ہیں یا منظور ہو کر ابھی ادا نہیں ہوئیں؛ پہلے منتظر درستیاں واپس لیں۔ منظور شدہ درستی اگلی مدت میں ادا ہوتی ہے، اس لیے مدت لاک رہتی ہے۔",

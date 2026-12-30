@@ -78,7 +78,7 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
         }
 
         // Nobody approves a change of their own pay (FR-XM-32, as for bank accounts: the employee never approves).
-        if (employment.UserRef is { } user && user == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(OwnPay, Forbidden: true);
         }

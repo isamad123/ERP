@@ -51,6 +51,7 @@ public sealed class WebWordTests
         ("HR dashboard, leave", "hrReports", "hrDash.leave.unit.", () => Column("hrm-time.yaml", "hrm.leave_types", "unit")),
         ("Attendance adjustments", "periods", "adj.kind.", () => Column("hrm-time.yaml", "hrm.attendance_adjustments", "kind")),
         ("Attendance adjustments, given back", "periods", "adj.back.", () => Column("hrm-time.yaml", "hrm.attendance_penalties", "action").Concat(Column("hrm-time.yaml", "hrm.attendance_penalties", "kind"))),
+        ("Attendance adjustments, due again", "periods", "adj.again.", () => Column("hrm-time.yaml", "hrm.attendance_penalties", "action")),
         ("Packs", "packs", "packs.type.", PackObjectTypes),
         ("Reviews", "reviews", "rev.type.", () => Column("hrm-talent.yaml", "hrm.review_assignments", "review_type")),
         ("Reviews", "reviews", "rev.status.", () => Column("hrm-talent.yaml", "hrm.review_assignments", "status")),

@@ -27,7 +27,7 @@ internal sealed record TableCorrectionPlan(Guid TableId, int RowVersion, Diction
 
 /// <summary>
 /// The correction of the newest version of a statutory table from its first day (gap part G7, R-3764; FR-HRM-PAY-17, FR-XM-05, R-409, R-475). It is allowed only while no run that calculated anything reaches
-/// that day (database function <c>hrm.statutory_table_correction_refusal</c>, asked here and again by the trigger): then no result, payslip or certificate rests on the version. The version keeps its code,
+/// that day and no approved company fund year was worked out with it (database function <c>hrm.statutory_table_correction_refusal</c>, asked here and again by the trigger): then no result, payslip, certificate or fund rests on the version. The version keeps its code,
 /// kind, scope, source, start and id, so a content pack still knows it and treats the new values as the customer's own. No value is judged (AS-4).
 /// </summary>
 internal static class TableCorrections
@@ -35,6 +35,7 @@ internal static class TableCorrections
     public const string NewerVersion = "errors.hrm.tax.table_correct_newer_version";
     public const string FinalRun = "errors.hrm.tax.table_correct_final_run";
     public const string OpenRun = "errors.hrm.tax.table_correct_open_run";
+    public const string CompanyFund = "errors.hrm.tax.table_correct_company_fund";
     public const string OfPack = "errors.hrm.tax.table_correct_of_pack";
     public const string Changed = "errors.hrm.tax.table_correct_changed";
 
@@ -42,7 +43,7 @@ internal static class TableCorrections
     public static async Task<string?> RefusalAsync(HrmDbContext db, Guid table, CancellationToken ct) =>
         (await db.Database.SqlQuery<string?>($"select hrm.statutory_table_correction_refusal({table}) as \"Value\"").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();
 
-    public static string Key(string word) => word switch { "newer_version" => NewerVersion, "final_run" => FinalRun, _ => OpenRun };
+    public static string Key(string word) => word switch { "newer_version" => NewerVersion, "final_run" => FinalRun, "company_fund" => CompanyFund, _ => OpenRun };
 
     /// <summary>The refusal the plan meets now, or null; the version when it is found.</summary>
     public static async Task<(StatutoryTable? Table, string? Problem)> CheckAsync(HrmDbContext db, TableCorrectionPlan plan, CancellationToken ct)
@@ -67,13 +68,14 @@ internal static class TableCorrections
     }
 
     /// <summary>
-    /// Applies the plan on the context's open transaction. The runs the version could still reach are held first: a calculation that began meanwhile is waited for and then seen by the check.
+    /// Applies the plan on the context's open transaction. The runs the version could still reach are held first: a calculation that began meanwhile is waited for and then seen by the check. Without the key: what a run writes only names it, and a lock of the key would wait for
+    /// that while the run waits for the table (R-3821).
     /// </summary>
     public static async Task<(StatutoryTable? Table, string? Problem)> ApplyAsync(HrmDbContext db, TableCorrectionPlan plan, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             select 1 from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id join hrm.statutory_tables t on t.id = {plan.TableId}
-            where r.status not in ('cancelled', 'closed') and (t.company_id is null or r.company_id = t.company_id) and p.end_date >= t.valid_from order by r.id for update of r
+            where r.status not in ('cancelled', 'closed') and (t.company_id is null or r.company_id = t.company_id) and p.end_date >= t.valid_from order by r.id for no key update of r
             """, ct).ConfigureAwait(false);
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.statutory_tables where id = {plan.TableId} for update", ct).ConfigureAwait(false);
         var (table, problem) = await CheckAsync(db, plan, ct).ConfigureAwait(false);

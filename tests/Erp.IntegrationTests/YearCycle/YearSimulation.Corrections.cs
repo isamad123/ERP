@@ -12,9 +12,32 @@ internal sealed partial class YearSimulation
             return;
         }
 
-        foreach (var back in YearScript.GivenBack.Where(b => y.Script.Months.Contains(b.Month)))
+        foreach (var back in YearScript.GivenBack.Where(b => y.Script.Months.Contains(b.Month) && !b.BeforePayroll))
         {
             On(back.On, $"{s.Key}: a late day of {YearScript.Name(back.Month)} is {(back.Waived ? "waived" : "corrected")}", () => LateBackAsync(s, back));
+        }
+    }
+
+    /// <summary>The attendance of a month closed by HR before its payroll, and what is put right between the two (R-3817).</summary>
+    private async Task ClosedByHandAsync(Story s, DateOnly month, string name)
+    {
+        var before = YearScript.GivenBack.Where(b => b.Month == month && b.BeforePayroll).ToList();
+        if (before.Count == 0)
+        {
+            return;
+        }
+
+        await DoAsync($"{name}: attendance closed by hand before payroll", async () =>
+        {
+            var asked = await y.PostAsync(y.Hr, $"/api/hrm/attendance/periods/{await y.PeriodAsync(month)}/lock-request", new { reason = "TEST month end", acceptOpenItems = true }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var task = await y.Harness.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' limit 1", Ct, asked.Json.GetProperty("instanceId").GetGuid());
+            var approved = await y.PostAsync(y.SecondHr, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+            Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        });
+        foreach (var back in before)
+        {
+            await DoAsync($"{name}: a late day of {s.Key} is {(back.Waived ? "waived" : "corrected")} before payroll", () => LateBackAsync(s, back));
         }
     }
 

@@ -76,6 +76,8 @@
   "pay.remove.use.inputs": "amounts entered for a period",
   "pay.remove.use.claims": "expense claims",
   "pay.remove.use.loans": "loan installments",
+  "pay.remove.use.loan_changes": "changes to loan installments",
+  "pay.remove.use.other": "something else in the system",
   "pay.remove.use.rates": "exchange rates",
   "pay.change.title": "Dates of period {period} of {group}",
   "pay.change.explain": "The dates can change only until the period opens. The cut-off cannot be before the period starts and the payment cannot be before the cut-off.",

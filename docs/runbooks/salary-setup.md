@@ -63,7 +63,9 @@ reason; it is asked again until that run is locked (R-2421, R-2547).
 
 **A pay difference and a company fund.** If a raise for past months stops somebody because their fund does not say how differences count, give the fund's scheme a new version with "in the month it is paid" or "not at all". For EOBI and social security ask your payroll and tax professional first.
 
-**A deduction for lateness of a closed month.** Correct the attendance day (Time, Adjustments), or ask for a waiver on the deductions page. The page says before you send it what comes back: leave on the first day of the next open month, money with the next salary.
+**A deduction for lateness of a closed month.** Correct the attendance day (Time, Adjustments), or ask for a waiver on the deductions page. The page says before you send it what comes back: leave on the first day of the next open month, money with the next salary. It makes no difference whether the month was paid already. If the day turns out to have been late after all, correct it again: the leave or money is then taken again, and the page says so first.
+
+**The person has left, or moved to another company of yours.** Leave that moved with the person takes the day given back along, and the person is told. Anything else stays with the old employment: you get a notice, and leave is listed on the tab "Leave at transfer" of the employee page, under what stayed behind. For money, check the open payroll and the final settlement.
 
 **Who overrode a rule?** Payroll reports, tab "Overridden rules": warnings accepted, runs opened again, payslips taken back, tables corrected, with who decided, who asked and why.
 

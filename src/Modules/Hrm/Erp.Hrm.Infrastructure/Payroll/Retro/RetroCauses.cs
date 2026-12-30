@@ -3,12 +3,12 @@ using System.Globalization;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
-using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Jobs;
 using Microsoft.EntityFrameworkCore;
@@ -84,9 +84,13 @@ public sealed class RetroCauseConsumer(IServiceProvider services, IClock clock) 
         await trueUp.RunAsync(employmentId, fromDate, only, cause, actor, clock.UtcNow, write: true, adjust: null, cancellationToken).ConfigureAwait(false);
         if (message.EventType == AttendanceLockEvents.AdjustmentApproved && Date(p, "fromDate") is { } first && Date(p, "toDate") is { } last)
         {
-            // G7 (R-3760): lateness is counted per calendar month, so a corrected day also changes deductions of another pay period of that month (weekly pay, a month that runs from the 21st).
-            foreach (var other in await PenaltyCorrections.LeftAsync(db, employmentId, first, last, null, cancellationToken).ConfigureAwait(false) is { Count: > 0 } left
-                         ? await OthersAsync(db, employmentId, only!.Value, left.Select(l => l.Penalty.WorkDate).Distinct().ToList(), cancellationToken).ConfigureAwait(false) : [])
+            // G7 (R-3760): lateness is counted per calendar month, so a corrected day also changes deductions of another pay period of that month (weekly pay, a month that runs from the 21st):
+            // every period with a deduction of those months, whether this correction takes it back or makes it due again (R-3823).
+            var (monthStart, monthEnd) = (LatenessAndOvertime.Month(first).First, LatenessAndOvertime.Month(last).Last);
+            var days = await db.Set<AttendancePenalty>().AsNoTracking()
+                .Where(x => x.EmploymentId == employmentId && x.WorkDate >= monthStart && x.WorkDate <= monthEnd && x.Status == "applied" && x.Action == PenaltyRule.PayDeduction)
+                .Select(x => x.WorkDate).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var other in days.Count > 0 ? await OthersAsync(db, employmentId, only!.Value, days, cancellationToken).ConfigureAwait(false) : [])
             {
                 await trueUp.RunAsync(employmentId, DateOnly.MinValue, other, cause, actor, clock.UtcNow, write: true, adjust: null, cancellationToken).ConfigureAwait(false);
             }

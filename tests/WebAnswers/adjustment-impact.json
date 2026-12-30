@@ -1,5 +1,5 @@
 {
-  "employmentId": "01a2c1d3-6778-779f-ba2d-5f53828b1511",
+  "employmentId": "01a2c530-e670-7200-8588-28fd7f7f5d72",
   "employeeNo": "EMP-00001",
   "kind": "attendance",
   "fromDate": "2026-12-21",
@@ -10,8 +10,8 @@
     {
       "date": "2026-12-21",
       "locked": true,
-      "periodId": "01a2c1d3-6778-7c7c-8e8d-cf6f7b308e69",
-      "payPeriodId": "01a2c1d3-6778-71a4-9261-0e174dbdb034",
+      "periodId": "01a2c530-e670-7594-be1d-ba181ca89f38",
+      "payPeriodId": "01a2c530-e670-76f5-a84b-ce9571420b41",
       "old": {
         "result": "late",
         "workedMinutes": 485,
@@ -42,7 +42,7 @@
   "penalties": [],
   "givenBack": [
     {
-      "penaltyId": "01a2c1d3-6778-78a7-b999-f91db1c59469",
+      "penaltyId": "01a2c530-e670-7298-b6b6-d6decf1be776",
       "workDate": "2026-12-22",
       "kind": "late",
       "action": "leave",
@@ -53,16 +53,18 @@
       "possible": true
     }
   ],
+  "ended": false,
+  "takenAgain": [],
   "payPeriods": [
     {
-      "payPeriodId": "01a2c1d3-6778-71a4-9261-0e174dbdb034",
+      "payPeriodId": "01a2c530-e670-76f5-a84b-ce9571420b41",
       "startDate": "2026-12-01",
       "endDate": "2026-12-31",
       "payStatus": "future",
       "role": "locked"
     },
     {
-      "payPeriodId": "01a2c1d3-6778-729f-b80b-cc848fed2f67",
+      "payPeriodId": "01a2c530-e670-7c8e-9a12-12794992c24e",
       "startDate": "2027-01-01",
       "endDate": "2027-01-31",
       "payStatus": "future",

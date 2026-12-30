@@ -75,6 +75,10 @@ export interface Impact {
   overtime: { id: string; workDate: string; status: string; minutes: number; approvedMinutes: number | null }[];
   penalties: { id: string; workDate: string; kind: string; action: string; status: string }[];
   givenBack: GivenBack[];
+  /** Deductions an earlier correction took back that this one makes due again (R-3823); `minutesLeft` is what would be due. */
+  takenAgain: GivenBack[];
+  /** The employment has ended: nothing comes back by itself but leave that follows a move (R-3818). */
+  ended: boolean;
   payPeriods: { payPeriodId: string; startDate: string; endDate: string; payStatus: string; role: 'locked' | 'target' }[];
   modules: string[];
 }
@@ -97,6 +101,10 @@ export interface AdjustmentDetail extends AdjustmentRow {
   originalPayPeriod: { id: string; startDate: string; endDate: string } | null;
   days: { date: string; old: DaySummary; new: DaySummary | null }[];
   givenBack: GivenBack[];
+  /** Deductions an earlier correction took back that this one makes due again (R-3823); `minutesLeft` is what would be due. */
+  takenAgain: GivenBack[];
+  /** The employment has ended: nothing comes back by itself but leave that follows a move (R-3818). */
+  ended: boolean;
   history: { status: AdjustmentStatus; at: string; comment?: string | null }[];
 }
 

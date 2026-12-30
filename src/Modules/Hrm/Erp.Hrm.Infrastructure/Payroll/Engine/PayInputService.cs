@@ -39,6 +39,7 @@ internal sealed class PayInputService(
     public const string SourceTypeInvalid = "errors.hrm.pay.input.source_type";
     public const string NotInGroup = "errors.hrm.pay.input.not_in_group";
     public const string PeriodClosed = "errors.hrm.pay.input.period_closed";
+    public const string PeriodGone = "errors.hrm.pay.input.period_gone";
     public const string RunLocked = "errors.hrm.pay.input.run_locked";
     public const string ComponentNotAllowed = "errors.hrm.pay.input.component_not_allowed";
     public const string Statutory = "errors.hrm.pay.input.statutory";
@@ -90,6 +91,7 @@ internal sealed class PayInputService(
         var versions = await db.Set<PayComponentVersion>().AsNoTracking().Where(v => componentIds.Contains(v.ComponentId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         // S1.39b: only the period's regular run closes it to inputs (an off-cycle run of the period does not).
         var lockedRuns = (await db.Set<PayRun>().AsNoTracking().Where(r => periodIds.Contains(r.PayPeriodId) && r.Kind == "regular" && Final.Contains(r.Status)).Select(r => r.PayPeriodId).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
+        var own = await OwnEmployment.IdsAsync(db, user, cancellationToken).ConfigureAwait(false);
         for (var n = 0; n < items.Count; n++)
         {
             var item = items[n];
@@ -108,7 +110,7 @@ internal sealed class PayInputService(
                 continue;
             }
 
-            if (employment.UserRef is { } own && own == user)
+            if (own.Contains(employment.Id))
             {
                 Fail("employmentId", OwnPay);
                 continue;
@@ -245,6 +247,11 @@ internal sealed class PayInputService(
             db.ChangeTracker.Clear();
             return PeopleResult.Conflict(Duplicate);
         }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: var name } && name?.Contains("pay_period", StringComparison.Ordinal) == true)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PeriodGone); // the pay year was taken away between the look and the save (R-3821)
+        }
 
         return new PeopleResult(PeopleOutcome.Created, Body: new { items = rows.Select(r => new { id = r.Id, r.EmploymentId, r.PayPeriodId, r.ComponentId, r.Status }).ToList() });
     }
@@ -265,8 +272,7 @@ internal sealed class PayInputService(
         }
 
         // Nobody changes their own pay, cancelling an input included (FR-XM-32).
-        var owner = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        if (owner is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false), actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnPay);
         }
