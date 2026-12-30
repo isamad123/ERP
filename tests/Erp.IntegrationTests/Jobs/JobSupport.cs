@@ -334,6 +334,23 @@ public static class TestJobs
     /// <summary>Lets the rows job of <paramref name="run"/> go on after its pause point.</summary>
     public static void Resume(Guid run) => Continue.GetOrAdd(run, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
 
+    /// <summary>The runs of the block job that wait for <see cref="Release"/>.</summary>
+    private static readonly ConcurrentDictionary<Guid, bool> Blocked = new();
+
+    /// <summary>
+    /// Completes when <paramref name="count"/> of the runs wait in the block job. A worker says "started" once it has claimed a run; its handler comes a moment later, and one that came after
+    /// <see cref="Release"/> would wait for the next one for ever.
+    /// </summary>
+    public static async Task BlockedAsync(IReadOnlyCollection<Guid> runs, int count, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(60));
+        while (runs.Count(Blocked.ContainsKey) < count)
+        {
+            await Task.Delay(20, limit.Token);
+        }
+    }
+
     /// <summary>Releases every blocked job.</summary>
     public static void Release()
     {
@@ -416,7 +433,9 @@ public static class TestJobs
         public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
         {
             Count(job);
-            await _release.Task.WaitAsync(cancellationToken);
+            var release = _release.Task;
+            Blocked[job.RunId] = true;
+            await release.WaitAsync(cancellationToken);
         }
     }
 
