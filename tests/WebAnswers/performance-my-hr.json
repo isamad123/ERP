@@ -1,0 +1,25 @@
+{
+  "cycleId": "01a2c53c-11d0-716f-a4e2-c49cf1699bb8",
+  "companyId": "01a2c53c-1295-78e2-b6fe-3877bfced2e9",
+  "name": "FY50CF2542",
+  "cycleType": "annual",
+  "periodStart": "2026-12-20",
+  "periodEnd": "2027-12-15",
+  "status": "goal_setting",
+  "phases": {
+    "sign_off": "2027-12-10",
+    "self_review": "2027-10-26",
+    "goal_setting": "2027-01-19",
+    "manager_review": "2027-11-15",
+    "calibration_input": "2027-11-25"
+  },
+  "participantId": null,
+  "employmentId": null,
+  "participantStatus": null,
+  "goalsByStatus": {},
+  "teamSize": 0,
+  "goalLevels": [
+    "company",
+    "unit"
+  ]
+}

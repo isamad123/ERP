@@ -181,7 +181,7 @@ public sealed partial class PayGateTests
         [
             "POST /api/hrm/check-ins", "POST /api/hrm/check-ins/{id:guid}/change", "POST /api/hrm/feedback",
             "POST /api/hrm/form-responses", "POST /api/hrm/form-responses/{id:guid}/submit", "POST /api/hrm/learning/enrolments",
-            "POST /api/hrm/learning/enrolments/{id:guid}/withdraw", "POST /api/hrm/performance/assignments/{id:guid}/cancel", "POST /api/hrm/performance/assignments/{id:guid}/decide",
+            "POST /api/hrm/learning/enrolments/{id:guid}/feedback", "POST /api/hrm/learning/enrolments/{id:guid}/withdraw", "POST /api/hrm/performance/assignments/{id:guid}/cancel", "POST /api/hrm/performance/assignments/{id:guid}/decide",
             "POST /api/hrm/performance/assignments/{id:guid}/decline", "POST /api/hrm/performance/assignments/{id:guid}/submit", "POST /api/hrm/performance/cycles/{id:guid}/assignments/generate",
             "POST /api/hrm/performance/goals", "POST /api/hrm/performance/goals/{id:guid}/cancel", "POST /api/hrm/performance/goals/{id:guid}/cascade",
             "POST /api/hrm/performance/goals/{id:guid}/progress", "POST /api/hrm/performance/goals/{id:guid}/submit", "POST /api/hrm/performance/goals/{id:guid}/versions",

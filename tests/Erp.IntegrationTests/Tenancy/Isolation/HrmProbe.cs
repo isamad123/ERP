@@ -3438,6 +3438,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/learning/sessions/{id:guid}/enrolment-check" => ($"/api/hrm/learning/sessions/{m.Session}/enrolment-check?employmentId={m.LockedEmployment}", null),
             "POST /api/hrm/learning/enrolments" => ("/api/hrm/learning/enrolments", Json(new { sessionId = m.Session, employmentId = m.Employment })),
             "POST /api/hrm/learning/enrolments/{id:guid}/withdraw" => ($"/api/hrm/learning/enrolments/{m.Enrolment}/withdraw", null),
+            "POST /api/hrm/learning/enrolments/{id:guid}/feedback" => ($"/api/hrm/learning/enrolments/{m.Enrolment}/feedback", Json(new { rating = 4 })),
             "GET /api/hrm/learning/my" => ($"/api/hrm/learning/my?employmentId={m.LockedEmployment}", null),
             "GET /api/hrm/learning/team" => ("/api/hrm/learning/team", null),
             "POST /api/hrm/learning/records" => ("/api/hrm/learning/records", Json(new { employmentId = m.LockedEmployment, title = "Probe learning", completedOn = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1)) })),

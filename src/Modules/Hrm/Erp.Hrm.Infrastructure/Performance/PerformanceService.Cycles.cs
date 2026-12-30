@@ -327,12 +327,23 @@ internal sealed partial class PerformanceService
         foreach (var a in waiting)
         {
             var phase = ReviewRules.PhaseOf(a.ReviewType);
-            if (before?[phase] == a.DueDate && phases[phase] != a.DueDate)
+            if (before?[phase] != a.DueDate || phases[phase] == a.DueDate)
             {
-                a.DueDate = phases[phase];
-                a.ReminderStage = null;
-                Employments.EmploymentApplier.Bump(a, clock.UtcNow, actor.UserId);
+                continue;
             }
+
+            if (a.IsAnonymous)
+            {
+                // The change log has the round's new deadline; an anonymous review gets no entry of its own.
+                db.Entry(a).State = EntityState.Detached;
+                var moved = phases[phase];
+                await db.Set<ReviewAssignment>().Where(x => x.Id == a.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.DueDate, moved).SetProperty(x => x.ReminderStage, (string?)null), ct).ConfigureAwait(false);
+                continue;
+            }
+
+            a.DueDate = phases[phase];
+            a.ReminderStage = null;
+            Employments.EmploymentApplier.Bump(a, clock.UtcNow, actor.UserId);
         }
     }
 

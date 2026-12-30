@@ -283,6 +283,52 @@ public sealed class TrainingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(team.Count, teamReport.Json.GetProperty("totals").GetProperty("completed").GetInt32() + teamReport.Json.GetProperty("totals").GetProperty("due").GetInt32() + teamReport.Json.GetProperty("totals").GetProperty("overdue").GetInt32() + teamReport.Json.GetProperty("totals").GetProperty("waived").GetInt32());
     }
 
+    /// <summary>B165 (G34, R-3875): everybody trained and renewals ahead is 100 percent; a person counts once per rule, by the round in force today.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_04_the_report_counts_a_person_once_per_rule_and_a_renewal_that_is_not_due_yet_beside_the_trained()
+    {
+        var o = await OrgAsync();
+        var (e1, _) = await HireAsync(o);
+        var (e2, _) = await HireAsync(o);
+        var course = await CourseAsync(o);
+        var (rule, _) = await RuleAsync(o, course, EveryoneIn(o.Place.OrgUnit), 30, repeatMonths: 12);
+        await AddRecordAsync(o, e1, course, Today);
+        await AddRecordAsync(o, e2, course, Today);
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunDailyAsync(rig); // the next rounds of both begin
+
+        async Task<JsonElement> RowAsync() => (await _h.GetAsync(o.Hr, Learning + "/reports/compliance", Ct)).Json.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("unitId").GetGuid() == o.Place.OrgUnit);
+        void Is(JsonElement row, int trained, int ahead, int due, int overdue, string percent) =>
+            Assert.Equal((trained, ahead, due, overdue, percent), (row.GetProperty("completed").GetInt32(), row.GetProperty("renewalAhead").GetInt32(), row.GetProperty("due").GetInt32(), row.GetProperty("overdue").GetInt32(), row.GetProperty("compliancePct").GetString()!));
+        Is(await RowAsync(), 2, 2, 0, 0, "100");
+        var open = (await ItemsAsync(o.Hr, rule)).Where(i => i.GetProperty("status").GetString() == "due").ToList();
+        Assert.Equal(2, open.Count);
+        Assert.All(open, i => Assert.True(i.GetProperty("renewal").GetBoolean()));
+        Web.WebAnswers.Same("training-compliance", (await _h.GetAsync(o.Hr, $"{Learning}/reports/compliance?unitId={o.Place.OrgUnit}", Ct)).Json);
+
+        // A year later e1 has renewed and e2 has not.
+        _h.Clock.Advance(TimeSpan.FromDays(380));
+        await AddRecordAsync(o, e1, course, Today);
+        await RunDailyAsync(rig);
+        Is(await RowAsync(), 1, 1, 0, 1, "50");
+    }
+
+    /// <summary>A defect found with B165: a round whose renewal is due before the first round was (a long time to finish, a short time to renew) began again every day and stopped the daily job.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_04_a_renewal_that_is_due_before_the_first_round_was_begins_once_and_the_daily_job_goes_on()
+    {
+        var o = await OrgAsync();
+        var (e1, _) = await HireAsync(o);
+        var course = await CourseAsync(o);
+        var (rule, _) = await RuleAsync(o, course, EveryoneIn(o.Place.OrgUnit), 365, repeatMonths: 3);
+        await AddRecordAsync(o, e1, course, Today);
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunDailyAsync(rig);
+        await RunDailyAsync(rig);
+        await RunDailyAsync(rig);
+        Assert.Equal(["completed", "due"], (await ItemsAsync(o.Hr, rule)).Select(i => i.GetProperty("status").GetString()!).Order(StringComparer.Ordinal));
+    }
+
     // ------------------------------------------------------------------ FR-HRM-LND-05
 
     [Fact]

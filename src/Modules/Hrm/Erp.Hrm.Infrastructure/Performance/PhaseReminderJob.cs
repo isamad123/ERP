@@ -159,11 +159,22 @@ internal sealed class PhaseReminderJob(IClock clock) : IJobHandler
                 Tell(person.Key.Private ? PerformanceEvents.FeedbackReminder : PerformanceEvents.ReviewReminder, near.Min(r => r.DueDate));
             }
 
-            foreach (var review in fresh.Concat(near))
+            foreach (var told in fresh.Concat(near).GroupBy(r => ReviewRules.ReminderOn(r.DueDate, today, leads))) // somebody told today is not reminded today
             {
-                review.AnnouncedAt ??= context.Now;
-                review.ReminderStage = ReviewRules.ReminderOn(review.DueDate, today, leads); // somebody told today is not reminded today
-                EmploymentApplier.Bump(review, context.Now, context.Actor);
+                if (person.Key.Private)
+                {
+                    // The job's own note about a private notice is as private as the notice: no entry in the change log.
+                    var ids = told.Select(r => r.Id).ToList();
+                    await db.Set<ReviewAssignment>().Where(r => ids.Contains(r.Id)).ExecuteUpdateAsync(u => u.SetProperty(r => r.AnnouncedAt, r => r.AnnouncedAt ?? context.Now).SetProperty(r => r.ReminderStage, told.Key), ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                foreach (var review in told)
+                {
+                    review.AnnouncedAt ??= context.Now;
+                    review.ReminderStage = told.Key;
+                    EmploymentApplier.Bump(review, context.Now, context.Actor);
+                }
             }
 
             void Tell(string type, DateOnly? deadline) => applier.RaiseFor(type, PerformanceEvents.CycleAggregateType, cycle.Id, context.Now, context.Actor, new Dictionary<string, object?>(StringComparer.Ordinal)
