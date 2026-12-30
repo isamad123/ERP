@@ -34,6 +34,8 @@ public static class ReviewEndpoints
             PersonEndpoints.Answer(await s.DecideAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.review_assignments", ReviewPermissions.ManageAssignments);
         Tag(app.MapPost("/api/hrm/performance/assignments/{id:guid}/cancel", async (Guid id, IReviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CancelAssignmentAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.review_assignments", ReviewPermissions.ManageAssignments);
+        Tag(app.MapPost("/api/hrm/performance/participants/{id:guid}/assignments/stop", async (Guid id, ReviewStopInput body, IReviewService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.StopAskingAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.review_assignments", ReviewPermissions.ManageAssignments);
 
         Tag(app.MapGet("/api/hrm/performance/my-reviews", async (IReviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.InboxAsync(ct).ConfigureAwait(false))), "catalog", "hrm.review_assignments", ReviewPermissions.Respond);

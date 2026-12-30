@@ -74,6 +74,20 @@ public sealed class TemplateSandboxTests
         Assert.Empty(TemplateSandbox.UsedFields("salary is private (not in a block)", fields));
     }
 
+    /// <summary>R-3522: a template may read an object under another name; its fields count all the same.</summary>
+    [Theory]
+    [InlineData("{{ s = employee }}{{ s.salary }}", "employee.salary")]
+    [InlineData("{{ with employee }}{{ salary }}{{ end }}", "employee.salary")]
+    [InlineData("{{ employee[\"salary\"] }}", "employee.salary")]
+    [InlineData("{{ for x in employee }}{{ x }}{{ end }}", "employee.name,employee.salary")]
+    [InlineData("{{ for e in earnings }}{{ e.amount }}{{ end }}", "earnings[].amount")]
+    [InlineData("{{ employee.name }}", "employee.name")]
+    public void G9_FR_HRM_DOC_08_R3522_the_fields_of_an_object_read_under_another_name_are_found(string body, string found)
+    {
+        TemplateFieldDefinition[] fields = [new("employee.name", "text", "general"), new("employee.salary", "number", "salary"), new("earnings[].amount", "number", "salary")];
+        Assert.Equal(found.Split(','), TemplateSandbox.UsedFields(body, fields).Select(f => f.Path));
+    }
+
     [Fact]
     public void S111c2_KRN_DOC_05_sample_values_follow_the_declared_fields_and_make_a_strict_render_pass()
     {

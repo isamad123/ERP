@@ -4,7 +4,7 @@
 #   deploy/server/migrator.sh <name> tenant list
 #   deploy/server/migrator.sh prod tenant backup --code acme --out acme.enc --as <e-mail> --otp <code>
 #
-# It may write only into the secret store's folder and into a new folder of root's; the file of --out is brought from there to where it was asked for (R-3219, R-3324).
+# It may write only into the secret store's folder, for the test copies (tenant environment ...) also into the file store, and into a new folder of root's; the file of --out is brought from there to where it was asked for (R-3219, R-3324).
 set -euo pipefail; umask 022
 . "$(cd "$(dirname "$0")/.." && pwd)/instances.sh"
 [ $# -ge 2 ] && [ "$(id -u)" = 0 ] || { echo "usage (as root): $0 <installation> <command> ...; installations here: $(instance_list | tr '\n' ' ')" >&2; exit 1; }
@@ -21,6 +21,7 @@ while [ $# -gt 0 ]; do
     hold="$(mktemp -d "$(dirname "$out")/.erp-out.XXXXXXXX")"; args+=(--out "$hold/file"); shift 2
   else args+=("$1"); shift; fi
 done
-trap 'chown -R "$user:" "$secrets"; [ -z "$hold" ] || rm -rf "$hold"' EXIT
-instance_sandbox "$I" "$secrets${hold:+ $hold}" dotnet "$(instance_release "$I")/migrator/Erp.Host.Migrator.dll" "${args[@]}"
+files=""; [ "${args[0]:-} ${args[1]:-}" != "tenant environment" ] || [ "${Files__Store:-}" != local ] || files="${Files__Root:-}"
+trap 'chown -R "$user:" "$secrets"; [ -z "$files" ] || find "$files" -user root -exec chown -h "$user:" {} +; [ -z "$hold" ] || rm -rf "$hold"' EXIT
+instance_sandbox "$I" "$secrets${files:+ $files}${hold:+ $hold}" dotnet "$(instance_release "$I")/migrator/Erp.Host.Migrator.dll" "${args[@]}"
 [ -z "$hold" ] || mv -nT "$hold/file" "$out"

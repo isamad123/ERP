@@ -173,16 +173,19 @@ internal sealed class ReviewRig
         return submit ? await H.PostAsync(rater.User, $"{P}/assignments/{assignment}/submit", new { }, Ct) : saved;
     }
 
-    /// <summary>Peers answer with the given quality ratings (teamwork 3, a comment per peer).</summary>
+    /// <summary>Peers are asked together and then answer with the given quality ratings (teamwork 3, a comment per peer): once a combined result is shown, nobody else can be asked (R-3557).</summary>
     public async Task<List<Guid>> PeersAnswerAsync(Guid participant, IReadOnlyList<int> ratings, string commentPrefix = "Peer comment")
     {
         var assignments = new List<Guid>();
         for (var i = 0; i < ratings.Count; i++)
         {
-            var assignment = await AddPeerAsync(participant, Peers[i]);
-            var done = await AnswerAsync(Peers[i], assignment, ManagerAnswers(ratings[i], 3, $"{commentPrefix} {i + 1}"));
+            assignments.Add(await AddPeerAsync(participant, Peers[i]));
+        }
+
+        for (var i = 0; i < ratings.Count; i++)
+        {
+            var done = await AnswerAsync(Peers[i], assignments[i], ManagerAnswers(ratings[i], 3, $"{commentPrefix} {i + 1}"));
             Assert.True(done.Status == HttpStatusCode.OK, done.Body);
-            assignments.Add(assignment);
         }
 
         return assignments;

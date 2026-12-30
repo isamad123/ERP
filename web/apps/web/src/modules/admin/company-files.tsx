@@ -75,7 +75,7 @@ function Due() {
         <Table label={t('co.file.tab.due')} heads={[t('co.file.name'), t('co.file.type'), t('co.file.owner'), t('co.file.dueOn'), t('co.actions')]}>
           {[...rows].sort((a, b) => a.dueOn.localeCompare(b.dueOn)).map((x) => (
             <tr key={x.fileId}>
-              <th scope="row"><bdi>{x.fileName}</bdi></th><td><bdi className="erp-code">{x.documentType}</bdi></td><td>{owner(x.ownerType)}</td><td>{f.day(x.dueOn)}</td>
+              <th scope="row"><bdi>{x.fileName}</bdi></th><td><bdi className="erp-code">{x.documentType}</bdi></td><td>{owner(x.ownerType)}</td><td>{f.day(x.dueOn)}{x.ruleOlder && <div className="erp-muted">{t('co.file.due.older')}</div>}</td>
               <td><div className="erp-row erp-wrap"><OpenFile file={x} />{writable && can('doc.files.legal_hold') && <Button variant="secondary" aria-label={t('co.file.hold.aria', { file: x.fileName })} onPress={() => setHolding(x)}>{t('co.file.hold')}</Button>}</div></td>
             </tr>
           ))}
@@ -210,7 +210,7 @@ function RuleDialog({ rule, onClose }: { rule: RetentionRule | null; onClose: ()
       send={() => (now ? retentionRules.update(now.id, { ...body(), rowVersion: now.rowVersion }) : retentionRules.create(body()))}>
       {now && <Meanwhile values={[[t('co.rule.months'), was.months, months.trim(), String(now.keepMonths)], [t('co.rule.after'), does(was.action), does(action), does(now.actionAfter)]]} />}
       <TextField label={t('co.file.type')} help={t('co.rule.type.help')} isCode isRequired isReadOnly={!!rule} maxLength={40} value={type} onChange={setType} error={tried && type.trim() === '' ? t('co.need') : null} />
-      <TextField label={t('co.rule.months')} isRequired inputMode="numeric" maxLength={4} value={months} onChange={setMonths} error={tried && !whole ? t('co.rule.months.need') : null} />
+      <TextField label={t('co.rule.months')} help={t('co.rule.months.help')} isRequired inputMode="numeric" maxLength={4} value={months} onChange={setMonths} error={tried && !whole ? t('co.rule.months.need') : null} />
       {minimum !== null && <p className="erp-muted">{t('co.rule.minimum', { months: minimum })}</p>}
       <SelectField label={t('co.rule.after')} isRequired options={ACTIONS.map((a) => ({ id: a, label: t(`co.rule.after.${a}`) }))} value={action} onChange={setAction} error={tried && action === null ? t('co.need') : null} />
       {destroys && (

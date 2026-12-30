@@ -75,10 +75,10 @@ public sealed partial class PayGateTests
             "POST /api/hrm/card-statement-lines/{id:guid}/ignore", "POST /api/hrm/card-statement-lines/{id:guid}/match", "POST /api/hrm/card-statement-lines/{id:guid}/unmatch",
             "POST /api/hrm/card-statements", "POST /api/hrm/card-statements/read-file", "POST /api/hrm/card-statements/{id:guid}/rematch",
         ],
-        ["Offers as a list, and the hiring step: names, dates and states. The amounts of an offer ask the gate."] =
+        ["Offers as a list, and the hiring step: names, dates and states, and the names of the pay items an offer may use. The amounts of an offer ask the gate."] =
         [
             "GET /api/hrm/recruitment/offers", "POST /api/hrm/recruitment/offers/{id:guid}/compensation", "GET /api/hrm/recruitment/offers/{id:guid}/hire",
-            "POST /api/hrm/recruitment/offers/{id:guid}/hire",
+            "POST /api/hrm/recruitment/offers/{id:guid}/hire", "GET /api/hrm/recruitment/applications/{id:guid}/pay-items",
         ],
         ["Posts and headcount in full-time equivalents and heads; the money of a plan asks the gate."] =
         [
@@ -115,6 +115,7 @@ public sealed partial class PayGateTests
             "PUT /api/hrm/recruitment/scorecard-templates/{id:guid}", "GET /api/hrm/recruitment/talent-pools", "POST /api/hrm/recruitment/talent-pools",
             "GET /api/hrm/recruitment/talent-pools/{id:guid}/members", "POST /api/hrm/recruitment/talent-pools/{id:guid}/members",
             "POST /api/hrm/recruitment/talent-pools/{id:guid}/members/{candidateId:guid}/remove", "GET /api/hrm/recruitment/talent-search",
+            "GET /api/hrm/recruitment/choices", "GET /api/hrm/recruitment/templates", "POST /api/hrm/recruitment/templates", "PUT /api/hrm/recruitment/templates/{id:guid}",
         ],
         ["Rules the company sets for time, leave, probation and the like, and what applies to whom; an amount in a rule is about nobody."] =
         [
@@ -188,13 +189,13 @@ public sealed partial class PayGateTests
             "POST /api/hrm/persons/{id:guid}/merge", "POST /api/hrm/persons/{id:guid}/qualifications", "DELETE /api/hrm/persons/{id:guid}/qualifications/{rowId:guid}",
             "PUT /api/hrm/persons/{id:guid}/qualifications/{rowId:guid}", "POST /api/hrm/persons/{id:guid}/relations", "DELETE /api/hrm/persons/{id:guid}/relations/{rowId:guid}",
             "PUT /api/hrm/persons/{id:guid}/relations/{rowId:guid}", "POST /api/hrm/privacy-requests", "POST /api/hrm/privacy-requests/{id:guid}/complete", "GET /api/hrm/privacy/categories",
-            "POST /api/hrm/privacy/preview", "GET /api/hrm/probations", "POST /api/hrm/probations/{id:guid}/proposal", "DELETE /api/hrm/statutory-registrations/{id:guid}",
+            "POST /api/hrm/privacy/preview", "GET /api/hrm/probations", "POST /api/hrm/probations/{id:guid}/proposal", "GET /api/hrm/probations/{id:guid}/review-form", "POST /api/hrm/probations/{id:guid}/review-form", "DELETE /api/hrm/statutory-registrations/{id:guid}",
             "PUT /api/hrm/statutory-registrations/{id:guid}",
         ],
         ["Letters by kind, state and whether they state the salary; the letter itself and its file ask the gate."] =
         [
             "POST /api/hrm/letter-types", "PUT /api/hrm/letter-types/{code}", "POST /api/hrm/letters", "POST /api/hrm/letters/from-event/{eventId:guid}",
-            "POST /api/hrm/letters/{id:guid}/cancel", "POST /api/hrm/letters/{id:guid}/issue", "POST /api/hrm/letters/{id:guid}/submit",
+            "POST /api/hrm/letters/{id:guid}/cancel", "POST /api/hrm/letters/{id:guid}/issue", "POST /api/hrm/letters/{id:guid}/submit", "PUT /api/hrm/letters/{id:guid}/text",
         ],
         ["Leaving: dates, reasons, states, clearance and exit data; the settlement asks the gate."] =
         [

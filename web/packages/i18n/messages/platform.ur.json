@@ -118,6 +118,7 @@
   "errors.platform.email_invalid": "درست ای میل پتہ درج کریں۔",
   "errors.platform.role_invalid": "پلیٹ فارم کرداروں میں سے ایک منتخب کریں۔",
   "errors.platform.reason_required": "وجہ لکھیں (یہ پلیٹ فارم آڈٹ میں محفوظ رہتی ہے)۔",
+  "errors.platform.link_on_server": "نیا لنک سرور سے بنتا ہے (کمانڈ platform admin-link)۔ آپ کے بھیجے ہوئے لنک کے بعد یہ شخص آپ کی درخواستیں منظور نہیں کر سکے گا، اور کوئی دوسرا منظور کرنے والا نہیں۔",
   "errors.platform.last_admin": "یہ آخری پلیٹ فارم منتظم ہے جو سائن اِن کر سکتا ہے۔ پہلے کوئی اور شامل کریں۔",
   "errors.platform.not_on_yourself": "آپ اپنے اکاؤنٹ کے ساتھ یہ نہیں کر سکتے۔ کسی اور پلیٹ فارم منتظم سے کہیں۔",
   "errors.platform.session_ended": "آپ کا سیشن ختم ہو گیا ہے۔ دوبارہ سائن اِن کریں۔",

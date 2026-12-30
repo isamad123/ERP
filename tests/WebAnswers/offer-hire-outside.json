@@ -1,0 +1,66 @@
+{
+  "offerId": "01a2c11f-6570-726b-8140-ebe1e9d5c224",
+  "candidateId": "01a2c11f-9349-7db5-bfac-49a89a5256a3",
+  "rowVersion": 7,
+  "ready": true,
+  "hire": {
+    "person": {
+      "firstName": "Ayesha",
+      "lastName": "Khan"
+    },
+    "contacts": [
+      {
+        "kind": "email",
+        "value": "cand-d885dc926d@probe.test"
+      },
+      {
+        "kind": "phone",
+        "value": "+923001234567"
+      }
+    ],
+    "companyId": "01a2c11f-6885-7bcb-90bc-ea3db842a24c",
+    "joiningDate": "2027-02-04",
+    "employeeType": null,
+    "assignment": {
+      "orgUnitId": "01a2c11f-689c-7441-b314-a33e630c66f8",
+      "positionId": null,
+      "gradeId": null,
+      "locationId": null,
+      "title": "Accounts officer",
+      "managerEmploymentId": null
+    }
+  },
+  "city": "Lahore",
+  "nationalId": {
+    "kind": "cnic",
+    "last4": "4321"
+  },
+  "profile": {
+    "skills": [
+      "Excel"
+    ],
+    "education": [
+      "BSc Accounting"
+    ],
+    "experience": [
+      "Clerk, 3 years"
+    ]
+  },
+  "pay": {
+    "items": 1,
+    "structures": [
+      {
+        "id": "01a2c11f-6570-72ee-8d6d-987cd310e4eb",
+        "code": "S1d7acc6f",
+        "name": {
+          "en": "Structure",
+          "ur": "ڈھانچہ"
+        },
+        "problem": null
+      }
+    ],
+    "later": false,
+    "laterFrom": null
+  },
+  "own": null
+}

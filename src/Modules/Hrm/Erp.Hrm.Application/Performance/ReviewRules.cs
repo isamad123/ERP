@@ -28,6 +28,8 @@ public static class ReviewRules
     public const string ReviewerUnknown = "errors.hrm.performance.reviewer_unknown";
     public const string ReviewerIsSubject = "errors.hrm.performance.reviewer_is_subject";
     public const string ReviewerDuplicate = "errors.hrm.performance.reviewer_duplicate";
+    public const string GroupComplete = "errors.hrm.performance.group_complete";
+    public const string EndedByKind = "errors.hrm.performance.ended_by_kind";
     public const string TypeNotInCycle = "errors.hrm.performance.review_type_not_in_cycle";
     public const string ProposeOnlyPeers = "errors.hrm.performance.propose_only_peers";
     public const string AssignmentUnknown = "errors.hrm.performance.assignment_unknown";
@@ -70,6 +72,36 @@ public static class ReviewRules
 
     /// <summary>Anonymous answers are shown only when at least the minimum number answered (and never fewer than <see cref="AbsoluteFloor"/>); a minimum of 0 (not set) means they are never shown (Q3).</summary>
     public static bool MinimumMet(int answered, int minimum) => minimum > 0 && answered >= Math.Max(minimum, AbsoluteFloor);
+
+    /// <summary>Whether an assignment in this status may still bring an answer: a waiting proposal too. Only a submitted, declined or cancelled one is finished (R-3571).</summary>
+    public static bool StillAsked(string status) => status is not ("submitted" or "declined" or "cancelled");
+
+    /// <summary>
+    /// Whether the combined result of an anonymous kind is shown (R-3571): once, when nobody of that kind is still asked, and with at least the smallest number of answers. Until then not even the number of
+    /// answers is said.
+    /// </summary>
+    public static bool CombinedShown(bool stillAsked, int answered, int minimum) => !stillAsked && MinimumMet(answered, minimum);
+
+    /// <summary>
+    /// Whether the group of an anonymous kind is complete (R-3557): its combined result is shown or was shown before, so nobody else is asked or proposed for that kind.
+    /// </summary>
+    public static bool GroupIsComplete(string reviewType, IReadOnlyCollection<string> statuses, int minimum, DateTimeOffset? shownAt = null)
+    {
+        ArgumentNullException.ThrowIfNull(statuses);
+        return IsAnonymous(reviewType) && (shownAt is not null || CombinedShown(statuses.Any(StillAsked), statuses.Count(s => s == "submitted"), minimum));
+    }
+
+    /// <summary>
+    /// How many were invited to an anonymous kind (every approved assignment that was not cancelled), or null when the number would tell how many answered: nobody is asked any more and the result stays withheld. 0 when nobody was ever asked.
+    /// </summary>
+    public static int? InvitedShown(IReadOnlyCollection<string> statuses, int minimum)
+    {
+        ArgumentNullException.ThrowIfNull(statuses);
+        return statuses.Count == 0 || statuses.Any(StillAsked) || MinimumMet(statuses.Count(s => s == "submitted"), minimum) ? statuses.Count(s => s is "pending" or "submitted" or "declined") : null;
+    }
+
+    /// <summary>The smallest number as it is held to and said: 0 while the customer set none (then never shown), else at least <see cref="AbsoluteFloor"/> (G33: a page never promises "at least 0" or "at least 1").</summary>
+    public static int HeldMinimum(int setting) => setting <= 0 ? 0 : Math.Max(setting, AbsoluteFloor);
 
     /// <summary>The next participant status after an answer is submitted: only forward, never back (not_started, goals_set, self_review, manager_review, signed_off).</summary>
     public static string StatusAfterSubmit(string current, string reviewType)

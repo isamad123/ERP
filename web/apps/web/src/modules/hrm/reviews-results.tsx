@@ -1,41 +1,54 @@
 // The results of a person's review (slice S1.49b; FR-HRM-PRF-04, FR-HRM-PRF-09, GHR-02): named reviewers with their answers read only, and for an anonymous kind (peer, 360) either a plain "withheld" notice
 // or the group's figures and comments with no name. Nothing is worked out here: scores, averages and counts are shown as the server sent them. Nothing of a withheld group is on the page.
+// The manager and HR read the answers before the sign-off too, marked as not signed off, here and in the approval of the sign-off (slice G33); the person reviewed gets no answers before it.
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, EmptyState, TextAreaField, useToast } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
-import { reviewsApi, type ResultGroup, type ResultsReleased, type Results } from '../../api/reviews';
+import { reviewsApi, type ResultGroup, type Results, type ResultsShown } from '../../api/reviews';
 import type { FormBlock, FormView } from '../../api/forms';
 import { useShell } from '../../shell/context';
 import { FormFill } from '../hr/forms-fill';
 import { labelIn } from '../hr/forms-model';
 import { useFigure, usePerfRefusal, useWhen } from './performance-parts';
-import { useTypeText } from './reviews-parts';
+import { useHeldBack, useTypeText } from './reviews-parts';
 import './reviews.css';
 import './reviews-messages';
 
+const shown = (results: Results): results is ResultsShown => 'groups' in results;
+
 export function ResultsPanel({ results }: { results: Results }) {
   const { t } = useText();
-  if (!results.released) {
-    return (
-      <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-results">
-        <h2 id="erp-rev-results">{t('rev.results.title')}</h2>
-        <EmptyState title={t(results.subjectIsMe ? 'rev.results.notReleased.me' : 'rev.results.notReleased')}>{t(results.subjectIsMe ? 'rev.results.notReleased.me.body' : 'rev.results.notReleased.body')}</EmptyState>
-        <SignoffPart results={results} />
-      </section>);
-  }
   return (
     <section className="erp-card erp-perf-panel" aria-labelledby="erp-rev-results">
       <h2 id="erp-rev-results">{t('rev.results.title')}</h2>
-      <FinalBox results={results} />
-      {results.groups.length === 0 && <p className="erp-muted">{t('rev.results.noGroups')}</p>}
-      {results.groups.map((g, i) => <Group key={`${g.reviewType}-${i}`} group={g} form={results.form} />)}
-      <SignoffPart results={results} />
+      <ResultsAnswers results={results} />
+      {shown(results) && <SignoffPart results={results} />}
     </section>
   );
 }
 
-function FinalBox({ results }: { results: ResultsReleased }) {
+/** What the answer holds, without the steps of the sign-off: on the page of the review and in the approval. */
+export function ResultsAnswers({ results }: { results: Results }) {
+  const { t } = useText();
+  if (!shown(results)) return <EmptyState title={t('rev.results.notReleased.me')}>{t('rev.results.notReleased.me.body')}</EmptyState>;
+  return (
+    <>
+      {!results.released && <Banner tone="info" title={t('rev.results.notSignedOff')}>{t('rev.results.notSignedOff.body')}</Banner>}
+      <FinalBox results={results} />
+      {results.groups.length === 0 && <p className="erp-muted">{t('rev.results.noGroups')}</p>}
+      {results.form && results.groups.map((g, i) => <Group key={`${g.reviewType}-${i}`} group={g} form={results.form as FormView} />)}
+    </>
+  );
+}
+
+/** The part of the form the reviewer was asked: the person their own sections, everybody else the reviewer's. */
+const asked = (form: FormView, reviewType: string): FormView => {
+  const role = reviewType === 'self' ? 'employee' : 'manager';
+  return { ...form, blocks: form.blocks.filter((b) => !b.access?.length || b.access.includes(role)) };
+};
+
+function FinalBox({ results }: { results: ResultsShown }) {
   const { t } = useText();
   const figure = useFigure();
   if (!results.final && results.managerScore === null) return null;
@@ -52,6 +65,7 @@ function Group({ group, form }: { group: ResultGroup; form: FormView }) {
   const { t } = useText();
   const typeText = useTypeText();
   const figure = useFigure();
+  const heldBack = useHeldBack();
   const when = useWhen();
   const title = typeText(group.reviewType);
   if (!group.anonymous) {
@@ -66,8 +80,8 @@ function Group({ group, form }: { group: ResultGroup; form: FormView }) {
               {item.submittedAt && <span className="erp-muted">{t('rev.results.submittedOn', { date: when.day(item.submittedAt) })}</span>}
               {item.score !== null && <span>{t('rev.results.score', { score: figure(item.score) })}</span>}
             </p>
-            {item.answersHidden ? <p className="erp-muted">{t('rev.results.hiddenFromYou')}</p>
-              : <FormFill view={form} answers={item.answers} readOnly />}
+            {item.answersHidden || !item.answers ? <p className="erp-muted">{t('rev.results.hiddenFromYou')}</p>
+              : <FormFill view={asked(form, group.reviewType)} answers={item.answers} readOnly />}
           </div>))}
       </section>);
   }
@@ -75,7 +89,7 @@ function Group({ group, form }: { group: ResultGroup; form: FormView }) {
     return (
       <section className="erp-stack" aria-label={title}>
         <h3>{title}</h3>
-        <Banner tone="info">{t('rev.results.withheld', { min: figure(group.minRespondents) })}</Banner>
+        <Banner tone={group.minRespondents > 0 ? 'info' : 'warning'}>{heldBack(group)}</Banner>
       </section>);
   }
   return (
@@ -119,21 +133,21 @@ const optionLabel = (def: FormBlock | undefined, code: string, lang: string): st
 
 // ------------------------------------------------------------------------------------------------------------------ sign-off
 
-function SignoffPart({ results }: { results: Results }) {
+function SignoffPart({ results }: { results: ResultsShown }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const toast = useToast();
   const queryClient = useQueryClient();
   const refusal = usePerfRefusal();
   const when = useWhen();
-  const [asked, setAsked] = useState(false);
+  const [requested, setRequested] = useState(false);
   const [comment, setComment] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const signoff = results.released ? results.signoff : null;
+  const signoff = results.signoff;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['hrm', 'reviews'] });
   const request = useMutation({
     mutationFn: () => reviewsApi.requestSignoff(results.participantId),
-    onSuccess: async () => { setProblem(null); setAsked(true); toast.success(t('rev.signoff.asked')); await refresh(); },
+    onSuccess: async () => { setProblem(null); setRequested(true); toast.success(t('rev.signoff.asked')); await refresh(); },
     onError: (e) => setProblem(refusal(e).message),
   });
   const acknowledge = useMutation({
@@ -141,18 +155,18 @@ function SignoffPart({ results }: { results: Results }) {
     onSuccess: async () => { setProblem(null); toast.success(t('rev.signoff.acknowledged')); await refresh(); },
     onError: (e) => setProblem(refusal(e).message),
   });
-  const waiting = asked || signoff?.waiting === true;
-  const signedOff = !!signoff?.signedOffAt;
+  const waiting = requested || signoff.waiting;
+  const signedOff = !!signoff.signedOffAt;
   const canAsk = writable && !results.subjectIsMe && can('hrm.review_participants.signoff') && !waiting && !signedOff && results.status !== 'signed_off';
-  const canAcknowledge = writable && results.subjectIsMe && can('hrm.review_participants.acknowledge') && signedOff && !signoff?.acknowledgedAt;
+  const canAcknowledge = writable && results.subjectIsMe && can('hrm.review_participants.acknowledge') && signedOff && !signoff.acknowledgedAt;
   if (!canAsk && !canAcknowledge && !waiting && !signedOff) return null;
   return (
-    <div className="erp-stack" role="group" aria-label={t('rev.signoff.title')}>
-      <h3>{t('rev.signoff.title')}</h3>
+    <div className="erp-stack" role="group" aria-label={t('rev.team.signoff')}>
+      <h3>{t('rev.team.signoff')}</h3>
       {problem && <Banner tone="danger">{problem}</Banner>}
       {waiting && !signedOff && <Banner tone="info">{t('rev.signoff.waiting')}</Banner>}
-      {signedOff && <p>{t('rev.signoff.signedOff', { date: when.day(signoff?.signedOffAt) })}</p>}
-      {signoff?.acknowledgedAt && <p>{t('rev.signoff.acknowledgedOn', { date: when.day(signoff.acknowledgedAt) })}{signoff.comment ? <> <bdi>{signoff.comment}</bdi></> : null}</p>}
+      {signedOff && <p>{t('rev.signoff.signedOff', { date: when.day(signoff.signedOffAt) })}</p>}
+      {signoff.acknowledgedAt && <p>{t('rev.signoff.acknowledgedOn', { date: when.day(signoff.acknowledgedAt) })}{signoff.comment ? <> <bdi>{signoff.comment}</bdi></> : null}</p>}
       {canAsk && <div className="erp-row"><Button variant="primary" isPending={request.isPending} onPress={() => request.mutate()}>{t('rev.signoff.ask')}</Button></div>}
       {canAcknowledge && (
         <>

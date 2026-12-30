@@ -162,6 +162,8 @@ export function ComboBoxField({ label, help, error, search, value, onChange, onU
       chosen.current = null;
       onChange?.(null);
     }
+    // The list of the letters before goes at once: Enter pressed before the answer chose its first entry, somebody else (R-3791).
+    if (typing.current && next !== text) setItems([]);
     typing.current = false;
     setText(next);
   };
@@ -174,19 +176,21 @@ export function ComboBoxField({ label, help, error, search, value, onChange, onU
     else if (value === null) setText('');
   }, [value]);
   const [items, setItems] = useState<Option[]>(value ? [value] : []);
-  const [loading, setLoading] = useState(false);
+  // "No matches" is said only once a search has answered (R-3791): the first one waits for nobody's typing, a later one says "Searching" from the first letter.
+  const [loading, setLoading] = useState(true);
   const latest = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
+    const first = latest.current === null;
     latest.current?.abort();
     latest.current = controller;
+    setLoading(true);
     const timer = window.setTimeout(() => {
-      setLoading(true);
       search(text, controller.signal)
         .then((found) => { if (!controller.signal.aborted) setItems(found); })
         .catch(() => { if (!controller.signal.aborted) setItems([]); })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    }, 250);
+    }, first ? 0 : 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [text, search]);
   return (

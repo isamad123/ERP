@@ -83,7 +83,7 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
             return new HeldChangeProblem(OwnPay, Forbidden: true);
         }
 
-        var (problems, problem) = await CompensationPlanner.CheckAsync(db, employment, plan, ct).ConfigureAwait(false);
+        var (problems, problem) = await CompensationPlanner.CheckAsync(db, employment, plan, deciding: true, ct).ConfigureAwait(false);
         if (problem is not null)
         {
             return new HeldChangeProblem(problem);
@@ -148,6 +148,12 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
         if (plan.Correction)
         {
             details.Insert(1, new HeldChangeDetail("hrm.pay.change.detail.what", "key", Text: "hrm.pay.change.detail.correction"));
+        }
+
+        if (plan.MoveEventId is { } move)
+        {
+            var standing = await EventStandings.OfAsync(db, move, cancellationToken).ConfigureAwait(false);
+            details.Add(new("hrm.pay.change.detail.move", "key", Text: standing switch { EventStanding.Waiting => "hrm.pay.change.move.waiting", EventStanding.Stands => "hrm.pay.change.move.stands", _ => "hrm.pay.change.move.ended" }));
         }
 
         return new HeldChangeDescription(subject, details, Shown: showAmounts && plan.Lines.Count > 0 ? [new HeldChangeShown("hrm.compensation_assignments", plan.EmploymentId, AmountFields, plan.Lines.Count)] : null);

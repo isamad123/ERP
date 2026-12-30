@@ -52,6 +52,12 @@ public sealed class MaskingRefusedException(IReadOnlyList<string> problems)
     : InvalidOperationException("The copy was not masked: " + string.Join("; ", problems.Take(20)) + (problems.Count > 20 ? $" (and {problems.Count - 20} more)" : string.Empty))
 {
     public IReadOnlyList<string> Problems { get; } = problems;
+
+    /// <summary>True when the search after the masking found a value of a real person (G31); false when the masking did not start, for want of a rule.</summary>
+    public bool Found { get; init; }
+
+    /// <summary>The tables and columns the problems are about, for the console; a value is never part of a problem.</summary>
+    public IReadOnlyList<string> Places => [.. Problems.Select(p => p.Split(": ", 2)[0]).Distinct(StringComparer.Ordinal)];
 }
 
 /// <summary>
@@ -60,7 +66,8 @@ public sealed class MaskingRefusedException(IReadOnlyList<string> problems)
 /// made), in one transaction. Before anything is changed the profiles are checked against the copy: every column the classification marks personal or
 /// restricted and every binary column (a ciphertext under production's key, a keyed hash or a secret) needs a rule, every rule must name a column that exists,
 /// and "emptied" needs a column that may be empty; otherwise nothing is done (fails closed). After the pass a sample of the originals' hashes is searched for in
-/// every text and json column of every table; one hit fails the pass.
+/// every text and json column of every table; one hit fails the pass. In a column that holds nobody's data (<see cref="NobodyColumns"/>, or a column the database limits to fixed words)
+/// one word of a person's name is no hit, because names of things share such words (G31, line A38); every other kind of value is one everywhere.
 /// </summary>
 public sealed class MaskingEngine
 {
@@ -80,13 +87,31 @@ public sealed class MaskingEngine
     // checked and scanned without a change here.
 
     private readonly MaskingValues _values;
-    private readonly List<string> _sample = [];
-    private readonly HashSet<string> _sampled = new(StringComparer.Ordinal);
-    private long _seen;
+
+    /// <summary>What the json rules derive their dates and digits from: random letters and digits of this pass, never kept (the copy's secret itself is never sent to the database).</summary>
+    private readonly string _salt = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+    private readonly Reservoir _sample = new();
+
+    /// <summary>Two neighbouring words of one person's name, for the columns where one word says nothing.</summary>
+    private readonly Reservoir _pairs = new();
 
     public MaskingEngine(byte[] secret) => _values = new MaskingValues(secret);
 
-    private sealed record ColumnInfo(string Table, string Column, string Type, bool Nullable, bool Generated);
+    /// <summary>One column; <c>FixedWords</c>: the database itself limits it to a list of words (a status, a kind), so no name can stand there.</summary>
+    private sealed record ColumnInfo(string Table, string Column, string Type, bool Nullable, bool Generated, bool FixedWords);
+
+    /// <summary>How the search judges a person's name in a column.</summary>
+    private enum NameSearch
+    {
+        /// <summary>Every word of a name by itself: the column of nobody's decision.</summary>
+        Words,
+
+        /// <summary>Two neighbouring words of a name.</summary>
+        Pairs,
+
+        /// <summary>Names are not compared.</summary>
+        None,
+    }
 
     private sealed record ForeignKey(string Table, IReadOnlyList<(string Column, bool Nullable)> Columns, string Target);
 
@@ -146,6 +171,11 @@ public sealed class MaskingEngine
                     {
                         problems.Add($"{table.Table}.{rule.Column}: emptied, but the column may not be empty");
                     }
+
+                    if (rule.When is { } when && !present.ContainsKey(when.Column))
+                    {
+                        problems.Add($"{table.Table}.{rule.Column}: when names {when.Column}, which the copy does not have");
+                    }
                 }
 
                 if (table.Except is { } except && (!present.TryGetValue(except, out var flag) || flag.Type != "boolean"))
@@ -157,6 +187,24 @@ public sealed class MaskingEngine
                 if (!table.Clears && (masks || table.Files) && !present.ContainsKey("id"))
                 {
                     problems.Add($"{table.Table}: a masked table needs its id column");
+                }
+            }
+        }
+
+        // G31 (A38): the lists of columns that hold nobody's data name columns that exist, and never one that holds somebody's.
+        foreach (var profile in inputs.Profiles.Where(p => inputs.InstalledModules.Contains(p.Module, StringComparer.Ordinal)))
+        {
+            foreach (var entry in profile.Nobody.Things.Concat(profile.Nobody.Businesses))
+            {
+                var named = columns.Where(c => NobodyColumns.Names(entry, c.Table, c.Column)).ToList();
+                if (named.Count == 0)
+                {
+                    problems.Add($"{entry}: said to hold nobody's data, but the copy has no such column");
+                }
+
+                if (!entry.StartsWith('*') && named.Any(c => rules.TryGetValue(c.Table, out var r) && r.Columns.Any(x => x.Column == c.Column && x.Strategy != MaskingStrategies.Keep && x.When is null)))
+                {
+                    problems.Add($"{entry}: said to hold nobody's data, but it has a masking rule");
                 }
             }
         }
@@ -325,13 +373,15 @@ public sealed class MaskingEngine
         }
 
         var unscanned = rules.Values.Where(t => !t.Scan).Select(t => t.Table).ToHashSet(StringComparer.Ordinal);
-        var (scanned, partly, found) = await ScanAsync(copy, tx, [.. columns.Where(c => !unscanned.Contains(c.Table))], cancellationToken).ConfigureAwait(false);
-        var report = new MaskingReport(counts, files, _sample.Count, scanned, partly, found,
+        var classed = inputs.Classification.Where(t => t.FieldClasses is not null)
+            .SelectMany(t => t.FieldClasses!.Where(f => f.Value is "personal" or "restricted").Select(f => t.Table + "." + f.Key)).ToHashSet(StringComparer.Ordinal);
+        var (scanned, partly, found) = await ScanAsync(copy, tx, [.. columns.Where(c => !unscanned.Contains(c.Table))], c => Search(c, inputs.Profiles, rules, classed), cancellationToken).ConfigureAwait(false);
+        var report = new MaskingReport(counts, files, _sample.Items.Count, scanned, partly, found,
             string.Join(',', inputs.Profiles.OrderBy(p => p.Module, StringComparer.Ordinal).Select(p => $"{p.Module}:{p.Version.ToString(CultureInfo.InvariantCulture)}")));
         if (found.Count > 0)
         {
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            throw new MaskingRefusedException([.. found.Select(f => f + ": a production value is still present after masking")]);
+            throw new MaskingRefusedException([.. found.Select(f => f + ": a production value is still present after masking")]) { Found = true };
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -401,6 +451,8 @@ public sealed class MaskingEngine
                 {
                     Apply(rule, row, output, inputs);
                 }
+
+                SampleNames(rowRules, row);
 
                 for (var w = 0; w < written.Count; w++)
                 {
@@ -487,41 +539,76 @@ public sealed class MaskingEngine
     }
 
     /// <summary>
-    /// The <see cref="MaskingStrategies.JsonText"/> rule as a function of the pass's session only (review H1): the structure and keys stay; a text leaf stays only
-    /// when it is an id, an ISO date or time, or a decimal amount, and every other text becomes the placeholder.
+    /// The <see cref="MaskingStrategies.JsonText"/> rule as functions of the pass's session only (review H1): the structure and keys stay; of the text leaves an id stays, an ISO date or time is
+    /// moved by the row's days, a decimal amount stays, and every other text becomes the placeholder. G31: dates move as the date columns do, all dates of one row by the same days (so a leave
+    /// still ends after it starts), and a whole number of <c>fewest</c> digits or more (an identity, phone or account number written as a number) gets other digits; in the customer's own
+    /// custom fields, which nothing calculates with, every number does.
     /// </summary>
     private const string JsonTextFunction = """
-        create or replace function pg_temp.erp_mask_json_text(j jsonb) returns jsonb language plpgsql immutable as $f$
+        create or replace function pg_temp.erp_mask_digits(v text, salt text) returns text language plpgsql immutable as $f$
+        declare h bytea := sha256(convert_to(salt || v, 'UTF8')); r text := ''; ch text; d int; last int := 0;
+        begin
+            for i in 1..length(v) loop
+                ch := substr(v, i, 1);
+                if ch between '0' and '9' then
+                    d := get_byte(h, i % 32) % 10;
+                    if d = 0 and r in ('', '-') and i < length(v) then d := 1 + get_byte(h, (i + 7) % 32) % 9; end if;
+                    r := r || d::text;
+                    last := i;
+                else r := r || ch; end if;
+            end loop;
+            if r = v and last > 0 then
+                d := (substr(r, last, 1)::int + 1) % 10;
+                if d = 0 and last = 1 and length(v) > 1 then d := 1; end if;
+                r := overlay(r placing d::text from last for 1);
+            end if;
+            return r;
+        end
+        $f$;
+        create or replace function pg_temp.erp_mask_days(id text, salt text) returns int language sql immutable as $f$
+            select (1 + (get_byte(h, 0) * 256 + get_byte(h, 1)) % 180) * case when get_byte(h, 2) % 2 = 0 then 1 else -1 end from sha256(convert_to(salt || 'days:' || id, 'UTF8')) as h
+        $f$;
+        create or replace function pg_temp.erp_mask_json_text(j jsonb, days int, salt text, fewest int) returns jsonb language plpgsql immutable as $f$
+        declare t text := j #>> '{}';
         begin
             return case jsonb_typeof(j)
-                when 'object' then coalesce((select jsonb_object_agg(e.key, pg_temp.erp_mask_json_text(e.value)) from jsonb_each(j) as e), '{}'::jsonb)
-                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_text(a.value) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
+                when 'object' then coalesce((select jsonb_object_agg(e.key, pg_temp.erp_mask_json_text(e.value, days, salt, fewest)) from jsonb_each(j) as e), '{}'::jsonb)
+                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_text(a.value, days, salt, fewest) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
+                when 'number' then case
+                    when t ~ '^-?[0-9]+$' and length(ltrim(t, '-')) >= fewest or fewest = 1 then pg_temp.erp_mask_digits(t, salt)::jsonb
+                    else j end
                 when 'string' then case
-                    when (j #>> '{}') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then j
-                    when (j #>> '{}') ~ '^\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$' then j
-                    when (j #>> '{}') ~ '^-?\d+\.\d+$' then j
-                    when (j #>> '{}') = '' then j
+                    when t ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then j
+                    when t ~ '^[0-8]\d{3}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$' then to_jsonb(to_char(substr(t, 1, 10)::date + days, 'YYYY-MM-DD') || substr(t, 11))
+                    when t ~ '^9999-12-31' and length(t) <= 40 then to_jsonb('9999-12-31'::text)
+                    when t ~ '^-?\d+\.\d+$' then case when fewest = 1 then to_jsonb(pg_temp.erp_mask_digits(t, salt)) else j end
+                    when t = '' then j
                     else to_jsonb('[masked]'::text) end
                 else j end;
+        exception when datetime_field_overflow or invalid_datetime_format then
+            return to_jsonb('[masked]'::text);
         end
         $f$
         """;
 
-    /// <summary>The <see cref="MaskingStrategies.JsonKeys"/> rule: the text under the named keys, at any depth, goes as <see cref="JsonTextFunction"/> does it; the rest of the value stays.</summary>
+    /// <summary>The fewest digits of a whole number in a json value that get other digits: shorter ones are counts, days and amounts, longer ones can be somebody's number.</summary>
+    private const int LongNumber = 7;
+
+    /// <summary>The <see cref="MaskingStrategies.JsonKeys"/> rule: the values under the named keys, at any depth, go as <see cref="JsonTextFunction"/> does it; the rest of the value stays.</summary>
     private const string JsonKeysFunction = """
-        create or replace function pg_temp.erp_mask_json_keys(j jsonb, keys text[]) returns jsonb language plpgsql immutable as $f$
+        create or replace function pg_temp.erp_mask_json_keys(j jsonb, keys text[], days int, salt text, fewest int) returns jsonb language plpgsql immutable as $f$
         begin
             return case jsonb_typeof(j)
-                when 'object' then coalesce((select jsonb_object_agg(e.key, case when e.key = any (keys) then pg_temp.erp_mask_json_text(e.value) else pg_temp.erp_mask_json_keys(e.value, keys) end)
+                when 'object' then coalesce((select jsonb_object_agg(e.key, case when e.key = any (keys) then pg_temp.erp_mask_json_text(e.value, days, salt, fewest) else pg_temp.erp_mask_json_keys(e.value, keys, days, salt, fewest) end)
                                              from jsonb_each(j) as e), '{}'::jsonb)
-                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_keys(a.value, keys) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
+                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_keys(a.value, keys, days, salt, fewest) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
                 else j end;
         end
         $f$
         """;
 
     /// <summary>The strategies done in one statement per column (they need no original): empty, placeholder text, empty json, a fixed value, a random secret.</summary>
-    private static async Task<long> MaskSetBasedAsync(NpgsqlConnection c, NpgsqlTransaction tx, TableRule table, IReadOnlyDictionary<string, ColumnInfo> present, CancellationToken ct)
+    private async Task<long> MaskSetBasedAsync(NpgsqlConnection c, NpgsqlTransaction tx, TableRule table, IReadOnlyDictionary<string, ColumnInfo> present, CancellationToken ct)
     {
         long changed = 0;
         foreach (var rule in table.Columns)
@@ -529,13 +616,19 @@ public sealed class MaskingEngine
             var column = Sql.Identifier(rule.Column);
             var target = Qualified(table.Table);
             var except = table.Except is { } x ? $" and not coalesce({Sql.Identifier(x)}, false)" : string.Empty;
+            if (rule.When is { } when)
+            {
+                except += $" and {Sql.Identifier(when.Column)} = any(array[{string.Join(", ", when.In.Select(v => $"'{v.Replace("'", "''", StringComparison.Ordinal)}'"))}])"; // values of the shipped profile
+            }
+
+            var row = $"pg_temp.erp_mask_days(id::text, '{_salt}'), '{_salt}', {(rule.Column == "custom" ? 1 : LongNumber).ToString(CultureInfo.InvariantCulture)}";
             var (sql, value) = rule.Strategy switch
             {
                 MaskingStrategies.Null => ($"update {target} set {column} = null where {column} is not null{except}", (object?)null),
                 MaskingStrategies.Text => ($"update {target} set {column} = $1 where {column} is not null and {column} <> ''{except}", MaskingValues.TextPlaceholder),
                 MaskingStrategies.Json => ($"update {target} set {column} = case jsonb_typeof({column}) when 'array' then '[]'::jsonb else '{{}}'::jsonb end where {column} is not null{except}", null),
-                MaskingStrategies.JsonText => ($"update {target} set {column} = pg_temp.erp_mask_json_text({column}) where {column} is not null{except}", null),
-                MaskingStrategies.JsonKeys => ($"update {target} set {column} = pg_temp.erp_mask_json_keys({column}, string_to_array($1, ',')) where {column} is not null{except}", rule.Value),
+                MaskingStrategies.JsonText => ($"update {target} set {column} = pg_temp.erp_mask_json_text({column}, {row}) where {column} is not null{except}", null),
+                MaskingStrategies.JsonKeys => ($"update {target} set {column} = pg_temp.erp_mask_json_keys({column}, string_to_array($1, ','), {row}) where {column} is not null{except}", rule.Value),
                 MaskingStrategies.Set => ($"update {target} set {column} = $1::{present[rule.Column].Type} where {column} is distinct from $1::{present[rule.Column].Type}{except}", rule.Value),
                 MaskingStrategies.RandomSecret => ($"update {target} set {column} = 'masked:' || replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') where {column} is not null{except}", null),
                 _ => (null, null),
@@ -597,23 +690,46 @@ public sealed class MaskingEngine
     // ------------------------------------------------------------------ the scan
 
     /// <summary>
-    /// Searches every text and json column of every table for the sampled originals: each value is split into words, each word of four or more characters is
-    /// hashed with SHA-256 in the database and compared with the sample's hashes (the originals are never sent to the database or kept).
+    /// How a person's name is searched for in a column (G31, line A38). A column with a class personal or restricted, or with a masking rule, is searched word by word whatever a list with
+    /// a wildcard says; so is every column no list names.
     /// </summary>
-    private async Task<(int Scanned, IReadOnlyList<string> Partly, IReadOnlyList<string> Found)> ScanAsync(NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyList<ColumnInfo> columns, CancellationToken ct)
+    private static NameSearch Search(ColumnInfo column, IReadOnlyList<MaskingProfile> profiles, Dictionary<string, TableRule> rules, HashSet<string> classed)
+    {
+        if (column.FixedWords || profiles.Any(p => p.Nobody.Businesses.Any(e => NobodyColumns.Names(e, column.Table, column.Column))))
+        {
+            return NameSearch.None;
+        }
+
+        var things = profiles.SelectMany(p => p.Nobody.Things).Where(e => NobodyColumns.Names(e, column.Table, column.Column)).ToList();
+        if (things.Count == 0)
+        {
+            return NameSearch.Words;
+        }
+
+        var somebodys = classed.Contains(column.Table + "." + column.Column) || (rules.TryGetValue(column.Table, out var rule) && rule.Columns.Any(c => c.Column == column.Column));
+        return somebodys && things.All(e => e.StartsWith('*')) ? NameSearch.Words : NameSearch.Pairs;
+    }
+
+    /// <summary>
+    /// Searches every text and json column of every table for the sampled originals: each value is split into words, each word of four or more characters is
+    /// hashed with SHA-256 in the database and compared with the sample's hashes (the originals are never sent to the database or kept). Where a column holds nobody's
+    /// data, a person's name is compared by its neighbouring words or not at all (<see cref="NameSearch"/>).
+    /// </summary>
+    private async Task<(int Scanned, IReadOnlyList<string> Partly, IReadOnlyList<string> Found)> ScanAsync(NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyList<ColumnInfo> columns, Func<ColumnInfo, NameSearch> search, CancellationToken ct)
     {
         var partly = new List<string>();
         var found = new List<string>();
-        if (_sample.Count == 0)
+        if (_sample.Items.Count == 0)
         {
             return (0, partly, found);
         }
 
-        var hashes = _sample.Select(Convert.FromHexString).ToArray();
+        var all = _sample.Items.Select(s => Convert.FromHexString(s.Hash)).ToArray();
+        var exact = _sample.Items.Where(s => !s.NameWord).Select(s => Convert.FromHexString(s.Hash)).ToArray();
+        var pairs = _pairs.Items.Select(s => Convert.FromHexString(s.Hash)).ToArray();
         var scanned = 0;
         foreach (var table in columns.Where(IsText).GroupBy(x => x.Table, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            var list = table.ToList();
             var rows = await Sql.ScalarAsync<long>(c, tx, $"select count(*) from {Qualified(table.Key)}", ct).ConfigureAwait(false);
             if (rows == 0)
             {
@@ -626,18 +742,27 @@ public sealed class MaskingEngine
                 partly.Add(table.Key);
             }
 
-            var hits = await HitsAsync(c, tx, table.Key, list, hashes, ct).ConfigureAwait(false);
-            if (hits == 0)
-            {
-                continue;
-            }
+            var bySearch = table.ToLookup(search);
+            var hit = new HashSet<string>(StringComparer.Ordinal);
+            await FindAsync([.. bySearch[NameSearch.Words]], all, neighbours: false).ConfigureAwait(false);
+            await FindAsync([.. bySearch[NameSearch.Pairs], .. bySearch[NameSearch.None]], exact, neighbours: false).ConfigureAwait(false);
+            await FindAsync([.. bySearch[NameSearch.Pairs]], pairs, neighbours: true).ConfigureAwait(false);
+            found.AddRange(table.Where(x => hit.Contains(x.Column)).Select(x => table.Key + "." + x.Column));
 
-            // Name the column (table and column only; never the value).
-            foreach (var column in list)
+            async Task FindAsync(IReadOnlyList<ColumnInfo> list, byte[][] hashes, bool neighbours)
             {
-                if (await HitsAsync(c, tx, table.Key, [column], hashes, ct).ConfigureAwait(false) > 0)
+                if (list.Count == 0 || hashes.Length == 0 || await HitsAsync(c, tx, table.Key, list, hashes, neighbours, ct).ConfigureAwait(false) == 0)
                 {
-                    found.Add(table.Key + "." + column.Column);
+                    return;
+                }
+
+                // Name the column (table and column only; never the value).
+                foreach (var column in list)
+                {
+                    if (await HitsAsync(c, tx, table.Key, [column], hashes, neighbours, ct).ConfigureAwait(false) > 0)
+                    {
+                        hit.Add(column.Column);
+                    }
                 }
             }
         }
@@ -645,14 +770,23 @@ public sealed class MaskingEngine
         return (scanned, partly, found);
     }
 
-    private static async Task<long> HitsAsync(NpgsqlConnection c, NpgsqlTransaction tx, string table, IReadOnlyList<ColumnInfo> columns, byte[][] hashes, CancellationToken ct)
+    private const string WordBreak = "[^[:alnum:]@._+-]+";
+
+    /// <summary>Counts the words found; <paramref name="neighbours"/> compares each word with the one after it, as "word word". A stop between two columns keeps their words apart.</summary>
+    private static async Task<long> HitsAsync(NpgsqlConnection c, NpgsqlTransaction tx, string table, IReadOnlyList<ColumnInfo> columns, byte[][] hashes, bool neighbours, CancellationToken ct)
     {
         var text = string.Join(", ", columns.Select(x => Sql.Identifier(x.Column) + "::text"));
-        await using var command = Sql.Command(c, tx, $"""
-            select count(*) from (select concat_ws(' ', {text}) as s from {Qualified(table)} limit {ScanRowLimit.ToString(CultureInfo.InvariantCulture)}) x,
-                 regexp_split_to_table(lower(x.s), '[^[:alnum:]@._+-]+') w(tok)
-            where length(w.tok) >= 4 and sha256(convert_to(w.tok, 'UTF8')) = any($1)
-            """, [hashes]);
+        var source = $"(select concat_ws(' 0 ', {text}) as s from {Qualified(table)} limit {ScanRowLimit.ToString(CultureInfo.InvariantCulture)}) x";
+        await using var command = Sql.Command(c, tx, neighbours
+            ? $"""
+              select count(*) from {source}, lateral (
+                  select w.tok, lead(w.tok) over (order by w.n) as following from regexp_split_to_table(lower(x.s), '{WordBreak}') with ordinality w(tok, n) where w.tok <> '') p
+              where p.following is not null and sha256(convert_to(p.tok || ' ' || p.following, 'UTF8')) = any($1)
+              """
+            : $"""
+              select count(*) from {source}, regexp_split_to_table(lower(x.s), '{WordBreak}') w(tok)
+              where length(w.tok) >= 4 and sha256(convert_to(w.tok, 'UTF8')) = any($1)
+              """, [hashes]);
         command.Parameters[0].NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bytea;
         return (long)(await command.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
     }
@@ -683,34 +817,84 @@ public sealed class MaskingEngine
     private void AddSample(string original, string fake)
     {
         var word = original.Trim().ToLowerInvariant();
-        if (word.Length < 4 || string.Equals(word, fake.Trim(), StringComparison.OrdinalIgnoreCase)
-            || MaskingValues.Names.Any(n => string.Equals(n, word, StringComparison.OrdinalIgnoreCase)) || MaskingValues.LocalNames.Contains(word, StringComparer.Ordinal)
-            || word.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '@' or '.' or '_' or '+' or '-')))
+        if (word.Length < 4 || string.Equals(word, fake.Trim(), StringComparison.OrdinalIgnoreCase) || IsFake(word) || !Whole(word))
         {
             return; // a word the scan's split would not keep whole, or one a fake could legitimately be
         }
 
-        // A uniform sample over the whole pass (reservoir), so the last tables are as likely to be checked as the first.
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(word)));
-        if (_sampled.Contains(hash))
-        {
-            return;
-        }
+        // A value of letters only can be a word of a name whatever column it came from (a user name "habib"); a number, an address or a code cannot.
+        _sample.Add(word, nameWord: !word.Any(ch => char.IsDigit(ch) || ch == '@'));
+    }
 
-        _seen++;
-        if (_sample.Count < SampleSize)
-        {
-            _sample.Add(hash);
-            _sampled.Add(hash);
-            return;
-        }
+    private static bool IsFake(string word) => MaskingValues.Names.Any(n => string.Equals(n, word, StringComparison.OrdinalIgnoreCase)) || MaskingValues.LocalNames.Contains(word, StringComparer.Ordinal);
 
-        var slot = RandomNumberGenerator.GetInt32((int)Math.Min(_seen, int.MaxValue));
-        if (slot < SampleSize)
+    /// <summary>The scan's split keeps the word in one piece.</summary>
+    private static bool Whole(string word) => word.All(ch => char.IsLetterOrDigit(ch) || ch is '@' or '.' or '_' or '+' or '-');
+
+    /// <summary>The columns that are one name in several parts, in the order it is written.</summary>
+    private static readonly string[] NameParts = ["first_name", "middle_name", "last_name"];
+
+    /// <summary>The neighbouring words of the row's names (G31, line A38): a name in parts as one, first and last word also without the middle; every other name by itself.</summary>
+    private void SampleNames(IReadOnlyList<ColumnRule> rowRules, IReadOnlyDictionary<string, object?> row)
+    {
+        var names = rowRules.Where(r => r.Pairs && r.Strategy is (MaskingStrategies.Name or MaskingStrategies.LocalName)).ToList();
+        string[] Words(string column) => (row.GetValueOrDefault(column)?.ToString() ?? string.Empty).ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var words in names.Where(r => !NameParts.Contains(r.Column, StringComparer.Ordinal)).Select(r => Words(r.Column))
+            .Append([.. NameParts.Where(p => names.Any(n => n.Column == p)).SelectMany(Words)]))
         {
-            _sampled.Remove(_sample[slot]);
-            _sample[slot] = hash;
-            _sampled.Add(hash);
+            for (var i = 0; i + 1 < words.Length; i++)
+            {
+                AddPair(words[i], words[i + 1]);
+            }
+
+            if (words.Length > 2)
+            {
+                AddPair(words[0], words[^1]);
+            }
+        }
+    }
+
+    private void AddPair(string first, string second)
+    {
+        // An initial or a two-letter word says as little as a single word does; two words a fake could be are no finding.
+        if (first.Length >= 3 && second.Length >= 3 && Whole(first) && Whole(second) && !(IsFake(first) && IsFake(second)))
+        {
+            _pairs.Add(first + " " + second, nameWord: true);
+        }
+    }
+
+    /// <summary>A uniform sample over the whole pass, as hashes only, so the last tables are as likely to be checked as the first.</summary>
+    private sealed class Reservoir
+    {
+        private readonly List<(string Hash, bool NameWord)> _items = [];
+        private readonly HashSet<string> _held = new(StringComparer.Ordinal);
+        private long _seen;
+
+        public List<(string Hash, bool NameWord)> Items => _items;
+
+        public void Add(string value, bool nameWord)
+        {
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+            if (_held.Contains(hash))
+            {
+                return;
+            }
+
+            _seen++;
+            if (_items.Count < SampleSize)
+            {
+                _items.Add((hash, nameWord));
+                _held.Add(hash);
+                return;
+            }
+
+            var slot = RandomNumberGenerator.GetInt32((int)Math.Min(_seen, int.MaxValue));
+            if (slot < SampleSize)
+            {
+                _held.Remove(_items[slot].Hash);
+                _items[slot] = (hash, nameWord);
+                _held.Add(hash);
+            }
         }
     }
 
@@ -720,7 +904,9 @@ public sealed class MaskingEngine
     {
         var list = new List<ColumnInfo>();
         await using var command = Sql.Command(c, null, """
-            select n.nspname || '.' || cl.relname, a.attname, format_type(a.atttypid, a.atttypmod), not a.attnotnull, a.attgenerated <> ''
+            select n.nspname || '.' || cl.relname, a.attname, format_type(a.atttypid, a.atttypmod), not a.attnotnull, a.attgenerated <> '',
+                   exists (select 1 from pg_constraint k where k.conrelid = cl.oid and k.contype = 'c' and k.convalidated and k.conkey = array[a.attnum]
+                           and pg_get_constraintdef(k.oid) ~ '^CHECK \(\([a-z0-9_"]+ = (ANY \(ARRAY\[(''[^'']*''::text(, )?)+\]\)|''[^'']*''::text)\)\)$')
             from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
             join pg_attribute a on a.attrelid = cl.oid and a.attnum > 0 and not a.attisdropped
             where cl.relkind in ('r', 'p') and not cl.relispartition and n.nspname not like 'pg\_%' and n.nspname <> 'information_schema'
@@ -729,7 +915,7 @@ public sealed class MaskingEngine
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            list.Add(new ColumnInfo(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3), reader.GetBoolean(4)));
+            list.Add(new ColumnInfo(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3), reader.GetBoolean(4), reader.GetBoolean(5)));
         }
 
         return list;

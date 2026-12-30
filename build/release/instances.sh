@@ -26,6 +26,7 @@ instance_release() { dirname "$(instance_unit_value "$1" WorkingDirectory)"; }
 # One value of an installation's api.env. The line is only read, never run: root must not run what a service user could have written (R-3219).
 instance_value() { sed -n "s/^$2='\(.*\)'\$/\1/p" "$(instance_settings "$1")/api.env" 2>/dev/null | head -1; }
 instance_cp_field() { instance_value "$1" ConnectionStrings__ControlPlane | tr ';' '\n' | sed -n "s/^$2=//p"; }
+instance_bucket() { local at="${1%/}"; [ -z "$2" ] || echo "${at:-Amazon S3} $2"; } # address of the S3 store, bucket: what makes a bucket one
 instance_state() { local s; s="$(instance_unit_value "$1" X-State)"; [ -n "$s" ] || { s="$(instance_settings "$1")"; case "$s" in */release-*) s="$(dirname "$s")" ;; esac; }; echo "$s"; }
 
 # The names one machine can have for itself are one name; ports of http addresses.
@@ -47,6 +48,10 @@ instance_collisions() {
         if instance_inside "$mine" "$theirs" || instance_inside "$theirs" "$mine"; then say "the folder $mine"; fi
       done
     done
+    # One bucket would hold the files of both under the same names (tenants/<code>/).
+    mine="$(instance_bucket "${ERP_FILES_S3_SERVICE_URL:-}" "${ERP_FILES_S3_BUCKET:-}")"
+    theirs="$(instance_bucket "$(instance_value "$other" Files__S3__ServiceUrl)" "$(instance_value "$other" Files__S3__Bucket)")"
+    [ -z "$mine" ] || [ "$mine" != "$theirs" ] || say "the S3 bucket $ERP_FILES_S3_BUCKET"
     [ "$(instance_host "$(instance_cp_field "$other" Host)"):$(instance_cp_field "$other" Port)" != "$(instance_host "$ERP_PG_HOST"):$ERP_PG_PORT" ] || say "the PostgreSQL server $ERP_PG_HOST:$ERP_PG_PORT"
     for mine in $(instance_ports "$API_URLS"); do
       for theirs in $(instance_ports "$(instance_value "$other" ASPNETCORE_URLS)"); do [ "$mine" != "$theirs" ] || say "the port $mine"; done
@@ -65,10 +70,10 @@ instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -ou
 
 # instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, able to write into these folders only (and in its share of
 # the machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine (R-3219). So no folder of
-# root's whose name somebody could know may be among them. Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
+# root's whose name somebody could know may be among them. Its settings (every ERP_ and Files__ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
 instance_sandbox() {
   local name="$1" writes="$2" v; shift 2
-  { for v in "${!ERP_@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
+  { for v in "${!ERP_@}" "${!Files__@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
     | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p ProtectHome=read-only -p "ReadWritePaths=-${writes// / -}" -p "WorkingDirectory=$PWD" \
       -p UMask=0077 -p NoNewPrivileges=true -p ProtectKernelTunables=true -p ProtectControlGroups=true -E DOTNET_CLI_TELEMETRY_OPTOUT=1 -E DOTNET_EnableDiagnostics=0 -E "PATH=$PATH" \
       /bin/bash -c '. /dev/stdin; exec "$@" < /dev/null' sandbox "$@"

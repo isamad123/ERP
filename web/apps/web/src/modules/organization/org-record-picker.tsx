@@ -16,7 +16,10 @@ const RECORD_SEARCH_ABOVE = 20;
  */
 export function RecordPicker(props: Base & { options: Option[]; value?: string | null; onChange?: (id: string) => void; placeholder?: string; emptyId?: string }) {
   const { placeholder, emptyId, ...field } = props;
-  if (props.options.length <= RECORD_SEARCH_ABOVE) return <SelectField {...field} {...(placeholder ? { placeholder } : {})} />;
+  // A list that holds nothing yet cannot be opened (R-3791): when it arrives, a long one turns the plain list into the searching box, and a choice clicked in that moment was lost without a word.
+  const nothingYet = !props.value || props.value === emptyId ? !props.options.some((o) => o.id !== emptyId) : false;
+  const isDisabled = props.isDisabled || nothingYet;
+  if (props.options.length <= RECORD_SEARCH_ABOVE) return <SelectField {...field} isDisabled={isDisabled} {...(placeholder ? { placeholder } : {})} />;
   return <SearchingPicker {...field} emptyId={emptyId} />;
 }
 
