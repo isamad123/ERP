@@ -105,6 +105,12 @@ public sealed partial class Offer : global::Erp.BuildingBlocks.Domain.Entities.I
     /// <summary>wrong_codes: default 0; wrong one-time codes tried on this offer's link in all (S1.66d, review S1.66c L2); the link ends at the cap</summary>
     public int WrongCodes { get; set; }
 
+    /// <summary>move_event_id: plain uuid of hrm.employment_events (a column added later has no foreign key); the transfer or promotion an own employee's offer was carried out as; the pay of the offer takes effect only with it (G15, R-3572)</summary>
+    public global::System.Guid? MoveEventId { get; set; }
+
+    /// <summary>pay_request_id: plain uuid of iam.maker_checker_requests; the latest request for the pay of this offer (G15, R-3574)</summary>
+    public global::System.Guid? PayRequestId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

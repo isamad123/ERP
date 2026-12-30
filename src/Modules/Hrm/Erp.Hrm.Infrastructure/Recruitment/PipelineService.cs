@@ -425,11 +425,14 @@ internal sealed class PipelineService(
             flow.History(row, PipelineCodes.Move, current.Id, target.Id, null, reason, null);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             var targetRow = stages.First(s => s.Id == target.Id);
-            await NotifyCandidateAsync(row, posting, targetRow, cancellationToken).ConfigureAwait(false);
             var rejected = await flow.AutoRejectAsync(row, cancellationToken).ConfigureAwait(false);
             if (rejected)
             {
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await NotifyCandidateAsync(row, posting, targetRow, cancellationToken).ConfigureAwait(false); // never beside the word that they were not chosen (R-3577)
             }
 
             return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, status = row.Status, stageId = row.StageId, autoRejected = rejected, rowVersion = row.RowVersion });
@@ -485,6 +488,7 @@ internal sealed class PipelineService(
             row.DispositionReason = reason;
             EmploymentApplier.Bump(row, now, actor.UserId);
             flow.History(row, PipelineCodes.Reject, stage, null, reject.ReasonCode, reason, null);
+            await flow.TellRejectedAsync(row, cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, status = row.Status, rowVersion = row.RowVersion });
         }, null, cancellationToken).ConfigureAwait(false);

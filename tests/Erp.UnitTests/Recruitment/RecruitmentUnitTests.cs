@@ -155,11 +155,11 @@ public sealed class RecruitmentUnitTests
     public void FR_HRM_REC_03_a_posting_takes_applications_only_when_published_public_and_within_its_dates()
     {
         var now = DateTimeOffset.UtcNow;
-        Assert.True(RecruitmentRules.Accepting("published", false, null, null, now));
-        Assert.False(RecruitmentRules.Accepting("published", true, null, null, now));
-        Assert.False(RecruitmentRules.Accepting("draft", false, null, null, now));
-        Assert.False(RecruitmentRules.Accepting("published", false, now.AddDays(1), null, now));
-        Assert.False(RecruitmentRules.Accepting("published", false, null, now, now));
+        Assert.True(RecruitmentRules.Accepting("published", false, null, null, null, now));
+        Assert.False(RecruitmentRules.Accepting("published", true, null, null, null, now));
+        Assert.False(RecruitmentRules.Accepting("draft", false, null, null, null, now));
+        Assert.False(RecruitmentRules.Accepting("published", false, null, now.AddDays(1), null, now));
+        Assert.False(RecruitmentRules.Accepting("published", false, null, null, now, now));
     }
 
     [Fact]
@@ -205,5 +205,40 @@ public sealed class RecruitmentUnitTests
         var used = sources.SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "\"(errors\\.hrm\\.(?:recruitment|careers)\\.[a-z_.]+)\"").Select(m => m.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
         Assert.NotEmpty(used);
         Assert.All(used, k => Assert.True(en.ContainsKey(k), k));
+    }
+
+    /// <summary>G15 (R-3530): a job for own people first is for the careers page from its public day on, the moment itself included.</summary>
+    [Theory]
+    [InlineData(false, null, true, "public")]
+    [InlineData(true, null, false, "internal")]
+    [InlineData(true, 1, false, "internal_first")]
+    [InlineData(true, 0, true, "internal_first")]
+    [InlineData(true, -1, true, "internal_first")]
+    [Trait("Requirement", "FR-HRM-REC-15")]
+    public void FR_HRM_REC_15_G15_for_whom_a_job_is(bool internalOnly, int? publicInHours, bool isPublic, string audience)
+    {
+        var now = new DateTimeOffset(2027, 1, 10, 19, 0, 0, TimeSpan.Zero);
+        var from = publicInHours is { } h ? now.AddHours(h) : (DateTimeOffset?)null;
+        Assert.Equal(isPublic, PostingAudience.IsPublic(internalOnly, from, now));
+        Assert.Equal(isPublic, RecruitmentRules.Accepting("published", internalOnly, from, null, null, now));
+        Assert.Equal(audience, PostingAudience.Of(internalOnly, from));
+    }
+
+    /// <summary>G15 (R-3532): the day somebody types is the company's day, begins and ends there, and comes back as the same day; also where the clocks change at midnight.</summary>
+    [Theory]
+    [InlineData("Asia/Karachi", "2027-01-10", "2027-01-10T18:59:59Z")]
+    [InlineData("America/New_York", "2027-03-14", "2027-03-15T03:59:59Z")]
+    [InlineData("Asia/Beirut", "2027-03-27", "2027-03-27T21:59:59Z")]
+    [InlineData("Asia/Beirut", "2027-03-28", "2027-03-28T20:59:59Z")]
+    [InlineData("UTC", "2027-12-31", "2027-12-31T23:59:59Z")]
+    [Trait("Requirement", "FR-HRM-REC-02")]
+    public void FR_HRM_REC_02_G15_a_day_is_the_companys_own_day(string zoneId, string day, string lastSecond)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+        var d = DateOnly.ParseExact(day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(DateTimeOffset.Parse(lastSecond, System.Globalization.CultureInfo.InvariantCulture), RecruitmentDays.End(d, zone));
+        Assert.Equal(d, RecruitmentDays.Of(RecruitmentDays.End(d, zone), zone));
+        Assert.Equal(d, RecruitmentDays.Of(RecruitmentDays.Start(d, zone), zone));
+        Assert.Equal(d.AddDays(-1), RecruitmentDays.Of(RecruitmentDays.Start(d, zone).AddSeconds(-1), zone));
     }
 }

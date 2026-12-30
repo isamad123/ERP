@@ -37,6 +37,7 @@ internal sealed class FileConfiguration : IEntityTypeConfiguration<global::Erp.K
         builder.Property(e => e.ArchivedAt).HasColumnName("archived_at").HasColumnType("timestamptz");
         builder.Property(e => e.KeyVersion).HasColumnName("key_version").HasColumnType("integer");
         builder.Property(e => e.ExpiryRemindedDays).HasColumnName("expiry_reminded_days").HasColumnType("integer");
+        builder.Property(e => e.TypeGivenAt).HasColumnName("type_given_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

@@ -16,7 +16,7 @@ import { TASKS_KEY, useRefusal, useWhen } from './tasks-parts';
 import './tasks-messages';
 
 const ALL = 'all';
-const RESULTS = ['inside', 'outside', 'accuracy_insufficient', 'location_unavailable', 'services_disabled', 'mock_suspected', 'unrecognized_location'] as const;
+const RESULTS = ['inside', 'outside', 'accuracy_insufficient', 'location_unavailable', 'services_disabled', 'mock_suspected', 'unrecognized_location', 'not_validated'] as const;
 const KINDS = ['start', 'progress', 'checkpoint', 'submission', 'other'] as const;
 
 function useMapTexts(): MapTexts {

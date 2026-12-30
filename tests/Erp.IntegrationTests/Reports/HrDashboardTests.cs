@@ -6,6 +6,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Web;
 
 namespace Erp.IntegrationTests.Reports;
 
@@ -267,6 +268,24 @@ public sealed class HrDashboardTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("leave_liability", tile.GetProperty("valuationDrill").GetProperty("code").GetString());
         Assert.Equal(tile.GetProperty("byType").GetArrayLength() == 0 ? 0 : tile.GetProperty("byType").EnumerateArray().Sum(t => t.GetProperty("people").GetInt64()),
             (await _h.GetAsync(withLeave, $"/api/hrm/leave/reports/balance_summary?companyId={s.Org.Company}&leaveYear={s.Org.Today.Year}", Ct)).Json.GetProperty("summary").GetProperty("groups").EnumerateArray().Sum(g => g.GetProperty("people").GetInt64()));
+    }
+
+    [Fact]
+    public async Task G33_FR_HRM_RPT_01_the_leave_tile_counts_every_kind_in_its_own_unit_half_days_too()
+    {
+        var s = await SetUpAsync();
+        foreach (var (code, unit, quantity) in new[] { ("A-DAY", "day", 12.5m), ("B-HALF", "half_day", 7m), ("C-HOUR", "hour", 40m) })
+        {
+            var type = (Guid)(await _h.RowAsync("hrm.leave_types", s.Org.Company, new Dictionary<string, object?> { ["code"] = code, ["unit"] = unit, ["counting"] = unit == "hour" ? "hours" : "working_days" }, Ct))["id"]!;
+            await _h.RowAsync("hrm.leave_ledger", s.Org.Company, new Dictionary<string, object?>
+            {
+                ["employment_id"] = s.Team1, ["leave_type_id"] = type, ["leave_year"] = s.Org.Today.Year, ["entry_date"] = s.Org.Today, ["kind"] = "grant", ["quantity"] = quantity,
+            }, Ct);
+        }
+
+        var tile = (await TilesAsync(s.Org.Hr, s.Org)).GetProperty("tiles").GetProperty("leaveLiability");
+        Assert.Equal(["day", "half_day", "hour"], tile.GetProperty("byType").EnumerateArray().Select(t => t.GetProperty("unit").GetString()).Order(StringComparer.Ordinal));
+        WebAnswers.Same("hr-dashboard-leave", tile, "unit");
     }
 
     [Fact]

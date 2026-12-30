@@ -54,7 +54,8 @@ Prerequisites on the host: the ASP.NET Core 10 runtime, PostgreSQL 16 (a server 
 browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
 
 1. Copy `deploy/profiles/onprem.env.example` (one customer on its own servers) or `saas.env.example` (many customers created in the console) to
-   `/etc/erp/erp.env` (mode 600) and fill it in. Keys left empty are made with `--generate-keys yes` and must then be copied to the operations vault.
+   `/etc/erp/erp.env` (mode 600) and fill it in, with **two** platform administrators, two different people (`ERP_PLATFORM_ADMIN_*`, `ERP_PLATFORM_ADMIN2_*`; R-3471): a new installation stops without the second,
+   because one alone could never have a licence, a customer's status or a release changed. An upgrade without them goes on and `migrate` says when only one is active. Keys left empty are made with `--generate-keys yes` and must then be copied to the operations vault.
 2. As root: `deploy/install.sh --profile onprem --env /etc/erp/erp.env --generate-keys yes --start yes`
    It checks every file against the manifest, creates the control-plane database and its owner login, runs `migrate`, registers the database server and the vendor's
    entitlement (and pack) keys, creates the hosts' least-privilege control-plane logins (`erp_cp_api` in `cp_api`, `erp_cp_worker` in `cp_worker` (R-578) and `erp_cp_console` in `cp_console`: SaaS for the console's customer actions, on premises for the licence upload and the consented online steps, R-1379), writes `api.env`,
@@ -65,8 +66,8 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
    Running it again is safe: every step checks what is already there.
    S1.74a2: it writes `Deployment__Mode` from the profile (`DEPLOYMENT_MODE`); on premises it stops unless the release carries the vendor's licence keys (`licence trust`,
    R-1255), and before migrating it stops when a customer's maintenance ended before this release's date (`release maintenance-check`, R-1258).
-3. Activate the first platform admin (a person, by design, R-037): the command printed at the end issues the link; open it on the console host, choose a
-   password, scan the authenticator code.
+3. Activate the two platform admins (two people, by design, R-037): the script prints one command for each at the end, which issues the link; each opens their own on the console host, chooses a
+   password, scans the authenticator code.
 4. The platform admin invites the people who run customers (console, Users): the admin role itself may not create customers (fixed role matrix,
    S1.17a); a person with the `provisioning` role does. Their activation link is e-mailed through the relay (`ERP_SMTP_*`), never shown.
    On-premises, that person provisions the customer with the vendor's signed entitlement (`M entitlement draft` for version 1, signed by the vendor):
@@ -89,8 +90,9 @@ The product counts failed sign-ins, careers and report calls and phone set-ups *
 
 ## The install test
 `build/release/test/install-test.sh --archive <archive> --profile onprem|saas --pg-host ... --pg-port ... --pg-admin-user ... --pg-admin-password ...`
-on a **new** PostgreSQL server: checks `SHA256SUMS`, unpacks, plays the vendor (a test entitlement key and signed entitlement) and the first platform admin
-(a test authenticator, `build/release/test/platform_admin.py`), runs `install.sh`, provisions one customer with the command line, runs the smoke suite and
+on a **new** PostgreSQL server: checks `SHA256SUMS`, unpacks, plays the vendor (a test entitlement key and signed entitlement) and the two platform admins
+(a test authenticator, `build/release/test/platform_admin.py`), runs `install.sh`, provisions one customer with the command line, runs the smoke suite, does the console's work on the
+installed system (`console_steps.py`: a second person approves, a licence changes with the shipped signing command, the customer is suspended and resumed, a masked test copy is made, retired and made again) and
 waits for the worker to run the customer's scheduled jobs. Evidence of the S1.53b runs: `docs/handoff/2026-12-07-S1.53b.md`.
 
 `build/release/test/on-ubuntu-vm.sh --archive <archive>` boots a new virtual Ubuntu 24.04 server and runs `two-instances-test.sh` on it: two installations on one machine (CR-229; job `two-installations` of the workflow).
@@ -104,7 +106,7 @@ Always: **the databases first, the hosts after.** The old hosts work on an upgra
    it upgrades the control plane and the customer, and writes the settings files and units for the new folder. A large customer needs a time window
    (`docs/performance/release-1.0-load-report.md`, upgrade note).
    An installation from before R-3328 gets its settings files and units handed over to root by this run; nothing to do by hand.
-3. Read the lines `REVIEW role`, `REVIEW import template` and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
+3. Read the lines `REVIEW role`, `REVIEW import template`, `REVIEW document template`, `REVIEW choice` (a text or an entry of a list the customer changed, so the release left it alone, R-3308) and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
 4. If it went wrong, first read the reason `install.sh` printed: with the cause removed, the same command goes on where it stopped. A failed upgrade leaves the customer closed (503, maintenance). To go back instead:
    `tenant-backup-restore.md`, "When a customer must go back to a backup", with the old folder and the copied settings files; the script comes from the **new** folder. Keep both until the customer has worked for some days.
 

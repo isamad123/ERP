@@ -1,5 +1,5 @@
 // Shared pieces of the field task screens (slice S1.67c): the refusal text, the status chip, due dates in the company's calendar, the list of a task's assignees and the
-// filters of a task list. A person is always shown by employee number (the answers carry nothing else, R-992).
+// filters of a task list. A person is shown by name and employee number; where the reader may not see the name, by number alone (R-3731).
 import { StatusChip } from '@erp/ui';
 import { formatDate, formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
@@ -46,8 +46,10 @@ export function useWhen() {
   };
 }
 
-export function People({ items }: { items: { employeeNo: string }[] }) {
+export const personLabel = (p?: { employeeNo: string; name?: string | null } | null): string => (!p ? '' : p.name ? `${p.name} (${p.employeeNo})` : p.employeeNo);
+
+export function People({ items }: { items: { employeeNo: string; name?: string | null }[] }) {
   const { t } = useText();
   if (items.length === 0) return <span className="erp-muted">{t('tf.noAssignees')}</span>;
-  return <span>{items.map((p, i) => <span key={p.employeeNo}>{i > 0 && ', '}<bdi>{p.employeeNo}</bdi></span>)}</span>;
+  return <span>{items.map((p, i) => <span key={p.employeeNo}>{i > 0 && ', '}<bdi>{personLabel(p)}</bdi></span>)}</span>;
 }

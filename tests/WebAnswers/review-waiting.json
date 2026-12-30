@@ -1,0 +1,8 @@
+{
+  "reviewType": "peer",
+  "anonymous": true,
+  "withheld": true,
+  "waiting": true,
+  "invited": 4,
+  "minRespondents": 2
+}

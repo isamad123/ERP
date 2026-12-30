@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { COMPANY, json, sent, serve, shell, show } from '../hrm/leave-test-kit';
-import { AddPoolMember, Availability, ChangeRequisition } from './recruitment-changes';
+import { AddPoolMember, Availability } from './recruitment-changes';
+import { ChangeRequisition } from './recruitment-request';
 import { SetupTab } from './recruitment-flow';
 import type { Requisition } from '../../api/recruitment';
 

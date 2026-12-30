@@ -3,6 +3,7 @@ using Erp.Hrm.Contracts.Letters;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Erp.Hrm.Infrastructure.Letters;
 
@@ -13,9 +14,10 @@ public static class LetterServices
     public static IServiceCollection AddHrmLetters(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddScoped<LetterAccess>();
+        services.TryAddScoped<LetterAccess>();
         services.AddScoped<LetterIssuing>();
-        services.AddScoped<LetterMergeFields>();
+        services.TryAddScoped<LetterMergeFields>();
+        services.TryAddScoped<LetterTypes>();
         services.AddScoped<ILetterService, LetterService>();
         services.AddScoped<IEmployeeLetters, EmployeeLettersAdapter>();
         services.AddScoped<IAttachmentOwner, LetterAttachmentOwner>();
@@ -27,7 +29,11 @@ public static class LetterServices
     public static IServiceCollection AddHrmLettersOutcome(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.TryAddScoped<LetterAccess>(); // the approver of a letter that states the salary is asked for their right to see it (G9)
+        services.TryAddScoped<LetterMergeFields>();
+        services.TryAddScoped<LetterTypes>();
         services.AddScoped<IWorkflowOutcomeHandler, LetterWorkflowHandler>();
+        services.AddScoped<IWorkflowOutcomeHandler, SalaryLetterWorkflowHandler>();
         return services;
     }
 }

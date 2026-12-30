@@ -12,6 +12,7 @@ the examples below leave the two options out for brevity). The set-up and read c
 | `ERP_CONTROL_PLANE` | Connection string of the control-plane database |
 | `ERP_SECRETS_FILE`, `ERP_SECRETS_KEY` | Encrypted secret store file and its key (base64 of 32 random bytes: `openssl rand -base64 32`). Database passwords live only here |
 | `ERP_PLATFORM_ADMIN_EMAIL`, `ERP_PLATFORM_ADMIN_NAME` | First platform admin, created by `migrate` if missing |
+| `ERP_PLATFORM_ADMIN2_EMAIL`, `ERP_PLATFORM_ADMIN2_NAME` | Second platform admin, another person; created by `migrate` only while fewer than two are active (R-3471) |
 | `ERP_PLATFORM_ACTOR` | Platform user the command runs as (defaults to the admin) |
 | `ERP_CLUSTER_ADMIN_PASSWORD` | Only for `cluster add` |
 | `ERP_BACKUP_KEY` | Backup encryption key (base64 of 32 bytes); see tenant-backup-restore.md |

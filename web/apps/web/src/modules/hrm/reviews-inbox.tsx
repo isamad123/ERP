@@ -40,9 +40,9 @@ export function MyReviews() {
           : <ErrorPanel title={t('rev.inbox.error')} message={message(inbox.error)} action={<Button onPress={() => { void inbox.refetch(); }}>{t('perf.retry')}</Button>} />)}
         {inbox.data && inbox.data.length === 0 && <EmptyState title={t('rev.inbox.empty')}>{t('rev.inbox.empty.body')}</EmptyState>}
         {inbox.data && inbox.data.length > 0 && (
-          <ScrollRegion label={t('rev.inbox.table')}>
+          <ScrollRegion label={t('rev.inbox.title')}>
             <table className="erp-table erp-perf-table">
-              <caption className="erp-visually-hidden">{t('rev.inbox.table')}</caption>
+              <caption className="erp-visually-hidden">{t('rev.inbox.title')}</caption>
               <thead><tr>
                 <th scope="col">{t('rev.col.person')}</th><th scope="col">{t('rev.col.type')}</th><th scope="col">{t('perf.field.cycle')}</th><th scope="col">{t('rev.col.due')}</th>
                 <th scope="col">{t('perf.field.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('perf.field.actions')}</span></th>
@@ -59,7 +59,7 @@ export function MyReviews() {
                       {i.answerable
                         ? <Button variant="primary" aria-label={t('rev.inbox.openFor', { person: `${i.subject.employeeNo ?? ''} ${i.subject.name ?? ''}`.trim(), type: typeText(i.reviewType) })}
                             onPress={() => { void navigate(`${REVIEWS}/rate/${i.assignmentId}`); }}>{t('rev.inbox.open')}</Button>
-                        : <span className="erp-muted">{i.status === 'submitted' ? t('rev.inbox.done') : i.status === 'declined' ? t('rev.inbox.declined') : t('rev.inbox.closed')}</span>}
+                        : <span className="erp-muted">{i.status === 'submitted' ? t('rev.status.submitted') : i.status === 'declined' ? t('rev.status.declined') : t('rev.inbox.closed')}</span>}
                     </td>
                   </tr>))}
               </tbody>
@@ -136,7 +136,7 @@ export function RatePage() {
           <strong>{t('rev.rate.about', { type: typeText(r.reviewType) })}</strong> <Who person={r.subject} />
           <StatusWord status={r.status} />
           <span className="erp-muted"><bdi>{r.cycleName}</bdi></span>
-          {r.dueDate && <span className="erp-muted">{t('rev.rate.due', { date: when.day(r.dueDate) })}</span>}
+          {r.dueDate && <span className="erp-muted">{t('perf.goal.due', { date: when.day(r.dueDate) })}</span>}
         </p>
         {r.isAnonymous && <Banner tone="info" title={t('rev.rate.anonymous')}>{t('rev.rate.anonymous.body')}</Banner>}
         {banner && <Banner tone="danger">{banner}</Banner>}

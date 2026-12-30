@@ -26,7 +26,8 @@ export type { FiscalCalendar, FiscalPeriod, RetentionRule, RetentionRuleWrite };
 export type PeriodStatus = FiscalPeriod['status'];
 export type Ownership = Omit<CompanyRelationship, 'ownershipPercent'> & { ownershipPercent: string };
 export interface AnyFile { fileId: string; ownerType: string; ownerId: string; fileName: string; documentType: string | null }
-export interface DueFile extends AnyFile { dueOn: string }
+/** `ruleOlder`: the rule was saved before the file had its type, so nothing happens to the file by itself until the rule is saved again (R-3309). */
+export interface DueFile extends AnyFile { dueOn: string; ruleOlder?: boolean }
 export interface HeldFile extends AnyFile { reason: string }
 
 const files = '/api/doc/attachments';

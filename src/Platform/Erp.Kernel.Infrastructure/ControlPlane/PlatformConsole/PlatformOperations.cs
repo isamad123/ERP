@@ -76,6 +76,8 @@ public sealed class PlatformOperationRegistry
 
         public string? Error { get; private set; }
 
+        public IReadOnlyList<string>? Places { get; private set; }
+
         public DateTimeOffset? EndedAt { get; private set; }
 
         public JsonElement? Smoke { get; private set; }
@@ -98,13 +100,15 @@ public sealed class PlatformOperationRegistry
             }
         }
 
-        public void Fail(DateTimeOffset at, string error)
+        /// <remarks>G31: <paramref name="places"/> are the tables and columns a refused masking names; never a value.</remarks>
+        public void Fail(DateTimeOffset at, string error, IReadOnlyList<string>? places = null)
         {
             lock (_gate)
             {
                 Status = "failed";
                 EndedAt = at;
                 Error = error;
+                Places = places;
                 FailedStep = Steps.FirstOrDefault(s => !_done.Contains(s, StringComparer.Ordinal));
             }
         }
@@ -114,7 +118,7 @@ public sealed class PlatformOperationRegistry
             lock (_gate)
             {
                 return new PlatformOperationState(Kind, Code, Status, Steps, [.. _done], Status == "running" ? Steps.FirstOrDefault(s => !_done.Contains(s, StringComparer.Ordinal)) : null,
-                    FailedStep, Error, StartedAt, EndedAt, Smoke);
+                    FailedStep, Error, StartedAt, EndedAt, Smoke, Places);
             }
         }
     }

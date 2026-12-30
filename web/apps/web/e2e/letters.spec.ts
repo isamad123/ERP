@@ -58,11 +58,23 @@ test('FR-HRM-DOC-04 HR can open the draft dialog and the letter types, and nothi
   await page.getByRole('button', { name: 'Draft a letter' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Draft', exact: true })).toBeDisabled();
+  // G9 (R-3301, R-3306): the dialog says what becomes of the salary and that a warning needs HR's own words.
+  const kind = async (name: string) => { await page.getByRole('dialog').getByRole('button', { name: /Letter type/ }).click(); await page.getByRole('option', { name, exact: true }).click(); };
+  await kind('Salary certificate');
+  await expect(page.getByText('This letter states the salary, which you may not see. Ask payroll to make it.')).toBeVisible();
+  await kind('Offer letter');
+  await expect(page.getByText(/the letter is made without the amount/)).toBeVisible();
+  await kind('Warning letter');
+  await expect(page.getByText(/cannot be sent or issued without your words/)).toBeVisible();
+  await page.getByRole('textbox', { name: /Your own words/ }).fill('Late on three days in November.');
   await accessible(page, 'letters draft dialog');
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Letter types' }).click();
   await expect(page.getByRole('region', { name: 'Letter types' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Experience letter', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Salary certificate: states the salary/ })).toContainText('Always');
+  await expect(page.getByRole('button', { name: /Final settlement statement: states the salary/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Warning letter: states the salary/ })).toContainText('No');
   await accessible(page, 'letters types');
   noProblems(page);
   await user.context.close();

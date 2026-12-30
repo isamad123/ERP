@@ -80,7 +80,8 @@ public sealed class PlatformCommandAuthority(ControlPlaneOptions options, ISecre
 
     /// <summary>
     /// Host-only (slice S1.17 Build item 2): an activation link for a platform admin. Without <paramref name="recoverReason"/> it is issued
-    /// only while no platform admin can sign in (the first one after <c>migrate</c>). With a reason it is the recovery of an admin who has
+    /// only while no platform admin can sign in (the first one after <c>migrate</c>), or for an admin <c>migrate</c> made who never activated: the second one of an
+    /// installation, whose colleague may already have signed in (G31, R-3471). With a reason it is the recovery of an admin who has
     /// lost their authenticator or password (S1.17a review finding 3), allowed even while other admins can sign in: host access with the
     /// secret-store key is already the root of trust (R-100). Either way the admin's password, authenticators and sessions are removed
     /// first; the link works once, for 72 hours; the audit row says which form was used and why.
@@ -102,7 +103,13 @@ public sealed class PlatformCommandAuthority(ControlPlaneOptions options, ISecre
             throw new InvalidOperationException($"{email} is not an active platform admin.");
         }
 
-        if (recoverReason is null
+        // Made by migrate (an account of the console names the person who added it) and never activated: no password and no authenticator, not even a removed one.
+        var waiting = await PlatformDb.ScalarAsync<bool>(connection, tx, """
+            select exists (select 1 from cp.platform_users u where u.id = $1 and u.created_by = u.id and not u.mfa_enrolled
+                             and not exists (select 1 from cp.platform_credentials c where c.platform_user_id = u.id)
+                             and not exists (select 1 from cp.platform_mfa_devices d where d.platform_user_id = u.id and d.status <> 'pending'))
+            """, cancellationToken, account.Id).ConfigureAwait(false);
+        if (recoverReason is null && !waiting
             && await PlatformDb.ScalarAsync<bool>(connection, tx, "select exists (select 1 from cp.platform_users where role = 'platform_admin' and status = 'active' and mfa_enrolled and not is_deleted)", cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException("A platform admin can already sign in; they issue links from the console (Platform users, \"Reset sign-in\"). To recover an admin who lost their authenticator, add --recover --reason <text>.");

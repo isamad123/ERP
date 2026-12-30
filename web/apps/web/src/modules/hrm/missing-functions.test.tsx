@@ -20,7 +20,7 @@ const wrote = () => sent.filter((c) => c.method !== 'GET');
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const TYPE = { code: 'confirmation', label: { en: 'Confirmation letter' }, needsApproval: true, selfService: false, fields: [], eventKinds: ['confirmation'], containsSalary: false, isActive: true, isSystem: true, itemId: 'i1', rowVersion: 2 };
+const TYPE = { code: 'confirmation', label: { en: 'Confirmation letter' }, needsApproval: true, selfService: false, fields: [], eventKinds: ['confirmation'], containsSalary: false, salary: 'none', needsText: false, isActive: true, isSystem: true, itemId: 'i1', rowVersion: 2 };
 const KINDS = { employeeTypes: [{ code: 'permanent', name: { en: 'Permanent' } }, { code: 'contract', name: { en: 'Contract' } }], kinds: [{ code: 'confirmation', name: { en: 'Confirmation' }, reasons: [] }, { code: 'promotion', name: { en: 'Promotion' }, reasons: [] }] };
 
 describe('S1.99 FR-HRM-DOC-04 a letter type is added on the page', () => {
@@ -117,6 +117,14 @@ describe('S1.99 FR-HRM-DOC-08 the letter of an event', () => {
     expect(screen.queryByRole('button', { name: /Make the letter/ })).toBeNull();
   });
 
+  it('G9 R-3301 a letter that may stand without the salary is offered to HR too, and the page says that it was made without', async () => {
+    letters([], () => json({ ...made, containsSalary: false }), [{ ...TYPE, containsSalary: true, salary: 'optional' }]);
+    show(<EventLetter event={event} employmentId="e1" companyId={COMPANY} />, shell(RIGHTS));
+    await userEvent.click(await screen.findByRole('button', { name: /Make the letter/ }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /draft/i }));
+    expect(await screen.findByText(/Confirmation letter: the draft was made without the salary/)).toBeTruthy();
+  });
+
   it('tells a lost answer as not known, and a refusal in the server’s words', async () => {
     letters([], cut);
     show(<EventLetter event={event} employmentId="e1" companyId={COMPANY} />, shell(RIGHTS));
@@ -135,7 +143,7 @@ describe('S1.99 FR-HRM-DOC-08 the letter of an event', () => {
     };
     await none({ ...event, status: 'cancelled' }, RIGHTS);
     await none({ ...event, kind: 'promotion' }, RIGHTS);
-    await none(event, RIGHTS, [{ ...TYPE, containsSalary: true }]);
+    await none(event, RIGHTS, [{ ...TYPE, containsSalary: true, salary: 'required' }]);
     await none(event, ['hrm.employee_letters.read']);
     expect(sent).toEqual([]); // without the right nothing is even asked
   });

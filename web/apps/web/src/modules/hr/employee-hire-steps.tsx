@@ -15,6 +15,10 @@ export interface StepProps {
   set: (patch: Partial<HireForm>) => void;
   /** The error text of a field: the screen's own check first, then the server's. */
   error: (field: string) => string | null;
+  /** A hire from an offer (G15): the company, department, date and title are the offer's; a move also keeps the employee's type and number. */
+  fixed?: 'hire' | 'move' | undefined;
+  /** Lines the review adds at its end. */
+  more?: [string, string][] | undefined;
 }
 
 const GENDERS = ['male', 'female', 'other', 'unspecified'] as const;
@@ -37,6 +41,7 @@ export function StepBody({ step, props }: { step: Step; props: StepProps }) {
     case 'contacts': return <ContactStep {...props} />;
     case 'employment': return <EmploymentStep {...props} />;
     case 'bank': return <BankStep {...props} />;
+    case 'pay': return null;
     default: return <ReviewStep {...props} />;
   }
 }
@@ -98,10 +103,10 @@ function ContactStep({ form, set, error }: StepProps) {
   );
 }
 
-function EmploymentStep({ form, set, error }: StepProps) {
+function EmploymentStep({ form, set, error, fixed }: StepProps) {
   const { t } = useText();
   const { me, can } = useShell();
-  const { locale } = useLocaleSettings();
+  const { locale, timeZone, numbers } = useLocaleSettings();
   const companies = me.companies.filter((c) => can('hrm.employments.create', c.id));
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
   const units = useCompanyOptions('units', form.companyId);
@@ -110,14 +115,20 @@ function EmploymentStep({ form, set, error }: StepProps) {
   const company: Option[] = companies.map((c) => ({ id: c.id, label: companyName(c, locale), detail: c.code }));
   return (
     <div className="erp-emp-grid">
-      <SelectField label={t('emp.field.company')} isRequired options={company} value={form.companyId} onChange={(v) => set({ companyId: v, orgUnitId: '', branchId: '', managerId: '', managerLabel: '', payGroupId: '' })} error={error('companyId')} />
-      <CatalogueSelect label={t('emp.field.employeeType')} isRequired items={catalogue.data?.employeeTypes ?? []} value={form.employeeType} onChange={(v) => set({ employeeType: v })} error={error('employeeType')} />
-      <IsoDateField label={t('emp.field.joiningDate')} isRequired value={form.joiningDate} onChange={(v) => set({ joiningDate: v })} error={error('joiningDate')} />
-      {can('hrm.employments.number_override') && <TextField label={t('emp.field.employeeNo')} help={t('emp.field.employeeNo.help')} value={form.employeeNo} onChange={(v) => set({ employeeNo: v })} error={error('employeeNo')} isCode />}
-      <CatalogueSelect label={t('emp.field.reason')} items={reasons} value={form.reasonCode} onChange={(v) => set({ reasonCode: v })} error={error('reasonCode')} />
-      <RecordPicker label={t('emp.field.orgUnit')} isRequired isDisabled={form.companyId === ''} options={units.options} value={form.orgUnitId} onChange={(v) => set({ orgUnitId: v })} error={error('orgUnitId')} />
+      {fixed && (
+        <dl className="erp-emp-review">
+          {[[t('emp.field.company'), company.find((c) => c.id === form.companyId)?.label ?? ''], [t('emp.field.orgUnit'), units.options.find((u) => u.id === form.orgUnitId)?.label ?? ''], [t('emp.field.title'), form.title],
+            [t(fixed === 'move' ? 'emp.offer.move.from' : 'emp.field.joiningDate'), formatDate(`${form.joiningDate}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers)]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}
+        </dl>
+      )}
+      {!fixed && <SelectField label={t('emp.field.company')} isRequired options={company} value={form.companyId} onChange={(v) => set({ companyId: v, orgUnitId: '', branchId: '', managerId: '', managerLabel: '', payGroupId: '' })} error={error('companyId')} />}
+      {fixed !== 'move' && <CatalogueSelect label={t('emp.field.employeeType')} isRequired items={catalogue.data?.employeeTypes ?? []} value={form.employeeType} onChange={(v) => set({ employeeType: v })} error={error('employeeType')} />}
+      {!fixed && <IsoDateField label={t('emp.field.joiningDate')} isRequired value={form.joiningDate} onChange={(v) => set({ joiningDate: v })} error={error('joiningDate')} />}
+      {fixed !== 'move' && can('hrm.employments.number_override') && <TextField label={t('emp.field.employeeNo')} help={t('emp.field.employeeNo.help')} value={form.employeeNo} onChange={(v) => set({ employeeNo: v })} error={error('employeeNo')} isCode />}
+      {fixed !== 'move' && <CatalogueSelect label={t('emp.field.reason')} items={reasons} value={form.reasonCode} onChange={(v) => set({ reasonCode: v })} error={error('reasonCode')} />}
+      {!fixed && <RecordPicker label={t('emp.field.orgUnit')} isRequired isDisabled={form.companyId === ''} options={units.options} value={form.orgUnitId} onChange={(v) => set({ orgUnitId: v })} error={error('orgUnitId')} />}
       <RecordPicker label={t('emp.field.branch')} isRequired isDisabled={form.companyId === ''} options={branches.options} value={form.branchId} onChange={(v) => set({ branchId: v })} error={error('branchId')} />
-      <TextField label={t('emp.field.title')} value={form.title} onChange={(v) => set({ title: v })} error={error('title')} maxLength={150} />
+      {!fixed && <TextField label={t('emp.field.title')} value={form.title} onChange={(v) => set({ title: v })} error={error('title')} maxLength={150} />}
       <EmployeePicker label={t('emp.field.manager')} mode="employment" help={t('emp.field.manager.help')} value={form.managerId ? { id: form.managerId, label: form.managerLabel } : null}
         onChange={(o) => set({ managerId: o?.id ?? '', managerLabel: o?.label ?? '' })} error={error('managerEmploymentId')} />
       <PayGroupField fresh companyId={form.companyId} value={form.payGroupId} onChange={(v) => set({ payGroupId: v })} error={error('payGroupId')} />
@@ -146,7 +157,7 @@ function BankStep({ form, set, error }: StepProps) {
 }
 
 /** What will be sent, in words; identifiers and bank numbers are shown only by their last four characters. */
-function ReviewStep({ form }: StepProps) {
+function ReviewStep({ form, fixed, more }: StepProps) {
   const { t } = useText();
   const { me } = useShell();
   const { locale, timeZone, numbers } = useLocaleSettings();
@@ -160,12 +171,13 @@ function ReviewStep({ form }: StepProps) {
     ...(form.nameLocal ? [[t('emp.field.nameLocal'), form.nameLocal] as [string, string]] : []),
     ...(form.idValue ? [[t('emp.field.idValue'), `${form.idKind} ${last4(form.idValue)}`] as [string, string]] : []),
     [t('emp.field.company'), company ? companyName(company, locale) : ''],
-    [t('emp.field.employeeType'), form.employeeType],
-    [t('emp.field.joiningDate'), date(form.joiningDate)],
+    ...(fixed === 'move' ? [] : [[t('emp.field.employeeType'), form.employeeType] as [string, string]]),
+    [t(fixed === 'move' ? 'emp.offer.move.from' : 'emp.field.joiningDate'), date(form.joiningDate)],
     ...(form.title ? [[t('emp.field.title'), form.title] as [string, string]] : []),
     ...(form.managerLabel ? [[t('emp.field.manager'), form.managerLabel] as [string, string]] : []),
     ...(groups.may ? [[t('emp.field.payGroup'), form.payGroupId ? groups.nameOfGroup(form.payGroupId) : t('emp.payGroup.warning')] as [string, string]] : []),
     ...(form.bankUse ? [[t('emp.review.bank'), last4(form.iban || form.accountNumber)] as [string, string]] : []),
+    ...(more ?? []),
   ];
   return (
     <dl className="erp-emp-review">

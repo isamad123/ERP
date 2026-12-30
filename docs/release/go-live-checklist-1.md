@@ -15,7 +15,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Lawyer | D1 to D8 |
 | Native Urdu reviewer | E1 to E3 |
 | Outside security tester | F1 |
-| Hosting and operations | G1 to G17 |
+| Hosting and operations | G1 to G18 |
 | Firebase, Google Play, a real phone | H1 to H10 |
 | The customer's own people | I1 to I20 |
 | Build team, final round | J1 to J14 |
@@ -106,11 +106,11 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | G6 | **Backups:** the server-level backup with 15-minute logs, the daily encrypted backup per customer, the file store and the key store. The keys are kept away from the backups. On one server with `deploy/server/`: `continuous.sh` switched on for the production, its alarm too (`single-server-ubuntu.md`, steps 8 and 8a). | C | First restore drill passes (`deploy/tenant-restore.sh`; on one server `restore.sh --trial yes` and `--trial yes --at latest`), its time written down; the alarm's e-mail came once on purpose | 1.0: 14; NFR-17; R-3369 |
 | G7 | **Practise going back to a backup** once with the hosts stopped (`deploy/put-in-service.sh`). | C | The customer opens on the restored copy | R-2394, R-2404 |
 | G8 | Only the operator command uses the owner login of the control database, and the running servers do not hold the database administrator's password. | C | `grep -l erp_cp_owner <settings folder>/*.env` names `migrator.env` only (the settings folder is the one the running servers read: `$ERP_STATE`, or `$ERP_STATE/release-<version>` after an upgrade with `--control-plane-only yes`); `tr '\0' '\n' < /proc/<number of the API or worker process>/environ \| cut -d= -f1` shows no `ERP_PG_ADMIN_PASSWORD` | 1.0: 19; R-578, R-2406, R-2502 |
-| G9 | At least two platform administrators, each with their own authenticator. | C | Console user list | 1.0: 16; R-037 |
+| G9 | At least two platform administrators, each with their own authenticator (a new installation makes both; both open their own link). | C | Console user list | 1.0: 16; R-037 |
 | G10 | Mail: the relay works and the customer's sender address is checked. | C | A test message arrives; the log says "sent" | 1.0: 17 |
 | G11 | The console says which installation it is (production or test). | C | Banner | 1.0: 22; R-766 |
 | G12 | Vendor support access tried once from request to end; only support staff hold the support role; the customer's time limit is set. | C | Entries in both audit logs | 1.0: 21 |
-| G13 | Test copy of a customer: made from the console, masking report attached, a message to an unlisted address shown "not sent". A copy can be refused when a person's name is also an ordinary word in the data; then no copy is made. | C (if the add-on is bought) | Masking report and delivery log | 1.0: 20; R-1815 |
+| G13 | Test copy of a customer: made from the console, masking report attached, a message to an unlisted address shown "not sent". A copy is refused when something in it may still be a real person's; the page then names the places and no copy is kept. | C (if the add-on is bought) | Masking report and delivery log | 1.0: 20; R-1815 |
 | G14 | **Upgrades of many customers: databases first, servers after** (`docs/runbooks/fleet-releases.md`). The new servers cannot serve a customer whose database is not upgraded yet. | every later release | The run page shows every customer upgraded before the servers change | R-2392 |
 | G15 | Measure again on the real servers for a customer above 10,000 people: payroll of everyone, reports, a neighbour customer during payroll, database size. Plan disk by `sizing-guide.md` (70 GB for 50,000 people and 24 months). | C (if above 10,000 people) | Figures added to the load report | 1.0: 6; R-528, R-570 |
 | G16 | A time window for upgrading a large customer (filling the monthly attendance totals took 42 to 49 s for 9 million day rows on a database made before S1.52b). Very large one-step jobs, such as comparing a run of 10,000 people with the old system, are run outside working hours. | C (if large) | Window agreed | 1.0: 7; R-572, R-1816, R-1892 |
