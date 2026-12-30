@@ -16,13 +16,15 @@ export interface HireForm {
   companyId: string; employeeType: string; joiningDate: string; employeeNo: string; reasonCode: string; orgUnitId: string; branchId: string; title: string; managerId: string; managerLabel: string; payGroupId: string;
   bankUse: boolean; paymentMode: string; bankId: string; accountTitle: string; iban: string; accountNumber: string;
   duplicates: '' | 'review';
+  /** The customer's own fields of the new employment and of the new person (gap part G16). */
+  custom: Record<string, unknown>; personCustom: Record<string, unknown>;
 }
 
 export const emptyHire = (): HireForm => ({
   step: 0, personId: '', personLabel: '', firstName: '', middleName: '', lastName: '', nameLocal: '', fatherOrSpouseName: '', gender: '', dateOfBirth: '', maritalStatus: '',
   idKind: '', idCountry: '', idValue: '', idExpiry: '', mobile: '', emailPersonal: '', addressLine: '', addressCity: '',
   companyId: '', employeeType: '', joiningDate: '', employeeNo: '', reasonCode: '', orgUnitId: '', branchId: '', title: '', managerId: '', managerLabel: '', payGroupId: '',
-  bankUse: false, paymentMode: 'bank_transfer', bankId: '', accountTitle: '', iban: '', accountNumber: '', duplicates: '',
+  bankUse: false, paymentMode: 'bank_transfer', bankId: '', accountTitle: '', iban: '', accountNumber: '', duplicates: '', custom: {}, personCustom: {},
 });
 
 /** Reads a draft's data back into a form: unknown or missing members take the empty value, so a draft written by an older screen still opens. */
@@ -98,6 +100,7 @@ export function toPerson(form: HireForm): HirePerson {
     person.addresses = [{ kind: 'current', address: { ...(clean(form.addressLine) ? { line1: form.addressLine.trim() } : {}), ...(clean(form.addressCity) ? { city: form.addressCity.trim() } : {}) }, ...(form.joiningDate ? { validFrom: form.joiningDate } : {}) }];
   }
   if (form.duplicates === 'review') person.duplicates = 'review';
+  if (Object.keys(form.personCustom).length) person.custom = form.personCustom;
   return person;
 }
 
@@ -111,6 +114,7 @@ export function toHireBody(form: HireForm): HireBody {
   return {
     ...(form.personId ? { personId: form.personId } : { person: toPerson(form) }),
     companyId: form.companyId, employeeType: form.employeeType, joiningDate: form.joiningDate,
+    ...(Object.keys(form.custom).length ? { custom: form.custom } : {}),
     ...(clean(form.employeeNo) ? { employeeNo: form.employeeNo.trim() } : {}), ...(clean(form.reasonCode) ? { reasonCode: form.reasonCode } : {}),
     ...(Object.keys(assignment).length ? { assignment } : {}),
   };

@@ -177,7 +177,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/employments/{id:guid}/probation/confirm", "POST /api/hrm/employments/{id:guid}/probation/extend", "POST /api/hrm/employments/{id:guid}/probation/not-confirm",
             "POST /api/hrm/employments/{id:guid}/rehire", "GET /api/hrm/employments/{id:guid}/statutory-registrations", "POST /api/hrm/employments/{id:guid}/statutory-registrations",
             "GET /api/hrm/employments/{id:guid}/task-activity", "POST /api/hrm/employments/{id:guid}/transfer", "POST /api/hrm/employments/{id:guid}/transfer/check",
-            "DELETE /api/hrm/employments/{id:guid}/user", "PUT /api/hrm/employments/{id:guid}/user", "POST /api/hrm/id-cards/{id:guid}/end", "GET /api/hrm/id-cards/{id:guid}/file",
+            "DELETE /api/hrm/employments/{id:guid}/user", "PUT /api/hrm/employments/{id:guid}/user", "PUT /api/hrm/employments/{id:guid}/custom", "POST /api/hrm/id-cards/{id:guid}/end", "GET /api/hrm/id-cards/{id:guid}/file",
             "POST /api/hrm/id-cards/{id:guid}/replace", "GET /api/hrm/person-catalogue", "POST /api/hrm/persons", "PUT /api/hrm/persons/{id:guid}",
             "POST /api/hrm/persons/{id:guid}/addresses", "DELETE /api/hrm/persons/{id:guid}/addresses/{rowId:guid}", "PUT /api/hrm/persons/{id:guid}/addresses/{rowId:guid}",
             "POST /api/hrm/persons/{id:guid}/contacts", "DELETE /api/hrm/persons/{id:guid}/contacts/{rowId:guid}", "PUT /api/hrm/persons/{id:guid}/contacts/{rowId:guid}",

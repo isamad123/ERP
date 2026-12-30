@@ -228,7 +228,23 @@ public interface ICustomFieldAdministration
 /// request with the stored values; <paramref name="Stored"/> is the stored object (null on create); <paramref name="CanEdit"/>
 /// says whether the caller may edit <c>custom.&lt;key&gt;</c>.
 /// </summary>
-public sealed record CustomWrite(string EntityType, Guid? RowId, Guid? CompanyId, JsonDocument? Values, JsonDocument? Stored, Func<string, bool> CanEdit, bool Update);
+public sealed record CustomWrite(string EntityType, Guid? RowId, Guid? CompanyId, JsonDocument? Values, JsonDocument? Stored, Func<string, bool> CanEdit, bool Update)
+{
+    /// <summary>False when the request carried no <c>custom</c> object: an update then keeps what is stored and demands nothing (R-3848).</summary>
+    public bool Sent { get; init; } = true;
+}
+
+/// <summary>
+/// Whether a compulsory own field may be demanded now (gap part G16, B84; R-3848): only of a way in where a person can type it. The phone app, the worker (imports, jobs) and
+/// writes the product makes by itself are not asked; the field is then asked for on the web.
+/// </summary>
+public interface IOwnFieldDemand
+{
+    bool Demanded { get; }
+
+    /// <summary>Nothing is demanded until the answer is disposed: for writes the product makes itself, which no request can fill in.</summary>
+    IDisposable Suppress();
+}
 
 /// <summary>
 /// The outcome of a check: <see cref="Errors"/> (<c>custom.&lt;key&gt;</c> to error key) or the <see cref="Values"/> to save. Disposing

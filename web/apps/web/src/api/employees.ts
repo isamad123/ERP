@@ -36,9 +36,11 @@ export interface HirePerson {
   contacts?: { kind: string; value: string; isPrimary?: boolean }[];
   addresses?: { kind: string; address: Record<string, string>; validFrom?: string }[];
   duplicates?: 'distinct' | 'review';
+  custom?: Record<string, unknown>;
 }
 export interface HireBody {
   personId?: string; person?: HirePerson; companyId: string; employeeType: string; joiningDate: string; employeeNo?: string; reasonCode?: string; notes?: string;
+  custom?: Record<string, unknown>;
   assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string };
 }
 export interface HireResult { person?: { id: string; personNo: string }; employment?: { id: string; employeeNo: string }; id?: string; employeeNo?: string }
@@ -76,7 +78,7 @@ export interface CarryOver { service?: string; leave?: string; loans?: string }
 export interface TransferBody { toCompanyId: string; effectiveDate: string; employeeType?: string; notes?: string; assignment: ChangeAssignment; carryOver?: CarryOver; rowVersion?: number }
 export interface TransferCheck { valid: boolean; needsApproval: boolean; status: string; separationDate: string; carryOver: Required<CarryOver>; serviceStartDate: string; impact: ImpactReport }
 export interface TransferSaved { id: string; companyId?: string; employeeNo: string; status: string; separationEventId?: string; eventId?: string; carryOver?: CarryOver; instanceId?: string; impact?: ImpactReport }
-export interface RehireBody { companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
+export interface RehireBody { custom?: Record<string, unknown>; companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
 export interface DuplicatePerson { id: string; personNo: string; name: string; mergedIntoPersonId?: string | null }
 export interface DuplicateCase { id: string; matchKind: string; source: string; status: string; createdAt: string; decidedAt?: string | null; decisionNote?: string | null; rowVersion: number; person: DuplicatePerson | null; other: DuplicatePerson | null }
 export interface EmploymentRecord { id: string; companyId: string; personId: string; employeeNo: string; status: string; previousEmploymentId: string | null; userRef: string | null; rowVersion: number; joiningDate: string; separationDate: string | null }
@@ -101,6 +103,7 @@ export const employeesApi = {
   },
   bulkCreate: (body: BulkBody) => requestJson<{ id: string }>('POST', '/api/hrm/bulk-updates', { body }),
   bulkAction: (id: string, action: 'submit' | 'cancel' | 'apply' | 'rollback', body: { limit?: number; reasonCode?: string; effectiveDate?: string } = {}) => requestJson<{ status: string; remaining?: number }>('POST', `/api/hrm/bulk-updates/${id}/${action}`, { body }),
+  changeEmploymentCustom: (id: string, custom: Record<string, unknown>, rowVersion: number) => requestJson<{ id: string; rowVersion: number }>('PUT', `/api/hrm/employments/${id}/custom`, { body: { custom, rowVersion } }),
   hire: (body: HireBody) => requestJson<HireResult>('POST', '/api/hrm/employments', { body }),
   personCatalogue: (signal?: AbortSignal) => requestJson<PersonCatalogue>('GET', '/api/hrm/person-catalogue', { signal }),
   employmentCatalogue: (signal?: AbortSignal) => requestJson<EmploymentCatalogue>('GET', '/api/hrm/employment-catalogue', { signal }),

@@ -146,6 +146,10 @@ public sealed class LeaveContractTests(TenancyFixture fx) : IAsyncLifetime
                 _company = await _h.CompanyAsync(Ct);
                 _place = await _h.PlaceAsync(_company, Ct);
                 _admin = await _h.UserAsync(Ct, null, "hr_admin");
+                // Gap part G16 (B84, R-3848): the app cannot send the customer's own fields, so a compulsory one on leave requests must not stop any of these phone requests.
+                var tenantAdmin = await _h.UserAsync(Ct, null, "tenant_admin");
+                var own = await _h.PostAsync(tenantAdmin, "/api/cfg/custom-fields", new { entityType = "hrm.leave_requests", fieldKey = "g16_" + Guid.NewGuid().ToString("N")[..8], dataType = "text", label = new { en = "Own" }, isRequired = true }, Ct);
+                Assert.True(own.Status == HttpStatusCode.Created, own.Body);
                 var managerUser = await _h.UserAsync(Ct, null, "line_manager");
                 _manager = await HireAsync(managerUser, null);
                 var employeeUser = await _h.UserAsync(Ct, null, "employee");

@@ -294,6 +294,9 @@ public static partial class ApiHost
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldAdministration, Erp.Kernel.Infrastructure.Metadata.CustomFieldAdministration>();
         services.AddScoped<Erp.Kernel.Application.Itg.IExportSources, Erp.Kernel.Infrastructure.Itg.ExportSources>(); // S1.74d4 (FR-ADM-INT-05, R-2208)
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldValidator, Erp.Kernel.Infrastructure.Metadata.CustomFieldValidator>();
+        // G16 (R-3848): a compulsory own field is demanded of a browser or an API client, never of a phone, which cannot send it.
+        services.AddScoped<Erp.Kernel.Contracts.Metadata.IOwnFieldDemand>(sp => new Erp.Kernel.Infrastructure.Metadata.OwnFieldDemand(
+            () => sp.GetService<Erp.Kernel.Application.Identity.CurrentDeviceSession>()?.IsDeviceSession != true));
         // Per-customer text overrides (S1.19c, CR-127): the service behind the Languages screen's texts tab and the served catalogues.
         services.AddKernelTexts();
         // First-run wizard and readiness checklist (S1.18a): the manifests of the installed modules, the kernel's checks and go-live.

@@ -151,7 +151,7 @@ internal sealed class PaymentRig
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
         if (!_live) // a company goes live once; S1.82a locks an early salary run and the month's regular run
         {
-            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Rig.Company }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Rig.Company, overrideReason = "test company, not fully set up" }, Ct)).Status);
             _live = true;
         }
 

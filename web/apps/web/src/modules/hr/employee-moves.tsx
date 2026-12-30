@@ -13,6 +13,7 @@ import { AssignmentFields, emptyAssignment, fieldError, ImpactPanel, ProblemBann
 import { CatalogueSelect, IsoDateField, usePayGroups } from './employee-pickers';
 import { EMPLOYEES_PATH, useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
+import { useOwnFields } from '../../app/own-fields';
 
 const CARRY = {
   service: ['keep', 'restart'],
@@ -155,23 +156,25 @@ export function RehireDialog({ former, onClose }: { former: EmploymentAsOf; onCl
   const [draft, setDraft] = useState<AssignmentDraft>(emptyAssignment());
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [missing, setMissing] = useState<Record<string, boolean>>({});
+  const own = useOwnFields('hrm.employments', former.companyId); // the new employment's own fields (gap part G16)
   const reasons = catalogue.data?.kinds.find((k) => k.code === 'rehire')?.reasons ?? [];
   const save = useMutation({
     mutationFn: () => {
-      const body: RehireBody = { companyId: former.companyId, joiningDate: joining, ...(employeeType ? { employeeType } : {}), reasonCode: reason, ...(service ? { serviceStartDate: service } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}), assignment: toAssignment(draft) };
+      const body: RehireBody = { companyId: former.companyId, joiningDate: joining, ...(employeeType ? { employeeType } : {}), reasonCode: reason, ...(service ? { serviceStartDate: service } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}), assignment: toAssignment(draft), ...(own.body ? { custom: own.body } : {}) };
       return employeesApi.rehire(former.id, body);
     },
     onSuccess: async (r) => { toast.success(t('chg.rehire.done')); await queryClient.invalidateQueries({ queryKey: ['hrm'] }); onClose(); void navigate(`${EMPLOYEES_PATH}/${r.id}`); },
-    onError: (e) => { setProblem(e instanceof ApiProblem ? e : null); if (!(e instanceof ApiProblem)) toast.error(refusal(e)); },
+    onError: (e) => { own.refused(e); setProblem(e instanceof ApiProblem ? e : null); if (!(e instanceof ApiProblem)) toast.error(refusal(e)); },
   });
   const submit = () => {
     const bad = { joining: joining === '', unit: draft.orgUnitId === '', branch: draft.branchId === '', title: draft.title.trim() === '' };
     setMissing(bad);
-    if (!Object.values(bad).some(Boolean)) { setProblem(null); save.mutate(); }
+    const filled = own.check();
+    if (!Object.values(bad).some(Boolean) && filled) { setProblem(null); save.mutate(); }
   };
   return (
     <Dialog title={t('chg.rehire.title')} drawer isOpen onOpenChange={(o) => { if (!o) onClose(); }}
-      actions={(close) => (<><Button variant="quiet" onPress={close}>{t('emp.dialog.cancel')}</Button><Button variant="primary" isPending={save.isPending} onPress={submit}>{t('chg.rehire.save')}</Button></>)}>
+      actions={(close) => (<><Button variant="quiet" onPress={close}>{t('emp.dialog.cancel')}</Button><Button variant="primary" isPending={save.isPending} isDisabled={!own.ready} onPress={submit}>{t('chg.rehire.save')}</Button></>)}>
       <div className="erp-stack">
         <p className="erp-muted">{t('chg.rehire.help')}</p>
         <ProblemBanner problem={problem} />
@@ -182,6 +185,7 @@ export function RehireDialog({ former, onClose }: { former: EmploymentAsOf; onCl
           <CatalogueSelect label={t('emp.field.employeeType')} items={catalogue.data?.employeeTypes ?? []} value={employeeType} onChange={setEmployeeType} error={fieldError(problem, 'employeeType', server)} />
         </div>
         <AssignmentFields companyId={former.companyId} draft={draft} onChange={setDraft} problem={problem} asOf={joining} />
+        {own.section(true)}
         {(missing.unit || missing.branch || missing.title) && <Banner tone="danger" title={t('chg.transfer.job.required')}>{null}</Banner>}
         <TextAreaField label={t('chg.field.notes')} value={notes} onChange={setNotes} />
       </div>

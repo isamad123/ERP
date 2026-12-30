@@ -1,7 +1,7 @@
 // The talent and planning screens of S1.73e (FR-HRM-PRF-05 to PRF-08, LND-09, WFP-01, WFP-02, FR-XM-32): the key flow of each, the denied, empty and error states, amounts and ratings only as the server sends
 // them, and one screen in Urdu.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { hrmScreens } from '../hrm';
@@ -12,6 +12,7 @@ import HeadcountPlansScreen from './headcount-plans';
 import ImprovementPlansScreen from './improvement-plans';
 import SuccessionScreen from './succession';
 import { BudgetTab } from './training-budget';
+import REQUESTS from '../../../../../../tests/WebAnswers/requisition-list.json';
 import { COMPANY, json, posts, problem, serve, shell, show } from './expense-test-kit';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -141,6 +142,27 @@ describe('FR-HRM-WFP-01 headcount plans', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     expect(posts()[0]?.url).toBe('/api/hrm/planning/headcount-plans/h1/approve');
+  });
+
+  it('FR-HRM-WFP-01 a line is linked to a vacancy request with a picker, fed with the server’s list', async () => {
+    const line = { id: 'l1', positionId: 'po1', positionCode: 'P-1', gradeId: null, plannedHeadcount: 2, lineBudget: null, note: null, requisitionId: null };
+    serve((method, url) => {
+      if (method !== 'GET') return json({});
+      if (url.startsWith('/api/hrm/planning/headcount-plans/h1')) return json({ ...row, assumptions: null, approvedAt: null, rowVersion: 1, comparison: { asOf: '2026-12-23' }, lines: [line] });
+      if (url.startsWith('/api/hrm/recruitment/requisitions')) return json(REQUESTS);
+      if (url.startsWith('/api/hrm/positions')) return json({ items: [{ id: 'po1', positionCode: 'P-1', title: 'Clerk' }], more: false, next: null });
+      return json({ items: [] });
+    });
+    const value = shell(['hrm.headcount_plans.read', 'hrm.headcount_plans.manage', 'hrm.requisitions.read']);
+    show(at, { ...value, capabilities: { ...value.capabilities, features: ['hrm.recruitment'] } }, '/planning/headcount/h1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Edit lines' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('button', { name: /Vacancy request/ }));
+    await user.click(await screen.findByRole('option', { name: 'Archivist' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts()[0]).toBeTruthy());
+    expect((posts()[0]?.body as unknown as { requisitionId: string }[])[0]?.requisitionId).toBe(REQUESTS.items[0]?.id);
   });
 
   it('R-3198 a planned number the server left out may stay empty and is not sent as a zero', async () => {

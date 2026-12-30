@@ -26,6 +26,7 @@ import './employee-changes-messages';
 import { EMPLOYEES_PATH, EmploymentStatus, useRefusal } from './employees-common';
 import { profileTabs } from './profile-tabs';
 import './employee-card-tab';
+import EmploymentOwnFields from './employment-own';
 const BuddyPanel = lazy(() => import('./onboarding-buddy'));
 const LeaveTransferPanel = lazy(() => import('./leave-transfer-tab'));
 const HeldAssets = lazy(() => import('../hrm/assets-held')); // S1.99
@@ -180,6 +181,7 @@ function EmploymentTab({ employmentId, companyId, asOf }: { employmentId: string
       {!e.assignment && <Banner tone="info" title={t('emp.employment.noAssignment')}>{null}</Banner>}
       {group === '' && live && <Banner tone="warning">{t('emp.payGroup.warning')}</Banner>}
       <dl className="erp-emp-review">{rows.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>))}</dl>
+      {asOf === '' && <EmploymentOwnFields employmentId={employmentId} companyId={companyId} />}
       {asOf === '' && <EmployeeUserLink employmentId={employmentId} companyId={companyId} />}
     </div>
   );
