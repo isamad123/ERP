@@ -88,6 +88,35 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-EMP-06")]
+    public async Task G4_R_3715_R_3717_FR_HRM_PAY_23_an_account_that_ended_meanwhile_is_a_warning_and_one_a_payment_was_made_with_is_never_overwritten()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        var employment = await p.EmployeeAsync(40_000m, p.Bank_(1, "remainder"));
+        var made = await p.BatchesAsync(await p.LockedRunAsync());
+        Assert.True(made.Status == HttpStatusCode.OK, made.Body);
+        var batch = PaymentRig.Item(made, "bank_transfer").GetProperty("id").GetGuid();
+        Task<Identity.Answer> Validate() => _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/validate", null, Ct);
+        Assert.Equal(0, (await Validate()).Json.GetProperty("warnings").GetInt32());
+
+        // The very row a payment names keeps what it says; the new details start on a later day.
+        var id = await _h.ScalarAsync<Guid>("select id from hrm.employee_bank_accounts where employment_id = $1", Ct, employment);
+        async Task<Identity.Answer> ChangeAsync(string? from) => await _h.PostAsync(p.Rig.Hr, $"/api/hrm/employments/{employment}/bank-accounts", new
+        {
+            changes = new[] { new { action = "change", id, rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.employee_bank_accounts where id = $1", Ct, id), effectiveFrom = from, accountTitle = "New name" } }, reason = "x",
+        }, Ct);
+        Assert.Equal("errors.hrm.bank_account.paid_with", (await ChangeAsync(null)).Json.GetProperty("title").GetString());
+        var changed = await ChangeAsync(PayRuns.PayRunRig.Iso(p.Rig.Today));
+        Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
+
+        // The batch still pays to the account of the payment date; whoever checks it is told.
+        var validated = await Validate();
+        Assert.True(validated.Json.GetProperty("passed").GetBoolean(), validated.Body);
+        var finding = Assert.Single(validated.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal(("account_ended", 1, false), (finding.GetProperty("code").GetString(), finding.GetProperty("lineNo").GetInt32(), finding.GetProperty("blocking").GetBoolean()));
+    }
+
+    [Fact]
     public async Task FR_HRM_PAY_23_the_template_makes_the_expected_file_byte_for_byte_with_checksum_who_and_when_and_account_numbers_stay_masked()
     {
         var p = await PaymentRig.CreateAsync(_h, fx);

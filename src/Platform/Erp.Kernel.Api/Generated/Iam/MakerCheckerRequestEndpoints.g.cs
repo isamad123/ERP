@@ -10,14 +10,13 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Generated.Iam;
 
-/// <summary>API view of iam.maker_checker_requests. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of iam.maker_checker_requests. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: payload (CR-213).</summary>
 public sealed class MakerCheckerRequestResponse
 {
     public global::System.Guid Id { get; init; }
     public string ActionType { get; init; } = null!;
     public string SubjectType { get; init; } = null!;
     public global::System.Guid SubjectId { get; init; }
-    public global::System.Text.Json.JsonElement Payload { get; init; }
     public global::System.Guid RequestedBy { get; init; }
     public global::System.Guid? DecidedBy { get; init; }
     public global::System.DateTimeOffset? DecidedAt { get; init; }
@@ -81,7 +80,6 @@ internal static class MakerCheckerRequestEndpoints
         ActionType = row.ActionType,
         SubjectType = row.SubjectType,
         SubjectId = row.SubjectId,
-        Payload = row.Payload.RootElement.Clone(),
         RequestedBy = row.RequestedBy,
         DecidedBy = row.DecidedBy,
         DecidedAt = row.DecidedAt,

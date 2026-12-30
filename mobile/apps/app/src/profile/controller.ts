@@ -1,13 +1,13 @@
 // The profile controller of the app (slice S1.68c Build items 12 to 15; FR-HRM-MOB-60 to -63, EMP-08, OFF-01, FR-XM-32). It runs the reads of the profile and one's own payment accounts, the
-// reveal of a full number after a fresh proof, the change requests with the drafts kept on the phone, and the profile photo (pick or take, check on the device, upload, ask), and reports what
+// reveal of a full number and the request to change an account after a fresh proof, the change requests with the drafts kept on the phone, and the profile photo (pick or take, check on the device, upload, ask), and reports what
 // happened. It decides nothing the server decides: what a person may change, whether it applies at once or waits for HR, and whether a value is acceptable are the server's answers, shown in
 // plain words. Sending needs a connection (R-1114); only the form values of a draft are kept on the phone.
 import {
-  ApiError, ChangeDrafts, OfflineError, changeGaps, fetchBankAccounts, fetchChangeRequests, fetchChangeRules, fetchPhoto, fetchProfile, photoProblems, PHOTO_MAX_BYTES, revealBankAccount, sendChange,
-  uploadPhoto, withdrawChange,
+  ApiError, ChangeDrafts, OfflineError, changeGaps, fetchBanks, fetchChangeRequests, fetchChangeRules, fetchOwnBank, fetchPhoto, fetchProfile, photoProblems, PHOTO_MAX_BYTES, requestBankChange, revealBankAccount, sendChange,
+  uploadPhoto, withdrawBankRequest, withdrawChange,
 } from '@erp/mobile-api-client';
 import type {
-  ApiClient, BankAccount, ChangeDraft, ChangeInput, ChangeRow, ChangeRules, Clock, KeyValueStore, PhotoProblem, ProfileSummary, ProfileView, RevealedAccount, Uploader,
+  ApiClient, BankName, ChangeDraft, ChangeInput, ChangeRow, ChangeRules, Clock, KeyValueStore, OwnBank, PhotoProblem, ProfileSummary, ProfileView, RevealedAccount, Uploader,
 } from '@erp/mobile-api-client';
 import type { FilePort, PickedFile } from '../files/port';
 import { refusalCode } from '../leave/controller';
@@ -40,14 +40,16 @@ export type SendOutcome =
   | { kind: 'kept_on_phone'; draft: ChangeDraft }
   | { kind: 'refused'; code: string; field: string | null };
 
-export type RevealOutcome =
-  | { kind: 'revealed'; value: RevealedAccount }
+/** Why something that wants a fresh proof was not done. */
+export type Unproven =
   /** The server wants a fresh proof (`errors.iam.step_up.required`): the screen asks for the password. */
   | { kind: 'needs_proof' }
   | { kind: 'proof_failed' }
   | { kind: 'offline' }
   | { kind: 'busy' }
   | { kind: 'refused'; code: string };
+
+export type RevealOutcome = { kind: 'revealed'; value: RevealedAccount } | Unproven;
 
 export type PhotoOutcome =
   | { kind: 'ready'; file: PickedFile }
@@ -64,6 +66,13 @@ function refusedField(error: unknown): string | null {
     if (fields && typeof fields === 'object') return Object.keys(fields as Record<string, unknown>)[0] ?? null;
   }
   return null;
+}
+
+/** The server's reason for the first field it did not accept, when it names one. */
+function fieldReason(error: unknown): string | null {
+  const fields = error instanceof ApiError ? error.extensions.errors : null;
+  const first = fields && typeof fields === 'object' ? Object.values(fields as Record<string, unknown>)[0] : null;
+  return Array.isArray(first) && typeof first[0] === 'string' ? first[0] : null;
 }
 
 export class ProfileController {
@@ -107,15 +116,20 @@ export class ProfileController {
   }
 
   // ---------------------------------------------------------------- payment accounts (item 13)
-  bank(): Promise<Loaded<BankAccount[]>> {
-    return this.read((api) => fetchBankAccounts(api));
+  bank(): Promise<Loaded<OwnBank>> {
+    return this.read((api) => fetchOwnBank(api));
+  }
+
+  /** The names of the banks; without them (no right, no connection) the form cannot name one. */
+  banks(): Promise<Loaded<BankName[]>> {
+    return this.read((api) => fetchBanks(api));
   }
 
   /**
-   * The full number of one account, shown for a short time by the screen. The server wants a fresh proof first: the first try answers `needs_proof`, the screen asks for the password
-   * (or a code), and the second try carries it. The proof is sent to the step-up endpoint once and never kept. Every reveal is written to the access log by the server.
+   * Something the server does only after a fresh proof: the first try answers `needs_proof`, the screen asks for the password (or a code), and the second try carries it. The proof is sent
+   * to the step-up endpoint once and never kept.
    */
-  async reveal(accountId: string, proof?: { password?: string; code?: string }): Promise<RevealOutcome> {
+  private async proven<T>(call: (api: ApiClient) => Promise<T>, proof?: { password?: string; code?: string }): Promise<{ kind: 'done'; value: T } | Unproven> {
     if (this.busy) return { kind: 'busy' };
     const api = this.d.api();
     if (!api) return { kind: 'offline' };
@@ -130,15 +144,31 @@ export class ProfileController {
         }
       }
       try {
-        return { kind: 'revealed', value: await revealBankAccount(api, accountId) };
+        return { kind: 'done', value: await call(api) };
       } catch (error) {
         if (error instanceof OfflineError) return { kind: 'offline' };
-        const code = refusalCode(error);
+        const sent = fieldReason(error) ?? refusalCode(error);
+        const code = sent === 'errors.data.concurrency_conflict' ? 'errors.hrm.bank_account.stale' : sent; // somebody else changed the accounts meanwhile (R-3714)
         return code === 'errors.iam.step_up.required' ? { kind: 'needs_proof' } : { kind: 'refused', code };
       }
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The full number of one account, shown for a short time by the screen. Every reveal is written to the access log by the server. */
+  async reveal(accountId: string, proof?: { password?: string; code?: string }): Promise<RevealOutcome> {
+    const out = await this.proven((api) => revealBankAccount(api, accountId), proof);
+    return out.kind === 'done' ? { kind: 'revealed', value: out.value } : out;
+  }
+
+  /** Asks for a change of one's own accounts (G4, FR-HRM-MOB-62). It needs a connection, nothing of it is kept on the phone, and it always waits for a second person. */
+  askBank(changes: Record<string, unknown>[], proof?: { password?: string; code?: string }) {
+    return this.proven((api) => requestBankChange(api, changes), proof);
+  }
+
+  withdrawBank(id: string) {
+    return this.proven((api) => withdrawBankRequest(api, id));
   }
 
   // ---------------------------------------------------------------- change requests (item 14)

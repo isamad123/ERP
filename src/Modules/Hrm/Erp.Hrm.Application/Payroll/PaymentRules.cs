@@ -75,7 +75,7 @@ public static class PaymentSplitRules
 public sealed record PaymentFinding(string Code, int? LineNo, bool Blocking);
 
 /// <summary>What the validation looks at on one line (the bank-file template says which of the account fields it needs).</summary>
-public sealed record PaymentLineFacts(int LineNo, Guid ResultId, decimal Amount, string Mode, Guid? BankId, string? Iban, string? AccountNumber, string? Reference, Guid? AccountId);
+public sealed record PaymentLineFacts(int LineNo, Guid ResultId, decimal Amount, string Mode, Guid? BankId, string? Iban, string? AccountNumber, string? Reference, Guid? AccountId, bool AccountEnded = false);
 
 /// <summary>What the template needs of each line: the fields it uses (from the template's used placeholders).</summary>
 public sealed record PaymentTemplateNeeds(bool Iban, bool AccountNumber, bool Bank)
@@ -99,6 +99,8 @@ public static class PaymentChecks
     public const string DuplicateLine = "duplicate_line";
     public const string DuplicateReference = "duplicate_reference";
     public const string SharedAccount = "shared_account";
+    /// <summary>The account of the line was in force on the payment date and has ended since (R-3717): a warning, the late pay still goes there.</summary>
+    public const string AccountEnded = "account_ended";
     public const string TotalMismatch = "total_mismatch";
     public const string RunTotalMismatch = "run_total_mismatch";
     public const string RunNotFinalized = "run_not_finalized";
@@ -173,6 +175,7 @@ public static class PaymentChecks
             found.AddRange(group.Select(l => new PaymentFinding(SharedAccount, l.LineNo, false)));
         }
 
+        found.AddRange(lines.Where(l => l.AccountEnded).Select(l => new PaymentFinding(AccountEnded, l.LineNo, false)));
         if (lines.Sum(l => l.Amount) != batchTotal)
         {
             found.Add(new PaymentFinding(TotalMismatch, null, true));

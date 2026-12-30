@@ -16,5 +16,7 @@
   "inbox.bulk.none": "None of the selected requests can be approved this way.",
   "inbox.bulk.off": "Bulk approval is switched off for this organisation.",
   "inbox.bulk.each": "Each one is checked on its own.",
-  "inbox.leftOut": "Not shown here: {fields}. It would tell what one person is paid, so it is only on the document’s own page. Open the document before you decide."
+  "inbox.leftOut": "Not shown here: {fields}. It would tell what one person is paid, so it is only on the document’s own page. Open the document before you decide.",
+  "approvals.changes.kind.hrm.employee_bank_accounts.change": "Change the payment accounts of {subject}",
+  "approvals.changes.kind.hrm.employee_bank_accounts.own_request": "{subject} asks to change their own payment account"
 }

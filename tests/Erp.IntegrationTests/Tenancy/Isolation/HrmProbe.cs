@@ -91,6 +91,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     /// <summary>A required-training rule for the people of the probe's own unit only (a customer's cases share one company, so a rule for everyone would make an item per person of every case: millions of rows).</summary>
     private static object UnitRule(Guid unit) => new { conditions = new[] { new { attribute = "unit", @operator = "equals", values = new[] { unit } } } };
 
+    private static string OwnBankRequest { get; } = Json(new { changes = new[] { new { action = "add", paymentMode = "cheque", splitKind = "percent", splitValue = 10m } }, reason = "probe" });
+
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -116,6 +118,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             markers.AddRange(made.Markers);
             path = made.Path;
             body = made.Body;
+        }
+        else if (endpoint.Pattern == "/api/hrm/me/bank-accounts/requests/{id:guid}/withdraw")
+        {
+            // G4: A's token user asks for a change of their own account; the other customer's calls name that request.
+            var asked = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, "/api/hrm/me/bank-accounts/requests", OwnBankRequest, hints: false, ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var request = JsonDocument.Parse(asked.Body).RootElement.GetProperty("requestId").GetGuid();
+            markers.Add(request.ToString());
+            path = $"/api/hrm/me/bank-accounts/requests/{request}/withdraw";
         }
         else if (endpoint.Pattern is "/api/hrm/leave-year-end-runs/preparations/{id:guid}" or "/api/hrm/leave-postings/{id:guid}")
         {
@@ -3510,6 +3521,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/profile/summary" => ("/api/hrm/me/profile/summary", null),
             "GET /api/hrm/me/bank-accounts" => ("/api/hrm/me/bank-accounts", null),
             "GET /api/hrm/me/bank-accounts/{id:guid}/reveal" => ($"/api/hrm/me/bank-accounts/{m.OwnAccount}/reveal", null),
+            // G4: the token user's own request (none of A's ids in it) and the withdrawal of one made just before.
+            "POST /api/hrm/me/bank-accounts/requests" => ("/api/hrm/me/bank-accounts/requests", OwnBankRequest),
+            "POST /api/hrm/me/bank-accounts/requests/{id:guid}/withdraw" => ($"/api/hrm/me/bank-accounts/requests/{Guid.Empty}/withdraw", null),
             // S1.68a: the person's own attendance month and day (the token user's own; none of A's ids in the path).
             // The suite calls the same path as B's own control call, so no id of A is named (review S1.68 L6: naming A's employment would refuse B's own call by design).
             "GET /api/hrm/me/attendance/month" => ("/api/hrm/me/attendance/month", null),

@@ -1,0 +1,83 @@
+{
+  "employmentId": "01a2c0bf-1918-74e1-aba3-0ee27445b774",
+  "revealSeconds": 15,
+  "items": [
+    {
+      "id": "01a2c0bf-1d00-7684-94e1-8940da2fde7d",
+      "paymentMode": "bank_transfer",
+      "bankId": "01a2c0be-c4e8-7373-92fd-266f1ea29bb1",
+      "accountTitle": "Ayesha Khan",
+      "accountNumber": null,
+      "iban": "****0303",
+      "splitKind": "percent",
+      "splitValue": 25.0000,
+      "validFrom": "2026-12-29",
+      "validTo": null,
+      "rowVersion": 1
+    },
+    {
+      "id": "01a2c0bf-1d00-762b-b7b0-141aa5d2e696",
+      "paymentMode": "bank_transfer",
+      "bankId": "01a2c0be-c4e8-7373-92fd-266f1ea29bb1",
+      "accountTitle": "Ayesha Khan",
+      "accountNumber": null,
+      "iban": "****9138",
+      "splitKind": "remainder",
+      "splitValue": null,
+      "validFrom": "2026-12-29",
+      "validTo": "2027-01-08",
+      "rowVersion": 2
+    }
+  ],
+  "upcoming": [
+    {
+      "id": "01a2c0bf-20e8-76ba-a178-b7d5746e10c5",
+      "paymentMode": "bank_transfer",
+      "bankId": "01a2c0be-c4e8-7373-92fd-266f1ea29bb1",
+      "accountTitle": "Ayesha Khan",
+      "accountNumber": null,
+      "iban": "****0891",
+      "splitKind": "remainder",
+      "splitValue": null,
+      "validFrom": "2027-01-08",
+      "validTo": null,
+      "rowVersion": 1
+    }
+  ],
+  "firstDay": "2026-12-29",
+  "mayAsk": true,
+  "request": {
+    "id": "01a2c0bf-20e8-7ee7-b194-a3870d39027e",
+    "status": "approved",
+    "requestedAt": "2026-12-29T07:41:21+00:00",
+    "expiresAt": "2027-01-05T07:41:21+00:00",
+    "decidedAt": "2026-12-29T07:41:21+00:00",
+    "reason": null,
+    "changes": [
+      {
+        "action": "end",
+        "accountId": "01a2c0bf-1d00-762b-b7b0-141aa5d2e696",
+        "paymentMode": null,
+        "bankId": null,
+        "accountTitle": "Ayesha Khan",
+        "last4": "9138",
+        "splitKind": null,
+        "splitValue": null,
+        "from": null,
+        "validTo": "2027-01-08"
+      },
+      {
+        "action": "add",
+        "accountId": null,
+        "paymentMode": "bank_transfer",
+        "bankId": "01a2c0be-c4e8-7373-92fd-266f1ea29bb1",
+        "accountTitle": "Ayesha Khan",
+        "last4": "0891",
+        "splitKind": "remainder",
+        "splitValue": null,
+        "from": "2027-01-08",
+        "validTo": null
+      }
+    ]
+  }
+}

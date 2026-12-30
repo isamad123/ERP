@@ -205,7 +205,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/documents", "POST /api/hrm/documents/{id:guid}/submit", "POST /api/hrm/engagement/my/announcements/{id:guid}/acknowledge",
             "POST /api/hrm/engagement/my/polls/{id:guid}/vote", "POST /api/hrm/engagement/my/surveys/{id:guid}/respond", "POST /api/hrm/helpdesk/kb/by-code/{code}/vote",
             "POST /api/hrm/helpdesk/tickets", "POST /api/hrm/helpdesk/tickets/{id:guid}/messages", "POST /api/hrm/helpdesk/tickets/{id:guid}/rating",
-            "POST /api/hrm/me/change-requests", "POST /api/hrm/me/data-export", "POST /api/hrm/me/internal-applications/{id:guid}/withdraw",
+            "POST /api/hrm/me/bank-accounts/requests/{id:guid}/withdraw", "POST /api/hrm/me/change-requests", "POST /api/hrm/me/data-export", "POST /api/hrm/me/internal-applications/{id:guid}/withdraw",
             "POST /api/hrm/me/internal-jobs/{id:guid}/apply", "POST /api/hrm/me/service-requests", "POST /api/hrm/me/service-requests/{id:guid}/cancel",
             "POST /api/hrm/my/cases", "POST /api/hrm/policy-publications/{id:guid}/acknowledge", "POST /api/hrm/separations",
             "POST /api/hrm/separations/{id:guid}/letters/{letterType}", "POST /api/hrm/tasks/{id:guid}/acknowledge", "POST /api/hrm/tasks/{id:guid}/cannot-perform",

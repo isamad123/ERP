@@ -72,6 +72,19 @@ public sealed class BankAccountsRequest
     public string? Duplicates { get; init; }
 }
 
+/// <summary>A person's request to change their own payment accounts (slice G4, R-3620; FR-HRM-MOB-62): always held for a second person.</summary>
+public sealed class OwnBankAccountsRequest
+{
+    /// <summary>Which of the person's own employments; null: the main one. Never somebody else's (then "not found").</summary>
+    public Guid? EmploymentId { get; init; }
+
+    /// <summary><c>add</c>, <c>change</c> and <c>end</c>, from today on (<see cref="OwnBankChanges"/>).</summary>
+    public IReadOnlyList<BankAccountChangeInput>? Changes { get; init; }
+
+    /// <summary>Why, shown to the approver.</summary>
+    public string? Reason { get; init; }
+}
+
 /// <summary>A new statutory registration of an employment (slice S1.20 Build item 15). Registrations only: no contribution rule.</summary>
 public sealed class StatutoryRegistrationRequest
 {
@@ -120,6 +133,12 @@ public interface IEmployeeBankAccountService
 
     /// <summary>The full number and IBAN of one of the caller's own accounts, access-logged; the phone's device gate asks for a fresh proof first (FR-HRM-MOB-61).</summary>
     Task<PeopleResult> RevealOwnAsync(Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>The caller asks for a change of their own accounts (G4, FR-HRM-MOB-62): checked like HR's change and always held for a second person, never applied at once.</summary>
+    Task<PeopleResult> RequestOwnAsync(OwnBankAccountsRequest request, CancellationToken cancellationToken);
+
+    /// <summary>The caller takes back their own request while it waits (G4).</summary>
+    Task<PeopleResult> WithdrawOwnAsync(Guid requestId, CancellationToken cancellationToken);
 }
 
 /// <summary>The statutory registrations of employments (slice S1.20d Build item 15).</summary>

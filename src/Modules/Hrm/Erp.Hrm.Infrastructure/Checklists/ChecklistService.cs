@@ -12,6 +12,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Contracts.Access;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Checklists;
@@ -31,7 +32,8 @@ internal sealed class ChecklistService(
     IRoleDirectory roles,
     IFieldAccess fields,
     ChecklistLauncher launcher,
-    EmploymentApplier applier) : IChecklistService
+    EmploymentApplier applier,
+    IHeldChanges held) : IChecklistService
 {
     private const int PageLimit = 200;
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
@@ -355,7 +357,7 @@ internal sealed class ChecklistService(
 
         var now = clock.UtcNow;
         if (status == ChecklistStatuses.Done && item.ActionKind is not null
-            && !await ChecklistActions.IsDoneAsync(db, employment.Id, item.Id, item.ActionKind, item.ActionRef, await applier.TodayAsync(checklist.CompanyId, now, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false))
+            && !await ChecklistActions.IsDoneAsync(db, held, employment.Id, item.Id, item.ActionKind, item.ActionRef, await applier.TodayAsync(checklist.CompanyId, now, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
             return PeopleResult.Conflict(ChecklistErrors.ActionNotDone); // S1.73b: what the item asks for is not there yet (HR can waive it with a reason)
