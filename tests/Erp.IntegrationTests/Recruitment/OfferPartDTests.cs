@@ -50,9 +50,68 @@ public sealed partial class OfferTests
         }
 
         var list = await _h.GetAsync(applicant, $"{Staff}/offers?applicationId={c.Application}", Ct);
-        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
-        Assert.DoesNotContain("amount", list.Body, StringComparison.OrdinalIgnoreCase); // the list never holds one
+        Assert.True(list.Status == HttpStatusCode.Forbidden, list.Body);
+        Assert.Contains("errors.hrm.recruitment.own_posting", list.Body, StringComparison.Ordinal);
+        var all = await _h.GetAsync(applicant, $"{Staff}/offers?pageSize=100", Ct);
+        Assert.True(all.Status == HttpStatusCode.OK, all.Body);
+        Assert.DoesNotContain(c.Offer.ToString(), all.Body, StringComparison.Ordinal);
+        Assert.Contains(c.Offer.ToString(), (await _h.GetAsync(c.Rig.Admin, $"{Staff}/offers?pageSize=100", Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}", await ChangeAsync(_h, c.Offer, c.Component, _h.Clock.UtcNow.AddDays(9)), Ct)).Status);
+    }
+
+    /// <summary>Nor does a person who applied decide the approval of an offer for that posting, by themselves or through a delegate; somebody else does (R-3959).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_10_FR_XM_32_X4_R3959_who_applied_for_a_posting_does_not_decide_its_offers()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var applicant = await _h.UserAsync(Ct, null, "hr_admin", "finance_approver");
+        var delegated = await _h.UserAsync(Ct, null, "business_user");
+        var (_, candidate, _) = await c.Rig.ApplyAsync();
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", c.Rig.Company, new Dictionary<string, object?> { ["user_ref"] = applicant, ["status"] = "active" }, Ct))["id"]!;
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, candidate, employment);
+        var today = DateOnly.FromDateTime(_h.Clock.UtcNow.ToOffset(TimeSpan.FromHours(5)).DateTime);
+        var given = await _h.PostAsync(applicant, "/api/iam/me/delegations", new { toUserId = delegated, from = today, to = today.AddDays(5), reason = "leave" }, Ct);
+        Assert.True(given.Status == HttpStatusCode.Created, given.Body);
+
+        var submitted = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}/submit", new { rowVersion = await VersionAsync(_h, c.Offer) }, Ct);
+        Assert.True(submitted.Status == HttpStatusCode.Accepted, submitted.Body);
+        var instance = submitted.Json.GetProperty("workflowInstanceId").GetGuid();
+        var administrator = await _h.UserAsync(Ct, null, "tenant_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(administrator, "/api/cfg/settings/wf.bulk_approval_enabled", new { layer = "tenant", value = true, reason = "test" }, Ct)).Status);
+        var steps = 0;
+        for (; steps < 6 && await _h.ScalarAsync<long>("select count(*) from wf.workflow_tasks where instance_id = $1 and status = 'pending'", Ct, instance) > 0; steps++)
+        {
+            var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, instance);
+            foreach (var who in new[] { applicant, delegated })
+            {
+                if (who == delegated) // a delegate acts on what the person took from the queue
+                {
+                    var claimed = await _h.PostAsync(applicant, $"/api/wf/tasks/{task}/claim", null, Ct);
+                    Assert.True(claimed.Status == HttpStatusCode.OK, claimed.Body);
+                }
+
+                foreach (var decision in new[] { "approve", "reject", "return" })
+                {
+                    var answer = await _h.PostAsync(who, $"/api/wf/tasks/{task}/{decision}", new { comment = "TEST" }, Ct);
+                    Assert.True(answer.Status is HttpStatusCode.Conflict or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest, decision + ": " + answer.Status + " " + answer.Body);
+                    Assert.True(answer.Body.Contains("errors.hrm.recruitment.own_posting", StringComparison.Ordinal), decision + ": " + answer.Body);
+                }
+            }
+
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(applicant, $"/api/wf/tasks/{task}/release", null, Ct)).Status);
+            var bulk = await _h.PostAsync(applicant, "/api/wf/tasks/bulk-check", new { taskIds = new[] { task } }, Ct);
+            Assert.True(bulk.Status == HttpStatusCode.OK, bulk.Body);
+            Assert.Equal((0, 1), (bulk.Json.GetProperty("eligible").GetInt32(), bulk.Json.GetProperty("refused").GetInt32())); // an offer is never approved in bulk, whoever asks
+            Assert.Equal("pending", await _h.ScalarAsync<string>("select status from wf.workflow_tasks where id = $1", Ct, task));
+            Assert.Equal("pending", (await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, c.Offer))[..7]);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(c.Rig.Admin, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(administrator, "/api/cfg/settings/wf.bulk_approval_enabled/reset", new { layer = "tenant", reason = "test" }, Ct)).Status);
+        Assert.Equal((3, "approved"), (steps, await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, c.Offer)));
+        // Nobody who applied beside the candidate is told anything about the request.
+        Assert.False(await _h.ScalarAsync<bool>("select $2 = any(subject_user_ids) from wf.workflow_instances where id = $1", Ct, instance, applicant));
     }
 
     [Fact]

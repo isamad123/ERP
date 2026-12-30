@@ -97,6 +97,43 @@ public sealed class InterviewScorecardTests(TenancyFixture fx) : IAsyncLifetime
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => AccessHarness.ExecAsync(c, "delete from hrm.interviews where id = $1", Ct, interview));
     }
 
+    /// <summary>A member of the panel who applied for the posting themselves reads nothing of the interview and may only say that they do not come (R-3959).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_06_FR_XM_32_X4_R3959_an_interviewer_who_applied_for_the_posting_only_declines()
+    {
+        var rig = await PartBRig.CreateAsync(_h);
+        var (rival, _, _) = await rig.ApplyAsync();
+        var interview = await rig.InterviewAsync(rival);
+        var mine = $"{R}/interviews?mine=true";
+        Assert.Contains(interview.ToString(), (await _h.GetAsync(rig.First.User, mine, Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains(interview.ToString(), (await _h.GetAsync(rig.First.User, $"{R}/my/scorecards", Ct)).Body, StringComparison.Ordinal);
+
+        var (_, own, _) = await rig.ApplyAsync();
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, own, rig.First.Employment);
+        foreach (var path in new[] { mine, $"{R}/my/scorecards" })
+        {
+            var list = await _h.GetAsync(rig.First.User, path, Ct);
+            Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+            Assert.DoesNotContain(interview.ToString(), list.Body, StringComparison.Ordinal);
+            Assert.Contains(interview.ToString(), (await _h.GetAsync(rig.Second.User, path, Ct)).Body, StringComparison.Ordinal);
+        }
+
+        foreach (var answer in new[]
+        {
+            await _h.GetAsync(rig.First.User, $"{R}/interviews/{interview}", Ct),
+            await _h.GetAsync(rig.First.User, $"{R}/interviews/{interview}/calendar", Ct),
+            await _h.PostAsync(rig.First.User, $"{R}/interviews/{interview}/respond", new { response = "accepted" }, Ct),
+        })
+        {
+            Assert.True(answer.Status == HttpStatusCode.Forbidden, answer.Body);
+            Assert.Contains("errors.hrm.recruitment.own_posting", answer.Body, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.First.User, $"{R}/interviews/{interview}/respond", new { response = "declined" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Second.User, $"{R}/interviews/{interview}/respond", new { response = "accepted" }, Ct)).Status);
+    }
+
     [Fact]
     public async Task FR_HRM_REC_06_the_panel_must_be_current_employees_of_the_company_and_an_interviewer_with_leave_gets_a_warning()
     {

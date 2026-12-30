@@ -501,9 +501,10 @@ internal static class MergePlanner
 
 /// <summary>
 /// The approval of a held candidate merge (kind <c>hrm.candidate.merge</c>, slice S1.66b R-936): a second person with the merge approval permission, who must see both
-/// candidates in their own data scope, applies it in the approval's transaction; the person who asked never approves it (the kernel's rule, FR-XM-32).
+/// candidates in their own data scope, applies it in the approval's transaction; the person who asked never approves it (the kernel's rule, FR-XM-32),
+/// and nobody approves or rejects one of a candidate who applied for a posting they applied for themselves (R-3959).
 /// </summary>
-internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock) : IHeldChangeHandler
+internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor) : IHeldChangeHandler
 {
     public string Kind => RecruitmentNames.MergeKind;
 
@@ -549,6 +550,11 @@ internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScop
         }
 
         await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
+        if (await OwnPostingAsync(db, payload, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var (plan, refusal) = await MergePlanner.PreviewAsync(db, scope, payload.SourceId, payload.TargetId, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
@@ -567,6 +573,23 @@ internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScop
 
         return null;
     }
+
+    public async Task<HeldChangeProblem?> CheckRejectAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (Read(change) is not { } payload)
+        {
+            return null; // what cannot be read may always be refused
+        }
+
+        await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
+        return await OwnPostingAsync(db, payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<HeldChangeProblem?> OwnPostingAsync(HrmDbContext db, MergePayload payload, CancellationToken ct) =>
+        await OwnApplications.RefusalForCandidateAsync(db, payload.SourceId, actor.UserId, ct).ConfigureAwait(false) is not null
+        || await OwnApplications.RefusalForCandidateAsync(db, payload.TargetId, actor.UserId, ct).ConfigureAwait(false) is not null
+            ? new HeldChangeProblem(RecruitmentErrors.OwnPosting, Forbidden: true) : null;
 
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
