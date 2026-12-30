@@ -219,7 +219,7 @@ test('G28 FR-ADM-USR-21 FR-KRN-IAM-14 the box "Needs an authenticator app" is ti
       await expect(page.getByRole('checkbox', { name: /^Needs an authenticator app/ })).toBeChecked();
       await shot(page, 'users-create-box-en-light-1280');
     }
-    await page.getByRole('button', { name: /^Role/ }).click();
+    await page.getByRole('button', { name: /No role yet/ }).click();
     await page.getByRole('option', { name: /^Line Manager/ }).click();
     await page.getByRole('button', { name: 'Create and send invitation' }).click();
     await expect(page).toHaveURL(/\/admin\/users\/[0-9a-f-]{36}$/);
@@ -264,10 +264,8 @@ test('G28 FR-ADM-USR-21 FR-KRN-IAM-14 the box "Needs an authenticator app" is ti
 
   // The role came after the request to untick: it is a new reason, so the request no longer fits and the box stays ticked.
   const untick = other.getByRole('listitem', { name: new RegExp(`Stop asking .${names[1]}. for an authenticator app`) });
-  await untick.getByRole('button', { name: 'Approve' }).click();
-  await other.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
-  await expect(other.getByRole('dialog').getByText(/changed after the request was made/)).toBeVisible();
-  await other.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(untick.getByText(/You cannot approve this change: .*changed after the request was made/)).toBeVisible();
+  await expect(untick.getByRole('button', { name: 'Approve' })).toHaveCount(0);
   await untick.getByRole('button', { name: 'Reject' }).click();
   await field(other, 'Reason').fill('New role');
   await other.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();

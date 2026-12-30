@@ -8,11 +8,11 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 484 |
+| Built, and an automated test names it | 489 |
 | Built, and checked by a test that does not name it (looked up by hand) | 83 |
 | Built, but no test checks it | 8 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 237 |
+| Partly built: something it asks for is missing or untested | 232 |
 | The program can do it, but it waits for data or a check from outside | 19 |
 | In an open pull request | 0 |
 | Not built | 2 |
@@ -49,7 +49,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (237)
+## Partly built (232)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -80,17 +80,13 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-ADM-PLT-08 (must) | Only typed commands publish a pack, add a server, take a licence back and record a licence for a customer's own server. | build session | R-3467; line C217 |
 | FR-ADM-PLT-12 (must) | A customer with its own server cannot install an update from a page; its IT does it with the installer. | build session | R-1514; 2026-12-26-S1.74d3.md; read again 2026-12-28 |
 | FR-ADM-ROL-02 (must) | The administrator cannot copy or change a ready-made HR or payroll role, because nobody may put in a right they do not hold. Another person who holds the role and may manage roles is needed, and no ready-made role is made for that. | build session | R-3410; line B113 |
-| FR-ADM-ROL-04 (must) | Giving any ready-made role waits for a second administrator, also the ordinary role Employee, and each one is approved singly: 50 presses for 50 new people. | build session | R-3410; line B111 |
 | FR-ADM-ROL-05 (must) | "Who can do what" gives no answer for one HR record, for example one employee: the administrator may ask but may not read the record, and HR may read it but may not ask. | build session | R-3410; line B117 |
 | FR-ADM-ROL-08 (must) | A rule against a dangerous combination is made from two single rights; it cannot be written as "role A together with role B". | build session | R-847; read again 2026-12-28 |
-| FR-ADM-SEC-01 (must) | The ordinary role Employee counts as a powerful one, because it holds rights over a person's own pay, loans and claims. So the strict rules for administrators hold for everybody: a password of 14 characters and an authenticator app within seven days. | build session | R-3410; line B112 |
 | FR-ADM-SEC-02 (must) | A key for another program can do three things only: send punches, send test results of candidates and fetch print jobs. No other system can read or write anything else with a key. | build session | R-3410; line C183 |
 | FR-ADM-USR-02 (must) | A file of new users with the e-mail address "nomail" or the time zone "Mars/City" passes the check and is saved. The invitation then never arrives. | build session | R-3410; line B114 |
 | FR-ADM-USR-06 (must) | Small faults: the form for a group gives an example with a hyphen and then refuses it; groups and a few lists have no filter, order or saved views; saving a setting with the same value writes a line into its history; the exported list of users leaves the companies empty for people whose role covers all. | build session | R-3410; line C179 |
 | FR-ADM-USR-09 (must) | Small faults: the form for a group gives an example with a hyphen and then refuses it; groups and a few lists have no filter, order or saved views; saving a setting with the same value writes a line into its history; the exported list of users leaves the companies empty for people whose role covers all. | build session | R-3410; line C179 |
 | FR-ADM-USR-10 (must) | People cannot set their own time zone or calendar, and cannot make a personal key for the programming interface. | build session | R-2643; read again 2026-12-28 |
-| FR-ADM-USR-20 (must) | The ordinary role Employee counts as a powerful one, because it holds rights over a person's own pay, loans and claims. So the strict rules for administrators hold for everybody: a password of 14 characters and an authenticator app within seven days. | build session | R-3410; line B112 |
-| FR-ADM-USR-21 (must) | The ordinary role Employee counts as a powerful one, because it holds rights over a person's own pay, loans and claims. So the strict rules for administrators hold for everybody: a password of 14 characters and an authenticator app within seven days. | build session | R-3410; line B112 |
 | FR-ADM-UXA-07 (must) | Help is one page for administrators in English and Urdu with a first tour. A page does not open the help that belongs to it, HR, payroll and managers have no help, and there is no Arabic. | Release 1.3 | R-2503; FR-ADM-NAV-08; CR-084; R-2084; read again 2026-12-28 |
 | FR-HRM-ATT-01 (must) | A list of punches from a file (for example from a clock machine that is not connected) cannot be loaded; there is no page and no import for it. | build session | R-1992; R-873; CR-088; read again 2026-12-28 |
 | FR-HRM-ATT-06 (must) | Small display faults: the exceptions page offers three kinds that never exist; the details of a month show "({cutOffDate})" instead of the date; Accept and Reject are offered on a punch whose review runs elsewhere; a site says "Unit is one of 1" instead of the name; two versions of a shift look the same in the roster window. | build session | read again 2026-12-28; R-3410; line C169 |
@@ -249,7 +245,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-IAM-02 (must) | A hardware security key cannot be used as second sign-in step. The second step can be demanded of everybody or of all powerful roles, but on no page of one chosen role or person. | product owner | CR-009; read again 2026-12-28 |
 | FR-KRN-IAM-11 (must) | The administrator cannot copy or change a ready-made HR or payroll role, because nobody may put in a right they do not hold. Another person who holds the role and may manage roles is needed, and no ready-made role is made for that. | build session | R-3410; line B113 |
 | FR-KRN-IAM-12 (must) | On the page, access can be limited by company, branch, unit, team or own records, but not by a property such as grade or kind of employee; that works only through the programming interface. | build session | read again 2026-12-28 |
-| FR-KRN-IAM-14 (must) | Giving any ready-made role waits for a second administrator, also the ordinary role Employee, and each one is approved singly: 50 presses for 50 new people. | build session | R-3410; line B111 |
 | FR-KRN-IAM-15 (must) | The rule "one person must not do both" is checked when a role is given and when something is approved, not at any other step. A rule always counts for all companies. | build session | R-847; read again 2026-12-28 |
 | FR-KRN-INT-01 (must) | A key for another program can do three things only: send punches, send test results of candidates and fetch print jobs. No other system can read or write anything else with a key. There is no machine-readable description of the interface (OpenAPI). | build session | R-3410; line C183; R-3410; line C148 |
 | FR-KRN-INT-03 (must) | Files in the formats JSON and XML can be neither imported nor chosen for an export; CSV and Excel work. A file of new users with the e-mail address "nomail" or the time zone "Mars/City" passes the check and is saved. The invitation then never arrives. | build session | CR-072; read again 2026-12-28; R-3410; line B114 |

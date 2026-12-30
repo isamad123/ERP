@@ -323,7 +323,11 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         var (userId, username, _) = await h.ActiveUserAsync(A, ct);
-        h.Clock.Advance(TimeSpan.FromDays(30)); // an account of long ago: the days run from the tick, not from the activation
+        await using (var owner = await h.OwnerAsync(A, ct))
+        {
+            await IdentityHarness.ExecAsync(owner, "insert into iam.password_history (id, user_id, password_hash, created_at, created_by) values ($1, $2, 'x', $3, $2)", ct, Guid.CreateVersion7(), userId, h.Clock.UtcNow.AddDays(-30)); // an account of long ago: the days run from the tick, not from the activation
+        }
+
         var session = await h.SignInAsync(A, username, IdentityHarness.Password, ct);
         Assert.Equal("tokens", session.Text("outcome"));
         Assert.False(session.Json.TryGetProperty("mfaEnrolBy", out var none) && none.ValueKind == System.Text.Json.JsonValueKind.String);
@@ -337,8 +341,7 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
         await untick();
         var first = await h.SignInAsync(A, username, IdentityHarness.Password, ct);
         Assert.Equal("mfa_required", first.Text("outcome")); // the box asks nobody any more, the app does
-        h.Clock.Advance(TimeSpan.FromMinutes(1));
-        var signed = await h.PostAsync(A, "/api/iam/auth/mfa", new { challengeToken = first.Text("challengeToken"), code = h.Code(secret) }, ct: ct);
+        var signed = await h.PostAsync(A, "/api/iam/auth/mfa", new { challengeToken = first.Text("challengeToken"), code = h.Code(secret, TimeSpan.FromSeconds(30)) }, ct: ct); // the next code: the one of the set-up is used
         Assert.Equal("tokens", signed.Text("outcome"));
         var device = (await h.GetAsync(A, "/api/iam/me/mfa-devices", signed.Text("accessToken"), ct)).Json.EnumerateArray().Single().GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(A, $"/api/iam/me/mfa-devices/{device}/remove", new { currentPassword = IdentityHarness.Password }, signed.Text("accessToken"), ct)).Status);
