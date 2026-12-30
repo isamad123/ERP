@@ -60,7 +60,7 @@ test('FR-KRN-WFL-08 FR-XM-32 a manager decides requests, a delegate acts for Sar
   await expect(panel.getByRole('heading', { name: 'Expense claim of 1250.5000' })).toBeVisible();
   await expect(panel.getByText('1,250.5000')).toBeVisible(); // the amount as an exact decimal
   await expect(panel.getByText('Amna Requester').first()).toBeVisible();
-  await expect(panel.getByRole('group', { name: 'Your decision' }).getByRole('button')).toHaveText(['Approve', 'Return for changes', 'Ask for information', 'Reject']); // S1.79b (R-1954): reject last, away from approve
+  await expect(panel.getByRole('group', { name: 'Your decision' }).getByRole('button')).toHaveText(['Approve', 'Return for changes', 'Ask for information', 'Pass on', 'Reject']); // S1.79b (R-1954): reject last, away from approve
   await expect(panel.getByText('Submitted', { exact: true }).first()).toBeVisible();
   await accessible(page, 'task detail');
   await panel.getByRole('button', { name: 'Approve' }).click();
@@ -96,7 +96,27 @@ test('FR-KRN-WFL-08 FR-XM-32 a manager decides requests, a delegate acts for Sar
   await expect(requester.page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
   noProblems(requester.page);
 
-  for (const p of [sara, requester]) {
+  // Passing it on (G26, FR-KRN-WFL-07): only people who may decide are offered, never who sent it; it then waits for the person chosen.
+  const hina = await person(browser, { permissions: APPROVER, displayName: 'Hina Approver' });
+  await page.goto(`/approvals/tasks/${own.taskIds[0]}`);
+  await detail(page).getByRole('button', { name: 'Pass on' }).click();
+  const pass = page.getByRole('dialog', { name: /^Pass on/ });
+  const who = pass.getByRole('combobox', { name: 'Who decides instead' });
+  await who.fill('Amna Requester');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('option', { name: /Amna Requester/ })).toHaveCount(0);
+  await who.fill('Hina Approver');
+  await page.getByRole('option', { name: new RegExp(hina.username) }).click();
+  await pass.getByRole('textbox', { name: 'Reason' }).fill('Hina knows this customer');
+  await accessible(page, 'pass on');
+  await shot(page, 'approvals-pass-on-en-light-1280');
+  await pass.getByRole('button', { name: 'Pass on' }).click();
+  await expect(page.getByText(/was passed on to .*Hina Approver/)).toBeVisible();
+  await hina.page.goto('/approvals');
+  await expect(grid(hina.page).getByRole('row')).toHaveCount(1 + 1);
+  noProblems(page);
+
+  for (const p of [sara, requester, hina]) {
     await signOut(p.page);
     await p.context.close();
   }
