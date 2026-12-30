@@ -66,6 +66,47 @@ public sealed class TenantDomainTests(TenancyFixture fx)
     }
 
     [Fact]
+    public async Task FR_KRN_TEN_08_a_served_domain_becomes_the_first_one_for_links_and_the_company_code()
+    {
+        var h = await AccessHarness.ForAsync(fx);
+        var host = "first-" + Guid.NewGuid().ToString("N")[..8] + ".custom.test";
+        string? token = null;
+        var domains = new TenantDomains(fx.Options, fx.Clock, (_, _) => Task.FromResult(token));
+        var lookup = new TenantEndpointLookup(fx.Options);
+        var before = (await domains.ListAsync(h.Code, Ct)).Single(d => d.IsPrimary).Host;
+
+        // Only a domain of this customer that is served.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => domains.MakeFirstAsync(fx.Admin, h.Code, host, Ct));
+        token = (await domains.AddAsync(fx.Admin, h.Code, host, Ct)).Token;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => domains.MakeFirstAsync(fx.Admin, h.Code, host, Ct));
+        Assert.True(await domains.VerifyAsync(fx.Admin, h.Code, host, Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => domains.MakeFirstAsync(fx.Admin, h.Code, before, Ct));
+        Assert.Equal(before, await TenantHosts.PrimaryAsync(fx.Options, h.Code, Ct));
+
+        try
+        {
+            Assert.Equal(before, await domains.MakeFirstAsync(fx.Admin, h.Code, host, Ct));
+            Assert.Equal(host, await TenantHosts.PrimaryAsync(fx.Options, h.Code, Ct));
+            Assert.Equal(host, await lookup.HostOfAsync(h.Code, Ct));
+            Assert.Equal(host, (await domains.ListAsync(h.Code, Ct)).Single(d => d.IsPrimary).Host);
+
+            // Both are served; the first one is protected, whichever it is.
+            TenancyFixture.ForgetCachedHosts(h.App);
+            Assert.Equal(HttpStatusCode.OK, (await GetAsync(h, before, "/api/kernel/branding")).Status);
+            Assert.Equal(HttpStatusCode.OK, (await GetAsync(h, host, "/api/kernel/branding")).Status);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => domains.RemoveAsync(fx.Admin, h.Code, host, Ct));
+        }
+        finally
+        {
+            await domains.MakeFirstAsync(fx.Admin, h.Code, before, Ct); // the customer is shared by other tests
+        }
+
+        await domains.RemoveAsync(fx.Admin, h.Code, host, Ct);
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where action = 'tenant.domain_make_first' and details ->> 'host' = $1 and details ->> 'before' = $2", Ct, host, before));
+    }
+
+    [Fact]
     public async Task FR_KRN_TEN_08_the_operators_sender_name_and_reply_to_reach_the_mail_server_unless_the_customer_set_their_own()
     {
         var h = await AccessHarness.ForAsync(fx);

@@ -42,7 +42,7 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
     private static readonly string[] OwnAndEmpty = ["/api/hrm/cases", "/api/hrm/me/employments", "/api/hrm/my/case-invitations", "/api/hrm/my/tasks", "/api/hrm/my/tax-certificates"];
 
     /// <summary>Names the pages of the portal ask for: which functions a company switched on and the kinds of request there are, nobody's data.</summary>
-    private static readonly string[] WordsOfThePortal = ["/api/hrm/me/functions", "/api/hrm/me/service-kinds"];
+    private static readonly string[] WordsOfThePortal = ["/api/hrm/me/date-display", "/api/hrm/me/functions", "/api/hrm/me/service-kinds"];
 
     [Fact]
     [Trait("Requirement", "FR-HRM-ATT-01")]

@@ -369,7 +369,8 @@ when a customer is blocked; `migrate` refuses the customer again, and provisioni
 
 ### Custom domains, accent colours and sender name (FR-KRN-TEN-08, R-1254)
 `tenant domain add --tenant <code> --host <h> --as <you>` gives a token; the customer points the host at the installation; `tenant domain verify` fetches
-`http://<h>/.well-known/erp-domain/<token>`; only then is the host served. `tenant domain remove` stops it for good; `tenant domain list` shows them. Accent colours are the
+`http://<h>/.well-known/erp-domain/<token>`; only then is the host served. `tenant domain make-first` makes a served one the first: links in
+e-mails and the company code name it from then on, the old one stays served (R-3396). `tenant domain remove` stops it for good; `tenant domain list` shows them. Accent colours are the
 settings `cfg.branding.accent_colour` and `cfg.branding.accent_text_colour` (#rrggbb, WCAG AA contrast refused otherwise). Sender name and reply-to: docs/runbooks/mail-setup.md.
 
 ### Moving a customer to another cluster or region (FR-KRN-TEN-06, R-1252)

@@ -25,6 +25,9 @@ if [ "$WITHOUT" != yes ]; then
 fi
 cd /; quiet() { "$@" > /dev/null 2>&1 || true; }
 echo "== services"
+if grep -qs -- "--mail $I'" "$INSTANCE_UNITS/erp-watch.service"; then quiet systemctl disable --now erp-watch.timer; rm -f "$INSTANCE_UNITS"/erp-watch.*; echo "   the watch over the continuous copies wrote through $I: set it up again, check.sh --watch yes --schedule yes --mail <other>"; fi
+quiet systemctl disable --now "erp-copy-$I.timer" "erp-base-$I.timer"; quiet systemctl stop "erp-copy-$I.service" "erp-base-$I.service"
+rm -f "$INSTANCE_UNITS/erp-copy-$I".* "$INSTANCE_UNITS/erp-base-$I".*
 if grep -qs -- "--mail $I'" "$INSTANCE_UNITS/erp-check.service"; then quiet systemctl disable --now erp-check.timer; rm -f "$INSTANCE_UNITS"/erp-check.*; echo "   the daily check wrote its e-mails through $I: set it up again, check.sh --schedule <time> --mail <other>"; fi
 quiet systemctl disable --now "erp-backup-$I.timer" "erp-api-$I" "erp-worker-$I" "postgresql@16-$I"; quiet systemctl stop "erp-backup-$I.service"
 quiet systemctl stop "erp_$I.slice" # whatever else still runs in it
@@ -39,7 +42,7 @@ rm -rf "$INSTANCE_UNITS/postgresql@16-$I.service.d" "/etc/postgresql/16/$I" "$IN
 if mountpoint -q "/srv/erp-$I"; then umount "/srv/erp-$I" || { echo "stopped: something still uses /srv/erp-$I (fuser -vm /srv/erp-$I); end it and run this again" >&2; exit 3; }; fi
 sed -i "\\| /srv/erp-$I ext4 |d" /etc/fstab
 rm -rf "/srv/erp-$I" "/var/lib/erp-volumes/$I.img" "/opt/erp/$I" "/run/erp-$I-db" "/etc/tmpfiles.d/erp-$I.conf" "/etc/logrotate.d/erp-$I" "/var/cache/erp-backup-$I"
-rm -f "/var/lib/erp-backup/$I.last" "/var/lib/erp-backup/$I.trial" "/var/log/nginx/erp-$I".log* "/var/log/nginx/erp-$I-error".log*
+rm -rf "/var/lib/erp-backup/$I".*; rm -f "/var/log/nginx/erp-$I".log* "/var/log/nginx/erp-$I-error".log*
 systemctl daemon-reload
 for user in "erp-$I" "erp-$I-db"; do quiet userdel "$user"; quiet groupdel "$user"; done
 rm -rf "/etc/erp/$I" # the keys last: until here the command could be run again

@@ -1,0 +1,19 @@
+#!/bin/bash
+# PostgreSQL gives every finished piece of its log to this program (archive_command; CR-240, R-3390, R-3393; docs/runbooks/single-server-ubuntu.md, step 8a).
+#
+#   keep-log <folder> <at most so many MB> <file> <name>
+#
+# Puts the piece, compressed, into the folder; continuous.sh carries it to the other place. It runs as the database server's own user and knows no login and no key.
+# The database must never stop because of its backup: when the folder holds too much already, or the disk has less than a tenth left, the piece is thrown away and the file "gap" says so, and why.
+# The copy then begins again with a new base copy. An exit code other than 0 would keep the piece on the database's own disk, until that is full.
+set -uo pipefail; umask 077
+[ $# = 4 ] && [[ "$4" =~ ^[0-9A-F]{8}([0-9A-F]{16}(\.[0-9A-F]{8}\.backup|\.partial)?|\.history)$ ]] || { echo "keep-log: called wrongly" >&2; exit 1; }
+out="$1" most="$2" from="$3" name="$4"
+gap() { echo "keep-log: $1; $name is not kept, the continuous copy has a gap" >&2; rm -f "$out/.$name.tmp"; echo "$1" 2> /dev/null > "$out/gap" || [ -e "$out/gap" ] || exit 1; exit 0; }
+[ -d "$out" ] || exit 1 # the disk is not there: nothing may be thrown away because of that
+if [ -e "$out/$name.gz" ]; then gzip -dc "$out/$name.gz" 2> /dev/null | cmp -s - "$from" && exit 0; gap "another piece has the same name"; fi
+read -r size free < <(df -B1 --output=size,avail "$out" | tail -1)
+[ $((free * 100)) -ge $((size * 10)) ] || gap "less than a tenth of the disk was free"
+[ "$(du -sm "$out" | cut -f1)" -lt "$most" ] || gap "more than $most MB waited to be copied"
+if gzip -1 -c "$from" > "$out/.$name.tmp" && sync "$out/.$name.tmp" && mv "$out/.$name.tmp" "$out/$name.gz" && sync "$out"; then exit 0; fi
+gap "it could not be written"
