@@ -87,7 +87,8 @@ public static class PayServices
         services.AddScoped<IPaymentBatchService, Payments.PaymentBatchService>();
         services.AddScoped<IPaymentStatusService, Payments.PaymentStatusService>();
         services.AddScoped<Kernel.Contracts.Documents.IAttachmentOwner, Payments.PaymentFileOwner>();
-        services.AddScoped<Kernel.Contracts.Documents.ITemplateDataProvider, Payments.PaymentBatchTemplateData>();
+        services.AddScoped<Payments.PaymentBatchTemplateData>();
+        services.AddScoped<Kernel.Contracts.Documents.ITemplateDataProvider>(s => s.GetRequiredService<Payments.PaymentBatchTemplateData>());
         return services;
     }
 

@@ -357,7 +357,7 @@ internal sealed class FailedPaymentSource(WorkspaceReader r) : IWorkspaceSource
             return WorkspaceEmpty.For(Code);
         }
 
-        var q = (await r.InScopeAsync(PaymentLineAccess.Scope, ct).ConfigureAwait(false)).Where(l => l.Status == "failed");
+        var q = Payroll.Payments.PaymentsOwed.Waiting(r.Db, await r.InScopeAsync(PaymentLineAccess.Scope, ct).ConfigureAwait(false)); // the same lines as the list it opens (G23)
         var total = await q.CountAsync(ct).ConfigureAwait(false);
         var rows = await q.OrderBy(l => l.StatusAt).Take(query.Take).Select(l => new { l.Id, l.BatchId, l.StatusAt }).ToListAsync(ct).ConfigureAwait(false);
         return new WorkspaceSourceResult(Code, total, rows.Select(l => new WorkspaceItem(Code, "failed_payment", l.Id.ToString(), null, null, "role:payroll", null, null, "failed", "/payroll/payments/failed", "open")).ToList());

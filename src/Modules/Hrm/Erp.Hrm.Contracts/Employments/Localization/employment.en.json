@@ -37,6 +37,7 @@
   "errors.hrm.bank_account.repeated": "The same account appears twice in this request.",
   "errors.hrm.bank_account.reveal_masked": "Your field access shows this account only masked.",
   "errors.hrm.bank_account.split_rule": "The split of the pay over the accounts is not valid on every date.",
+  "errors.hrm.bank_account.title_text": "Write the account title as one line of ordinary text.",
   "errors.hrm.bank_account.split_value": "The remainder account has no value; a percent is above 0 and at most 100; an amount is above 0 with at most four decimals.",
   "errors.hrm.bank_account.stale": "An account was changed meanwhile. Open the accounts again and repeat the change.",
   "errors.hrm.bank_account.too_many_changes": "Give at most 10 changes of payment accounts at a time.",

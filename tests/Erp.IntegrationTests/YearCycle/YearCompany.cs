@@ -84,7 +84,7 @@ internal sealed partial class YearCompany : IAsyncDisposable
 
     public Guid SecondFinance { get; private set; }
 
-    /// <summary>Makes, validates and downloads payment batches; <see cref="Marker"/> marks their lines paid.</summary>
+    /// <summary>Makes, validates and downloads payment batches; <see cref="Marker"/> marks their lines paid and loads the bank's reply (whoever made a batch does not).</summary>
     public Guid Officer { get; private set; }
 
     public Guid Marker { get; private set; }

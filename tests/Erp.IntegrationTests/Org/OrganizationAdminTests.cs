@@ -237,6 +237,12 @@ public sealed class OrganizationAdminTests(TenancyFixture fx) : IAsyncLifetime
         Expect(HttpStatusCode.BadRequest, await _h.PostAsync(admin, $"/api/org/companies/{company}/bank-accounts", new { bankCode = bank, accountTitle = "T", accountNumber = "1", currencyCode = "ZZZ" }, Ct, code));
         Expect(HttpStatusCode.BadRequest, await _h.PostAsync(admin, $"/api/org/companies/{company}/bank-accounts", new { bankCode = bank, accountTitle = "T", accountNumber = "1", iban = "PK00 1234", currencyCode = "PKR" }, Ct, code));
         Expect(HttpStatusCode.BadRequest, await _h.PostAsync(admin, $"/api/org/companies/{company}/bank-accounts", new { bankCode = bank, accountTitle = " ", accountNumber = "1", currencyCode = "PKR" }, Ct, code));
+        foreach (var (title, number) in new[] { ("Salary\nX", "1"), ("Salary\u2028X", "1"), ("Salary", "1\t2") }) // review point R-3795
+        {
+            var refused = await _h.PostAsync(admin, $"/api/org/companies/{company}/bank-accounts", new { bankCode = bank, accountTitle = title, accountNumber = number, currencyCode = "PKR" }, Ct, code);
+            Expect(HttpStatusCode.BadRequest, refused);
+            Assert.Contains("errors.org.account_text", refused.Body, StringComparison.Ordinal);
+        }
 
         var created = await _h.PostAsync(admin, $"/api/org/companies/{company}/bank-accounts", new { bankCode = bank, accountTitle = "Direct", accountNumber = "5566778899", currencyCode = "PKR" }, Ct, code);
         Expect(HttpStatusCode.Created, created);

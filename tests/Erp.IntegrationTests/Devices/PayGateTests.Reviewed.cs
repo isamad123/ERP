@@ -51,7 +51,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/pay-runs/{id:guid}/flags/resolve", "POST /api/hrm/pay-runs/{id:guid}/holds", "POST /api/hrm/pay-runs/{id:guid}/lock", "POST /api/hrm/pay-runs/{id:guid}/payslips",
             "POST /api/hrm/pay-runs/{id:guid}/recalculate", "POST /api/hrm/pay-runs/{id:guid}/reopen", "POST /api/hrm/pay-runs/{id:guid}/review", "POST /api/hrm/pay-runs/{id:guid}/validate",
             "GET /api/hrm/pay/contributions/missing", "POST /api/hrm/pay/tax/classes/evaluate", "POST /api/hrm/payment-batches/{id:guid}/download",
-            "POST /api/hrm/payment-batches/{id:guid}/status-import", "POST /api/hrm/payment-batches/{id:guid}/validate", "POST /api/hrm/payment-lines/{id:guid}/mark",
+            "POST /api/hrm/payment-batches/{id:guid}/confirm", "POST /api/hrm/payment-batches/{id:guid}/status-import", "POST /api/hrm/payment-batches/{id:guid}/validate", "POST /api/hrm/payment-lines/{id:guid}/mark",
             "GET /api/hrm/payroll-reports", "POST /api/hrm/payslips/{id:guid}/resend", "POST /api/hrm/pf/accounts", "POST /api/hrm/pf/accounts/{id:guid}/close",
             "POST /api/hrm/pf/accounts/{id:guid}/entries", "POST /api/hrm/retro-adjustments/{id:guid}/cancel", "POST /api/hrm/retro-adjustments/{id:guid}/defer",
             "POST /api/hrm/salary-holds/{id:guid}/release", "POST /api/hrm/settlements", "POST /api/hrm/settlements/{id:guid}/assets", "POST /api/hrm/settlements/{id:guid}/cancel",

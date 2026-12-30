@@ -1256,6 +1256,9 @@
     },
     "hrm.payment_batches": {
       "columns": {
+        "confirmations": {
+          "strategy": "json_text"
+        },
         "cancel_reason": {
           "strategy": "text"
         }

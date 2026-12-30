@@ -84,6 +84,50 @@ public sealed class PaymentRulesUnitTests
     }
 
     [Fact]
+    public void G23_B91_FR_HRM_PAY_23_a_layout_that_prints_whichever_account_there_is_is_content_with_either_never_with_neither()
+    {
+        var either = new PaymentTemplateNeeds(false, false, false, true, true);
+        string[] Codes(string? iban, string? number, PaymentTemplateNeeds needs) => [.. PaymentChecks.Lines([Line(1, iban: iban, number: number)], needs, 100m).Select(f => f.Code)];
+        Assert.Empty(Codes(GoodIban, null, either));
+        Assert.Empty(Codes(null, "123456", either));
+        Assert.Empty(Codes(GoodIban, "123456", either));
+        Assert.Equal([PaymentChecks.AccountMissing], Codes(null, " ", either));
+        Assert.Equal([PaymentChecks.IbanInvalid], Codes("PK00SCBL0000001123456702", "123456", either)); // what is printed is checked
+
+        // A layout that prints only the IBAN if there is one says nothing of somebody who has a number only: the file would not say where the money goes.
+        Assert.Equal([PaymentChecks.AccountMissing], Codes(null, "123456", new PaymentTemplateNeeds(false, false, false, true)));
+        Assert.Equal([PaymentChecks.AccountMissing], Codes(GoodIban, null, new PaymentTemplateNeeds(false, false, false, false, true)));
+
+        // A bank that wants both still gets both; one finding each, never two for the same thing.
+        Assert.Equal([PaymentChecks.AccountMissing], Codes(GoodIban, null, new PaymentTemplateNeeds(true, true, false)));
+        Assert.Equal([PaymentChecks.AccountMissing, PaymentChecks.IbanMissing], Codes(null, null, new PaymentTemplateNeeds(true, true, false)).Order(StringComparer.Ordinal));
+        Assert.Equal([PaymentChecks.IbanMissing], Codes(null, "1", new PaymentTemplateNeeds(true, false, false, false, true)));
+    }
+
+    [Fact]
+    public void G23_B93_FR_HRM_PAY_25_the_same_account_is_the_same_however_it_is_written_and_any_correction_makes_it_another()
+    {
+        var was = new PaymentTarget("bank_transfer", A, GoodIban, null, "Asma Khan");
+        Assert.True(PaymentTargets.Same(was, was with { Iban = "pk36 SCBL 0000 0011 2345 6702", Title = " asma  khan " }));
+        Assert.False(PaymentTargets.Same(was, was with { Title = "Asma Bibi" })); // banks refuse a wrong name too
+        Assert.False(PaymentTargets.Same(was, was with { BankId = B }));
+        Assert.False(PaymentTargets.Same(was, was with { Iban = IbanOf("PK", "SCBL0000001123456703") }));
+        Assert.False(PaymentTargets.Same(was, was with { AccountNumber = "0001" }));
+        Assert.False(PaymentTargets.Same(was, new PaymentTarget("cash", null, null, null, null)));
+    }
+
+    [Fact]
+    public void G23_B94_FR_XM_32_the_maker_of_a_batch_confirms_its_payments_only_when_nobody_else_can_and_the_date_lies_between_the_download_and_today()
+    {
+        Assert.Equal(PaymentConfirmations.Yes, PaymentConfirmations.Decide(A, B, false));
+        Assert.Equal(PaymentConfirmations.SomebodyElse, PaymentConfirmations.Decide(A, A, true));
+        Assert.Equal(PaymentConfirmations.Alone, PaymentConfirmations.Decide(A, A, false));
+        var sent = new DateOnly(2026, 12, 28);
+        var today = new DateOnly(2026, 12, 30);
+        Assert.Equal([false, true, true, true, false], Enumerable.Range(27, 4).Select(d => new DateOnly(2026, 12, d)).Append(new DateOnly(2026, 12, 31)).Select(d => PaymentConfirmations.DateFits(d, sent, today)));
+    }
+
+    [Fact]
     public void FR_HRM_PAY_25_the_reply_reader_maps_columns_by_data_and_returns_rows_it_cannot_read_instead_of_guessing()
     {
         var (rows, error) = PaymentReplyReader.Read("reference,status,bank_reference,reason,date\nB/1,paid,K1,,2026-01-05\nB/2,FAILED,,Closed account,\n,paid,,,\nB/4,maybe,,,\nB/5,paid,,,05-01-2026\n", ReplyMapping.Example);

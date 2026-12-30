@@ -3860,6 +3860,7 @@ export interface PaymentBatch
     downloadedBy: string | null;
     cancelledAt: string | null;
     cancelReason: string | null;
+    confirmations: unknown | null;
     status: 'generated' | 'validated' | 'downloaded' | 'partially_paid' | 'paid' | 'cancelled';
     createdAt: string;
     createdBy: string;

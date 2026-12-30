@@ -494,6 +494,7 @@
         {"name": "period_end", "type": "date", "label": {"en": "Period to", "ur": "مدت تا"}},
         {"name": "employees", "type": "number", "label": {"en": "Employees compared", "ur": "موازنہ کیے گئے ملازمین"}},
         {"name": "matching_percent", "type": "number", "label": {"en": "Employees matching (percent)", "ur": "مطابقت والے ملازمین (فیصد)"}},
+        {"name": "accepted", "type": "number", "label": {"en": "Employees with accepted differences", "ur": "قبول شدہ فرق والے ملازمین"}},
         {"name": "unexplained", "type": "number", "label": {"en": "Differences not explained", "ur": "غیر واضح فرق"}},
         {"name": "compare_no", "type": "number", "label": {"en": "Comparison number", "ur": "موازنے کا نمبر"}}
       ],

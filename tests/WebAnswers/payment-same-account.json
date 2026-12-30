@@ -1,0 +1,13 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+  "title": "errors.hrm.payment.same_account",
+  "status": 409,
+  "count": 1,
+  "others": 1,
+  "lines": [
+    {
+      "lineNo": 2,
+      "employeeNo": "EMP-00002"
+    }
+  ]
+}

@@ -133,17 +133,17 @@ public sealed partial class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True((await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/download", null, Ct)).Status);
         var reference = await _h.ScalarAsync<string>("select payment_reference from hrm.payment_lines where batch_id = $1", Ct, bankBatch);
-        var failed = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/status-import", new { content = $"reference,status,bank_reference,reason,date\n{reference},failed,,Account closed,\n", fileName = "reply.csv" }, Ct);
+        var failed = await _h.PostAsync(p.Colleague, $"/api/hrm/payment-batches/{bankBatch}/status-import", new { content = $"reference,status,bank_reference,reason,date\n{reference},failed,,Account closed,\n", fileName = "reply.csv" }, Ct);
         Assert.True(failed.Status == HttpStatusCode.OK, failed.Body);
         Assert.Equal("approved|failed", await _h.ScalarAsync<string>("select status || '|' || payment_status from hrm.expense_claims where id = $1", Ct, a1));
         Assert.Equal("approved|failed", await _h.ScalarAsync<string>("select status || '|' || payment_status from hrm.expense_claims where id = $1", Ct, a2));
-        var reissued = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/reissue", new { }, Ct);
+        var reissued = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/reissue", new { sameAccountReason = "The account was opened again" }, Ct); // the same account needs a reason (G23)
         Assert.True(reissued.Status == HttpStatusCode.OK, reissued.Body);
         var repayment = reissued.Json.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid();
         Assert.True((await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{repayment}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{repayment}/download", null, Ct)).Status);
         var again = await _h.ScalarAsync<string>("select payment_reference from hrm.payment_lines where batch_id = $1", Ct, repayment);
-        var paid = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{repayment}/status-import", new { content = $"reference,status,bank_reference,reason,date\n{again},paid,BK-7,,{PayRunRig.Iso(p.Rig.Today)}\n", fileName = "reply.csv" }, Ct);
+        var paid = await _h.PostAsync(p.Colleague, $"/api/hrm/payment-batches/{repayment}/status-import", new { content = $"reference,status,bank_reference,reason,date\n{again},paid,BK-7,,{PayRunRig.Iso(p.Rig.Today)}\n", fileName = "reply.csv" }, Ct);
         Assert.True(paid.Status == HttpStatusCode.OK, paid.Body);
 
         // Every line is paid: the claims are reimbursed with the bank's reference and the run is paid.
@@ -151,6 +151,41 @@ public sealed partial class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("reimbursed|paid|BK-7", await _h.ScalarAsync<string>("select status || '|' || payment_status || '|' || payment_reference from hrm.expense_claims where id = $1", Ct, a1));
         Assert.Equal("reimbursed|paid|BK-7", await _h.ScalarAsync<string>("select status || '|' || payment_status || '|' || payment_reference from hrm.expense_claims where id = $1", Ct, a2));
         Assert.Equal("paid", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));
+    }
+
+    [Fact]
+    public async Task G23_R_3802_FR_HRM_EXP_06_a_claim_is_not_called_paid_while_part_of_its_payment_waits_in_a_cancelled_repayment()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        var person = await p.EmployeeAsync(50_000m, p.Bank_(1, "amount", 100m), new { action = "add", paymentMode = "cash", splitKind = "remainder", priority = 2, validFrom = PayRunRig.Iso(p.Rig.Period.Start.AddDays(-400)) });
+        var claim = await ApprovedClaimAsync(p, person, await CategoryAsync(p, await ReimbursementComponentAsync(p)), 300m);
+        var created = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = PayRunKinds.ExpensePayment, claimIds = new[] { claim } }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var run = created.Json.GetProperty("id").GetGuid();
+        await p.Rig.AskAsync(run);
+        await p.Rig.RunJobsAsync();
+        await LockAsync(p, run);
+        var made = await p.BatchesAsync(run);
+        var (bank, cash) = (PaymentRig.Item(made, "bank_transfer").GetProperty("id").GetGuid(), PaymentRig.Item(made, "cash").GetProperty("id").GetGuid());
+        async Task<string> StateAsync() => await _h.ScalarAsync<string>("select status || '|' || payment_status from hrm.expense_claims where id = $1", Ct, claim);
+
+        // The bank refuses its part; the repayment is made and cancelled; then the cash part is handed over.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bank}/download", null, Ct)).Status);
+        var reference = await _h.ScalarAsync<string>("select payment_reference from hrm.payment_lines where batch_id = $1", Ct, bank);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Colleague, $"/api/hrm/payment-batches/{bank}/status-import", new { content = $"reference,status,reason\n{reference},failed,Account closed\n" }, Ct)).Status);
+        async Task<Guid> AgainAsync(Guid from) => (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{from}/reissue", new { sameAccountReason = "x" }, Ct)).Json.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid();
+        var mistaken = await AgainAsync(bank);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{mistaken}/cancel", new { reason = "x" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{cash}/validate", null, Ct)).Status);
+        var line = await _h.ScalarAsync<Guid>("select id from hrm.payment_lines where batch_id = $1", Ct, cash);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-lines/{line}/mark", new { status = "paid" }, Ct)).Status);
+        Assert.Equal("approved|failed", await StateAsync()); // 100 are still owed
+
+        var last = await AgainAsync(mistaken);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{last}/download", null, Ct)).Status);
+        reference = await _h.ScalarAsync<string>("select payment_reference from hrm.payment_lines where batch_id = $1", Ct, last);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Colleague, $"/api/hrm/payment-batches/{last}/status-import", new { content = $"reference,status\n{reference},paid\n" }, Ct)).Status);
+        Assert.Equal("reimbursed|paid", await StateAsync());
     }
 
     [Fact]

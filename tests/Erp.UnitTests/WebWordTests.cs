@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.Recruitment;
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Application.Tasks;
@@ -53,6 +54,9 @@ public sealed class WebWordTests
         ("Probation reviews", "separations", "sep.prob.outcome.", () => SeparationStatuses.Outcomes),
         ("My checklist tasks", "checklists", "ck.action.", () => ChecklistActionKinds.All),
         ("HR dashboard, leave", "hrReports", "hrDash.leave.unit.", () => Column("hrm-time.yaml", "hrm.leave_types", "unit")),
+        ("Failed payments", "payments", "payx.failed.account.", () => PaymentTargets.States),
+        ("Comparison with the old system", "parallel", "par.class.", () => ParallelClasses.All),
+        ("Comparison with the old system", "parallel", "par.status.", () => Column("hrm-pay.yaml", "hrm.parallel_runs", "status")),
         ("Packs", "packs", "packs.type.", PackObjectTypes),
         ("Reviews", "reviews", "rev.type.", () => Column("hrm-talent.yaml", "hrm.review_assignments", "review_type")),
         ("Reviews", "reviews", "rev.status.", () => Column("hrm-talent.yaml", "hrm.review_assignments", "status")),
