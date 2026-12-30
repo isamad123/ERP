@@ -46,9 +46,11 @@ public sealed partial class HrmProbe
                 const string startCode = "50317264";
                 var key = await CareersSupport.KeyedHashAsync(fx.Tenancy, fx.CodeA, $"{a.Employment:D}|{startCode}", "hrm.kiosk_pins.start_code_hash", ct);
                 await CareersSupport.ExecAsync(c, """
+                    with given as (insert into iam.users (id, username, email, display_name, language, time_zone, is_system, status, created_at, created_by, updated_at, updated_by)
+                        select x.id, 'giver' || x.id, x.id || '@probe.test', 'Giver', 'en', 'Asia/Karachi', false, 'active', now(), $3, now(), $3 from (select gen_random_uuid() as id) x returning id)
                     insert into hrm.kiosk_pins (id, employment_id, start_code_hash, start_code_until, start_code_by, created_at, created_by, updated_at, updated_by)
-                    values (gen_random_uuid(), $1, $2, now() + interval '1 day', $3, now(), $3, now(), $3)
-                    on conflict (employment_id) do update set pin_hash = null, hash_algorithm = null, set_at = null, set_via = null, start_code_hash = excluded.start_code_hash, start_code_until = excluded.start_code_until
+                    values (gen_random_uuid(), $1, $2, now() + interval '1 day', (select id from given), now(), $3, now(), $3) -- given by somebody else: no screen signed in as the giver takes it (R-3827)
+                    on conflict (employment_id) do update set pin_hash = null, hash_algorithm = null, set_at = null, set_via = null, start_code_hash = excluded.start_code_hash, start_code_until = excluded.start_code_until, start_code_by = excluded.start_code_by
                     """, ct, a.Employment, key, by);
                 return (KioskBase + "kiosk/pin", Json(new { companyId = company, badgeNo = number, startCode, pin = "739154" }), markers);
             case "GET " + KioskBase + "my-kiosk-pin":
