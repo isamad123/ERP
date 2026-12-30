@@ -309,7 +309,7 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         {
             foreach (var (name, value) in new (string, string?)[]
             {
-                ("ERP_CONTROL_PLANE", controlPlane), ("ERP_SECRETS_FILE", fx.SecretsFile), ("ERP_SECRETS_KEY", fx.SecretsKeyBase64), ("ERP_OPERATOR_SECRETS_FILE", null), ("ERP_OPERATOR_SECRETS_KEY", null), ("ERP_MIGRATIONS_ROOT", Infrastructure.MigratedDatabases.Root),
+                ("ERP_CONTROL_PLANE", controlPlane), ("ERP_SECRETS_FILE", fx.SecretsFile), ("ERP_SECRETS_KEY", fx.SecretsKeyBase64), ("ERP_OPERATOR_SECRETS_FILE", fx.SecretsFile), ("ERP_OPERATOR_SECRETS_KEY", fx.SecretsKeyBase64), ("ERP_MIGRATIONS_ROOT", Infrastructure.MigratedDatabases.Root),
                 ("ERP_PLATFORM_ADMIN_EMAIL", first), ("ERP_PLATFORM_ADMIN_NAME", "First Admin"), ("ERP_PLATFORM_ADMIN2_EMAIL", second), ("ERP_PLATFORM_ADMIN2_NAME", second is null ? null : "Second Admin"),
                 ("ERP_PLATFORM_ACTOR", null),
             })
