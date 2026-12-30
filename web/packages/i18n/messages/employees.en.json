@@ -254,7 +254,6 @@
   "emp.payGroup.warning": "No pay group: payroll will not pay this employee until one is chosen.",
   "emp.payGroup.noGroups": "This company has no pay group yet. Payroll makes one first; until then payroll will not pay this employee.",
   "emp.payGroup.denied": "You may not see the pay groups. Payroll will not pay this employee until somebody chooses one.",
-  "emp.act.payGroup": "Pay group for many",
   "emp.tab.buddy": "Buddy",
   "emp.tab.leaveMove": "Leave at transfer",
   "emp.tab.assets": "Assets",
@@ -353,5 +352,6 @@
   "emp.photo.saved": "Photo saved",
   "emp.photo.removed": "Photo removed",
   "emp.photo.new": "New photo",
-  "emp.photo.hidden": "The new photo cannot be shown to you."
+  "emp.photo.hidden": "The new photo cannot be shown to you.",
+  "emp.act.bulk": "Change many"
 }

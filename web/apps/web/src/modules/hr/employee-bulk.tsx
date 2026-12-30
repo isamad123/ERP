@@ -1,16 +1,17 @@
-// Many employees into one pay group (slice S1.87b; FR-HRM-EMP-12, FR-HRM-PAY-01, R-2590 to R-2595): who, which pay group and from when; then who would change, the approval of a second person, and the change itself.
+// Many employees at once (slice S1.87b, gap part G3 line B2; FR-HRM-EMP-12, FR-HRM-PAY-01, R-2590 to R-2595): what changes (pay group, unit, manager, grade, place of work or position), who, and from when; then who would change, the approval of a second person, and the change itself.
 // It is the bulk update of S1.73a (its preview, approval, apply and rollback); this page only chooses its values by name. The server decides every step again. `BulkSummary` is also what the approver sees.
 import { useState } from 'react';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { bulkUpdateItems, bulkUpdates, type BulkUpdate } from '@erp/generated/api/hrm';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Status } from '@erp/ui';
+import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Option, type Status } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, viaGenerated } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
-import { IsoDateField, personName, useCompanyOptions, usePayGroups } from './employee-pickers';
+import { BulkValue, BulkValuePicker, useBulkFields, type BulkFieldCode } from './employee-bulk-value';
+import { EmployeePicker, IsoDateField, personName, useCompanyOptions } from './employee-pickers';
 import { BULK_PATH, EMPLOYEES_PATH, useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
 import '../kernel/approvals.css';
@@ -42,10 +43,10 @@ export default function EmployeeBulkScreen() {
   return <Routes><Route index element={<BulkStart />} /><Route path=":id" element={<BulkPage />} /></Routes>;
 }
 
-/** Every bulk update of a pay group, newest first (the generated list is oldest first). */
-async function payGroupBatches(signal?: AbortSignal): Promise<BulkUpdate[]> {
+/** Every bulk update, newest first (the generated list is oldest first). */
+async function allBatches(signal?: AbortSignal): Promise<BulkUpdate[]> {
   const all = await everyPage<BulkUpdate>((page) => { signal?.throwIfAborted(); return viaGenerated(bulkUpdates.list(page)); });
-  return all.filter((b) => b.fieldCode === 'pay_group_id').reverse();
+  return all.reverse();
 }
 
 function BulkStart() {
@@ -59,28 +60,34 @@ function BulkStart() {
   useDocumentTitle(t('blk.title'));
   const companies = me.companies.filter((c) => can('hrm.bulk_updates.create', c.id));
   const [companyId, setCompanyId] = useState((companies.find((c) => c.id === activeCompany?.id) ?? companies[0])?.id ?? '');
-  const groups = usePayGroups(companyId);
+  const offered = useBulkFields(companyId);
+  const [chosen, setChosen] = useState<BulkFieldCode>('pay_group_id');
+  const field = offered.find((f) => f.code === chosen) ?? offered[0];
+  const isGroup = field?.code === 'pay_group_id';
   const units = useCompanyOptions('units', companyId);
-  const [group, setGroup] = useState('');
+  const [value, setValue] = useState('');
   const [unit, setUnit] = useState(ALL);
+  const [theirManager, setTheirManager] = useState<Option | null>(null);
   const [without, setWithout] = useState(true);
   const [from, setFrom] = useState('');
   const [reason, setReason] = useState('');
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const batches = useQuery({ queryKey: [...KEY, 'pay-group'], enabled: can('hrm.bulk_updates.read'), queryFn: ({ signal }) => payGroupBatches(signal) });
+  const batches = useQuery({ queryKey: [...KEY, 'all'], enabled: can('hrm.bulk_updates.read'), queryFn: ({ signal }) => allBatches(signal) });
   if (!can('hrm.bulk_updates.read')) return <div className="erp-page"><PageHeader title={t('blk.title')} /><EmptyState title={t('blk.denied')} /></div>;
-  const nobody = unit === ALL && !without; // everybody at once is never asked by accident (R-955)
+  // Everybody at once is never asked by accident (R-955): a unit, the people of one manager, or (for a pay group) those without one.
+  const onlyWithout = isGroup && without;
+  const nobody = unit === ALL && !theirManager && !onlyWithout;
   const preview = async () => {
     setMissing(true);
-    if (!group || !from || nobody) return;
+    if (!field || !value || !from || nobody) return;
     setBusy(true);
     setProblem(null);
     try {
       const made = await employeesApi.bulkCreate({
-        companyId, field: 'payGroupId', value: group, kind: 'transfer', reasonCode: 'business_need', effectiveDate: from, ...(reason.trim() ? { reason: reason.trim() } : {}),
-        selection: { mode: 'filter', filter: { ...(unit === ALL ? {} : { orgUnitId: unit }), ...(without ? { withoutPayGroup: true } : {}) } },
+        companyId, field: field.name, value, kind: field.kind, reasonCode: field.reason, effectiveDate: from, ...(reason.trim() ? { reason: reason.trim() } : {}),
+        selection: { mode: 'filter', filter: { ...(unit === ALL ? {} : { orgUnitId: unit }), ...(theirManager ? { managerEmploymentId: theirManager.id } : {}), ...(onlyWithout ? { withoutPayGroup: true } : {}) } },
       });
       void navigate(`${BULK_PATH}/${made.id}`);
     } catch (e) { setProblem(refusal(e)); setBusy(false); }
@@ -89,18 +96,20 @@ function BulkStart() {
   return (
     <div className="erp-page">
       <PageHeader title={t('blk.title')} description={t('blk.description')} />
-      {companies.length > 0 && writable && (!groups.may ? <Banner tone="info">{t('blk.noGroups')}</Banner> : (
+      {companies.length > 0 && writable && (!field ? <Banner tone="info">{t('blk.noGroups')}</Banner> : (
         <section className="erp-card erp-emp-filter-card erp-stack" aria-label={t('blk.new')}>
           {problem && <Banner tone="danger">{problem}</Banner>}
           <div className="erp-emp-grid">
-            {companies.length > 1 && <SelectField label={t('emp.field.company')} options={companies.map((c) => ({ id: c.id, label: companyName(c, lang), detail: c.code }))} value={companyId} onChange={(v) => { setCompanyId(v); setGroup(''); setUnit(ALL); }} />}
-            <SelectField label={t('emp.field.payGroup')} isRequired isDisabled={groups.isPending} options={groups.options} value={group || null} onChange={setGroup} error={need(!group)} {...(!groups.isPending && groups.options.length === 0 ? { help: t('emp.payGroup.noGroups') } : {})} />
-            <RecordPicker emptyId={ALL} label={t('emp.col.unit')} isDisabled={units.isPending} options={[{ id: ALL, label: t('blk.unit.all') }, ...units.options]} value={unit} onChange={setUnit} help={t('blk.unit.help')} error={missing && nobody ? t('blk.nobody') : null} />
+            {companies.length > 1 && <SelectField label={t('emp.field.company')} options={companies.map((c) => ({ id: c.id, label: companyName(c, lang), detail: c.code }))} value={companyId} onChange={(v) => { setCompanyId(v); setValue(''); setUnit(ALL); setTheirManager(null); }} />}
+            <SelectField label={t('blk.what')} options={offered.map((f) => ({ id: f.code, label: t(`chg.field.${f.code}` as MessageKey) }))} value={field.code} onChange={(v) => { setChosen(v as BulkFieldCode); setValue(''); }} />
+            <BulkValuePicker key={`${companyId} ${field.code}`} field={field.code} companyId={companyId} value={value} onChange={setValue} asOf={from} error={need(!value)} />
+            <RecordPicker emptyId={ALL} label={t('emp.col.unit')} isDisabled={units.isPending} options={[{ id: ALL, label: t('blk.unit.all') }, ...units.options]} value={unit} onChange={setUnit} help={t('blk.unit.help')} error={missing && nobody ? t(isGroup ? 'blk.nobody' : 'blk.nobody.other') : null} />
+            <EmployeePicker label={t('blk.theirManager')} mode="employment" companyId={companyId} value={theirManager} onChange={setTheirManager} />
             <IsoDateField label={t('blk.from')} isRequired value={from} onChange={setFrom} error={need(!from)} />
             <TextField label={t('blk.reason')} value={reason} onChange={setReason} maxLength={500} />
           </div>
-          <CheckboxField label={t('blk.without')} isSelected={without} onChange={setWithout} />
-          <p className="erp-muted">{t('blk.from.help')}</p>
+          {isGroup && <CheckboxField label={t('blk.without')} isSelected={without} onChange={setWithout} />}
+          {isGroup && <p className="erp-muted">{t('blk.from.help')}</p>}
           <div><Button variant="primary" isPending={busy} onPress={() => { void preview(); }}>{t('blk.preview')}</Button></div>
         </section>
       ))}
@@ -110,11 +119,11 @@ function BulkStart() {
       {batches.data && (batches.data.length === 0 ? <EmptyState title={t('blk.list.empty')} /> : (
         <ScrollRegion label={t('blk.list')}>
           <table className="erp-table erp-table-stack" aria-label={t('blk.list')}>
-            <thead><tr><th scope="col">{t('blk.col.made')}</th><th scope="col">{t('emp.field.payGroup')}</th><th scope="col">{t('blk.from')}</th><th scope="col">{t('blk.col.people')}</th><th scope="col">{t('emp.col.status')}</th></tr></thead>
+            <thead><tr><th scope="col">{t('blk.col.made')}</th><th scope="col">{t('blk.what')}</th><th scope="col">{t('blk.col.value')}</th><th scope="col">{t('blk.from')}</th><th scope="col">{t('blk.col.people')}</th><th scope="col">{t('emp.col.status')}</th></tr></thead>
             <tbody>{batches.data.map((b) => (
               <tr key={b.id}>
                 <th scope="row"><Link href={`${BULK_PATH}/${b.id}`} aria-label={t('blk.open', { day: shown.day(b.createdAt.slice(0, 10)) })}>{shown.day(b.createdAt.slice(0, 10))}</Link></th>
-                <td><GroupName id={b.newValue} companyId={b.companyId} /></td><td>{shown.day(b.effectiveDate)}</td><td>{shown.count(b.plannedCount + changed(b) + b.failedCount)}</td><td>{shown.status(b.status)}</td>
+                <td>{t(`chg.field.${b.fieldCode}` as MessageKey)}</td><td><BulkValue field={b.fieldCode} value={b.newValue} companyId={b.companyId} /></td><td>{shown.day(b.effectiveDate)}</td><td>{shown.count(b.plannedCount + changed(b) + b.failedCount)}</td><td>{shown.status(b.status)}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -122,13 +131,6 @@ function BulkStart() {
       ))}
     </div>
   );
-}
-
-function GroupName({ id, companyId }: { id: string | null | undefined; companyId: string }) {
-  const { t } = useText();
-  const groups = usePayGroups(companyId);
-  if (!id) return <>{t('emp.payGroup.none')}</>;
-  return groups.may ? <bdi>{groups.nameOfGroup(id)}</bdi> : <>{t('chg.timeline.payGroup')}</>;
 }
 
 /** What a bulk update changes and for whom, by name: on its page and under the approver's task. Another field than the pay group shows the server's words for it. */
@@ -150,11 +152,10 @@ export function BulkSummary({ id }: { id: string }) {
   if (batch.isPending) return <Skeleton lines={5} />;
   if (batch.isError) return <ErrorPanel title={t('emp.error.load')} message={refusal(batch.error)} />;
   const b = batch.data;
-  const isGroup = b.fieldCode === 'pay_group_id';
-  const value = (v: string | null | undefined) => (isGroup ? <GroupName id={v} companyId={b.companyId} /> : <bdi>{v ?? ''}</bdi>);
+  const value = (v: string | null | undefined) => <BulkValue field={b.fieldCode} value={v} companyId={b.companyId} />;
   const rows = people.data?.pages.flatMap((p) => p.items) ?? [];
   const facts: [string, React.ReactNode][] = [
-    [isGroup ? t('emp.field.payGroup') : t('blk.fact.value', { field: b.fieldCode }), value(b.newValue)], [t('blk.from'), shown.day(b.effectiveDate)],
+    [t(`chg.field.${b.fieldCode}` as MessageKey), value(b.newValue)], [t('blk.from'), shown.day(b.effectiveDate)],
     [t('blk.fact.change'), shown.count(b.plannedCount + changed(b))], [t('blk.item.unchanged'), shown.count(b.unchangedCount)], [t('blk.fact.blocked'), shown.count(b.blockedCount + b.failedCount)],
     ...(b.reason ? [[t('blk.reason'), <bdi key="r">{b.reason}</bdi>] as [string, React.ReactNode]] : []),
   ];
