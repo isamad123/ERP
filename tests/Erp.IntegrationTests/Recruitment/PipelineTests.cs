@@ -2,6 +2,7 @@
 using System.Net;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 
 namespace Erp.IntegrationTests.Recruitment;
@@ -85,6 +86,70 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(rig.Decision, done.Json.GetProperty("stageId").GetGuid());
         // A recommendation never moved it: the move above was the recruiter's own.
         Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.application_stage_history where application_id = $1 and kind = 'move'", Ct, application));
+    }
+
+    /// <summary>Who applied for a posting does nothing as staff on its applications: known by an employment without a sign-in, and by a candidate record merged into another (R-3959).</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_05_FR_XM_32_X4_R3959_who_applied_for_a_posting_does_nothing_as_staff_on_its_applications(bool elsewhere, bool merged)
+    {
+        var rig = await PartBRig.CreateAsync(_h);
+        var (own, candidate, _) = await rig.ApplyAsync();
+        var (rival, _, _) = await rig.ApplyAsync();
+        var (rejected, _, _) = await rig.ApplyAsync();
+        var (waiting, _, _) = await rig.ApplyAsync(review: true);
+        async Task<Answer> PostAsync(Guid user, Guid application, string step) =>
+            await _h.PostAsync(user, $"{R}/applications/{application}/{step}", new { reasonCode = "not_a_fit", reason = "TEST", decision = "reject", rowVersion = await rig.VersionAsync("applications", application) }, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, rejected, "reject")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, rival, "move")).Status);
+        var interview = await rig.InterviewAsync(rival);
+        Assert.Equal(HttpStatusCode.OK, (await rig.SubmitCardAsync(rig.First, await rig.CardOfAsync(interview, rig.First))).Status);
+        var card = await rig.CardOfAsync(interview, rig.First);
+
+        var applicant = await _h.UserAsync(Ct, null, "hr_admin");
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", rig.Company, new Dictionary<string, object?> { ["status"] = "active" }, Ct))["id"]!;
+        await _h.LinkAsync(employment, applicant, elsewhere, Ct);
+        var before = await _h.GetAsync(applicant, $"{R}/applications/{rival}/scorecards", Ct);
+        Assert.True(before.Status == HttpStatusCode.OK, before.Body); // nobody's application yet
+        if (merged)
+        {
+            await using var o = await _h.OwnerAsync(ct: Ct);
+            await CareersSupport.ExecAsync(o, """
+                insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, employment_id, merged_into_id, merged_at, created_at, created_by, updated_at, updated_by, row_version)
+                select gen_random_uuid(), 'Ayesha', 'Khan', 'm-' || email, sha256(id::text::bytea), 'internal', now(), $2, id, now(), now(), created_by, now(), updated_by, 1 from hrm.candidates where id = $1
+                """, Ct, candidate, employment);
+        }
+        else
+        {
+            await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, candidate, employment);
+        }
+
+        void Refused(Answer answer)
+        {
+            Assert.True(answer.Status == HttpStatusCode.Forbidden, answer.Body);
+            Assert.Contains("errors.hrm.recruitment.own_posting", answer.Body, StringComparison.Ordinal);
+        }
+
+        foreach (var (application, step) in new[] { (own, "move"), (own, "reject"), (own, "withdraw"), (rival, "move"), (rival, "reject"), (rival, "withdraw"), (rejected, "reopen"), (waiting, "review") })
+        {
+            Refused(await PostAsync(applicant, application, step));
+        }
+
+        foreach (var path in new[] { $"applications/{rival}/scorecards", $"applications/{own}/scorecards", $"applications/{own}/history", $"scorecards/{card}", $"applications/{own}/assessments", $"applications/{own}/reference-checks", $"postings/{rig.Posting.Posting}/compare" })
+        {
+            Refused(await _h.GetAsync(applicant, $"{R}/{path}", Ct));
+        }
+
+        // The board stays, without scores; for somebody else nothing changed.
+        var board = await _h.GetAsync(applicant, $"{R}/postings/{rig.Posting.Posting}/board", Ct);
+        Assert.True(board.Status == HttpStatusCode.OK, board.Body);
+        Assert.DoesNotContain("average", board.Body, StringComparison.Ordinal);
+        Assert.Contains("average", (await _h.GetAsync(rig.Admin, $"{R}/postings/{rig.Posting.Posting}/board", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, own, "move")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, waiting, "review")).Status);
     }
 
     [Fact]

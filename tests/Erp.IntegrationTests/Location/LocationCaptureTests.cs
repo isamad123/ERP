@@ -269,6 +269,11 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("errors.hrm.location.review_running", (await _h.PostAsync(r.Org.Approver, decide, new { decision = "reject" }, Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{task}/return", new { comment = "Say which gate" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.User, decide, new { decision = "accept" }, Ct)).Status);
+        var elsewhere = await _h.UserAsync(Ct, null, "hr_admin"); // the same person by the sign-in of another employment (R-3952)
+        await _h.OnePersonAsync(r.User, elsewhere, Ct);
+        var own = await _h.PostAsync(elsewhere, decide, new { decision = "accept" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, own.Status);
+        Assert.Contains("errors.hrm.location.own_exception", own.Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(r.Org.Approver, decide, new { decision = "maybe" }, Ct)).Status);
         var decided = await _h.PostAsync(r.Org.Approver, decide, new { decision = "reject" }, Ct);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);

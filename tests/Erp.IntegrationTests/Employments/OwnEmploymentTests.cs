@@ -106,6 +106,98 @@ public sealed class OwnEmploymentTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_XM_32_X4_R3956_the_document_alone_tells_whose_it_is_when_its_employment_gets_a_sign_in_later()
+    {
+        var (clerk, later, colleague) = (await _w.UserAsync(Ct, "business_user"), await _w.UserAsync(Ct, "hr_admin"), await _w.UserAsync(Ct, "hr_admin"));
+        var (bare, _) = await EmploymentAsync(null);
+        var company = await _w.H.ScalarAsync<Guid>("select company_id from hrm.employments where id = $1", Ct, bare);
+        var document = (Guid)(await _w.H.RowAsync("hrm.regularization_requests", company, new Dictionary<string, object?> { ["employment_id"] = bare }, Ct))["id"]!;
+
+        // Nobody is named: the person has no sign-in yet, and the one who asks is somebody else.
+        var instance = InstanceOf(await _w.StartAsync(clerk, "hrm.regularization", company, new { employment = bare.ToString(), employee_no = "TEST-1", work_date = "2027-01-04" }, documentId: document, ct: Ct));
+        var task = Assert.Single(await _w.OpenTasksAsync(instance, Ct));
+        Assert.Equal(HttpStatusCode.OK, (await _w.GetAsync(later, $"/api/wf/tasks/{task}", Ct)).Status);
+
+        await _w.H.LinkAsync(bare, later, elsewhere: false, Ct);
+        foreach (var step in new[] { "claim", "approve", "reject", "return" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await _w.PostAsync(later, $"/api/wf/tasks/{task}/{step}", new { comment = "mine", reason = "mine" }, Ct)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _w.GetAsync(colleague, $"/api/wf/tasks/{task}", Ct)).Status);
+    }
+
+    [Fact]
+    public async Task FR_KRN_WFL_02_X4_R3953_the_first_person_a_module_names_is_the_one_whose_head_of_department_is_meant()
+    {
+        var pair = new[] { await _w.UserAsync(Ct), await _w.UserAsync(Ct) };
+        var (_, person) = await EmploymentAsync(pair[0]);
+        await EmploymentAsync(pair[1], person);
+        var (head, clerk) = (await _w.UserAsync(Ct), await _w.UserAsync(Ct, "business_user"));
+        await _w.DecidingRoleAsync(Ct, head);
+        await _w.ActivateRouteAsync(await _w.AdminAsync(Ct), Expense, Route(Step("head", """{"kind": "department_head"}""")), Ct);
+        foreach (var named in new[] { pair, [pair[1], pair[0]] }) // whichever of the two ids is the lower one
+        {
+            _w.Directory.Heads.Clear();
+            _w.Directory.Heads[named[0]] = [head];
+            foreach (var about in new[] { named, [named[0]] })
+            {
+                var instance = InstanceOf(await _w.StartAsync(clerk, Expense, await _w.H.DefaultCompanyAsync(Ct), new { amount = "10.00", category = "travel" }, about, ct: Ct));
+                var task = Assert.Single(await _w.OpenTasksAsync(instance, Ct));
+                Assert.Equal(head, await _w.H.ScalarAsync<Guid>("select coalesce(assignee_user_id, '00000000-0000-0000-0000-000000000000') from wf.workflow_tasks where id = $1", Ct, task));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task FR_KRN_WFL_04_FR_XM_32_X4_R3954_two_accounts_of_one_person_are_one_approver_where_each_approval_counts()
+    {
+        var (one, other, colleague, role) = await PersonAsync();
+        var (admin, clerk) = (await _w.AdminAsync(Ct), await _w.UserAsync(Ct, "business_user"));
+        var company = await _w.H.DefaultCompanyAsync(Ct);
+        static string Together(string code, string mode) => Step("board", RoleApprover(code))[..^1] + $", \"mode\": {mode}}}";
+        async Task<Guid> StartedAsync() => InstanceOf(await _w.StartAsync(clerk, Expense, company, new { amount = "10.00", category = "travel" }, ct: Ct));
+        async Task<Guid?> TaskOfAsync(Guid instance, params Guid[] users)
+        {
+            var id = await _w.H.ScalarAsync<Guid>("select coalesce((select id from wf.workflow_tasks where instance_id = $1 and assignee_user_id = any($2) and status = 'pending'), '00000000-0000-0000-0000-000000000000')", Ct, instance, users);
+            return id == Guid.Empty ? null : id;
+        }
+
+        foreach (var mode in new[] { "\"quorum\", \"quorum\": 2", "\"all\"" })
+        {
+            await _w.ActivateRouteAsync(admin, Expense, Route(Together(role, mode)), Ct);
+            var instance = await StartedAsync();
+            Assert.Equal(2, (await _w.OpenTasksAsync(instance, Ct)).Count); // the person once, the colleague once
+            var asked = (await TaskOfAsync(instance, one)) is null ? other : one;
+            var second = asked == one ? other : one;
+            var mine = (await TaskOfAsync(instance, asked))!.Value;
+            Assert.Equal("running", (await _w.PostAsync(asked, $"/api/wf/tasks/{mine}/approve", new { }, Ct)).Text("status"));
+            var theirs = (await TaskOfAsync(instance, colleague))!.Value;
+            Assert.Contains("errors.workflow.reassign_target_has_task", (await _w.PostAsync(admin, $"/api/wf/tasks/{theirs}/reassign", new { toUserId = second, reason = "leave" }, Ct)).Body, StringComparison.Ordinal);
+            Assert.Equal("running", await _w.StatusAsync(instance, Ct));
+            Assert.Equal("approved", (await _w.PostAsync(colleague, $"/api/wf/tasks/{theirs}/approve", new { }, Ct)).Text("status"));
+        }
+
+        // The two accounts alone are never two approvers.
+        var alone = (await _w.DecidingRoleAsync(Ct, one, other)).Code;
+        await _w.ActivateRouteAsync(admin, Expense, Route(Together(alone, "\"quorum\", \"quorum\": 2")), Ct);
+        var stuck = await StartedAsync();
+        Assert.Contains("quorum_unreachable", string.Join(' ', (await _w.HistoryAsync(stuck, Ct)).Select(h => h.Details)), StringComparison.Ordinal);
+        Assert.Equal("running", await _w.StatusAsync(stuck, Ct));
+
+        // Both were asked while they were two people; they turned out to be one: the second approval is refused.
+        var (first, same) = (await _w.UserAsync(Ct), await _w.UserAsync(Ct));
+        var pair = (await _w.DecidingRoleAsync(Ct, first, same)).Code;
+        await _w.ActivateRouteAsync(admin, Expense, Route(Together(pair, "\"quorum\", \"quorum\": 2")), Ct);
+        var late = await StartedAsync();
+        var (a, b) = ((await TaskOfAsync(late, first))!.Value, (await TaskOfAsync(late, same))!.Value);
+        Assert.Equal("running", (await _w.PostAsync(first, $"/api/wf/tasks/{a}/approve", new { }, Ct)).Text("status"));
+        await _w.H.OnePersonAsync(first, same, Ct);
+        Assert.NotEqual(HttpStatusCode.OK, (await _w.PostAsync(same, $"/api/wf/tasks/{b}/approve", new { }, Ct)).Status);
+        Assert.Equal("running", await _w.StatusAsync(late, Ct));
+    }
+
+    [Fact]
     public async Task FR_XM_32_FR_KRN_IAM_14_X4_a_held_change_is_never_decided_by_another_account_of_whoever_asked()
     {
         var (one, other, colleague) = (await _w.AdminAsync(Ct), await _w.AdminAsync(Ct), await _w.AdminAsync(Ct));
@@ -158,6 +250,9 @@ public sealed class OwnEmploymentTests(TenancyFixture fx) : IAsyncLifetime
         await EmploymentAsync(second, person);
         var (bare, _) = await EmploymentAsync(null, person); // the employment the document is about: it has no sign-in of its own
         var company = await _w.H.ScalarAsync<Guid>("select company_id from hrm.employments where id = $1", Ct, bare);
+        var manager = Guid.CreateVersion7();
+        var (_, managing) = await EmploymentAsync(manager);
+        var (managed, _) = await EmploymentAsync(null, managing);
 
         string database;
         await using (var named = await _w.H.OwnerAsync(null, Ct))
@@ -224,8 +319,21 @@ public sealed class OwnEmploymentTests(TenancyFixture fx) : IAsyncLifetime
         }
         else if (type == "hrm.offer")
         {
-            var candidate = await RowAsync("hrm.candidates", new() { ["employment_id"] = bare });
-            document = await RowAsync("hrm.offers", new() { ["candidate_id"] = candidate });
+            // The person applied with a record that was merged into the one the offer names; the hiring manager is another person (R-3956).
+            Dictionary<string, object?> Candidate(Guid? into = null, Guid? of = null)
+            {
+                var values = new Dictionary<string, object?> { ["email_hash"] = Guid.NewGuid().ToByteArray() };
+                if (into is { } i) { values["merged_into_id"] = i; }
+                if (of is { } e) { values["employment_id"] = e; }
+                return values;
+            }
+
+            var kept = await RowAsync("hrm.candidates", Candidate());
+            var between = await RowAsync("hrm.candidates", Candidate(kept));
+            await RowAsync("hrm.candidates", Candidate(between, bare));
+            var requisition = await RowAsync("hrm.requisitions", new() { ["hiring_manager_employment_id"] = managed });
+            var application = await RowAsync("hrm.applications", new() { ["requisition_id"] = requisition, ["candidate_id"] = kept });
+            document = await RowAsync("hrm.offers", new() { ["candidate_id"] = kept, ["application_id"] = application });
         }
         else if (type == "hrm.settlement_writeoff")
         {
@@ -257,7 +365,8 @@ public sealed class OwnEmploymentTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         var accounts = new HrmPersonAccounts();
-        Assert.Equal(new[] { first, second }.Order(), (await accounts.OfDocumentAsync(type, document, tx, Ct)).Order());
+        Guid[] expected = type == "hrm.offer" ? [first, second, manager] : [first, second];
+        Assert.Equal(expected.Order(), (await accounts.OfDocumentAsync(type, document, tx, Ct)).Order());
         Assert.Empty(await accounts.OfDocumentAsync(type, Guid.CreateVersion7(), tx, Ct));
         Assert.Equal(new[] { first, second }.Order(), (await accounts.OfUsersAsync([second], tx, Ct)).Order());
         Assert.Empty(await accounts.OfUsersAsync([Guid.CreateVersion7()], tx, Ct));

@@ -313,6 +313,15 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(own.Status == HttpStatusCode.Created, own.Body);
         Assert.True(LocationRig.Punch(own).GetProperty("flagged").GetBoolean());
 
+        // ... nor when they gave it by the sign-in of another employment (R-3952) ...
+        var elsewhere = await _h.UserAsync(Ct);
+        await _h.OnePersonAsync(geo.User, elsewhere, Ct);
+        await _h.ExecAsync("update hrm.tasks set assigner_user_id = $2 where id = $1", Ct, task, elsewhere);
+        _h.Clock.Advance(TimeSpan.FromMinutes(30));
+        var again = await geo.PunchAsync("in", (customer.Lat + 0.0005m, customer.Lon), reason: "At the customer");
+        Assert.True(again.Status == HttpStatusCode.Created, again.Body);
+        Assert.True(LocationRig.Punch(again).GetProperty("flagged").GetBoolean());
+
         // ... and nobody, an HR administrator included, assigns a field-duty task to their own employment.
         await _h.AssignAsync(geo.ManagerUser, await _h.RoleIdAsync("hr_admin", Ct), null, _h.Today.AddDays(-1), null, Ct);
         var draft = await _h.PostAsync(geo.ManagerUser, TaskRig.Tasks, new { companyId = geo.Org.Company, typeCode = code, title = "Own visit", dueAt = _h.Clock.UtcNow.AddDays(1), assignedLocation = new { latitude = customer.Lat, longitude = customer.Lon, radiusM = 100_000m } }, Ct);

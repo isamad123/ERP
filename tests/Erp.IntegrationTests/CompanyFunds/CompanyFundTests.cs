@@ -144,6 +144,9 @@ public sealed class CompanyFundTests(TenancyFixture fx) : IAsyncLifetime
         // Nobody approves a base they entered (FR-XM-32); the second person does, and the year is worked out. TEST ONLY by hand: 10,000,000 x 0.05 = 500,000;
         // TA 0.6 = 300,000, TB 0.4 = 200,000; two eligible (the late joiner served 30 days, under 90), equal shares capped at 150,000: 300,000 out, 200,000 left.
         Assert.Equal("errors.hrm.pay.fund.own_base", (await _h.PostAsync(finance, $"/api/hrm/company-funds/{id}/approve", new { }, Ct)).Json.GetProperty("title").GetString());
+        var elsewhere = await _h.UserAsync(Ct, null, "finance_approver"); // whoever entered it, by the sign-in of another employment (R-3954)
+        await _h.OnePersonAsync(finance, elsewhere, Ct);
+        Assert.Equal("errors.hrm.pay.fund.own_base", (await _h.PostAsync(elsewhere, $"/api/hrm/company-funds/{id}/approve", new { }, Ct)).Json.GetProperty("title").GetString());
         var approved = await _h.PostAsync(checker, $"/api/hrm/company-funds/{id}/approve", new { }, Ct);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         var row = approved.Json.GetProperty("row");

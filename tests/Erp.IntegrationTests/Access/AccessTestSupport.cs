@@ -399,6 +399,19 @@ public sealed class AccessHarness
         Assert.True(await ScalarAsync<bool>("select status = 'pending' and coalesce(assignee_user_id, $2) <> $2 or assignee_role_id is not null from wf.workflow_tasks where id = $1", ct, task, user), "the request waits for nobody else");
     }
 
+    /// <summary>Makes two sign-ins one person: a further employment of the person of <paramref name="user"/> carries <paramref name="other"/>. Returns that employment (<see cref="UnlinkAsync"/> ends it).</summary>
+    public async Task<Guid> OnePersonAsync(Guid user, Guid other, CancellationToken ct)
+    {
+        if (!await ScalarAsync<bool>("select exists (select 1 from hrm.employments where user_ref = $1)", ct, user))
+        {
+            await RowAsync("hrm.employments", await CompanyAsync(ct), new Dictionary<string, object?> { ["user_ref"] = user, ["status"] = "active", ["is_primary"] = true }, ct);
+        }
+
+        var person = await ScalarAsync<Guid>("select person_id from hrm.employments where user_ref = $1 limit 1", ct, user);
+        var row = await RowAsync("hrm.employments", await CompanyAsync(ct), new Dictionary<string, object?> { ["person_id"] = person, ["user_ref"] = other, ["status"] = "active", ["is_primary"] = false }, ct);
+        return (Guid)row["id"]!;
+    }
+
     /// <summary>Takes the sign-in away again, so that the user is nobody of this person.</summary>
     public Task UnlinkAsync(Guid employment, CancellationToken ct) => ExecAsync("update hrm.employments set user_ref = null, row_version = row_version + 1 where id = $1", ct, employment);
 
