@@ -122,7 +122,7 @@ public sealed partial class OffboardingTests
     {
         var path = Path.Combine(Backups, name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await new TenantBackup(fx.Options, fx.Secrets, h.Clock).BackupAsync(fx.Admin, code, path, _key, Ct);
+        await new TenantBackup(fx.Options, fx.Secrets, h.Clock, Environment.GetEnvironmentVariable("ERP_PG_BIN")).BackupAsync(fx.Admin, code, path, _key, Ct);
         return path;
     }
 

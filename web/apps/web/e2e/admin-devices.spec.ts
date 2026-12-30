@@ -210,7 +210,7 @@ test('FR-ADM-DAT-09 FR-KRN-TEN-09 under a locked licence the copy of all data is
     await expect(asker.page.getByText('This copy is not complete. The person who asked may not read:')).toBeVisible({ timeout: 30_000 });
     await expect(asker.page.getByText('Pay and payroll (nothing of it is here)')).toBeVisible();
     await asker.page.getByText('What is not in this copy, and why').click();
-    await expect(asker.page.getByText('Passwords, sessions and keys')).toBeVisible();
+    await expect(asker.page.getByText('Passwords, sessions and keys').first()).toBeVisible(); // named for the data and for the files (G19)
     await fitsWidth(asker.page);
     await accessible(asker.page, 'copy under a locked licence');
     await shot(asker.page, 'admin-portable-export-done-en-light-1280');
