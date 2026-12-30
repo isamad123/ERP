@@ -212,7 +212,7 @@ internal sealed partial class YearScript
     public static string Name(DateOnly month) => month.ToString("MMM yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>Fourteen months, everybody.</summary>
-    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. EarlySalary(), .. Crowd(seed, 6), .. Corrections()])
+    public static YearScript Full(string seed) => new(seed, 14, [.. Stories(), .. PartTwo(), .. EarlySalary(), .. Crowd(seed, 6), .. Corrections(), .. SettledWithinTheMonth()])
     {
         Reopened = (Day(2031, 7, 1), "CROWD-1", 2_500m),
         BonusRunMonth = Day(2032, 4, 1),
@@ -255,13 +255,6 @@ internal sealed partial class YearScript
         yield return new Story("LEAVER-NEXT", "Last day 4 May: April is paid after he left, May by the final settlement", Day(2029, 5, 10), [Since(Day(2029, 5, 10), 55_000m)])
         {
             Leaves = new Leaving(Day(2032, 4, 1), Day(2032, 5, 4)),
-        };
-        yield return new Story("LEAVER-SOON", "Last day 12 November, settled and paid on the 17th while the month of the others goes on", Day(2028, 6, 1), [Since(Day(2028, 6, 1), 64_000m)])
-        {
-            Contributes = true,
-            Opening = (4m, 2m),
-            Loan = new Borrowing("plain", 24_000m, 8, Day(2031, 8, 11), Day(2031, 9, 1)),
-            Leaves = new Leaving(Day(2031, 10, 20), Day(2031, 11, 12)) { SettledOn = Day(2031, 11, 17) },
         };
         yield return new Story("MOVER", "Moves to another unit on 16 January", old, [Since(old, 65_000m)]) { MovesUnitOn = Day(2032, 1, 16) };
         yield return new Story("REDUCING", "Reducing-balance loan, one installment skipped, settled early", old, [Since(old, 90_000m)])
@@ -308,6 +301,18 @@ internal sealed partial class YearScript
         {
             BonusRun = true,
             OneTimes = [new OneTime(Day(2031, 12, 1), "AWARD", 100_000m)],
+        };
+    }
+
+    /// <summary>Somebody who left in the middle of a month and is settled while it goes on (gap part G24, B99). Last in the list: the place decides where the pay of those after it goes.</summary>
+    private static IEnumerable<Story> SettledWithinTheMonth()
+    {
+        yield return new Story("LEAVER-SOON", "Last day 12 November, settled and paid on the 17th while the month of the others goes on", Day(2028, 6, 1), [Since(Day(2028, 6, 1), 64_000m)])
+        {
+            Contributes = true,
+            Opening = (4m, 2m),
+            Loan = new Borrowing("plain", 24_000m, 8, Day(2031, 8, 11), Day(2031, 9, 1)),
+            Leaves = new Leaving(Day(2031, 10, 20), Day(2031, 11, 12)) { SettledOn = Day(2031, 11, 17) },
         };
     }
 
