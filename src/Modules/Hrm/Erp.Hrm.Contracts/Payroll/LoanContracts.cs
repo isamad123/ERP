@@ -59,6 +59,9 @@ public static class LoanEvents
     /// </summary>
     public const string Disbursed = "hrm.loan.disbursed";
 
+    /// <summary>A loan application was approved and waits to be paid out (part G12, B136): {loanId, loan_no, company_id, link}.</summary>
+    public const string Approved = "hrm.loan.approved";
+
     /// <summary>
     /// An installment was recovered through a locked pay run, or a repayment was received (reduces the receivable):
     /// {loanId, loanNo, companyId, employmentId, kind, principalAmount, interestAmount, currencyCode, payRunId, installmentId, txnDate}.

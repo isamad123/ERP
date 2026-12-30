@@ -7,17 +7,16 @@ import { Button, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton
 import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../api/client';
 import { notifications, type NotificationItem } from '../api/kernel';
+import { notificationChoices } from '../api/self';
 import { NotificationRow, useOpenNotification } from '../shell/TopBar';
 import { useShell } from '../shell/context';
 import { usePageTitle } from './errors';
 
 const PAGE = 20;
-// Groups of the notification catalogue (S1.11b1, notification-events.json).
-const GROUPS = ['approvals', 'my_requests', 'documents', 'system'] as const;
 
 export default function NotificationsPage() {
   const { t } = useText();
-  const { numbers } = useLocaleSettings();
+  const { numbers, locale } = useLocaleSettings();
   const { can } = useShell();
   usePageTitle(t('ntf.title'));
   const client = useQueryClient();
@@ -29,6 +28,10 @@ export default function NotificationsPage() {
   const [offset, setOffset] = useState(0);
   const filters = { search, group: group === 'all' ? undefined : group, unread: unreadOnly, limit: PAGE, offset };
   const page = useQuery({ queryKey: ['ntf', 'page', filters], queryFn: () => notifications.list(filters), placeholderData: keepPreviousData });
+
+  // The groups and their names are the server's (part G12).
+  const choices = useQuery({ queryKey: ['ntf', 'preferences'], queryFn: ({ signal }) => notificationChoices.read(signal), enabled: can('ntf.preferences.read') });
+  const groups = Object.entries(choices.data?.groupNames ?? {}).map(([id, names]) => ({ id, label: names[locale === 'ur' ? 'ur' : 'en'] }));
 
   const refresh = () => client.invalidateQueries({ queryKey: ['ntf'] });
   const submit = (event: FormEvent) => {
@@ -57,7 +60,7 @@ export default function NotificationsPage() {
         <TextField type="search" label={t('ntf.search')} value={draft} onChange={setDraft} />
         <Button type="submit" variant="secondary">{t('ntf.searchButton')}</Button>
         <SelectField label={t('ntf.group')} value={group} onChange={(v) => { setGroup(v); setOffset(0); }}
-          options={[{ id: 'all', label: t('ntf.group.all') }, ...GROUPS.map((g) => ({ id: g, label: t(`ntf.group.${g}`) }))]} />
+          options={[{ id: 'all', label: t('ntf.group.all') }, ...groups]} />
         <SwitchField label={t('ntf.unreadOnly')} isSelected={unreadOnly} onChange={(v) => { setUnreadOnly(v); setOffset(0); }} />
       </form>
       {page.isPending && <Skeleton lines={5} />}

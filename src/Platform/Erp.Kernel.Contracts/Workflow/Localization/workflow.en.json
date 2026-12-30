@@ -123,6 +123,7 @@
   "workflow.history.action_requested": "Automated action",
   "workflow.history.completed": "Request closed",
   "workflow.history.escalated": "Moved to the next level after the time limit",
+  "workflow.history.reminded": "Reminder sent",
   "workflow.history.escalation_not_possible": "Time limit passed; nobody above to move it to",
   "workflow.history.info_answered": "Requester answered",
   "workflow.history.info_requested": "Question to the requester",

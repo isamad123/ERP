@@ -2,8 +2,8 @@
 // (English and Urdu); amounts are never shown; a loading, empty, error and "not available" state exists for each.
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
-import { minutesSince, plainReason, refusedWords } from '@erp/mobile-api-client';
-import type { OutboxItem, PolicyView, SyncStatus } from '@erp/mobile-api-client';
+import { minutesSince, pickName, plainReason, refusedWords } from '@erp/mobile-api-client';
+import type { OutboxItem, PolicyView, PushChoice, SyncStatus } from '@erp/mobile-api-client';
 import { formatDateTime, hasMessage } from '@erp/mobile-i18n';
 import type { MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
@@ -145,7 +145,7 @@ export function SettingsScreen(p: SettingsProps) {
   const { t, language } = useLook();
   const [phones, setPhones] = useState<PhoneRow[] | null>(null);
   const [phoneError, setPhoneError] = useState(false);
-  const [types, setTypes] = useState<{ group: string; enabled: boolean; mandatory: boolean }[]>([]);
+  const [types, setTypes] = useState<PushChoice[]>([]);
   useEffect(() => {
     void p.runtime.pushTypes().then(setTypes);
   }, [p.runtime, p.state.push]);
@@ -202,7 +202,7 @@ export function SettingsScreen(p: SettingsProps) {
           <View style={styles.list} accessibilityLabel={t('settings.push.types')}>
             <Body>{t('settings.push.types')}</Body>
             {types.map((x) => (
-              <Button key={x.group} label={`${x.group}: ${x.enabled ? t('settings.biometric.on') : t('settings.biometric.off')}${x.mandatory ? ` (${t('settings.push.type_required')})` : ''}`} secondary={!x.enabled} busy={x.mandatory} onPress={() => toggleType(x.group, !x.enabled)} />
+              <Button key={x.group} label={`${pickName(x.names, language) || x.group}: ${x.enabled ? t('settings.biometric.on') : t('settings.biometric.off')}${x.mandatory ? ` (${t('settings.push.type_required')})` : ''}`} secondary={!x.enabled} busy={x.mandatory} onPress={() => toggleType(x.group, !x.enabled)} />
             ))}
           </View>
         )}

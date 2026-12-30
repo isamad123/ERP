@@ -1,14 +1,14 @@
-// What the person is told by e-mail, and when (slice S1.95 item 4; FR-KRN-NTF-04, FR-HRM-NTF-04; R-2909): one switch per group of the notification catalogue and the quiet hours. Messages in the application always come.
+// What the person is told by e-mail and by phone alert, and when (slice S1.95 item 4, part G12; FR-KRN-NTF-04, FR-HRM-NTF-04; R-2909, R-3640): two switches per group of the notification catalogue and the quiet hours. Messages in the application always come.
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, SwitchField, TextField, useToast } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText } from '@erp/i18n';
 import { notificationChoices, type Preferences } from '../../api/self';
 import { useShell } from '../../shell/context';
 import { Loaded, useSelfAnswer } from './self-parts';
 
 const KEY = ['ntf', 'preferences'] as const;
-const NAMED = ['approvals', 'my_requests', 'documents', 'system'];
+const key = (p: { eventGroup: string; channel: string }) => `${p.channel}:${p.eventGroup}`;
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const full = (time: string) => time.trim().padStart(5, '0');
 
@@ -20,18 +20,19 @@ export default function NotificationChoices() {
 
 function Choices({ saved }: { saved: Preferences }) {
   const { t } = useText();
+  const { locale } = useLocaleSettings();
   const { can, writable } = useShell();
   const { refusal, unclear } = useSelfAnswer();
   const toast = useToast();
   const client = useQueryClient();
-  const mail = saved.preferences.filter((p) => p.channel === 'email');
-  const [on, setOn] = useState(() => new Map(mail.map((p) => [p.eventGroup, p.enabled])));
+  const choosable = saved.preferences.filter((p) => p.channel !== 'in_app');
+  const [on, setOn] = useState(() => new Map(choosable.map((p) => [key(p), p.enabled])));
   const [quiet, setQuiet] = useState(saved.quietHours);
   const [wrong, setWrong] = useState<{ from?: string; to?: string }>({});
   const [failed, setFailed] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const may = writable && can('ntf.preferences.update');
-  const name = (group: string) => (NAMED.includes(group) ? t(`ntf.group.${group}` as MessageKey) : group);
+  const name = (group: string) => saved.groupNames?.[group]?.[locale === 'ur' ? 'ur' : 'en'] ?? group;
   const save = async () => {
     const bad = quiet.enabled ? { ...(TIME.test(quiet.from.trim()) ? {} : { from: t('self.ntf.time.wrong') }), ...(TIME.test(quiet.to.trim()) ? {} : { to: t('self.ntf.time.wrong') }) } : {};
     setWrong(bad);
@@ -39,7 +40,7 @@ function Choices({ saved }: { saved: Preferences }) {
     if (Object.keys(bad).length > 0) return;
     setPending(true);
     try {
-      const changed = mail.filter((p) => on.get(p.eventGroup) !== p.enabled).map((p) => ({ eventGroup: p.eventGroup, channel: 'email', enabled: on.get(p.eventGroup) === true }));
+      const changed = choosable.filter((p) => on.get(key(p)) !== p.enabled).map((p) => ({ eventGroup: p.eventGroup, channel: p.channel, enabled: on.get(key(p)) === true }));
       // Hours that are switched off and half typed are not sent; the ones saved before stay.
       const hours = quiet.enabled ? { enabled: true, from: full(quiet.from), to: full(quiet.to) } : { ...saved.quietHours, enabled: false };
       const now = await notificationChoices.save({ preferences: changed, quietHours: hours });
@@ -57,10 +58,10 @@ function Choices({ saved }: { saved: Preferences }) {
     <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-notifications">
       <h2 id="self-notifications">{t('self.acc.tab.notifications')}</h2>
       <p className="erp-muted">{t('self.ntf.help')}</p>
-      {mail.map((p) => (
-        <div key={p.eventGroup} className="erp-stack">
-          <SwitchField label={t('self.ntf.group', { group: name(p.eventGroup) })} isSelected={on.get(p.eventGroup) === true} isDisabled={!may} onChange={(v) => setOn(new Map(on).set(p.eventGroup, v))} />
-          {p.mandatory && <span className="erp-help">{t('self.ntf.mandatory')}</span>}
+      {choosable.map((p) => (
+        <div key={key(p)} className="erp-stack">
+          <SwitchField label={t(p.channel === 'push' ? 'self.ntf.push' : 'self.ntf.group', { group: name(p.eventGroup) })} isSelected={on.get(key(p)) === true} isDisabled={!may} onChange={(v) => setOn(new Map(on).set(key(p), v))} />
+          {p.mandatory && p.channel === 'email' && <span className="erp-help">{t('self.ntf.mandatory')}</span>}
         </div>
       ))}
       <h3>{t('self.ntf.quiet')}</h3>

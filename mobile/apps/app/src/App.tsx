@@ -1,6 +1,6 @@
 // The app's root (slice S1.65b, S1.65c): builds the session controller and the offline keeper with the phone's ports, shows the session screens (setup, sign-in, lock, wipe) and,
 // once the session is ready, the shell with its navigation, home cards, sync status and settings. The controller stays the one way in and out of a session.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, useColorScheme } from 'react-native';
 import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
@@ -24,6 +24,7 @@ import { systemClock } from './clock';
 import { readBranding } from './shell/branding';
 import { readHelpUrl } from './shell/links';
 import { ShellRuntime } from './shell/runtime';
+import { NoticesScreen } from './shell/notices';
 import { phoneLocation } from './attendance/location';
 import { CaptureHost } from './files/camera';
 import { phoneFiles } from './files/phone';
@@ -105,6 +106,8 @@ function AppBody() {
     // scripts/features.mjs): every one in the store build; a private build may name fewer, and the others are not in its bundle at all.
     const ports = { clock: systemClock, location: phoneLocation, files: phoneFiles, language: () => languageRef.current, newId: () => Crypto.randomUUID(), proof };
     for (const feature of FEATURES) feature.register(shell, ports);
+    // Part G12: the notices belong to the shell itself (no licence feature beyond the base), so no function registers them.
+    shell.screens.register('home.notices', (id) => createElement(NoticesScreen, { api: () => shell.apiForSettings(), open: (link: string) => shell.open(link), id }));
     return { controller: session, runtime: shell, vault };
   }, [version, extra.endpointLookupHost]);
 

@@ -12,9 +12,9 @@ namespace Erp.Kernel.Infrastructure.Notifications;
 
 /// <summary>
 /// The notification centre of the signed-in person (HRM-NTF-09, KRN-NTF-04, HRM-NTF-04, ADM-USR-10 API part; slice S1.11
-/// Build items 11 and 13): the person's own items with unread count, search and read state, and their preferences. The
+/// Build items 11 and 13): the person's own items with unread count, search and read state, and their preferences (e-mail and phone alert per group, quiet hours for both). The
 /// person's id comes from the token, never from the request, so nobody can read or change another person's items. In-app
-/// items cannot be switched off (ruling Q11); e-mail can be switched off per event group and held in quiet hours, except
+/// items cannot be switched off (ruling Q11); e-mail and phone alerts can be switched off per event group and held in quiet hours, except
 /// for mandatory notifications.
 /// </summary>
 public sealed class NotificationCentreService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IPermissionChecker permissions, NotificationCatalog catalog) : INotificationCentre
@@ -98,7 +98,7 @@ public sealed class NotificationCentreService(ITenantConnectionProvider tenant, 
                 throw new NotificationException(NotificationErrors.MandatoryPreference, 400); // the centre is the record: in-app items are always delivered
             }
 
-            if (!NotificationChannels.All.Contains(change.Channel, StringComparer.Ordinal))
+            if (!NotificationChannels.PreferenceChannels.Contains(change.Channel, StringComparer.Ordinal))
             {
                 throw new NotificationException(NotificationErrors.ChannelUnknown, 400);
             }
@@ -142,8 +142,12 @@ public sealed class NotificationCentreService(ITenantConnectionProvider tenant, 
         {
             var hasMandatory = catalog.All.Any(e => e.Group == group && (e.Mandatory || e.MandatoryWhen.Count > 0));
             list.Add(new NotificationPreference(group, NotificationChannels.InApp, true, true));
-            var chosen = rows.FirstOrDefault(r => r.Group == group && r.Channel == NotificationChannels.Email);
-            list.Add(new NotificationPreference(group, NotificationChannels.Email, chosen.Group is null || chosen.Enabled, hasMandatory));
+            foreach (var channel in new[] { NotificationChannels.Email, NotificationChannels.Push })
+            {
+                var fallback = NotificationCatalog.FallbackGroup(group);
+                var chosen = rows.Where(r => r.Channel == channel && (r.Group == group || r.Group == fallback)).OrderBy(r => r.Group == group ? 0 : 1).FirstOrDefault();
+                list.Add(new NotificationPreference(group, channel, chosen.Group is null || chosen.Enabled, hasMandatory));
+            }
         }
 
         var quiet = new QuietHours(false, "22:00", "07:00");
@@ -153,7 +157,7 @@ public sealed class NotificationCentreService(ITenantConnectionProvider tenant, 
             quiet = new QuietHours(doc.RootElement.GetProperty("enabled").GetBoolean(), doc.RootElement.GetProperty("from").GetString()!, doc.RootElement.GetProperty("to").GetString()!);
         }
 
-        return new PreferenceView(list, quiet);
+        return new PreferenceView(list, quiet, NotificationCatalog.GroupNames);
     }
 
     private async Task<int> UnreadAsync(NpgsqlConnection c, CancellationToken ct) =>

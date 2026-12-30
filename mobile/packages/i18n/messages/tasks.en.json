@@ -251,5 +251,6 @@
   "tf.matrix.map": "My points on the task map",
   "tf.queued.files": "{count, plural, one {# file goes with it} other {# files go with it}}",
   "tf.notice.accepted": "Accepted. Do the step again to send it with your location.",
-  "tf.loc.reason_title": "Outside the task's area"
+  "tf.loc.reason_title": "Outside the task's area",
+  "notifications.push.task": "There is news on a task"
 }

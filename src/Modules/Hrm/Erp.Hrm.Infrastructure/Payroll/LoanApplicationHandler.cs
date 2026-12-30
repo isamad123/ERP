@@ -85,6 +85,8 @@ internal sealed class LoanApplicationHandler(IServiceProvider services, IClock c
         loan.StartPeriodId = periods.Periods[0].Id;
         loan.Status = "approved";
         EmploymentApplier.Bump(loan, now, actor.UserId);
+        // Part G12 (B136, R-3647): payroll is told a loan waits to be paid; no amount.
+        db.Add(LoanLedger.Event(LoanEvents.Approved, loan, new { loanId = loan.Id, loan_no = loan.LoanNo, company_id = loan.CompanyId, link = "/payroll/loans" }, now, actor.UserId));
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 }

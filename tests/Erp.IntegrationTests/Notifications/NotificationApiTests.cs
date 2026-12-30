@@ -152,7 +152,7 @@ public sealed class NotificationApiTests(TenancyFixture fx) : IAsyncLifetime
         var start = await _h.GetAsync(me, "/api/ntf/centre/preferences", Ct, _code);
         Assert.True(start.Status == HttpStatusCode.OK, start.Body);
         var preferences = start.Json.GetProperty("preferences").EnumerateArray().ToList();
-        Assert.Equal(8, preferences.Count);
+        Assert.Equal(27, preferences.Count); // nine groups, three channels (part G12)
         Assert.True(preferences.Single(p => p.GetProperty("eventGroup").GetString() == "approvals" && p.GetProperty("channel").GetString() == "email").GetProperty("enabled").GetBoolean()); // e-mail is on by default
         Assert.True(preferences.Single(p => p.GetProperty("eventGroup").GetString() == "system" && p.GetProperty("channel").GetString() == "email").GetProperty("mandatory").GetBoolean());
         Assert.False(start.Json.GetProperty("quietHours").GetProperty("enabled").GetBoolean());

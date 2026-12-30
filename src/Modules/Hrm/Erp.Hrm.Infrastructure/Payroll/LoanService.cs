@@ -686,6 +686,8 @@ internal sealed class LoanService(
                     loanId = loan.Id, loanNo = loan.LoanNo, companyId = loan.CompanyId, employmentId = loan.EmploymentId, loanTypeId = loan.LoanTypeId,
                     kind = await db.Set<LoanType>().AsNoTracking().Where(t => t.Id == loan.LoanTypeId).Select(t => t.Kind).FirstAsync(cancellationToken).ConfigureAwait(false),
                     principal = loan.Principal, currencyCode = loan.CurrencyCode, disbursedOn = LoanLedger.Iso(date), reference, installments = loan.Installments,
+                    loan_no = loan.LoanNo, company_id = loan.CompanyId, link = "/me/loans",
+                    userId = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == loan.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false),
                 }, now, actor.UserId));
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

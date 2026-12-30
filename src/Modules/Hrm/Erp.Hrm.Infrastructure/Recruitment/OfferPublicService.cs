@@ -255,8 +255,12 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        var posting = await (from ap in db.Set<JobApplication>().AsNoTracking() join p in db.Set<JobPosting>().AsNoTracking() on ap.PostingId equals p.Id where ap.Id == row.ApplicationId select p.Title)
-            .FirstAsync(cancellationToken).ConfigureAwait(false);
+        var told = await (from ap in db.Set<JobApplication>().AsNoTracking() join p in db.Set<JobPosting>().AsNoTracking() on ap.PostingId equals p.Id where ap.Id == row.ApplicationId
+                          select new { p.Title, ap.CompanyId, ap.RecruiterUserId }).FirstAsync(cancellationToken).ConfigureAwait(false);
+        var posting = told.Title;
+        // Part G12 (B52, R-3644): the recruiter and whoever made the offer are told the answer; no salary.
+        db.Add(RecruiterNotices.Event(RecruitmentNames.RecruiterOfferAnsweredEvent, "hrm.offer", row.Id, now, told.CompanyId, posting, [told.RecruiterUserId, row.CreatedBy], accepted ? "accepted" : "declined"));
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         // The decision word is in the event's own texts, English and Urdu, not built here (review S1.66c L4, R-1316).
         await emails.QueueAsync(new DirectEmail(candidate.Email, accepted ? RecruitmentNames.OfferAcceptedEvent : RecruitmentNames.OfferDeclinedEvent, null, row.Language,
             new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["posting_title"] = JsonSerializer.SerializeToElement(posting) }), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);

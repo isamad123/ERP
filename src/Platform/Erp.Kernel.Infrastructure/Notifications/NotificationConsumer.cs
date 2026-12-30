@@ -48,21 +48,21 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
             var company = spec.CompanyProperty is { } cp && Text(message.Payload, cp) is { } cs && Guid.TryParse(cs, out var g) ? g : (Guid?)null;
             var mandatory = spec.Mandatory || MandatoryNow(spec, values);
             var recipients = await RecipientsAsync(c, tx, spec, message.Payload, values, company, mandatory, now, cancellationToken).ConfigureAwait(false);
+            var shown = Shown(spec, message.Payload, values);
             foreach (var recipient in recipients.Where(r => r.InApp))
             {
-                await WriteItemAsync(c, tx, spec, message, values, recipient.UserId, recipient.Language, now, cancellationToken).ConfigureAwait(false);
+                await WriteItemAsync(c, tx, spec, message, shown, recipient.UserId, recipient.Language, now, cancellationToken).ConfigureAwait(false);
             }
 
             foreach (var recipient in recipients.Where(r => r.Email))
             {
-                await QueueEmailAsync(c, tx, spec, message, values, recipient, company, now, cancellationToken).ConfigureAwait(false);
+                await QueueEmailAsync(c, tx, spec, message, shown, recipient, company, now, cancellationToken).ConfigureAwait(false);
             }
 
             // S1.61b (FR-KRN-NTF-08): one push per active token of each person the event names when the entry says push, or a rule's channels include push.
             foreach (var recipient in recipients.Where(r => r.Push))
             {
-                await Sync.PushOutbox.QueueAsync(c, tx, spec.Code, company, recipient.UserId, recipient.Language, LinkOf(spec, message, values, recipient.Language),
-                    message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt, now, cancellationToken).ConfigureAwait(false);
+                await QueuePushAsync(c, tx, spec, message, values, recipient, company, now, cancellationToken).ConfigureAwait(false);
             }
 
             if (spec.Code == OperatorAlert && mail.OperatorEmail is { Length: > 0 } operatorAddress)
@@ -75,6 +75,30 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
 
     /// <summary>The alert the operator also hears about by e-mail (<c>Alerts:OperatorEmail</c>, plan point P13).</summary>
     public const string OperatorAlert = "alert.worker_stopped";
+
+    /// <summary>
+    /// What the texts say (part G12, B62): the values, with an internal word replaced by its name in both languages: the one the event gives (<c>&lt;field&gt;_label</c>,
+    /// for a word the customer words itself) or else the catalogue's. Conditions of rules keep reading the word.
+    /// </summary>
+    public static Dictionary<string, JsonElement> Shown(NotificationEventSpec spec, JsonElement payload, Dictionary<string, JsonElement> values)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(values);
+        var shown = new Dictionary<string, JsonElement>(values, StringComparer.Ordinal);
+        foreach (var (name, value) in values)
+        {
+            if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty(name + "_label", out var given) && given.ValueKind == JsonValueKind.Object)
+            {
+                shown[name] = given.Clone();
+            }
+            else if (value.ValueKind == JsonValueKind.String && spec.Labels?.GetValueOrDefault(name)?.GetValueOrDefault(value.GetString()!) is { } label)
+            {
+                shown[name] = JsonSerializer.SerializeToElement(new { en = label.En, ur = label.Ur });
+            }
+        }
+
+        return shown;
+    }
 
     private static async Task QueueEmailAsync(NpgsqlConnection c, NpgsqlTransaction tx, NotificationEventSpec spec, OutboxEvent message, Dictionary<string, JsonElement> values,
         Recipient recipient, Guid? company, DateTimeOffset now, CancellationToken ct)
@@ -96,6 +120,28 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         await EmailOutbox.QueueAsync(c, tx, spec, new QueuedEmail(recipient.UserId, person.Email, spec.Code, company, recipient.Language, values,
             LinkOf(spec, message, values, recipient.Language), message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt,
             timing == EmailTiming.Held ? sendAt : null), null, BaselineSeed.SystemUserId, now, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>One phone alert per active token, unless the person switched the group off; quiet hours hold it to their end; a mandatory event ignores both (part G12, R-3640).</summary>
+    private static async Task QueuePushAsync(NpgsqlConnection c, NpgsqlTransaction tx, NotificationEventSpec spec, OutboxEvent message, Dictionary<string, JsonElement> values,
+        Recipient recipient, Guid? company, DateTimeOffset now, CancellationToken ct)
+    {
+        var (enabled, from, to) = await EmailOutbox.PreferencesAsync(c, tx, recipient.UserId, spec.Group, ct, Contracts.Notifications.NotificationChannels.Push).ConfigureAwait(false);
+        var zone = await ZoneOfAsync(c, tx, recipient.UserId, ct).ConfigureAwait(false);
+        var (timing, sendAt) = NotificationPolicy.Email(recipient.Mandatory, enabled, now, zone, from, to);
+        if (timing == EmailTiming.Skip)
+        {
+            return;
+        }
+
+        await Sync.PushOutbox.QueueAsync(c, tx, spec.Code, spec.PushTitle ?? spec.Code, company, recipient.UserId, recipient.Language, LinkOf(spec, message, values, recipient.Language),
+            message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt, now, timing == EmailTiming.Held ? sendAt : null, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<TimeZoneInfo> ZoneOfAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, CancellationToken ct)
+    {
+        var name = (await ReadAsync(c, tx, "select time_zone from iam.users where id = $1", r => r.GetString(0), ct, userId).ConfigureAwait(false)).FirstOrDefault();
+        return name is not null && TimeZoneInfo.TryFindSystemTimeZoneById(name, out var z) ? z : TimeZoneInfo.Utc;
     }
 
     private static string? LinkOf(NotificationEventSpec spec, OutboxEvent message, Dictionary<string, JsonElement> values, string language) =>

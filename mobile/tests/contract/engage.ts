@@ -34,6 +34,23 @@ async function engageWorld(w: World) {
 }
 
 export const engageScenarios: Record<string, (w: World) => Promise<void>> = {
+  // FR-HRM-NTF-09, FR-HRM-NTF-04: the notices are read and marked, and a phone-alert choice is kept by the server with the names of its kinds.
+  async notices_and_alert_choices(w) {
+    const { api, c } = await engageWorld(w);
+    const page = await c.fetchNotices(api, 0);
+    const mine = page.items.find((n: any) => n.title === 'Your request was approved');
+    assert.ok(mine && !mine.read && mine.link === '/approvals', JSON.stringify(page.items));
+    await c.markNoticeRead(api, mine.id);
+    assert.equal((await c.fetchNotices(api, 0)).items.find((n: any) => n.id === mine.id).read, true);
+    await c.markAllNoticesRead(api);
+    assert.equal((await c.fetchNotices(api, 0)).unread, 0);
+    const choices = await c.fetchPushChoices(api);
+    const pay = choices.find((x: any) => x.group === 'pay');
+    assert.ok(pay && pay.enabled && pay.names.en === 'Pay' && pay.names.ur.length > 0, JSON.stringify(choices));
+    await api.json('PUT', '/api/ntf/centre/preferences', { preferences: [{ eventGroup: 'pay', channel: 'push', enabled: false }] });
+    assert.equal((await c.fetchPushChoices(api)).find((x: any) => x.group === 'pay').enabled, false);
+  },
+
   async request_and_ticket_written_offline_are_made_once(w) {
     const { s, api, c, outbox } = await engageWorld(w);
     const kinds = await c.fetchServiceKinds(api);

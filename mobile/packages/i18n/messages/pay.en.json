@@ -107,5 +107,6 @@
   "py.matrix.summary": "Pay: needs a connection (a short saved copy only where your company allows it)",
   "py.matrix.files": "Payslip and tax certificate files: need a connection",
   "notifications.push.hrm.payslip.available": "Your payslip is ready",
-  "py.payslip.employment": "Employment {number}"
+  "py.payslip.employment": "Employment {number}",
+  "notifications.push.pay": "There is news about your pay"
 }

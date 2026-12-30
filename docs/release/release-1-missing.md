@@ -9,10 +9,10 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | State | Requirements |
 | --- | --- |
 | Built, and an automated test names it | 484 |
-| Built, and checked by a test that does not name it (looked up by hand) | 80 |
+| Built, and checked by a test that does not name it (looked up by hand) | 83 |
 | Built, but no test checks it | 8 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 240 |
+| Partly built: something it asks for is missing or untested | 237 |
 | The program can do it, but it waits for data or a check from outside | 19 |
 | In an open pull request | 0 |
 | Not built | 2 |
@@ -49,7 +49,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (240)
+## Partly built (237)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -159,10 +159,9 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-MUX-03 (must) | Approving something takes four taps from home, not two: the approvals button opens today's team, then the approvals tab, then the request. Check-in, leave and tasks need one or two taps. | build session | R-2234; read again 2026-12-28 |
 | FR-HRM-MUX-07 (must) | Arabic is not available in the program or the app, and the app shows no Islamic (Hijri) dates. | Release 1.3 | R-921; CR-084; R-2503; 2026-12-14-S1.65c.md; read again 2026-12-28 |
 | FR-HRM-MUX-08 (must) | The page that shows what waits to be sent names each item with an internal code in English letters instead of 'Check-in' or 'Leave request', also in Urdu. | build session | read again 2026-12-28 |
-| FR-HRM-MUX-12 (must) | On the phone nobody can choose which kinds of alerts they get, and there is no help link: the server offers neither. The app has no help link that the company can set. | build session | R-912; read again 2026-12-28; R-3410; line C189 |
+| FR-HRM-MUX-12 (must) | There is no help link: the server offers none that the company can set. | build session | G12, CR-252 |
 | FR-HRM-NTF-01 (must) | An administrator cannot choose, event by event, how the shipped messages reach people: they always come in the program and by e-mail. | product owner (choose an SMS provider), then build session | CR-009; R-858; R-2305; read again 2026-12-28 |
-| FR-HRM-NTF-02 (must) | Nobody is reminded to check in or out, a missing check-out raises no message, and nobody is told when a check-in is accepted or refused later. | build session | read again 2026-12-28 |
-| FR-HRM-NTF-04 (must) | A person can switch off only e-mails; phone alerts cannot be switched off by kind and also arrive in the quiet hours. Nearly all HR messages are one single group, so switching off training mails also switches off mails about payslips. | build session | R-717; R-912; read again 2026-12-28 |
+| FR-HRM-NTF-02 (must) | Check-in and check-out reminders work once a company sets the minutes; people on a flexible shift or without a published roster day are not reminded (R-3649). | build session | G12, CR-252 |
 | FR-HRM-OFF-03 (must) | What was done without a connection is sent only while the app is open: at opening, by button, or every five minutes. When the connection returns and the app is closed, a check-in waits until the person opens the app again. | build session | read again 2026-12-28 |
 | FR-HRM-OFF-09 (must) | The number of failed attempts after which the phone tells the person that sending keeps failing is always three; a company cannot change it. | build session | 2026-12-14-S1.65c.md; read again 2026-12-28 |
 | FR-HRM-ONB-01 (must) | A checklist template can be limited by kind of employee, department, branch, location and grade, but not by job. The lists of checklist tasks show the employee number without the name. | build session | read again 2026-12-28; R-3461; line C199; R-3262 |
@@ -232,7 +231,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-TFA-58 (must) | The reports about tasks and recruitment have no "Export" button. The task page points to the export centre, which cannot start a file. | build session | R-3472; line B169 |
 | FR-HRM-WFP-01 (must) | A line of a headcount plan cannot be linked to a vacancy request on the page. The window for enrolling reads "Training budget: No charge" when no budget is set, "My certifications" shows the name of the course instead of the certificate, and the budget of a line in a headcount plan is saved but not shown when the plan has none. | build session | 2026-12-23-S1.73e.md; R-1763; read again 2026-12-28; R-3472; line B175 |
 | FR-HRM-WSP-01 (must) | On the page "My team" a manager does not see who works remotely today; approved work from home shows only as "on duty". The separate attendance dashboard does list the people who checked in remotely with the phone. | build session | R-894; R-984; read again 2026-12-28 |
-| FR-HRM-WSP-05 (must) | An approver is told once of a new request and hears of it again only when it is passed on as overdue; there is no reminder in between. | build session | FR-KRN-WFL-06; R-1991; CR-083; read again 2026-12-28 |
 | FR-HRM-WSP-09 (must) | The team page of a manager does not show the team's field tasks or which are overdue. The manager finds them on the separate Tasks page. | build session | R-903; R-1137; 2026-12-14-S1.69ab.md; read again 2026-12-28 |
 | FR-HRM-WSP-17 (must) | The help desk list and the request show neither who asks, nor the category, nor who has taken it. | build session | R-3670; line B181 |
 | FR-HRM-WSP-20 (must) | An employee cannot attach a proof to a change of address, family or marital status. The HR list therefore always says "proof missing" for these, and HR has nothing to check before approving. | build session | R-900; read again 2026-12-28 |
@@ -264,7 +262,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-MET-02 (must) | Fields a customer adds do not appear in the standard reports, cannot be filled from an import file and cannot be used in an approval route. | build session | R-217; read again 2026-12-28 |
 | FR-KRN-MET-30 (must) | Only field tasks have states a customer can tighten, and there is no page for it. | Release 1.3 | R-2308; R-1717; read again 2026-12-28 |
 | FR-KRN-NTF-01 (must) | Messages and sign-in codes by SMS, and messages by WhatsApp, do not exist. | product owner | 2026-12-14-S1.65b.md; R-858; read again 2026-12-28 |
-| FR-KRN-NTF-04 (must) | Alerts on the phone cannot be switched off by group, and they also arrive during the quiet hours a person has set. | build session | read again 2026-12-28 |
 | FR-KRN-NUM-01 (must) | Internal words and long internal numbers stand where names belong: pay group and month in the list of pay runs, the person who fetched a bank file, the words of the tax rule, "hrm.employee_no" in Numbering, "workflow.task_assigned" in Notification texts, "iam.sign_in_succeeded" and an identifier instead of a person in the security pages. | build session | R-3410; line C168 |
 | FR-KRN-SET-04 (must) | Small faults: the form for a group gives an example with a hyphen and then refuses it; groups and a few lists have no filter, order or saved views; saving a setting with the same value writes a line into its history; the exported list of users leaves the companies empty for people whose role covers all. | build session | R-3410; line C179 |
 | FR-KRN-SET-05 (must) | The page "Feature flags" is empty, and the set-up guide sends people there to choose the modules to use. | build session | R-3410; line C180 |
@@ -287,7 +284,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-MOB-120 (should) | On the phone a person cannot open the file of a certificate, and there are no learning files, only a link to the course. | build session | R-1492; 2026-12-16-S1.71b.md; read again 2026-12-28 |
 | FR-HRM-MOB-130 (should) | On the phone nobody can give or read feedback or see their improvement plan; both have pages on the web. | build session | R-1495; 2026-12-16-S1.71b.md; read again 2026-12-28; 2026-12-30-G34.md |
 | FR-HRM-MOB-32 (should) | A person cannot put the cards of their own home screen in another order. An administrator now can, per role. | build session | R-2232; 2026-12-27-S1.91.md; read again 2026-12-28 |
-| FR-HRM-NTF-10 (should) | Reminders to check in or out and reminders of waiting approvals do not exist, so they cannot be scheduled. Of the reminders that exist only those for field tasks wait while a person is on leave. | build session | read again 2026-12-28 |
+| FR-HRM-NTF-10 (should) | Only the check-in and check-out reminders and those for field tasks wait while a person is on leave. | build session | G12, CR-252 |
 | FR-HRM-NTF-12 (should) | People cannot get one summary message instead of many single ones. | Release 1.3 | R-2503; FR-KRN-NTF-06; read again 2026-12-28 |
 | FR-HRM-NTF-13 (should) | "Who has confirmed" shows employee numbers without names and counts people who have no sign-in, so the list can never be finished. The page promises that a critical announcement is reminded while the number of days for it is not set, and the help desk report shows "0.0000%" when there was no request. | build session | R-3670; line B192 |
 | FR-HRM-OFF-15 (should) | How much the phone keeps can be set per company only for attendance months and a few others, not for tasks and not per role. | build session | R-726; 2026-12-13-S1.61b.md; read again 2026-12-28 |
