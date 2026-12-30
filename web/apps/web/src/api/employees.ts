@@ -1,9 +1,9 @@
 // Hand-written client of the employee screens (slice S1.21a; FR-HRM-EMP-01 to -07, -09, -10, -18, FR-ADM-UXA-05). The list, the hire, the person sections, the reveal of masked values and the form drafts
 // go through these endpoints, which check permissions, data scope and field security again; the generated client serves the plain reads (person, employment, contracts, probation, sections). Texts in
 // answers are server keys, shown through `useText().server(key)`.
-import { employments as employmentRead, contracts as contractRead, personAddresses, personContacts, personIdentifiers, personQualifications, personRelations, persons as personRead, probationRecords } from '@erp/generated/api/hrm';
+import { changeRequests as changeRequestRead, employments as employmentRead, contracts as contractRead, personAddresses, personContacts, personIdentifiers, personQualifications, personRelations, persons as personRead, probationRecords } from '@erp/generated/api/hrm';
 import { ApiError } from '@erp/generated/api/http';
-import { ApiProblem, requestJson } from './client';
+import { ApiProblem, problemOf, requestJson, send } from './client';
 
 /** The generated client throws its own error type; the screens handle one kind of refusal, so it becomes an ApiProblem with the same key and field errors. */
 export async function viaGenerated<T>(call: Promise<T>): Promise<T> {
@@ -131,6 +131,30 @@ export const employeesApi = {
   addStatutory: (employmentId: string, body: Record<string, unknown>) => requestJson<unknown>('POST', `/api/hrm/employments/${employmentId}/statutory-registrations`, { body }),
   changeStatutory: (id: string, body: Record<string, unknown>) => requestJson<unknown>('PUT', `/api/hrm/statutory-registrations/${id}`, { body }),
   removeStatutory: (id: string, rowVersion: number) => requestJson<unknown>('DELETE', `/api/hrm/statutory-registrations/${id}?rowVersion=${rowVersion}`),
+
+  /** A profile photo as a data address (the page's content policy allows images from itself and data only); null when the file may not be read. */
+  photoImage: async (fileId: string, signal?: AbortSignal): Promise<string | null> => {
+    const response = await send('GET', `/api/doc/attachments/${encodeURIComponent(fileId)}/content`, signal ? { signal } : {});
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  },
+  /** A new photo file of a person (gap part G3, B11); the person's record names it once it is saved. */
+  uploadPhoto: async (personId: string, file: File): Promise<{ id: string }> => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('ownerType', 'hrm.person_photos');
+    form.append('ownerId', personId);
+    const response = await send('POST', '/api/doc/attachments', { form });
+    if (!response.ok) throw await problemOf(response);
+    return (await response.json()) as { id: string };
+  },
+  changeRequest: (id: string) => viaGenerated(changeRequestRead.get(id)),
 
   updatePerson: (id: string, body: Record<string, unknown>) => requestJson<unknown>('PUT', `/api/hrm/persons/${id}`, { body }),
   addRow: (personId: string, section: Section, body: Record<string, unknown>) => requestJson<unknown>('POST', `/api/hrm/persons/${personId}/${section}`, { body }),

@@ -21,6 +21,7 @@ import { policiesApi } from '../../api/policies';
 import { companyName, useShell } from '../../shell/context';
 import ContractsTab, { ContractAfterHire } from './contracts-tab';
 import BankPanel from './employee-bank';
+import { PersonPhoto, PhotoManager } from './employee-photo';
 import { personalSection, personSections, registrationSection, SectionPanel } from './employee-sections';
 import GratuityTab from '../payroll/gratuity-tab';
 import { nameOf } from './employee-pickers';
@@ -71,7 +72,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
   const here = (code: string) => can(code, companyId);
   const write = (prefix: string) => here(`${prefix}.update`) || here(`${prefix}.create`);
   const entries = [
-    { id: 'personal', permission: 'hrm.persons.read', title: t('emp.tab.personal'), content: <SectionPanel def={personal} ownerKey={personId} canWrite={here('hrm.persons.update')} /> },
+    { id: 'personal', permission: 'hrm.persons.read', title: t('emp.tab.personal'), content: <div className="erp-stack"><PhotoManager personId={personId} /><SectionPanel def={personal} ownerKey={personId} canWrite={here('hrm.persons.update')} /></div> },
     { id: 'contacts', permission: 'hrm.person_contacts.read', title: t('emp.tab.contacts'), content: (
       <div className="erp-stack">
         <SectionPanel def={sections.contacts} ownerKey={personId} canWrite={write('hrm.person_contacts')} />
@@ -138,6 +139,7 @@ function Header({ employmentId, personId, asOf }: { employmentId: string; person
   ];
   return (
     <>
+      <PersonPhoto fileId={(person.data as { photoFileId?: string | null } | undefined)?.photoFileId} name={name} />
       <PageHeader title={name || (view.data?.employeeNo ?? t('emp.profile.title'))} breadcrumbs={[{ label: t('emp.title'), href: EMPLOYEES_PATH }, { label: name || t('emp.profile.title') }]}
         {...(view.data ? { actions: <EmploymentStatus status={view.data.status} /> } : {})} />
       {local && <p className="erp-emp-local erp-emp-local-title" lang="ur"><bdi>{local}</bdi></p>}

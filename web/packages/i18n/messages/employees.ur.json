@@ -343,5 +343,15 @@
   "emp.value.yes": "ہاں",
   "emp.value.no": "نہیں",
   "emp.field.nationalityCode": "قومیت (ملک کا دو حرفی کوڈ)",
-  "emp.field.nationalityCode.help": "مثلاً PK۔ درج نہ ہو تو خالی چھوڑیں۔"
+  "emp.field.nationalityCode.help": "مثلاً PK۔ درج نہ ہو تو خالی چھوڑیں۔",
+  "emp.photo.title": "تصویر",
+  "emp.photo.alt": "{name} کی تصویر",
+  "emp.photo.none": "کوئی تصویر نہیں",
+  "emp.photo.add": "تصویر شامل کریں",
+  "emp.photo.replace": "تصویر بدلیں",
+  "emp.photo.remove": "تصویر ہٹائیں",
+  "emp.photo.saved": "تصویر محفوظ ہو گئی",
+  "emp.photo.removed": "تصویر ہٹا دی گئی",
+  "emp.photo.new": "نئی تصویر",
+  "emp.photo.hidden": "نئی تصویر آپ کو نہیں دکھائی جا سکتی۔"
 }

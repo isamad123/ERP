@@ -343,5 +343,15 @@
   "emp.value.yes": "Yes",
   "emp.value.no": "No",
   "emp.field.nationalityCode": "Nationality (two-letter country code)",
-  "emp.field.nationalityCode.help": "For example PK. Leave empty when not recorded."
+  "emp.field.nationalityCode.help": "For example PK. Leave empty when not recorded.",
+  "emp.photo.title": "Photo",
+  "emp.photo.alt": "Photo of {name}",
+  "emp.photo.none": "No photo",
+  "emp.photo.add": "Add photo",
+  "emp.photo.replace": "Replace photo",
+  "emp.photo.remove": "Remove photo",
+  "emp.photo.saved": "Photo saved",
+  "emp.photo.removed": "Photo removed",
+  "emp.photo.new": "New photo",
+  "emp.photo.hidden": "The new photo cannot be shown to you."
 }
