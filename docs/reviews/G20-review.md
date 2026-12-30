@@ -1,5 +1,35 @@
 # Review of G20: continuous backup copy (CR-240)
 
+# Second re-check of 2026-12-30, head `2755927c59cf9b8ad08a5b9ec92243391eb94380`
+
+**Verdict: merge.** Both findings of the first re-check are repaired; nothing new was found. The verdict is about G20 only: the branch is joined with #532 (`71bdd692`), which is not in `main` yet, so merging #525 brings #532 with it. #532 has its own reviews and was not looked at here.
+
+| No. | State | How it was tried (run) |
+| --- | --- | --- |
+| R-3877 (a restore gave back less and said it passed) | Repaired | The three cases again, with `--bring-back`: table below |
+| R-3878 (a database marked as deleted stopped everything) | Repaired | Two marked ones, one with a blank in its name: trial, daily trial, `--bring-back` of another database and daily backup name them, leave them out and pass. Marked and needed (the one asked for, one a customer uses, the control database): refused with its name |
+
+| Asked for | Written until then | First re-check | Now |
+| --- | --- | --- | --- |
+| A moment inside a gap | 1, 2 | 1, "passed" | refused, names the moment it reaches to the fraction of a second; asked for exactly that: row 1 |
+| The same after the new base copy | 1, 2 | not tried | refused, the same moment |
+| `latest` right after a gap | 1, 2, 3 | 1, "as of latest" | row 1, a line that work after that moment is missing, "as of" the moment that really came back |
+| A moment whose last piece was not handed over | 1, 2 | 1, "passed" | refused; after the next complete copy: rows 1 and 2 |
+| `latest`, copies in order | all | all | all, "as of" the moment of the copy |
+
+**What the repairs touch, tried again:** two base copies within the hour with one copy an hour left; more than half of the limit waiting; a moment after the last work; wrong password; wrong and missing `ERP_SECRETS_KEY`; a rebuild over a place in use; two gaps one after the other (refused, with the last good moment). All in order.
+
+**Runs**
+| What | Result |
+| --- | --- |
+| Sections 10a and 10b alone, unchanged, with stand-in hosts | 64 checks pass. Three runs before it passed 10a and the new R-3877 checks too, and stopped later only because my stand-in had no store for the daily backup; no random failure in four runs |
+| The same with two faults of my own: every copy says it is complete; the restore does not ask | both noticed |
+| Release run 52680695054 on this commit (looked at) | seven jobs green, 245 checks on a real virtual machine, the new cases among them |
+
+**Not run:** the whole `two-instances-test.sh` by me (the run above is on the same commit and on a real machine), the .NET suites, a real provider, large sizes, the required CI checks.
+
+---
+
 # Re-check of 2026-12-29, head `1cea5e044322085fd641b2b51fd38422072d86d2`
 
 **Verdict: do not merge yet.** All ten findings are repaired as described below, each tried again. One repair (R-3748, point 1) opened a new hole of medium weight. It is small to close. One low finding is new, too.
