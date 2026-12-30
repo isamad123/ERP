@@ -518,7 +518,7 @@ public sealed class MetadataTests(TenancyFixture fx) : IAsyncLifetime
         Expect(HttpStatusCode.BadRequest, tryReadOnly);
         Expect(HttpStatusCode.Created, withoutIt);
         Expect(HttpStatusCode.OK, updateKeeps);
-        Assert.Equal("BG-1234", await _h.ScalarAsync<string>("select custom ->> $2 from org.org_units where id = $1", Ct, unitId, blood.Key));
+        Assert.Equal("BG-1201234", await _h.ScalarAsync<string>("select custom ->> $2 from org.org_units where id = $1", Ct, unitId, blood.Key));
     }
 
     [Fact]

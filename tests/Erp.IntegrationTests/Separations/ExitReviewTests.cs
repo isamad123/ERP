@@ -284,6 +284,10 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         var (elsewhere, second) = await o.HireAsync("hr_admin"); // the same person, with a second employment and a user of its own
         await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, employment, elsewhere);
 
+        // Whatever other tests of this customer raised is delivered first: employee numbers repeat from company to company.
+        await ToldAsync(user);
+        await _h.ExecAsync("delete from ntf.in_app_items where user_id = any($1)", Ct, new[] { o.Approver, user, second });
+
         // Who has a notice that names this employment; with their role of HR both users hear of everybody else.
         async Task<(bool Hr, bool User, bool Second)> AboutAsync(Guid about, string code)
         {
