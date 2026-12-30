@@ -52957,6 +52957,7 @@
         }
       ],
       "indexes": [
+        "ix_pay_run_employees_employment_id_attendance_closed_through",
         "ix_pay_run_employees_company_id",
         "ix_pay_run_employees_company_id_pay_run_id",
         "ix_pay_run_employees_company_id_employment_id",

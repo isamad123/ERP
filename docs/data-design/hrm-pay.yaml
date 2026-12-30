@@ -273,6 +273,7 @@
     - [attendance_closed_through, date, opt, "G24 (R-3859): a final-settlement run closed this person's attendance and leave from period_start up to and with this day (the last working day); set with the calculation, only ever later, and ends with the cancellation of the run (FR-XM-26)"]
     - [attendance_closed_at, ts, opt, "G24 (R-3859): when it was closed (the first time)"]
   added_in: {S1.124: [attendance_closed_through, attendance_closed_at]}
+  indexes_added_in: {S1.124: [[employment_id, attendance_closed_through]]} # asked for every day result, leave day and lateness deduction that is written
   unique: [[pay_run_id, employment_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}

@@ -5,8 +5,6 @@
 -- Database functions of slice S1.124 (tools/Erp.CodeGen/rules.yaml, functions)
 
 -- hrm.tg_pay_run_employees_attendance_closed: The attendance a final settlement read of the leaver is closed up to the last working day: set once, only ever later, never taken away while the run stands; no day result, lateness deduction, leave, overtime or approved correction of those days changes (FR-XM-26, R-3859); refused with constraint ck_attendance_period_locked.
--- Asked for every day result, leave day and lateness deduction that is written: only the few closed rows are in it.
-create index if not exists ix_pay_run_employees_attendance_closed on hrm.pay_run_employees (employment_id, attendance_closed_through) where attendance_closed_through is not null;
 create or replace function hrm.attendance_closed_for(p_employment_id uuid, p_date date) returns boolean
 language sql stable as $fn$
     select exists (select 1 from hrm.pay_run_employees c where c.employment_id = p_employment_id and c.attendance_closed_through >= p_date

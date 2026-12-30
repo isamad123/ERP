@@ -6,6 +6,7 @@
 
 alter table hrm.pay_run_employees add column if not exists attendance_closed_through date;
 alter table hrm.pay_run_employees add column if not exists attendance_closed_at timestamptz;
+create index if not exists ix_pay_run_employees_employment_id_attendance_closed_through on hrm.pay_run_employees (employment_id, attendance_closed_through); -- added by S1.124
 alter table hrm.separations add column if not exists access_limited_at timestamptz;
 
 comment on table hrm.pay_run_employees is 'Who is in a run, the frozen input snapshot, status and validation flags. Requirements: PAY-09, PAY-11, PAY-31. Rule (implemented in S1.35a): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.';

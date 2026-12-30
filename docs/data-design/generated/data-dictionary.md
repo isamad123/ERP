@@ -8165,11 +8165,11 @@ Constraints:
 
 Indexes:
 
-- `ix_pay_run_employees_attendance_closed` CREATE INDEX ix_pay_run_employees_attendance_closed ON hrm.pay_run_employees USING btree (employment_id, attendance_closed_through) WHERE (attendance_closed_through IS NOT NULL)
 - `ix_pay_run_employees_company_id` CREATE INDEX ix_pay_run_employees_company_id ON hrm.pay_run_employees USING btree (company_id)
 - `ix_pay_run_employees_company_id_employment_id` CREATE INDEX ix_pay_run_employees_company_id_employment_id ON hrm.pay_run_employees USING btree (company_id, employment_id)
 - `ix_pay_run_employees_company_id_hold_id` CREATE INDEX ix_pay_run_employees_company_id_hold_id ON hrm.pay_run_employees USING btree (company_id, hold_id)
 - `ix_pay_run_employees_company_id_pay_run_id` CREATE INDEX ix_pay_run_employees_company_id_pay_run_id ON hrm.pay_run_employees USING btree (company_id, pay_run_id)
+- `ix_pay_run_employees_employment_id_attendance_closed_through` CREATE INDEX ix_pay_run_employees_employment_id_attendance_closed_through ON hrm.pay_run_employees USING btree (employment_id, attendance_closed_through)
 
 Triggers:
 
