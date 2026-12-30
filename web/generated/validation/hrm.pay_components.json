@@ -64,6 +64,14 @@
         "tenant"
       ]
     },
+    "allowance": {
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ],
+      "nullable": true
+    },
     "isActive": {
       "type": "boolean"
     }

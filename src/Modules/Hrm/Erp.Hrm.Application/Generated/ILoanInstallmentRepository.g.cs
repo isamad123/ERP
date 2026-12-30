@@ -34,11 +34,9 @@ public static class LoanInstallmentAccess
 {
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Hrm.Domain.Generated.LoanInstallment> Scope { get; } = new(
         "hrm.loan_installments",
-        new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.LoanInstallment, global::System.Guid?>>>
-        {
-            [global::Erp.BuildingBlocks.Application.Security.ScopeDimension.Company] = e => e.CompanyId,
-        },
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.LoanInstallment, string?>>>());
+        new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.LoanInstallment, global::System.Guid?>>>(),
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.LoanInstallment, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Hrm.Domain.Generated.LoanInstallment, global::Erp.Hrm.Domain.Generated.Loan>(e => e.LoanId, global::Erp.Hrm.Application.Generated.LoanAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("hrm.loan_installments",
     [

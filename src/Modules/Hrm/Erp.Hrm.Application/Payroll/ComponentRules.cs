@@ -11,6 +11,7 @@ namespace Erp.Hrm.Application.Payroll;
 public static partial class ComponentRules
 {
     public const string CodeInvalid = "errors.hrm.pay.component_code";
+    public const string AllowanceInvalid = "errors.hrm.pay.allowance";
     public const string KindInvalid = "errors.hrm.pay.component_kind";
     public const string MethodInvalid = "errors.hrm.pay.method";
     public const string MethodNeedsFormula = "errors.hrm.pay.method_needs_formula";

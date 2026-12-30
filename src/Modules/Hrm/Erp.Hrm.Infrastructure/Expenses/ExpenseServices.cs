@@ -24,6 +24,7 @@ public static class ExpenseServices
         services.TryAddScoped<IExpenseOpenClaims, ExpenseOpenClaimsReader>();
         services.AddScoped<IWorkflowOutcomeHandler, TravelRequestHandler>(); // S1.75d, FR-HRM-EXP-04
         services.TryAddScoped<IOpenTravelAdvances, OpenTravelAdvancesReader>();
+        services.AddScoped<Kernel.Contracts.Access.IHeldChangeHandler, TravelAdvanceWriteOffHandler>(); // G29, R-3936
         return services;
     }
 
@@ -33,6 +34,8 @@ public static class ExpenseServices
         services.TryAddScoped<IExpenseClaimService, ExpenseClaimService>();
         services.TryAddScoped<ICardStatementService, CardStatementService>(); // S1.75d, FR-HRM-EXP-08
         services.TryAddScoped<ITravelRequestService, TravelRequestService>(); // S1.75d, FR-HRM-EXP-04
+        services.TryAddScoped<ITravelAdvanceWriteOffs, TravelAdvanceWriteOffService>(); // G29, R-3936
+        services.TryAddScoped<Application.People.IRecordPeople, People.RecordPeopleService>(); // G29, R-3939
         return services;
     }
 }

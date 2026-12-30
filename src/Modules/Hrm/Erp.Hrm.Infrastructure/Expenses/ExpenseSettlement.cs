@@ -249,8 +249,8 @@ internal static class ExpenseSettlement
     public static async Task<decimal> OpenAdvanceAsync(HrmDbContext db, Guid requestId, CancellationToken ct) =>
         await db.Set<TravelAdvanceEntry>().AsNoTracking().Where(e => e.RequestId == requestId).SumAsync(e => e.Kind == "paid" ? e.Amount : -e.Amount, ct).ConfigureAwait(false);
 
-    /// <summary>One entry of the advance ledger with its event for the journal (R-2059).</summary>
-    public static TravelAdvanceEntry AddEntry(HrmDbContext db, TravelRequest request, string kind, decimal amount, DateOnly date, string? reference, Guid? claimId, DateTimeOffset now, Guid user)
+    /// <summary>One entry of the advance ledger with its event for the journal (R-2059). <paramref name="journalReference"/>: what the event says instead of words a person typed (R-3936).</summary>
+    public static TravelAdvanceEntry AddEntry(HrmDbContext db, TravelRequest request, string kind, decimal amount, DateOnly date, string? reference, Guid? claimId, DateTimeOffset now, Guid user, string? journalReference = null)
     {
         var entry = new TravelAdvanceEntry
         {
@@ -261,7 +261,7 @@ internal static class ExpenseSettlement
         db.Add(Event(ExpenseEvents.TravelAdvanceRecorded, TravelEvents.AggregateType, request.Id, new
         {
             entryId = entry.Id, requestId = request.Id, requestNo = request.RequestNo, companyId = request.CompanyId, currencyCode = request.CurrencyCode.Trim(), kind, amount,
-            date = Iso(date), reference, claimId,
+            date = Iso(date), reference = journalReference ?? reference, claimId,
         }, now, user));
         return entry;
     }

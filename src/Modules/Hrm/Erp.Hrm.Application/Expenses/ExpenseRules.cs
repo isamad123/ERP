@@ -13,7 +13,7 @@ public sealed record ExpenseRule(string CategoryCode, string? GradeCode, string 
 }
 
 /// <summary>What the pure rules need to know about one line (all amounts in the claim currency).</summary>
-public sealed record ExpenseLineFacts(bool RequiresReceipt, bool HasReceipt, bool Duplicate, DateOnly ExpenseDate, decimal Amount, decimal? Quantity, ExpenseRule? Rule);
+public sealed record ExpenseLineFacts(bool RequiresReceipt, bool HasReceipt, bool Duplicate, DateOnly ExpenseDate, decimal Amount, decimal? Quantity, ExpenseRule? Rule, bool ReceiptReused = false, bool ReceiptSplit = false);
 
 /// <summary>
 /// The rules of expense claims that need no database (slice S1.42; FR-HRM-EXP-01, EXP-02, EXP-03): reading the policy, the policy flags of a line, the
@@ -97,6 +97,17 @@ public static class ExpenseRules
         if (line.ExpenseDate > today || (windowDays > 0 && today.DayNumber - line.ExpenseDate.DayNumber > windowDays))
         {
             flags.Add(ExpenseFlags.OutOfPolicy);
+        }
+
+        // G29 (R-3937): the same paper with another amount or day. "Used before" says it already when amount and day are the same as well.
+        if (line.ReceiptReused && !line.Duplicate)
+        {
+            flags.Add(ExpenseFlags.ReceiptReused);
+        }
+
+        if (line.ReceiptSplit && !line.Duplicate)
+        {
+            flags.Add(ExpenseFlags.ReceiptSplit);
         }
 
         return flags;

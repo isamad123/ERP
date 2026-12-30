@@ -24,6 +24,9 @@ public sealed class PayComponentRequest
 
     public bool? IsOneTimeAllowed { get; init; }
 
+    /// <summary>Whether the customer calls it an allowance: yes or no (G29, R-3938). Left out: as it stands; at the beginning nobody has said so.</summary>
+    public string? Allowance { get; init; }
+
     public bool? IsActive { get; init; }
 
     /// <summary>The first version, so a component is complete when created (optional; versions can be added later).</summary>

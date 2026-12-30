@@ -1,5 +1,5 @@
 # G29 Loans, claims, trips and funds
-Status: **PAUSED on 2026-12-30 until Monday 4 January** (weekly usage limit; see "Where it stands" at the end). **APPROVED**: the product owner ruled that all gaps of groups A and B are built in Release 1 (R-3260); the coordinator gave this part out on 2026-12-30. The recommendations below stand as rulings (CR-083). Change request CR-266, numbers R-3931 to R-3940. Key of the generated files: `S1.142`.
+Status: **APPROVED**: the product owner ruled that all gaps of groups A and B are built in Release 1 (R-3260); the coordinator gave this part out on 2026-12-30. The recommendations below stand as rulings (CR-083). Change request CR-266, numbers R-3931 to R-3940. Key of the generated files: `S1.142`.
 Release: 1.        Class: **B** (pay, who sees amounts).        Model: **Opus, high effort**; the coordinator starts a fresh review before the merge.
 Requirements: FR-HRM-EXP-03, -04, -05, -06; FR-HRM-LON-02, -03; FR-HRM-CMP-03, -04, -05, -06; FR-XM-05, FR-XM-27, FR-XM-32, GHR-06.
 Lines of `docs/release/release-1-gaps.md`: A31, A32, A33, B129 to B135.

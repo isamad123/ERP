@@ -31,11 +31,9 @@ public static class ProvidentFundLedgerAccess
 {
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Hrm.Domain.Generated.ProvidentFundLedger> Scope { get; } = new(
         "hrm.provident_fund_ledger",
-        new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ProvidentFundLedger, global::System.Guid?>>>
-        {
-            [global::Erp.BuildingBlocks.Application.Security.ScopeDimension.Company] = e => e.CompanyId,
-        },
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ProvidentFundLedger, string?>>>());
+        new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ProvidentFundLedger, global::System.Guid?>>>(),
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ProvidentFundLedger, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Hrm.Domain.Generated.ProvidentFundLedger, global::Erp.Hrm.Domain.Generated.ProvidentFundAccount>(e => e.AccountId, global::Erp.Hrm.Application.Generated.ProvidentFundAccountAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("hrm.provident_fund_ledger",
     [

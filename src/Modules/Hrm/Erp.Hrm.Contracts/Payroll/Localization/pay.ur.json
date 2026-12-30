@@ -40,6 +40,7 @@
   "errors.hrm.pay.component_code": "جزو کا کوڈ حرف سے شروع ہو اور صرف حروف، ہندسے اور انڈر اسکور استعمال کرے (تاکہ فارمولا اس کا نام لے سکے)۔",
   "errors.hrm.pay.component_code_taken": "اس کمپنی کے کسی اور تنخواہی جزو کا یہی کوڈ ہے۔",
   "errors.hrm.pay.component_kind": "قسم آمدنی، کٹوتی، آجر کا حصہ، ادائیگی کی واپسی یا معلوماتی میں سے ہو۔",
+  "errors.hrm.pay.allowance": "ہاں یا نہیں بتائیں: کیا تنخواہ کا یہ حصہ الاؤنس ہے؟",
   "errors.hrm.pay.payslip_order": "پے سلپ کی ترتیب 0 سے 9999 کے درمیان عدد ہو۔",
   "errors.hrm.pay.valid_from_required": "وہ تاریخ بتائیں جس سے یہ لاگو ہوگا۔",
   "errors.hrm.pay.version_not_later": "تاریخ پہلے سے درج تازہ ترین ورژن کے آغاز کے بعد کی ہو۔",

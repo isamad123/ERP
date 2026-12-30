@@ -36,7 +36,8 @@ internal sealed class TravelRequestService(
     INumberAllocator numbers,
     IWorkflowService workflow,
     IWorkflowQueries approvals,
-    ISensitiveAccessLog accessLog) : ITravelRequestService
+    ISensitiveAccessLog accessLog,
+    Kernel.Contracts.Access.IHeldChanges held) : ITravelRequestService
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
@@ -423,6 +424,8 @@ internal sealed class TravelRequestService(
             canEdit = request.Status == "draft" && seat.Party, canDecide = seat.Approver && request.AdvanceRequested is not null, canSettle = settle, rowVersion = request.RowVersion,
             legsHidden = !seat.LegsOpen, legs = legs.Select(l => new { l.Seq, l.FromPlace, l.ToPlace, l.TravelOn, l.Mode, l.Notes }),
             entries = entries.Select(e => new { e.Kind, amount = show ? e.Amount : (decimal?)null, e.EntryDate, e.Reference, e.ClaimId }),
+            // G29 (R-3936): the write-off of the rest that waits for a second person.
+            writeOffWaiting = settle && (await held.PendingAsync(TravelEvents.WriteOffKind, request.Id, ct).ConfigureAwait(false)).Count > 0,
             claims = claims.Select(c => new { c.Id, c.ClaimNo, c.Status, approvedTotal = show ? c.ApprovedTotal : null, advanceApplied = show ? c.AdvanceAppliedTotal : (decimal?)null }),
         };
     }

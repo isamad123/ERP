@@ -39,7 +39,8 @@ internal sealed partial class ExpenseClaimService(
     IRecordFiles files,
     IWorkflowService workflow,
     IWorkflowQueries approvals,
-    ISettings settings) : IExpenseClaimService
+    ISettings settings,
+    ISensitiveAccessLog accessLog) : IExpenseClaimService
 {
     public const string NotDraft = "errors.hrm.expense.not_draft";
     public const string NoLines = "errors.hrm.expense.no_lines";

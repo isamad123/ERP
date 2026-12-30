@@ -11,6 +11,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Kernel.Contracts.Access;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Compensation;
 
@@ -26,6 +27,25 @@ internal sealed record FundLeftOut(ProvidentFundAccount Account, string Employee
 /// </summary>
 internal static class FundProfit
 {
+    /// <summary>One earlier sharing of a scheme's profit on a day: when it was approved, at which rate and for how many accounts.</summary>
+    internal sealed record Shared(DateTimeOffset At, string? Rate, int Accounts)
+    {
+        public DateOnly On(TimeZoneInfo zone) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(At, zone).DateTime);
+    }
+
+    /// <summary>The sharings of the scheme's profit dated this day that stand in the ledger, the first one first (part G29, R-3935).</summary>
+    public static async Task<IReadOnlyList<Shared>> EarlierAsync(HrmDbContext db, Guid company, string scheme, DateOnly date, CancellationToken ct) =>
+        [.. (await (from t in db.Set<ProvidentFundLedger>().AsNoTracking()
+                    join a in db.Set<ProvidentFundAccount>().AsNoTracking() on t.AccountId equals a.Id
+                    where a.CompanyId == company && a.SchemeCode == scheme && t.Kind == FundRules.KindProfit && t.SourceType == FundEvents.ProfitSource && t.EntryDate == date
+                    group t by t.SourceId into g
+                    select new { At = g.Min(t => t.CreatedAt), Reference = g.Min(t => t.Reference), Accounts = g.Count() }).ToListAsync(ct).ConfigureAwait(false))
+            .OrderBy(x => x.At).Select(x => new Shared(x.At, x.Reference?.Split(' ')[0], x.Accounts))];
+
+    /// <summary>Sharings of one company's profit follow each other, when they are asked for and when they are approved: each sees the one before.</summary>
+    public static Task LockAsync(HrmDbContext db, Guid company, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.pf.profit:" + company}, 0))", ct);
+
     public static async Task<((IReadOnlyList<FundProfitShare> Shares, string? Problem) Result, IReadOnlyList<ProvidentFundAccount> Accounts, IReadOnlyList<FundLeftOut> LeftOut)> SharesAsync(
         HrmDbContext db, Guid company, string scheme, decimal rate, DateOnly date, Func<IQueryable<ProvidentFundAccount>, Task<IQueryable<ProvidentFundAccount>>>? narrow, CancellationToken ct)
     {
@@ -86,6 +106,7 @@ internal static class FundAmounts
 internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, IFieldAccess fields, IFieldEncryptorProvider keys) : IHeldChangeHandler
 {
     public const string AllocationChanged = "errors.hrm.fund.allocation_changed";
+    public const string SharedSince = "errors.hrm.fund.shared_since";
     public const string ApproverCannotSee = "errors.hrm.fund.approver_cannot_see_amounts";
 
     public string Kind => FundEvents.EntryKind;
@@ -209,6 +230,16 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
             return new HeldChangeProblem(problem);
         }
 
+        if (apply)
+        {
+            await FundProfit.LockAsync(db, plan.CompanyId, ct).ConfigureAwait(false);
+        }
+
+        if ((await FundProfit.EarlierAsync(db, plan.CompanyId, plan.Scheme, plan.Date, ct).ConfigureAwait(false)).Count != plan.Earlier)
+        {
+            return new HeldChangeProblem(SharedSince); // R-3935: the day's profit was shared after this was asked for, so nobody said why it is shared again
+        }
+
         if (shares.Count == 0 || shares.Sum(s => s.Amount) != plan.Amount)
         {
             return new HeldChangeProblem(AllocationChanged); // the balances moved since the allocation was asked for: ask again
@@ -251,6 +282,7 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
         ProvidentFundAccount? of = null;
         IReadOnlyList<ProvidentFundAccount> accounts = [];
         IReadOnlyList<FundLeftOut> leftOut = [];
+        IReadOnlyList<FundProfit.Shared> earlier = [];
         if (plan.AccountId is { } id)
         {
             var who = await (from a in db.Set<ProvidentFundAccount>().AsNoTracking()
@@ -271,6 +303,8 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
         else if (plan is { Mode: "profit", Scheme: { } scheme, Rate: { } percent })
         {
             (_, accounts, leftOut) = await FundProfit.SharesAsync(db, plan.CompanyId, scheme, percent, plan.Date, null, cancellationToken).ConfigureAwait(false);
+            // While it waits: what stands beside it now. Once it is decided, its own entries stand there too, so what was known when it was asked for is not worked out again.
+            earlier = change.Status is null or "pending" ? await FundProfit.EarlierAsync(db, plan.CompanyId, scheme, plan.Date, cancellationToken).ConfigureAwait(false) : [];
         }
 
         // An amount only for whoever may see it, person by person; the total of a profit only for whoever may see everybody in it (S1.92, R-2656).
@@ -286,6 +320,12 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
         };
         if (plan.Scheme is not null) { details.Add(new("hrm.fund.entry.detail.scheme", "text", Text: plan.Scheme)); }
         if (plan.Rate is { } rate) { details.Add(new("hrm.fund.entry.detail.rate", "text", Text: rate.ToString("0.####", CultureInfo.InvariantCulture) + "%")); }
+        if (earlier.Count > 0)
+        {
+            var zone = await ActivatorUtilities.CreateInstance<Employments.EmploymentApplier>(services, db).ZoneAsync(plan.CompanyId, cancellationToken).ConfigureAwait(false);
+            details.Add(new("hrm.fund.entry.detail.earlier", "items", Items: [.. earlier.Select(x => $"{x.On(zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}: {x.Rate} ({x.Accounts})")]));
+        }
+
         if (leftOut.Count > 0)
         {
             details.Add(new("hrm.fund.entry.detail.left_out", "items", Items:

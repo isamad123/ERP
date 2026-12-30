@@ -45,7 +45,9 @@ internal sealed class LoanService(
     IHeldChanges held,
     IFieldEncryptorProvider keys,
     LoanFacts facts,
-    EmploymentApplier applier) : ILoanService
+    EmploymentApplier applier,
+    IWorkflowQueries approvals,
+    ISensitiveAccessLog accessLog) : ILoanService
 {
     public const string NumberType = "hrm.loan_no";
     public const string NotEligible = "errors.hrm.loan.not_eligible";
@@ -386,19 +388,37 @@ internal sealed class LoanService(
             view["maxAmount"] = LoanEligibility.MaxAmount(p.Rules, p.Context.GrossPay);
             view["totalInterest"] = p.Schedule.Sum(s => s.Interest);
             view["totalRepayable"] = p.Schedule.Sum(s => s.Total);
-            view["schedule"] = p.Schedule.Select((s, i) => new
-            {
-                seq = s.Seq,
-                payPeriodId = i < p.Periods.Periods.Count ? p.Periods.Periods[i].Id : (Guid?)null,
-                periodStart = i < p.Periods.Periods.Count ? p.Periods.Periods[i].StartDate : (DateOnly?)null,
-                periodEnd = i < p.Periods.Periods.Count ? p.Periods.Periods[i].EndDate : (DateOnly?)null,
-                principalAmount = s.Principal,
-                interestAmount = s.Interest,
-                total = s.Total,
-            }).ToList();
+            view["schedule"] = Planned(p.Schedule, p.Periods);
         }
 
         return view;
+    }
+
+    /// <summary>Installments that do not exist yet: what they will be, with the pay periods that will take them.</summary>
+    private static List<object> Planned(IReadOnlyList<LoanInstallmentPlan> schedule, LoanPeriods periods) =>
+        [.. schedule.Select((s, i) => (object)new
+        {
+            seq = s.Seq,
+            payPeriodId = i < periods.Periods.Count ? periods.Periods[i].Id : (Guid?)null,
+            periodStart = i < periods.Periods.Count ? periods.Periods[i].StartDate : (DateOnly?)null,
+            periodEnd = i < periods.Periods.Count ? periods.Periods[i].EndDate : (DateOnly?)null,
+            principalAmount = s.Principal,
+            interestAmount = s.Interest,
+            total = s.Total,
+        })];
+
+    /// <summary>The installments an application still waiting will have when it is approved today: its own terms, as <see cref="LoanApplicationHandler"/> builds them.</summary>
+    private async Task<List<object>> PlannedAsync(Loan loan, Employment employment, CancellationToken ct)
+    {
+        var today = await applier.TodayAsync(loan.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var context = await facts.ReadAsync(employment, today, ct).ConfigureAwait(false);
+        if (context.PayGroupId is not { } payGroup || context.Frequency is null)
+        {
+            return [];
+        }
+
+        var periods = await facts.PeriodsAsync(payGroup, loan.StartPeriodId, today, loan.Installments, ct).ConfigureAwait(false);
+        return Planned(LoanSchedule.Build(loan.Principal, loan.InterestMethod ?? LoanMethods.None, loan.InterestRate, loan.Installments, LoanSchedule.PeriodsPerYear(context.Frequency), context.Decimals, context.Mode), periods);
     }
 
     /// <summary>The employment: the one named, else the caller's own (exactly one current), inside the caller's data scope to create loans.</summary>
@@ -439,15 +459,23 @@ internal sealed class LoanService(
 
     public async Task<PeopleResult> DetailAsync(Guid loanId, CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(LoanPermissions.LoansRead, cancellationToken).ConfigureAwait(false))
+        var loan = await db.Set<Loan>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == loanId, cancellationToken).ConfigureAwait(false);
+        // Part G29 (B129, R-3934): the manager, the guarantor or finance, while the application waits for exactly them.
+        var asked = loan is { Status: "applied" } && await approvals.AwaitsCallerAsync(LoanEvents.ApplicationDocumentType, loanId, cancellationToken).ConfigureAwait(false);
+        var permitted = await permissions.HasPermissionAsync(LoanPermissions.LoansRead, cancellationToken).ConfigureAwait(false);
+        if (!permitted && !asked)
         {
             return PeopleResult.Forbidden();
         }
 
-        var loan = await db.Set<Loan>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == loanId, cancellationToken).ConfigureAwait(false);
-        if (loan is null || !await scope.AllowsAsync(loan, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (loan is null)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (!permitted || !await scope.AllowsAsync(loan, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return asked ? await AskedAsync(loan, cancellationToken).ConfigureAwait(false) : PeopleResult.NotFound;
         }
 
         var type = await db.Set<LoanType>().AsNoTracking().FirstAsync(t => t.Id == loan.LoanTypeId, cancellationToken).ConfigureAwait(false);
@@ -486,7 +514,16 @@ internal sealed class LoanService(
             ["reason"] = loan.Reason,
             ["rowVersion"] = loan.RowVersion,
         };
-        Show(view, loanAccess, "principal", "principal", loan.Principal);
+        var amounts = asked || loanAccess.Shows("principal");
+        if (amounts)
+        {
+            view["principal"] = loan.Principal;
+            if (loan.Status == "applied")
+            {
+                view["plannedSchedule"] = await PlannedAsync(loan, employment, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         var balance = ledger.Sum(t => t.Amount);
         if (txAccess.Count == 0 || txAccess.All(a => a.Of("amount") >= FieldAccessLevel.ReadOnly))
         {
@@ -516,7 +553,51 @@ internal sealed class LoanService(
         }
 
         view["pendingReceipts"] = (await held.PendingAsync(LoanEvents.ReceiptKind, loanId, cancellationToken).ConfigureAwait(false)).Count;
+        await LogAsync(LoanAccess.Scope.Resource, loan.Id, ["principal"], amounts ? 1 : 0, cancellationToken).ConfigureAwait(false);
+        await LogAsync(LoanInstallmentAccess.Scope.Resource, loan.Id, ["principal_amount", "interest_amount"], instAccess.Count(a => a.Shows("principal_amount") || a.Shows("interest_amount")), cancellationToken).ConfigureAwait(false);
+        await LogAsync(LoanTransactionAccess.Scope.Resource, loan.Id, ["amount"], txAccess.Count(a => a.Shows("amount")), cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: view);
+    }
+
+    /// <summary>
+    /// The application as whoever is asked to decide it sees it, without a right to loans of that person: what is asked for, why, and what will be taken from each salary. Nothing of the person's other loans, and
+    /// nothing once the request no longer waits for them.
+    /// </summary>
+    private async Task<PeopleResult> AskedAsync(Loan loan, CancellationToken ct)
+    {
+        var type = await db.Set<LoanType>().AsNoTracking().FirstAsync(t => t.Id == loan.LoanTypeId, ct).ConfigureAwait(false);
+        var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == loan.EmploymentId, ct).ConfigureAwait(false);
+        var planned = await PlannedAsync(loan, employment, ct).ConfigureAwait(false);
+        await LogAsync(LoanAccess.Scope.Resource, loan.Id, ["principal"], 1, ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["id"] = loan.Id,
+            ["loanNo"] = loan.LoanNo,
+            ["status"] = loan.Status,
+            ["employmentId"] = loan.EmploymentId,
+            ["employeeNo"] = employment.EmployeeNo,
+            ["loanType"] = new { id = type.Id, code = type.Code, kind = type.Kind, nameI18n = JsonSerializer.Deserialize<JsonElement>(type.NameI18n.RootElement.GetRawText()) },
+            ["currencyCode"] = loan.CurrencyCode,
+            ["interestMethod"] = loan.InterestMethod,
+            ["interestRate"] = loan.InterestRate,
+            ["installments"] = loan.Installments,
+            ["reason"] = loan.Reason,
+            ["principal"] = loan.Principal,
+            ["plannedSchedule"] = planned,
+            ["schedule"] = Array.Empty<object>(),
+            ["ledger"] = Array.Empty<object>(),
+            ["pendingReceipts"] = 0,
+            ["onlyToDecide"] = true,
+            ["rowVersion"] = loan.RowVersion,
+        });
+    }
+
+    private async Task LogAsync(string resource, Guid loanId, string[] shown, int rows, CancellationToken ct)
+    {
+        if (rows > 0)
+        {
+            await accessLog.RecordAsync(resource, loanId, shown, "view", rows, ct).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

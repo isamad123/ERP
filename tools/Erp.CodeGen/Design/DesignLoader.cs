@@ -1298,7 +1298,8 @@ public static partial class DesignLoader
                 throw new DesignException(table.FullName, "scope via cannot be combined with other scope keys");
             }
 
-            var fk = table.ForeignKeys.Find(f => f.Columns.Count == 1 && f.Columns[0] == table.ScopeVia)
+            // A key that also names the company ((company_id, parent_id), G29) finds the same parent row by its id and only refuses one of another company.
+            var fk = table.ForeignKeys.Find(f => f.Columns.Contains(table.ScopeVia!, StringComparer.Ordinal) && f.Columns.All(c => c == table.ScopeVia || c == "company_id"))
                 ?? throw new DesignException(table.FullName, $"scope via column {table.ScopeVia} must be a foreign key");
             if (!model.TryGetTable(fk.TargetTable, out var parent) || fk.CrossesSchema(table.Schema))
             {

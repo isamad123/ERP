@@ -69,6 +69,15 @@ public static class SalaryLetterRules
 {
     public static StatedSalary Of(IReadOnlyCollection<SalaryPart> parts, int decimals, MidpointRounding mode)
     {
+        var values = Values(parts);
+        var earnings = parts.Where(p => p.IsEarning).OrderBy(p => p.Order).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
+        var amounts = earnings.Select(p => (p.Name, Amount: PayRounding.Line(values[p.ComponentId] ?? 0m, decimals, mode))).Where(p => p.Amount != 0m).ToList();
+        return new StatedSalary(amounts.Count == 0 ? null : amounts.Sum(a => a.Amount), amounts, [.. earnings.Where(p => values[p.ComponentId] is null || p.Method == "manual").Select(p => p.Name)]);
+    }
+
+    /// <summary>What each part comes to in a whole period, before it is rounded: null for what each period decides. Also what the allowance report reads (G29, R-3938).</summary>
+    public static Dictionary<Guid, decimal?> Values(IReadOnlyCollection<SalaryPart> parts)
+    {
         ArgumentNullException.ThrowIfNull(parts);
         var values = parts.Where(p => p.Statutory).ToDictionary(p => p.ComponentId, _ => (decimal?)null);
         foreach (var part in parts.Where(p => !p.Statutory).OrderBy(p => p.Evaluation).ThenBy(p => p.Code, StringComparer.Ordinal))
@@ -82,9 +91,7 @@ public static class SalaryLetterRules
             };
         }
 
-        var earnings = parts.Where(p => p.IsEarning).OrderBy(p => p.Order).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
-        var amounts = earnings.Select(p => (p.Name, Amount: PayRounding.Line(values[p.ComponentId] ?? 0m, decimals, mode))).Where(p => p.Amount != 0m).ToList();
-        return new StatedSalary(amounts.Count == 0 ? null : amounts.Sum(a => a.Amount), amounts, [.. earnings.Where(p => values[p.ComponentId] is null || p.Method == "manual").Select(p => p.Name)]);
+        return values;
     }
 
     private static decimal? PercentOf(SalaryPart part, Dictionary<Guid, decimal?> values)

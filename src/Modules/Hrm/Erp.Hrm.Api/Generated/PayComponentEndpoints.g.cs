@@ -22,6 +22,7 @@ public sealed class PayComponentResponse
     public bool IsRecurring { get; init; }
     public bool IsOneTimeAllowed { get; init; }
     public string Source { get; init; } = null!;
+    public string? Allowance { get; init; }
     public bool IsActive { get; init; }
     public bool IsDeleted { get; init; }
     public global::System.DateTimeOffset? DeletedAt { get; init; }
@@ -90,6 +91,7 @@ internal static class PayComponentEndpoints
         IsRecurring = row.IsRecurring,
         IsOneTimeAllowed = row.IsOneTimeAllowed,
         Source = row.Source,
+        Allowance = row.Allowance,
         IsActive = row.IsActive,
         IsDeleted = row.IsDeleted,
         DeletedAt = row.DeletedAt,

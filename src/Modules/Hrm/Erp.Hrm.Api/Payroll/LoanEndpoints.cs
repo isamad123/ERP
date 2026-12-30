@@ -41,6 +41,9 @@ public static class LoanEndpoints
             PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", Loans, LoanPermissions.Apply);
         Tag(app.MapPost("/api/hrm/loans", async (LoanApplicationRequest body, ILoanService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ApplyAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", Loans, LoanPermissions.Apply);
+        // Part G29 (R-3939): who the loans of a page belong to, and the kind of each.
+        Tag(app.MapGet("/api/hrm/loans/people", async (Guid[] ids, Erp.Hrm.Application.People.IRecordPeople s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.OfLoansAsync(ids, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.LoansRead);
         Tag(app.MapGet("/api/hrm/loans/{id:guid}/detail", async (Guid id, ILoanService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DetailAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Loans, LoanPermissions.LoansRead); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPost("/api/hrm/loans/{id:guid}/cancel", async (Guid id, ILoanService s, CancellationToken ct) =>
