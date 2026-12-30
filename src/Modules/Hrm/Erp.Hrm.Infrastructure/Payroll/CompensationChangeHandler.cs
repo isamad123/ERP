@@ -78,7 +78,7 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
         }
 
         // Nobody approves a change of their own pay (FR-XM-32, as for bank accounts: the employee never approves).
-        if (employment.UserRef is { } user && user == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(OwnPay, Forbidden: true);
         }
@@ -145,6 +145,11 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
             new("hrm.pay.change.detail.reason", "key", Text: "hrm.pay.reason." + plan.ReasonCode),
             new("hrm.pay.change.detail.lines", "items", Items: [.. plan.Lines.Select(l => showAmounts ? $"{codes.GetValueOrDefault(l.ComponentId, "–")}: " + Value(l) : codes.GetValueOrDefault(l.ComponentId, "–"))]),
         };
+        if (plan.Correction)
+        {
+            details.Insert(1, new HeldChangeDetail("hrm.pay.change.detail.what", "key", Text: "hrm.pay.change.detail.correction"));
+        }
+
         if (plan.MoveEventId is { } move)
         {
             var standing = await EventStandings.OfAsync(db, move, cancellationToken).ConfigureAwait(false);

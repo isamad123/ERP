@@ -16,7 +16,7 @@ namespace Erp.IntegrationTests.PaySetup;
 /// without the salary field class) and FR-XM-32 (maker-checker on structure and compensation changes).
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Components = "/api/hrm/pay-components";
     private const string Structures = "/api/hrm/salary-structures";

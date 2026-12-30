@@ -42,7 +42,11 @@ public sealed record GratuityRule(
 }
 
 /// <summary>Who has earned a gratuity: method <c>none</c> or <c>service</c> with its minimum, the excluded separation kinds and whether an attribute rule is set.</summary>
-public sealed record GratuityEntitlement(string Method, int? MinimumServiceMonths, IReadOnlyList<string> ExcludedSeparationKinds, bool HasRule);
+public sealed record GratuityEntitlement(string Method, int? MinimumServiceMonths, IReadOnlyList<string> ExcludedSeparationKinds, bool HasRule)
+{
+    /// <summary>G7 (R-3765, R-424 (6)): the codes of the customer's list of exit reasons that earn nothing, for example dismissal for misconduct; empty when the policy names none.</summary>
+    public IReadOnlyList<string> ExcludedExitReasons { get; init; } = [];
+}
 
 /// <summary>How a part year counts: <c>whole_years</c>, <c>threshold</c> (with its months and comparison <c>at_least</c> or <c>more_than</c>) or <c>months_fraction</c>.</summary>
 public sealed record GratuityService(string PartYear, int? ThresholdMonths, string? Comparison)
@@ -121,7 +125,7 @@ public static class GratuityPolicy
 
         var e = p.GetProperty("entitlement");
         var entitlement = new GratuityEntitlement(e.GetProperty("method").GetString()!, Int(e, "minimumServiceMonths"), List(e, "excludedSeparationKinds"),
-            e.TryGetProperty("rule", out var rule) && rule.ValueKind == JsonValueKind.Object);
+            e.TryGetProperty("rule", out var rule) && rule.ValueKind == JsonValueKind.Object) { ExcludedExitReasons = List(e, "excludedExitReasons") };
         if (entitlement.Method == None)
         {
             return new GratuityRule(entitlement, null, null, null, null, null, null);
@@ -183,7 +187,7 @@ public static class GratuityPolicy
 
         if (em == None)
         {
-            Need(e, "entitlement", [], ["minimumServiceMonths", "excludedSeparationKinds", "rule"]);
+            Need(e, "entitlement", [], ["minimumServiceMonths", "excludedSeparationKinds", "excludedExitReasons", "rule"]);
             foreach (var section in Sections.Where(x => p.TryGetProperty(x, out _)))
             {
                 errors[section] = [Fields];
@@ -306,6 +310,30 @@ public sealed record GratuityFrozen(
 {
     /// <summary>S1.54c G7: the spans covered by an applicable registration of a scheme the policy excludes (null when the policy excludes none).</summary>
     public IReadOnlyList<GratuityCover>? FundCover { get; init; }
+
+    /// <summary>
+    /// G7 (R-3765): what the recorded reason of the leaving means under the policy's excluded exit reasons: <see cref="GratuityExitReason"/>; null when the policy names none or the person has not left.
+    /// Never the reason itself: whoever reads a gratuity need not be somebody who may read why a person left.
+    /// </summary>
+    public string? ExitReason { get; init; }
+}
+
+/// <summary>The recorded reason of a leaving against the excluded exit reasons of a gratuity policy (G7, R-3765).</summary>
+public static class GratuityExitReason
+{
+    public const string Excluded = "excluded";
+    public const string Earns = "earns";
+
+    /// <summary>A termination without a recorded reason, while the policy excludes reasons: nobody can say whether it earns a gratuity.</summary>
+    public const string Missing = "missing";
+
+    public static string? Of(IReadOnlyList<string> excluded, string? separationKind, string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(excluded);
+        return excluded.Count == 0 || separationKind is null ? null
+            : reason is { Length: > 0 } ? (excluded.Contains(reason, StringComparer.Ordinal) ? Excluded : Earns)
+            : separationKind == Erp.Hrm.Contracts.Separations.SeparationStatuses.Termination ? Missing : Earns;
+    }
 }
 
 /// <summary>The length of service: completed years, the completed months of the part year, the days left, and the calendar days in all.</summary>
@@ -381,6 +409,8 @@ public static class GratuityCalculation
     public const string BelowMinimum = P + "below_minimum_service";
     public const string RuleNotMet = P + "rule_not_met";
     public const string SeparationExcluded = P + "separation_kind_excluded";
+    public const string ExitReasonExcluded = P + "exit_reason_excluded";
+    public const string ExitReasonMissing = P + "exit_reason_missing";
     public const string NoWage = P + "no_wage";
     public const string WageNotFixed = P + "wage_not_fixed";
     public const string WageHistoryShort = P + "wage_history_short";
@@ -400,7 +430,7 @@ public static class GratuityCalculation
     /// <summary>Every reason and problem key of the gratuity calculator and its endpoint (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
     [
-        NoRule, RuleInvalid, NoScheme, BelowMinimum, RuleNotMet, SeparationExcluded, NoWage, WageNotFixed, WageHistoryShort, FormulaFailed, TableMissing, TableKind,
+        NoRule, RuleInvalid, NoScheme, BelowMinimum, RuleNotMet, SeparationExcluded, ExitReasonExcluded, ExitReasonMissing, NoWage, WageNotFixed, WageHistoryShort, FormulaFailed, TableMissing, TableKind,
         TableRowMissing, TableCurrency, WageCurrencies, WageOtherCurrency, VersionUnknown, SalaryClass, FundCovered,
     ];
 
@@ -435,6 +465,16 @@ public static class GratuityCalculation
         if (f.SeparationKind is { } kind && rule.Entitlement.ExcludedSeparationKinds.Contains(kind, StringComparer.Ordinal))
         {
             return Out(GratuityAmount.NotEntitled, 0m, SeparationExcluded, Invariant($"separation kind {kind} earns no gratuity: 0"), service);
+        }
+
+        if (f.ExitReason == GratuityExitReason.Excluded)
+        {
+            return Out(GratuityAmount.NotEntitled, 0m, ExitReasonExcluded, "the recorded reason for leaving is one the policy excludes: 0", service);
+        }
+
+        if (f.ExitReason == GratuityExitReason.Missing)
+        {
+            return Out(GratuityAmount.Incomplete, null, ExitReasonMissing, "the policy excludes reasons for leaving and none is recorded for this termination", service);
         }
 
         if (f.EntitlementRuleMet is false)

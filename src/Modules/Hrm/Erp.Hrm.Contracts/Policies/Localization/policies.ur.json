@@ -252,6 +252,7 @@
   "hrm.policy.param.contribution_scheme.base_include": "بنیاد میں شامل اجزاء کے نشانات",
   "hrm.policy.param.contribution_scheme.base_method": "بنیاد کس سے بنتی ہے (اجزاء کے نشانات یا جدول)",
   "hrm.policy.param.contribution_scheme.base_pro_rata": "بنیاد کا تناسب (کوئی نہیں یا ادا شدہ دنوں سے)",
+  "hrm.policy.param.contribution_scheme.base_arrears": "پچھلے مہینے کی تنخواہ کا فرق کیسے شمار ہو (this_month: جس مہینے ادا ہو اسی میں؛ not_counted: بالکل نہیں؛ خالی: اس شخص کا حساب رک جاتا ہے)۔ قانون کی مقرر کردہ اسکیم کے لیے اپنے پے رول اور ٹیکس ماہر سے پوچھیں",
   "hrm.policy.param.contribution_scheme.base_table": "بنیاد کے جدول کا کوڈ (مقررہ رقم)",
   "hrm.policy.param.contribution_scheme.ceiling": "بنیاد کی حد",
   "hrm.policy.param.contribution_scheme.ceiling_method": "حد کا طریقہ",
@@ -280,6 +281,7 @@
   "hrm.policy.param.gratuity.entitlement_method": "کون حقدار ہے (کوئی نہیں: یہ پالیسی گریجویٹی نہیں دیتی؛ ملازمت: نیچے کے اصولوں کے مطابق)",
   "hrm.policy.param.gratuity.minimum_service_months": "کم از کم ملازمت (مکمل مہینے)",
   "hrm.policy.param.gratuity.excluded_separation_kinds": "ملازمت چھوڑنے کی وہ اقسام جن پر گریجویٹی نہیں ملتی",
+  "hrm.policy.param.gratuity.excluded_exit_reasons": "ملازمت چھوڑنے کی وہ وجوہات جن پر گریجویٹی نہیں ملتی (فہرست \"علیحدگی کی وجوہات\" کے کوڈ)؛ اس صورت میں برطرفی کی وجہ درج ہونا لازم ہے",
   "hrm.policy.param.gratuity.entitlement_rule": "صرف اس اصول پر پورا اترنے والے حقدار ہیں (اختیاری)",
   "hrm.policy.param.gratuity.service": "ملازمت",
   "hrm.policy.param.gratuity.part_year": "سال کا حصہ کیسے گنا جاتا ہے",
@@ -465,5 +467,6 @@
   "hrm.policy.param.leave.gender.female": "خاتون",
   "hrm.policy.param.leave.gender.other": "دیگر",
   "hrm.policy.param.leave.gender.unspecified": "غیر متعین",
-  "errors.hrm.policy.review_form_unknown": "اس کمپنی میں اس کوڈ کا کوئی شائع شدہ فارم نہیں جس کا مقصد \"آزمائشی مدت کا جائزہ\" ہو۔"
+  "errors.hrm.policy.review_form_unknown": "اس کمپنی میں اس کوڈ کا کوئی شائع شدہ فارم نہیں جس کا مقصد \"آزمائشی مدت کا جائزہ\" ہو۔",
+  "errors.hrm.policy.exit_reason_unknown": "یہاں درج کوئی وجہ آپ کی فہرست \"علیحدگی کی وجوہات\" میں نہیں۔ کوئی اس وجہ سے جا ہی نہیں سکتا، اس لیے یہ کسی کو خارج نہیں کرے گی۔ اس فہرست کے کوڈ استعمال کریں یا پہلے وجہ وہاں شامل کریں۔"
 }

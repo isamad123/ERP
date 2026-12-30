@@ -186,6 +186,12 @@ public sealed record TaxPreviewInput(Guid? RunId, IReadOnlyList<Guid>? VersionId
 /// <summary>A new statutory table version with its rows (slice S1.36b Build item 11, FR-HRM-PAY-21: the customer's override; a pack's goes through the pack handler).</summary>
 public sealed record TaxTableInput(string? Code, string? Kind, Guid? CompanyId, DateOnly? ValidFrom, IReadOnlyDictionary<string, string>? Description, IReadOnlyList<TaxTableRowInput>? Rows);
 
+/// <summary>
+/// The correction of the newest version of a table from its first day (G7, R-3764): the whole list of rows and the description, or <c>takeAway</c>: the version goes and the one before goes on. Always with a
+/// reason; always decided by a second person.
+/// </summary>
+public sealed record TaxTableCorrectionInput(string? Reason, int? RowVersion, bool? TakeAway, IReadOnlyDictionary<string, string>? Description, IReadOnlyList<TaxTableRowInput>? Rows);
+
 /// <summary>A row of a table version: bounds, fixed amount, rate, key and the currency of the money bounds.</summary>
 public sealed record TaxTableRowInput(int? Seq, decimal? LowerBound, decimal? UpperBound, decimal? FixedAmount, decimal? Rate, string? Key, string? CurrencyCode);
 
@@ -202,4 +208,7 @@ public interface ITaxPreviewService
     Task<PeopleResult> TablesAsync(string? code, CancellationToken cancellationToken);
 
     Task<PeopleResult> AddTableAsync(TaxTableInput input, CancellationToken cancellationToken);
+
+    /// <summary>Asks for the correction of a version from its first day (G7, R-3764); 409 while a newer version exists or a run that calculated anything reaches that day.</summary>
+    Task<PeopleResult> CorrectTableAsync(Guid tableId, TaxTableCorrectionInput input, CancellationToken cancellationToken);
 }

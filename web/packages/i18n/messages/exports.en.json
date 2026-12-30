@@ -30,6 +30,7 @@
   "exp.rejected.body": "The second person refused this export.",
   "exp.readOnly": "Exports still work while the customer is read-only or locked.",
   "exp.source.aud.change_log": "Change log",
+  "exp.source.aud.exceptions": "Overridden rules",
   "exp.source.iam.user_overview": "Users",
   "exp.button": "Export",
   "exp.dialog.title": "Export {list}",

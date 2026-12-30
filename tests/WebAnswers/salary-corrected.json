@@ -1,0 +1,108 @@
+{
+  "employmentId": "01a2c1d3-3c80-7fa7-94cd-30cc77bc57ee",
+  "asOf": "2026-12-29",
+  "current": {
+    "id": "01a2c1d3-3c80-7c2b-8643-f148be1ee2bf",
+    "structureId": "01a2c1d3-3c80-7095-8d2a-f0ec18646f28",
+    "eventId": "01a2c1d3-3c80-733c-abdb-ee1deb1458d4",
+    "currencyCode": "SAG",
+    "validFrom": "2026-05-13",
+    "validTo": null,
+    "current": true,
+    "replaced": false,
+    "reasonCode": "correction",
+    "revision": {
+      "compensation": {
+        "corrects": "01a2c1d3-3c80-7cda-8341-ca83be7a40f0",
+        "backdated": true,
+        "validFrom": "2026-05-13",
+        "structureId": "01a2c1d3-3c80-7095-8d2a-f0ec18646f28",
+        "affectedPeriods": [],
+        "previousStructureId": "01a2c1d3-3c80-7095-8d2a-f0ec18646f28"
+      }
+    },
+    "grossAmount": 50000.0000,
+    "lines": [
+      {
+        "id": "01a2c1d3-3c80-7807-8cf5-9ad5b7bbb8dc",
+        "componentId": "01a2c1d3-3c80-74c6-aaba-ee247f076aba",
+        "componentCode": "CB58F2E92",
+        "kind": "earning",
+        "units": null,
+        "amount": 50000.0000,
+        "percent": null
+      }
+    ]
+  },
+  "history": [
+    {
+      "id": "01a2c1d3-3c80-7c2b-8643-f148be1ee2bf",
+      "structureId": "01a2c1d3-3c80-7095-8d2a-f0ec18646f28",
+      "eventId": "01a2c1d3-3c80-733c-abdb-ee1deb1458d4",
+      "currencyCode": "SAG",
+      "validFrom": "2026-05-13",
+      "validTo": null,
+      "current": true,
+      "replaced": false,
+      "reasonCode": "correction",
+      "revision": {
+        "compensation": {
+          "corrects": "01a2c1d3-3c80-7cda-8341-ca83be7a40f0",
+          "backdated": true,
+          "validFrom": "2026-05-13",
+          "structureId": "01a2c1d3-3c80-7095-8d2a-f0ec18646f28",
+          "affectedPeriods": [],
+          "previousStructureId": "01a2c1d3-3c80-7095-8d2a-f0ec18646f28"
+        }
+      },
+      "grossAmount": 50000.0000,
+      "lines": [
+        {
+          "id": "01a2c1d3-3c80-7807-8cf5-9ad5b7bbb8dc",
+          "componentId": "01a2c1d3-3c80-74c6-aaba-ee247f076aba",
+          "componentCode": "CB58F2E92",
+          "kind": "earning",
+          "units": null,
+          "amount": 50000.0000,
+          "percent": null
+        }
+      ]
+    },
+    {
+      "id": "01a2c1d3-3c80-7cda-8341-ca83be7a40f0",
+      "structureId": "01a2c1d3-3c80-7095-8d2a-f0ec18646f28",
+      "eventId": "01a2c1d3-3c80-7c3e-a180-80525d6df460",
+      "currencyCode": "SAG",
+      "validFrom": "2026-06-12",
+      "validTo": "2026-06-12",
+      "current": false,
+      "replaced": true,
+      "reasonCode": "initial_pay",
+      "revision": {
+        "compensation": {
+          "corrects": null,
+          "backdated": true,
+          "validFrom": "2026-06-12",
+          "structureId": "01a2c1d3-3c80-7095-8d2a-f0ec18646f28",
+          "affectedPeriods": [],
+          "previousStructureId": null
+        }
+      },
+      "grossAmount": 500000.0000,
+      "lines": [
+        {
+          "id": "01a2c1d3-3c80-7b99-98de-a357a81abdf5",
+          "componentId": "01a2c1d3-3c80-74c6-aaba-ee247f076aba",
+          "componentCode": "CB58F2E92",
+          "kind": "earning",
+          "units": null,
+          "amount": 500000.0000,
+          "percent": null
+        }
+      ]
+    }
+  ],
+  "pending": 0,
+  "lockedUntil": null,
+  "mayChange": true
+}

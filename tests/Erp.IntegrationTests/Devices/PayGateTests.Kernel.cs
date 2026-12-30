@@ -32,9 +32,9 @@ public sealed partial class PayGateTests
             "PUT /api/iam/roles/{id:guid}/data-scopes", "PUT /api/iam/roles/{id:guid}/field-policies", "PUT /api/iam/roles/{id:guid}/permissions",
             "PUT /api/iam/security-alert-rules/{id:guid}", "PUT /api/iam/settings/{key}", "PUT /api/iam/sod/rules/{id:guid}", "PUT /api/iam/user-groups/{id:guid}",
         ],
-        ["The change trail around the values: who looked at which fields, security events, archives and their check. The pages that show values ask the gate."] =
+        ["The change trail around the values: who looked at which fields, security events, overridden rules (G7: when, what, who and why, never a value), archives and their check. The pages that show values ask the gate."] =
         [
-            "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/security-events", "POST /api/aud/archives/{id:guid}/verify", "POST /api/aud/verify",
+            "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/exceptions", "GET /api/aud/security-events", "POST /api/aud/archives/{id:guid}/verify", "POST /api/aud/verify",
         ],
         ["Set-up of the customer: settings, flags, texts, labels, translations, option lists, custom fields and objects, numbering, packs, status models, readiness, the licence. Rules and names, about nobody; an amount in a setting is the company's rule."] =
         [

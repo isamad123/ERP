@@ -131,6 +131,10 @@
         {
           "value": "overtime",
           "labelKey": "options.hrm.attendance_adjustments.kind.overtime"
+        },
+        {
+          "value": "penalty_waiver",
+          "labelKey": "options.hrm.attendance_adjustments.kind.penalty_waiver"
         }
       ]
     },

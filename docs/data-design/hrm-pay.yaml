@@ -150,6 +150,9 @@
     - [gross_amount, money, opt, informational; lines are authoritative]
     - [increment_proposal_id, uuid, opt, fk hrm.increment_proposals]
   indexes: [[employment_id, valid_from]]
+  # G7 (CR-257, R-3768; FR-HRM-PAY-06, FR-XM-05): a salary that was wrong from its first day is replaced from that day: its row ends on the day it began and stays as the record. It is in force on no day;
+  # a reader that asks for overlapping rows leaves it out.
+  eff_same_day_in: S1.107
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   field_class: {gross_amount: salary}

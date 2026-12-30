@@ -302,8 +302,8 @@ internal sealed partial class YearCompany : IAsyncDisposable
         await TableAsync("test.year_social_ee", "rate", RulesFrom, null, (null, null, null, TestRules.SocialEmployee));
         await TableAsync("test.year_social_er", "rate", RulesFrom, null, (null, null, null, TestRules.SocialEmployer));
         await TableAsync("test.year_social_top", "ceiling", RulesFrom, null, (null, null, TestRules.SocialCeiling, null));
-        await SchemeAsync(FundScheme, "provident_fund", "test.year_fund", "test.year_fund", Parts.FundEmployee, Parts.FundEmployer, new { method = "none" }, 0.01m);
-        await SchemeAsync("test_social", "statutory", "test.year_social_ee", "test.year_social_er", Parts.SocialEmployee, Parts.SocialEmployer, new { method = "table", table = "test.year_social_top", proRata = "none" }, 1m);
+        await SchemeAsync(FundScheme, "provident_fund", "test.year_fund", "test.year_fund", Parts.FundEmployee, Parts.FundEmployer, new { method = "none" }, 0.01m, "this_month"); // G7 (R-3767): a difference of an earlier month counts in the month it is paid
+        await SchemeAsync("test_social", "statutory", "test.year_social_ee", "test.year_social_er", Parts.SocialEmployee, Parts.SocialEmployer, new { method = "table", table = "test.year_social_top", proRata = "none" }, 1m, "not_counted"); // and here it does not count at all
 
         // Saturday and Sunday are off; leave; notice; settlement; gratuity.
         await AssignedAsync("shift", new { weeklyOffKind = "fixed", offDays = new[] { 6, 7 } }, Everybody);
@@ -464,10 +464,10 @@ internal sealed partial class YearCompany : IAsyncDisposable
         return policy;
     }
 
-    private async Task SchemeAsync(string code, string purpose, string employeeRate, string employerRate, string employeePart, string employerPart, object ceiling, decimal unit) =>
+    private async Task SchemeAsync(string code, string purpose, string employeeRate, string employerRate, string employeePart, string employerPart, object ceiling, decimal unit, string arrears) =>
         await _h.ActivePolicyAsync(Hr, Company, "contribution_scheme", new
         {
-            purpose, provincial = false, @base = new { method = "components", include = new[] { "test_base" } }, ceiling,
+            purpose, provincial = false, @base = new { method = "components", include = new[] { "test_base" }, arrears }, ceiling,
             employee = new { method = "rate", rateTable = employeeRate, component = Components[employeePart].Code },
             employer = new { method = "rate", rateTable = employerRate, component = Components[employerPart].Code },
             rounding = new { unit, mode = "half_up" }, registrationNumberRequired = false,

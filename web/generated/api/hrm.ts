@@ -12,7 +12,7 @@ export interface AttendanceAdjustment
     periodId: string;
     fromDate: string;
     toDate: string;
-    kind: 'attendance' | 'leave_cancellation' | 'overtime';
+    kind: 'attendance' | 'leave_cancellation' | 'overtime' | 'penalty_waiver';
     leaveRequestId: string | null;
     oldSummary: unknown;
     newSummary: unknown;

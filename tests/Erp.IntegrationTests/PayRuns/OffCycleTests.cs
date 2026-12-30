@@ -21,7 +21,7 @@ namespace Erp.IntegrationTests.PayRuns;
 /// request is decided by another person. TEST ONLY amounts; no statutory value (AS-4). Dates are the harness clock's in Asia/Karachi.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class OffCycleTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class OffCycleTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] Permanent = ["permanent"];

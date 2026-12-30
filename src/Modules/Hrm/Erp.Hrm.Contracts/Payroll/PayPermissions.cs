@@ -91,6 +91,11 @@ public static class PayEvents
     /// </summary>
     public const string CutoffDue = "hrm.pay.cutoff_due";
 
+    /// <summary>
+    /// The last pay period of a pay group ends soon, or has ended, and no later one exists (G7, R-3769; FR-HRM-PAY-01): {pay_group_id, pay_group_code, last_date, ended, company_id, link}.
+    /// </summary>
+    public const string PeriodsMissing = "hrm.pay.periods_missing";
+
     public const string AggregateType = "hrm.pay_period";
 
     /// <summary>

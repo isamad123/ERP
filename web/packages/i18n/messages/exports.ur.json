@@ -30,6 +30,7 @@
   "exp.rejected.body": "دوسرے شخص نے اس برآمد کو مسترد کر دیا۔",
   "exp.readOnly": "صارف کے صرف پڑھنے یا مقفل ہونے کی حالت میں بھی برآمدات کام کرتی ہیں۔",
   "exp.source.aud.change_log": "تبدیلیوں کا لاگ",
+  "exp.source.aud.exceptions": "نظرانداز کیے گئے اصول",
   "exp.source.iam.user_overview": "صارفین",
   "exp.button": "برآمد",
   "exp.dialog.title": "{list} برآمد کریں",

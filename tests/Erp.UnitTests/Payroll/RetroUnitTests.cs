@@ -82,6 +82,37 @@ public sealed class RetroUnitTests
         Compensation = [.. rows.Select(r => new SnapshotCompensation(Guid.CreateVersion7(), Structure, r.From, r.To, "PKR", [new SnapshotCompensationLine(s.Basic, r.Basic, null, null), new SnapshotCompensationLine(s.Note, 1m, null, null)]))],
     };
 
+    [Fact]
+    public void G7_FR_HRM_ATT_13_FR_XM_26_a_lateness_deduction_taken_back_or_lowered_is_a_difference_and_every_other_figure_stays()
+    {
+        // TEST ONLY: LATE is 300 a late day and 2 a minute. The month took two: 600 + 2 x (20 + 30) = 700.
+        Guid gone = Guid.CreateVersion7(), lowered = Guid.CreateVersion7();
+        IEnumerable<PayInputItem> Items(Guid id, int minutes, int day) =>
+        [
+            new(Employment, "lateness", "hrm.attendance_penalties", id, PayInputNames.LateDeductions, 1m, Start.AddDays(day)),
+            new(Employment, "lateness", "hrm.attendance_penalties", id, PayInputNames.LateDeductionMinutes, minutes, Start.AddDays(day)),
+        ];
+        var s = Build([.. Items(gone, 20, 4), .. Items(lowered, 30, 5)]);
+        var late = Guid.CreateVersion7();
+        var version = new SnapshotVersion(Guid.CreateVersion7(), new DateOnly(2026, 1, 1), null, "formula", "$late_deductions * 300 + $late_deduction_minutes * 2", [], null, "none", null, null, new Dictionary<string, bool>(), null);
+        s = s with
+        {
+            Snapshot = s.Snapshot with
+            {
+                Components = [.. s.Snapshot.Components, new SnapshotComponent(late, "LATE", "deduction", 6, [version])],
+                StructureRows = [.. s.Snapshot.StructureRows, new SnapshotStructureRow(Guid.CreateVersion7(), Structure, late, 6, null, null, false, "PKR", new DateOnly(2026, 1, 1), null)],
+            },
+        };
+        Assert.Empty(Differences(s, RetroFacts.None with { Lateness = new Dictionary<Guid, int>() }));
+        var d = Assert.Single(Differences(s, RetroFacts.None with { Lateness = new Dictionary<Guid, int> { [gone] = 0, [lowered] = 10 } }));
+        Assert.Equal(("LATE", 700m, 320m, -380m), (d.Code, d.Paid, d.WhatIf, d.Amount)); // 300 + 2 x 10 stays
+
+        // Never more than the run took, whatever the deduction says now; a deduction the run never read adds nothing.
+        Assert.Empty(Differences(s, RetroFacts.None with { Lateness = new Dictionary<Guid, int> { [lowered] = 500, [Guid.CreateVersion7()] = 60 } }));
+        // Given back once: the difference already carried is not owed again.
+        Assert.Empty(Differences(s, RetroFacts.None with { Lateness = new Dictionary<Guid, int> { [gone] = 0, [lowered] = 10 } }, new Dictionary<Guid, decimal> { [late] = -380m }));
+    }
+
     // ------------------------------------------------------------------ what-if of a backdated revision (PAY-06, ruling Q1)
 
     [Fact]

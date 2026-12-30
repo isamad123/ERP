@@ -13,7 +13,7 @@ public sealed class ExportReaderTests
     /// </summary>
     private static readonly Dictionary<string, bool> Reviewed = new(StringComparer.Ordinal)
     {
-        ["AllowanceExportReader"] = true, ["AttendanceReportExportReader"] = true, ["AuditExportReader"] = false, ["CandidateExportReader"] = true, ["CompanyFundExportReader"] = true, ["HelpdeskExportReader"] = true,
+        ["AllowanceExportReader"] = true, ["AttendanceReportExportReader"] = true, ["AuditExportReader"] = false, ["ExceptionExportReader"] = false, ["CandidateExportReader"] = true, ["CompanyFundExportReader"] = true, ["HelpdeskExportReader"] = true,
         ["HrReportExportReader"] = true, ["LeaveReportExportReader"] = true, ["LocationPointsExportReader"] = true, ["MobileReportExportReader"] = false, ["ParallelExportReader"] = false, ["PayrollReportExportReader"] = false,
         ["PublicationExportReader"] = false, ["RecruitmentReportExportReader"] = true, ["RegisterExportReader"] = true, ["SiteExportReader"] = true, ["SodConflictExportReader"] = false, ["TaskReportExportReader"] = true,
         ["TimesheetReportExportReader"] = true, ["TrailDayExportReader"] = false, ["UserExportReader"] = true, ["WhatIfExportReader"] = false,

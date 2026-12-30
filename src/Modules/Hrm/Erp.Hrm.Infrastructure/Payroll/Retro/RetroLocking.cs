@@ -104,8 +104,9 @@ internal static class RetroLocking
 
     /// <summary>
     /// The lock works its own period out again for the employees whose facts may differ from what the run paid (review S1.39a findings 1 and 2), in the lock's
-    /// transaction after the run is locked: those whose compensation, employment events or decided attendance adjustments of the period were recorded after the run's
-    /// first snapshot (a cause that came while the run was open: the consumer left the period to the run), and those whose period already carries adjustments of an
+    /// transaction after the run is locked: those whose compensation or employment events were recorded after the run's first snapshot (a cause that came while the run was open: the consumer left the
+    /// period to the run), those with a decided attendance adjustment of its calendar months, whenever it was decided (R-3817: the run reads the days and deductions as they were closed, so a correction
+    /// approved before the calculation, when attendance was closed by hand, is not in it either), and those whose period already carries adjustments of an
     /// earlier lock of this run (reopened and calculated again with a fresh snapshot, it may pay a difference itself). The true-up writes only what is still owed
     /// (cause: the run), so an unchanged employee costs two calculations and writes nothing. A correction run works its period out again for everybody it pays (S1.83b, R-2143): it pays the attendance days
     /// as they were locked, so a day corrected between the reversal and the run lives only in its adjustment and is owed as a difference. Answers how many adjustments it wrote.
@@ -127,9 +128,15 @@ internal static class RetroLocking
                 .Select(c => c.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
             changed.AddRange(await db.Set<EmploymentEvent>().AsNoTracking().Where(x => x.UpdatedAt > taken && paid.Contains(x.EmploymentId))
                 .Select(x => x.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        if (!correction)
+        {
+            // A corrected day changes the lateness of its whole calendar month (G7, R-3760), so an adjustment of a neighbouring pay period of the same month counts too. Never ask when it was decided (R-3817).
+            var period = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => new { p.StartDate, p.EndDate }).FirstAsync(ct).ConfigureAwait(false);
+            var (monthStart, monthEnd) = (LatenessAndOvertime.Month(period.StartDate).First, LatenessAndOvertime.Month(period.EndDate).Last);
             changed.AddRange(await (from a in db.Set<AttendanceAdjustment>().AsNoTracking()
-                                    join ap in db.Set<AttendancePeriod>().AsNoTracking() on a.PeriodId equals ap.Id
-                                    where ap.PayPeriodId == run.PayPeriodId && a.UpdatedAt > taken && (a.Status == "approved" || a.Status == "applied") && paid.Contains(a.EmploymentId)
+                                    where a.CompanyId == run.CompanyId && a.FromDate <= monthEnd && a.ToDate >= monthStart && (a.Status == "approved" || a.Status == "applied") && paid.Contains(a.EmploymentId)
                                     select a.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
         }
 

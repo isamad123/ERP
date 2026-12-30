@@ -23,7 +23,11 @@ public sealed partial class PayGateTests
             "POST /api/hrm/loan-types", "PUT /api/hrm/loan-types/{id:guid}", "POST /api/hrm/pay-components", "PUT /api/hrm/pay-components/{id:guid}",
             "GET /api/hrm/pay-components/{id:guid}/detail", "POST /api/hrm/pay-components/{id:guid}/versions", "POST /api/hrm/pay-formulas/check", "GET /api/hrm/pay-input-names",
             "GET /api/hrm/pay-periods/{id:guid}/rates", "POST /api/hrm/pay-periods/{id:guid}/rates", "GET /api/hrm/pay-periods/{id:guid}/reference-rates", "GET /api/hrm/pay/tax/rules", "GET /api/hrm/pay/tax/tables",
-            "POST /api/hrm/pay/tax/tables",
+            "POST /api/hrm/pay/tax/tables", "POST /api/hrm/pay/tax/tables/{id:guid}/correct",
+        ],
+        ["Decisions where a rule was overridden (G7, R-3766): when, which run, whose employee number, who decided and the reason typed; the reader never takes an amount from the record."] =
+        [
+            "GET /api/hrm/pay/exceptions",
         ],
         ["What the company spends on hiring, by post and month; nobody's pay."] =
         [
@@ -44,7 +48,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/loans/{id:guid}/disburse", "POST /api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust", "POST /api/hrm/loans/{id:guid}/receipts",
             "GET /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings/import", "POST /api/hrm/parallel-mappings/{id:guid}/end",
             "POST /api/hrm/parallel-runs/{id:guid}/accept", "POST /api/hrm/parallel-runs/{id:guid}/assign", "POST /api/hrm/parallel-runs/{id:guid}/import",
-            "POST /api/hrm/parallel-runs/{id:guid}/signoff-request", "GET /api/hrm/pay-calendar", "POST /api/hrm/pay-groups/{id:guid}/periods/generate", "POST /api/hrm/pay-inputs",
+            "POST /api/hrm/parallel-runs/{id:guid}/signoff-request", "GET /api/hrm/pay-calendar", "POST /api/hrm/pay-groups/{id:guid}/periods/generate", "POST /api/hrm/pay-groups/{id:guid}/periods/remove", "POST /api/hrm/pay-inputs",
             "GET /api/hrm/pay-inputs/waiting", "POST /api/hrm/pay-inputs/waiting/{requestId:guid}/take-back", "POST /api/hrm/pay-inputs/{id:guid}/cancel", "PUT /api/hrm/pay-periods/{id:guid}", "GET /api/hrm/pay-periods/{id:guid}/readiness", "GET /api/hrm/pay-result-reversal-views",
             "POST /api/hrm/pay-results/{id:guid}/reverse", "POST /api/hrm/pay-runs", "POST /api/hrm/pay-runs/{id:guid}/calculate", "POST /api/hrm/pay-runs/{id:guid}/cancel",
             "POST /api/hrm/pay-runs/{id:guid}/cancel-calculation", "POST /api/hrm/pay-runs/{id:guid}/close", "GET /api/hrm/pay-runs/{id:guid}/flags",

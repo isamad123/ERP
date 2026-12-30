@@ -46,7 +46,8 @@ internal sealed partial class PolicyService(
     ICustomFieldCatalog customFields,
     IPolicyResolver resolver,
     Erp.Kernel.Contracts.Packs.IPackManager packs,
-    Erp.Kernel.Contracts.Audit.IAuditEvents events) : IPolicyService
+    Erp.Kernel.Contracts.Audit.IAuditEvents events,
+    IOptionListReader options) : IPolicyService
 {
     public const string VersionKind = "hrm.policy.version_activation";
     public const string SetKind = "hrm.policy.assignment_activation";
@@ -55,7 +56,7 @@ internal sealed partial class PolicyService(
 
     private DbContextScopeSource Source => new(db);
 
-    private PolicyWriter Writer => new(db, types, org, customFields, events);
+    private PolicyWriter Writer => new(db, types, org, customFields, events, options);
 
     // ================================================================== types and reads
 
@@ -152,6 +153,11 @@ internal sealed partial class PolicyService(
             if (request.CompanyId is { } owner && !errors.ContainsKey("parameters.reviewForm") && await UnknownReviewFormAsync(type.Code, owner, parameters, cancellationToken).ConfigureAwait(false))
             {
                 errors["parameters.reviewForm"] = [PolicyErrors.ReviewFormUnknown];
+            }
+
+            if (errors.Count == 0 && await PolicyWriter.ExitReasonsUnknownAsync(options, type.Code, parameters, cancellationToken).ConfigureAwait(false))
+            {
+                errors[PolicyWriter.ExitReasonsPath] = [PolicyErrors.ExitReasonUnknown];
             }
         }
 
@@ -688,6 +694,11 @@ internal sealed partial class PolicyService(
         if (errors.Count == 0 && !copied && await UnknownReviewFormAsync(type.Code, policy.CompanyId, parameters, ct).ConfigureAwait(false))
         {
             errors["parameters.reviewForm"] = [PolicyErrors.ReviewFormUnknown];
+        }
+
+        if (errors.Count == 0 && !copied && await PolicyWriter.ExitReasonsUnknownAsync(options, type.Code, parameters, ct).ConfigureAwait(false))
+        {
+            errors[PolicyWriter.ExitReasonsPath] = [PolicyErrors.ExitReasonUnknown];
         }
 
         return errors.Count > 0 ? PeopleResult.Fields(errors) : null;
