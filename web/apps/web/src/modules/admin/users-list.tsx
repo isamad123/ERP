@@ -14,6 +14,7 @@ import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
 import { UserStatusChip, listKey } from './users-parts';
 import { BulkUsers } from './users-bulk';
+import './admin-help-messages';
 
 export const USERS_PATH = '/admin/users';
 const PAGE = 100;
@@ -118,6 +119,7 @@ export function UserList() {
         <SelectField label={t('users.col.mfa')} value={filters.mfa ?? 'any'} onChange={(v) => setFilter('mfa', v)}
           options={[{ id: 'any', label: t('users.any') }, { id: 'yes', label: t('users.mfa.on') }, { id: 'no', label: t('users.mfa.off') }]} />
       </form>
+      {rows.some((r) => r.ofAnotherCompany) && <Banner tone="info">{t('users.otherCompany')}</Banner>}
       <DataGrid<UserRow> label={t('users.title')} columns={columns} rows={rows} rowKey={(r) => r.id} rowLabel={(r) => r.displayName}
         status={list.isPending ? 'loading' : list.isError && rows.length === 0 ? 'error' : 'ready'}
         error={<ErrorPanel message={problem?.status === 403 ? t('users.denied') : t('users.loadError')} reference={problem?.reference ?? null}
@@ -129,7 +131,7 @@ export function UserList() {
         hasMore={list.hasNextPage} loadingMore={list.isFetchingNextPage} onLoadMore={() => { void list.fetchNextPage(); }}
         selectionMode={writable && can('iam.users.update') ? 'multiple' : 'none'} selected={selected} onSelectedChange={setSelected}
         bulkActions={() => <Button variant="secondary" onPress={() => setBulk(true)}>{t('users.bulk.open', { count: formatInteger(selected.size, numbers) })}</Button>}
-        onOpen={(row) => { void navigate(`${USERS_PATH}/${row.id}`); }} />
+        onOpen={(row) => { if (row.ofAnotherCompany) { setSelected(new Set([row.id])); setBulk(true); } else void navigate(`${USERS_PATH}/${row.id}`); }} />
       {bulk && <BulkUsers people={anySelected} onClose={() => setBulk(false)} onDone={() => { setSelected(new Set()); void list.refetch(); }} />}
     </div>
   );

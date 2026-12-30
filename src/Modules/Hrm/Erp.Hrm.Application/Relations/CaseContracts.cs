@@ -131,6 +131,12 @@ public interface ICaseService
     /// <summary>The cases the caller raised: number, type, status and stage only (never notes, members or the decision's reasons).</summary>
     Task<PeopleResult> RaisedAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The people of the company who look after such matters or work in HR, by name, so the person can say confidentially that the matter is about one of them (R-3480): the one named is a
+    /// party and never takes it in. The list says nothing of why somebody is on it.
+    /// </summary>
+    Task<PeopleResult> HrPeopleAsync(Guid? employmentId, CancellationToken cancellationToken);
+
     /// <summary>The caller's memberships waiting for a declaration: the case number, type, role and the parties, so a conflict can be recognised.</summary>
     Task<PeopleResult> InvitationsAsync(CancellationToken cancellationToken);
 

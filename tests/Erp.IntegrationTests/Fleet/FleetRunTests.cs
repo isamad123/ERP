@@ -273,6 +273,11 @@ public sealed class FleetRunTests(TenancyFixture fx)
         await fx.ProvisionAsync(code, Ct);
         var folder = Directory.CreateDirectory(fx.TempFile("fleet-backups-" + Guid.NewGuid().ToString("N")[..6])).FullName;
         var key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        await using (var own = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct))
+        {
+            await OwnWork.AskedForAsync(own, Ct); // review point R-3771
+        }
+
         var release = await ReleaseFailingForAsync("209912310400", code);
         var alerts = new Alerts();
         var fleet = Fleet(release, alerts, folder, key);
@@ -312,6 +317,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
         Assert.Equal(before.DatabaseName, rolled.ReplacedDatabase);
         var afterTenant = await fx.TenantAsync(code, Ct);
         Assert.StartsWith("erp_rb_" + code + "_", afterTenant.DatabaseName, StringComparison.Ordinal);
+        await OwnWork.StandsInAsync(fx.AdminConnectionString, afterTenant.DatabaseName, Ct);
         Assert.Equal("maintenance", afterTenant.DatabaseStatus); // R-674: stays in maintenance
         await using (var restored = await fx.OpenTenantAsync(code, TenantLogins.ReadWrite, Ct)) // the customer's own login works on the copy
         {

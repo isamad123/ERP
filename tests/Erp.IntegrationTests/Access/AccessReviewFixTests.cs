@@ -230,12 +230,18 @@ public sealed class AccessReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.settings.value_invalid", (await _h.PutAsync(admin, "/api/iam/settings/iam.session.idle_minutes", new { value = "ten", reason = "t" }, Ct)).Text("title"));
         Assert.Equal("errors.settings.value_invalid", (await _h.PutAsync(admin, "/api/iam/settings/iam.session.idle_minutes", new { value = 0, reason = "t" }, Ct)).Text("title"));
         Assert.Equal("errors.settings.layer_invalid", (await _h.PutAsync(admin, "/api/iam/settings/iam.session.idle_minutes", new { layer = "user", scopeId = admin, value = 30, reason = "t" }, Ct)).Text("title"));
-        var set = await _h.PutAsync(admin, "/api/iam/settings/iam.session.idle_minutes", new { value = 31, reason = "office policy" }, Ct);
+        var set = await _h.PutAsync(admin, "/api/iam/settings/iam.session.idle_minutes", new { value = 29, reason = "office policy" }, Ct);
         Assert.Equal(HttpStatusCode.OK, set.Status);
         var row = set.Json.GetProperty("id").GetGuid();
-        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from cfg.setting_value_history where setting_value_id = $1 and reason = 'office policy' and new_value = '31'::jsonb", Ct, row));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from cfg.setting_value_history where setting_value_id = $1 and reason = 'office policy' and new_value = '29'::jsonb", Ct, row));
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = 'iam.setting_changed' and aggregate_id = $1", Ct, row));
-        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(admin, "/api/iam/settings/iam.session.idle_minutes", new { value = 30, reason = "back" }, Ct)).Status);
+
+        // A longer time loosens it: that waits for the second administrator (X2, R-3343).
+        var longer = await _h.PutAsync(admin, "/api/iam/settings/iam.session.idle_minutes", new { value = 30, reason = "back" }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, longer.Status);
+        Assert.Equal("29", await _h.ScalarAsync<string>("select value::text from cfg.setting_values where id = $1", Ct, row));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{longer.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct)).Status);
+        Assert.Equal("30", await _h.ScalarAsync<string>("select value::text from cfg.setting_values where id = $1", Ct, row));
 
         // With two or more tenant admins, switching maker-checker off waits for a second one.
         try
@@ -272,6 +278,7 @@ public sealed class AccessReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var maker = await _h.UserAsync(Ct, null, "tenant_admin");
         var checker = await _h.UserAsync(Ct, null, "tenant_admin");
         var company = await _h.DefaultCompanyAsync(Ct);
+        await _h.CompanyAsync(Ct); // a second company: a role for the only one covers all (R-2981), and the case must pass alone
         var companyOnly = await _h.UserAsync(Ct);
         await _h.AssignAsync(companyOnly, await _h.RoleIdAsync("tenant_admin", Ct), company, _h.Today, null, Ct);
         var sensitive = await _h.RoleIdAsync("company_admin", Ct); // holds iam.roles.assign: sensitive

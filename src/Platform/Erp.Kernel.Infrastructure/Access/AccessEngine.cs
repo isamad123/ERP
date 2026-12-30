@@ -220,9 +220,19 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
             // Adding a company is a change of the whole customer: a role for the only company covers it, and the rule about the second company then answers with its own reason (R-2981).
             grants = grants.ConvertAll(g => snapshot.Covers(g.Assignment, null) ? (g.Assignment with { CompanyId = null }, g.Role) : g);
         }
+        else if (OnlyByUser(target))
+        {
+            // Rows about accounts (R-3345): a role for the only company covers everybody; a new account belongs to nobody yet, so the permission decides.
+            grants = grants.ConvertAll(g => action == "create" || snapshot.Covers(g.Assignment, null) ? (g.Assignment with { CompanyId = null }, g.Role) : g);
+        }
 
         return await GrantsPredicateAsync(target, grants, source, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>A table that says whose account a row is about, and no company or employee: its people decide which company it belongs to (<see cref="PeopleReach"/>).</summary>
+    private static bool OnlyByUser<T>(ScopeTarget<T> target)
+        where T : class =>
+        target.Locators.Count > 0 && target.Locators.Keys.All(k => k == ScopeDimension.User);
 
     /// <summary>The rows the given grants open together (null: every row; deny by default when none).</summary>
     private async Task<Expression<Func<T, bool>>?> GrantsPredicateAsync<T>(ScopeTarget<T> target, List<(Assignment Assignment, RoleRules Role)> grants, IScopeQuerySource? source, CancellationToken cancellationToken)
@@ -560,6 +570,13 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
     internal Task<IReadOnlyList<Guid>> PersonsOfAsync(IReadOnlyList<Guid> employments, CancellationToken ct) =>
         SetAsync("persons:" + Key(employments), () => workforce.PersonsOfAsync(employments.ToList(), ct));
 
+    internal Task<IReadOnlyList<Guid>> UsersOfAsync(IReadOnlyList<Guid> companies, CancellationToken ct) =>
+        SetAsync("users-of:" + Key(companies), async () =>
+        {
+            await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            return await PeopleReach.UsersAsync(connection, companies, UserId, Today, ct).ConfigureAwait(false);
+        });
+
     private static string Key(IReadOnlyList<Guid> ids) => string.Join(',', ids.Order());
 
     /// <summary>
@@ -643,7 +660,9 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
 
         public async Task<Expression> GrantAsync(Guid? assignmentCompany, ScopeRule scope, CancellationToken ct)
         {
-            var company = assignmentCompany is { } c ? await CompaniesAsync([c], noDimension: True, ct).ConfigureAwait(false) : True;
+            // One's own rows stay one's own whatever company the role is for: no list of people is read for them.
+            var ownOnly = scope.Kind == ScopeRule.Own && OnlyByUser(target);
+            var company = assignmentCompany is { } c && !ownOnly ? await CompaniesAsync([c], noDimension: True, ct).ConfigureAwait(false) : True;
             if (company == False)
             {
                 return False;
@@ -721,7 +740,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         }
 
         /// <summary>
-        /// Rows of the given companies: by the company column, else (person records) by the persons employed there.
+        /// Rows of the given companies: by the company column, else (person records) by the persons employed there, else (rows about an account) by the users of those companies (R-3345).
         /// <paramref name="noDimension"/> is the answer for tables that belong to no company (ruling A: the permission decides).
         /// </summary>
         private async Task<Expression> CompaniesAsync(IReadOnlyList<Guid> companies, Expression noDimension, CancellationToken ct)
@@ -737,7 +756,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
                 return Match(ScopeDimension.Person, (await engine.PersonsOfAsync(employments, ct).ConfigureAwait(false)).ToList());
             }
 
-            return noDimension;
+            return OnlyByUser(target) ? Match(ScopeDimension.User, (await engine.UsersOfAsync(companies, ct).ConfigureAwait(false)).ToList()) : noDimension;
         }
 
         private Expression Conditions(ScopeRule scope)

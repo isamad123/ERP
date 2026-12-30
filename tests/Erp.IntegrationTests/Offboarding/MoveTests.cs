@@ -4,8 +4,6 @@ using Erp.IntegrationTests.PlatformConsole;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane;
-using Erp.Kernel.Infrastructure.ControlPlane.Platform;
-using Erp.Kernel.Infrastructure.ControlPlane.Secrets;
 using Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 using Npgsql;
 
@@ -56,7 +54,7 @@ public sealed class MoveTests(TenancyFixture fx) : IAsyncLifetime
         await fx.ProvisionAsync(code, Ct);
         var server = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString);
         var target = "mvt-" + code;
-        await new ControlPlaneAdmin(fx.Options, fx.Secrets, fx.Clock).AddClusterAsync(fx.Admin, target, "pk-1", server.Host is "localhost" ? "127.0.0.1" : server.Host!, server.Port, 50, new DatabaseCredential(server.Username!, server.Password!), Ct);
+        await fx.AddServerAsync(target, "pk-1", Ct, server.Host is "localhost" ? "127.0.0.1" : server.Host);
         var request = await new TenantMoves(fx.Options, fx.Secrets, fx.Clock).AskAsync(fx.Admin, code, target, "capacity", Ct);
         await using var cp = await fx.OpenControlPlaneAsync(Ct);
         await TenancyFixture.ExecAsync(cp, "update cp.platform_requests set status = 'approved', decided_by = $2, decided_at = $3 where id = $1", Ct, request, _person.Id, fx.Clock.UtcNow);

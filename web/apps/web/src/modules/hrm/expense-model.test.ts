@@ -92,3 +92,11 @@ describe('FR-HRM-EXP-03 the approver\'s line decision', () => {
     expect(compareDecimal('2', '10')).toBe(-1);
   });
 });
+
+describe('X2 a figure the person is not shown (FR-HRM-EXP-02)', () => {
+  it('asks for no kilometres and sends none, so the stored figure stays', () => {
+    const draft = { ...draftOf({ ...line('l1'), categoryId: 'c3', quantity: null, quantityHidden: true } as never), amount: '10' };
+    expect(checkLines([draft], categories).get(draft.key)?.quantity).toBeUndefined();
+    expect(claimBody({ title: '', reimburseVia: 'payroll' }, [draft], categories).lines[0]).not.toHaveProperty('quantity');
+  });
+});

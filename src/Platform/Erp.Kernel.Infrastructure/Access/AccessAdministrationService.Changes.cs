@@ -15,9 +15,10 @@ public sealed partial class AccessAdministrationService
     private static async Task<AccessResult> SubmitAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateTimeOffset now, Guid by, CancellationToken ct)
     {
         if (await SecondPerson.NeededAsync(c, tx, change, Today(now), ct).ConfigureAwait(false) is { } needed
-            && (await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), now, ct).ConfigureAwait(false)).Count == 0)
+            && (await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), now, ct,
+                change.Kind == AccessChange.SetSetting ? await SecondPerson.SinceAsync(c, tx, now, ct).ConfigureAwait(false) : null).ConfigureAwait(false)).Count == 0)
         {
-            return AccessResult.Invalid(SecondPerson.Missing); // nobody could decide it: refused now, never left waiting (R-2980)
+            return AccessResult.Invalid(SecondPerson.Missing); // nobody could decide it: refused now, never left waiting (R-2980; a security setting waits for whoever could a short while ago, R-3773)
         }
 
         var (type, subject) = change.Subject();
@@ -181,7 +182,9 @@ public sealed partial class AccessAdministrationService
         if (change is { Kind: AccessChange.ChangeUserEmail, UserId: { } account })
         {
             var reach = await AccountReach.OfAsync(c, tx, account, Today(clock.UtcNow), ct).ConfigureAwait(false);
-            return (reach.All && allCompanies) || await reach.CoveredByAsync(caller, AccessControlPermissions.ApproveChanges, ct).ConfigureAwait(false);
+            return (reach.All && allCompanies)
+                || await PeopleReach.SeesAsync(c, tx, caller, AccessControlPermissions.ApproveChanges, account, actor.UserId, Today(clock.UtcNow), ct).ConfigureAwait(false)
+                && await reach.CoveredByAsync(caller, AccessControlPermissions.ApproveChanges, ct).ConfigureAwait(false);
         }
 
         var (named, company) = change.Kind switch
@@ -214,7 +217,7 @@ public sealed partial class AccessAdministrationService
 
         // A held setting change (slice S1.09a): the approver must be allowed to make the change themselves, for the company
         // of a company-layer value or for all companies otherwise (ruling Q16).
-        if (change.Kind is AccessChange.ChangeSetting
+        if (change.Kind is AccessChange.ChangeSetting or AccessChange.SetSetting
             && !await caller.CoversCompanyAsync(Contracts.Settings.SettingsPermissions.Update, change.SettingLayer == "company" ? change.SettingScopeId : null, ct).ConfigureAwait(false))
         {
             return AccessResult.Forbidden(CompanyNotCovered);

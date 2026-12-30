@@ -1,9 +1,9 @@
 // Hand-written client of the employee screens (slice S1.21a; FR-HRM-EMP-01 to -07, -09, -10, -18, FR-ADM-UXA-05). The list, the hire, the person sections, the reveal of masked values and the form drafts
 // go through these endpoints, which check permissions, data scope and field security again; the generated client serves the plain reads (person, employment, contracts, probation, sections). Texts in
 // answers are server keys, shown through `useText().server(key)`.
-import { employments as employmentRead, contracts as contractRead, personAddresses, personContacts, personIdentifiers, personQualifications, personRelations, persons as personRead, probationRecords } from '@erp/generated/api/hrm';
+import { changeRequests as changeRequestRead, employments as employmentRead, contracts as contractRead, personAddresses, personContacts, personIdentifiers, personQualifications, personRelations, persons as personRead, probationRecords } from '@erp/generated/api/hrm';
 import { ApiError } from '@erp/generated/api/http';
-import { ApiProblem, requestJson } from './client';
+import { ApiProblem, problemOf, requestJson, send } from './client';
 
 /** The generated client throws its own error type; the screens handle one kind of refusal, so it becomes an ApiProblem with the same key and field errors. */
 export async function viaGenerated<T>(call: Promise<T>): Promise<T> {
@@ -24,6 +24,7 @@ export interface EmployeeQuery {
   joinedFrom?: string; joinedTo?: string; asOf?: string; sort?: string; after?: string; limit?: number; userId?: string;
 }
 
+import type { CostShare } from '../modules/hr/employee-cost-model';
 export interface Named { code: string; name: Record<string, string> }
 export interface IdentifierKind extends Named { country: string; pattern: string; example: string; hasExpiry: boolean; status: string }
 export interface PersonCatalogue { identifierKinds: IdentifierKind[]; maritalStatuses: Named[]; relations: Named[] }
@@ -39,9 +40,9 @@ export interface HirePerson {
   custom?: Record<string, unknown>;
 }
 export interface HireBody {
-  personId?: string; person?: HirePerson; companyId: string; employeeType: string; joiningDate: string; employeeNo?: string; reasonCode?: string; notes?: string;
+  personId?: string; person?: HirePerson; companyId: string; employeeType: string; joiningDate: string; employeeNo?: string; reasonCode?: string; notes?: string; expectedEndDate?: string;
   custom?: Record<string, unknown>;
-  assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string };
+  assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string; locationId?: string; positionId?: string; gradeId?: string; costAllocation?: CostShare[] };
 }
 export interface HireResult { person?: { id: string; personNo: string }; employment?: { id: string; employeeNo: string }; id?: string; employeeNo?: string }
 
@@ -52,7 +53,7 @@ export interface AssignmentView {
   orgUnitId?: string | null; branchId?: string | null; locationId?: string | null; positionId?: string | null; gradeId?: string | null; title?: string | null; payGroupId?: string | null;
   managerEmploymentId?: string | null; fte?: number | null; workSchedule?: string | null; isActing?: boolean; validFrom?: string; [key: string]: unknown;
 }
-export interface EmploymentAsOf { id: string; companyId: string; personId: string; employeeNo: string; employeeType: string; joiningDate: string; separationDate?: string | null; status: string; asOf: string; rowVersion: number; assignment: AssignmentView | null }
+export interface EmploymentAsOf { id: string; companyId: string; personId: string; employeeNo: string; employeeType: string; joiningDate: string; serviceStartDate?: string; expectedEndDate?: string | null; separationDate?: string | null; status: string; asOf: string; rowVersion: number; assignment: AssignmentView | null }
 
 export interface BankAccountRow {
   id: string; paymentMode: string; bankId?: string | null; accountTitle?: string | null; accountNumber?: string | null; iban?: string | null; splitKind?: string; splitValue?: number | null; priority?: number; validFrom?: string; validTo?: string | null; rowVersion: number;
@@ -70,16 +71,16 @@ export interface AffectedPeriod { kind: string; from: string; to: string; locked
 export interface ImpactAnswer { module: string; periods: AffectedPeriod[]; lastAttendanceDate?: string | null; notes: string[]; openItems?: string[] | null }
 export interface ImpactReport { backdated: boolean; earliestDate: string; answers: ImpactAnswer[]; flagged: AffectedPeriod[]; terminationNeedsOverride: boolean; summary: string; openItems?: string[] | null }
 export interface ChangeAssignment {
-  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string; fte?: number; workSchedule?: string; isActing?: boolean; clear?: string[];
+  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string; fte?: number; workSchedule?: string; isActing?: boolean; costAllocation?: CostShare[]; clear?: string[];
 }
 export interface ChangeBody { kind: string; reasonCode: string; effectiveDate: string; notes?: string; correctsEventId?: string; assignment?: ChangeAssignment; employment?: { employeeType?: string; expectedEndDate?: string; clear?: string[] }; rowVersion?: number }
 export interface ChangeCheck { valid: boolean; needsApproval: boolean; status: string; impact: ImpactReport }
 export interface ChangeSaved { eventId: string; status: string; rowVersion: number; impact: ImpactReport }
 export interface CarryOver { service?: string; leave?: string; loans?: string }
-export interface TransferBody { toCompanyId: string; effectiveDate: string; employeeType?: string; notes?: string; assignment: ChangeAssignment; carryOver?: CarryOver; rowVersion?: number }
+export interface TransferBody { toCompanyId: string; effectiveDate: string; expectedEndDate?: string; employeeType?: string; notes?: string; assignment: ChangeAssignment; carryOver?: CarryOver; rowVersion?: number }
 export interface TransferCheck { valid: boolean; needsApproval: boolean; status: string; separationDate: string; carryOver: Required<CarryOver>; serviceStartDate: string; impact: ImpactReport }
 export interface TransferSaved { id: string; companyId?: string; employeeNo: string; status: string; separationEventId?: string; eventId?: string; carryOver?: CarryOver; instanceId?: string; impact?: ImpactReport }
-export interface RehireBody { custom?: Record<string, unknown>; companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
+export interface RehireBody { custom?: Record<string, unknown>; companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; expectedEndDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
 export interface DuplicatePerson { id: string; personNo: string; name: string; mergedIntoPersonId?: string | null }
 export interface DuplicateCase { id: string; matchKind: string; source: string; status: string; createdAt: string; decidedAt?: string | null; decisionNote?: string | null; rowVersion: number; person: DuplicatePerson | null; other: DuplicatePerson | null }
 export interface EmploymentRecord { id: string; companyId: string; personId: string; employeeNo: string; status: string; previousEmploymentId: string | null; userRef: string | null; rowVersion: number; joiningDate: string; separationDate: string | null }
@@ -134,6 +135,30 @@ export const employeesApi = {
   addStatutory: (employmentId: string, body: Record<string, unknown>) => requestJson<unknown>('POST', `/api/hrm/employments/${employmentId}/statutory-registrations`, { body }),
   changeStatutory: (id: string, body: Record<string, unknown>) => requestJson<unknown>('PUT', `/api/hrm/statutory-registrations/${id}`, { body }),
   removeStatutory: (id: string, rowVersion: number) => requestJson<unknown>('DELETE', `/api/hrm/statutory-registrations/${id}?rowVersion=${rowVersion}`),
+
+  /** A profile photo as a data address (the page's content policy allows images from itself and data only); null when the file may not be read. */
+  photoImage: async (fileId: string, signal?: AbortSignal): Promise<string | null> => {
+    const response = await send('GET', `/api/doc/attachments/${encodeURIComponent(fileId)}/content`, signal ? { signal } : {});
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  },
+  /** A new photo file of a person (gap part G3, B11); the person's record names it once it is saved. */
+  uploadPhoto: async (personId: string, file: File): Promise<{ id: string }> => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('ownerType', 'hrm.person_photos');
+    form.append('ownerId', personId);
+    const response = await send('POST', '/api/doc/attachments', { form });
+    if (!response.ok) throw await problemOf(response);
+    return (await response.json()) as { id: string };
+  },
+  changeRequest: (id: string) => viaGenerated(changeRequestRead.get(id)),
 
   updatePerson: (id: string, body: Record<string, unknown>) => requestJson<unknown>('PUT', `/api/hrm/persons/${id}`, { body }),
   addRow: (personId: string, section: Section, body: Record<string, unknown>) => requestJson<unknown>('POST', `/api/hrm/persons/${personId}/${section}`, { body }),

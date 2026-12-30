@@ -77,6 +77,7 @@
   "expc.line.days": "دن",
   "expc.line.km": "کلومیٹر",
   "expc.line.quantity": "مقدار: {value}",
+  "expc.line.quantity.hidden": "آپ یہ عدد نہیں دیکھ سکتے۔ یہ جیسا محفوظ ہے ویسا ہی رہے گا۔",
   "expc.line.receipt": "رسید",
   "expc.line.receipt.none": "کوئی رسید نہیں",
   "expc.line.receipt.required": "اس زمرے میں رسید درکار ہے۔",
