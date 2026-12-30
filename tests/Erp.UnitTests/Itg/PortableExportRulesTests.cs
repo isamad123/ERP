@@ -55,6 +55,7 @@ public sealed class PortableExportRulesTests
     [InlineData("doc.files")]
     [InlineData("hrm.feedback_entries")]
     [InlineData("hrm.task_activity")]
+    [InlineData("hrm.helpdesk_messages")]
     [InlineData("hrm.scorecards")]
     [InlineData("hrm.form_responses")]
     public void FR_ADM_DAT_09_confidential_and_anonymous_rows_are_filtered(string table) => Assert.NotNull(PortableExportRules.RowFilter(table));

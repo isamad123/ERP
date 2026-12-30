@@ -8,6 +8,7 @@ using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
+using Erp.Kernel.Contracts.Attendance;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -318,6 +319,25 @@ internal sealed class SettlementRig
         await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
         Assert.Equal("calculated", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));
     }
+
+    /// <summary>The events and jobs that wait, handled by the real worker.</summary>
+    public async Task RunJobsAsync()
+    {
+        await using var jobs = await JobRig.ForExistingAsync(_fx, _h.Code, _h.Clock, Ct);
+        await jobs.Provider().GetRequiredService<Erp.Kernel.Infrastructure.Jobs.EventDispatcher>().DrainAsync(_h.Code, Ct);
+        await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+    }
+
+    /// <summary>The run cancelled before its lock and the attendance it locked opened again, as the approved request of S1.31 does it.</summary>
+    public Task<PeriodLockResult> ReopenAsync(Guid payPeriod, Guid run) => InCustomerScopeAsync(async sp =>
+    {
+        var db = sp.GetRequiredService<Erp.Hrm.Infrastructure.Generated.HrmDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        Assert.True(await sp.GetRequiredService<Erp.Hrm.Infrastructure.Attendance.IPayRunStates>().CancelBeforeLockAsync(db, run, "TEST", Hr, _h.Clock.UtcNow, Ct));
+        var answer = await sp.GetRequiredService<IAttendancePeriodLock>().ReopenAsync(payPeriod, "TEST", new PeriodReopenApproval(Hr, Approver, null), Microsoft.EntityFrameworkCore.Storage.DbContextTransactionExtensions.GetDbTransaction(tx), Ct);
+        await tx.CommitAsync(Ct);
+        return answer;
+    });
 
     /// <summary>The regular run of a month calculated by the real job, then finalized by SQL as the lock leaves it (what the liability accrual asks of a period); the period's id.</summary>
     public async Task<Guid> RegularMonthAsync(DateOnly start)

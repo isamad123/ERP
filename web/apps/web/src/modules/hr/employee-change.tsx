@@ -7,9 +7,10 @@ import { Banner, Button, CheckboxField, Dialog, SelectField, TextAreaField, useT
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type ChangeBody, type ChangeCheck, type EmploymentAsOf, type TimelineEvent } from '../../api/employees';
-import { AssignmentFields, emptyAssignment, fieldError, hasAssignment, ImpactPanel, ProblemBanner, toAssignment, type AssignmentDraft } from './employee-change-parts';
+import { AssignmentFields, emptyAssignment, fieldError, hasAssignment, ImpactPanel, ProblemBanner, sharesComplete, toAssignment, type AssignmentDraft } from './employee-change-parts';
 import { CatalogueSelect, IsoDateField, nameOf } from './employee-pickers';
 import { useRefusal } from './employees-common';
+import { sharesFromStored } from './employee-cost-model';
 import './employee-changes-messages';
 
 /** The kinds the change service records (the server's list; a salary revision is recorded by the compensation screens, a separation by the separation screens). */
@@ -18,7 +19,7 @@ const NO_JOB_DETAILS = ['confirmation'];
 
 /** Kinds that start an employment: a correction of one that has no pay group says so, as the hire form does. */
 const STARTS = ['hire', 'rehire'];
-const CAMEL: Record<string, keyof AssignmentDraft> = { org_unit_id: 'orgUnitId', branch_id: 'branchId', title: 'title', grade_id: 'gradeId', position_id: 'positionId', pay_group_id: 'payGroupId', fte: 'fte' };
+const CAMEL: Record<string, keyof AssignmentDraft> = { org_unit_id: 'orgUnitId', branch_id: 'branchId', title: 'title', grade_id: 'gradeId', position_id: 'positionId', pay_group_id: 'payGroupId', fte: 'fte', location_id: 'locationId' };
 
 /** The values of the event being corrected, as the form holds them. */
 export function draftOf(event: TimelineEvent | null): { draft: AssignmentDraft; managerId: string | null } {
@@ -28,6 +29,7 @@ export function draftOf(event: TimelineEvent | null): { draft: AssignmentDraft; 
     const field = CAMEL[key];
     if (field && value !== null && value !== undefined) (draft as unknown as Record<string, unknown>)[field] = field === 'fte' ? String(value) : value;
   }
+  draft.shares = sharesFromStored(set.cost_allocation);
   return { draft, managerId: typeof set.manager_employment_id === 'string' ? set.manager_employment_id : null };
 }
 
@@ -46,6 +48,8 @@ export default function ChangeDialog({ employment, today, correcting, onClose }:
   const [notes, setNotes] = useState('');
   const [draft, setDraft] = useState<AssignmentDraft>(original.draft);
   const [employeeType, setEmployeeType] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [noEnd, setNoEnd] = useState(false);
   const [checked, setChecked] = useState<{ body: string; result: ChangeCheck } | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
@@ -60,15 +64,18 @@ export default function ChangeDialog({ employment, today, correcting, onClose }:
   const reasons = kinds.find((k) => k.code === kind)?.reasons ?? [];
   const body: ChangeBody = useMemo(() => {
     // The server keeps what the corrected change recorded: its pay group is sent only when another one is chosen, so one switched off since stops no other correction.
-    const assignment = toAssignment(correcting && draft.payGroupId === original.draft.payGroupId ? { ...draft, payGroupId: '' } : draft);
+    // The same holds for the cost split: sent back unchanged it would count as one a person named (R-2207).
+    const assignment = toAssignment(!correcting ? draft : {
+      ...draft, ...(draft.payGroupId === original.draft.payGroupId ? { payGroupId: '' } : {}), ...(JSON.stringify(draft.shares) === JSON.stringify(original.draft.shares) ? { shares: [] } : {}),
+    });
     return {
       kind, reasonCode: reason, effectiveDate: date,
       ...(notes.trim() ? { notes: notes.trim() } : {}), ...(correcting ? { correctsEventId: correcting.id } : {}),
       ...(hasAssignment(assignment) && !NO_JOB_DETAILS.includes(kind) ? { assignment } : {}),
-      ...(kind === 'data_correction' && employeeType ? { employment: { employeeType } } : {}),
+      ...(kind === 'data_correction' && (employeeType || endDate || noEnd) ? { employment: { ...(employeeType ? { employeeType } : {}), ...(noEnd ? { clear: ['expectedEndDate'] } : endDate ? { expectedEndDate: endDate } : {}) } } : {}),
       rowVersion: employment.rowVersion,
     };
-  }, [kind, reason, date, notes, draft, original, employeeType, correcting, employment.rowVersion]);
+  }, [kind, reason, date, notes, draft, original, employeeType, endDate, noEnd, correcting, employment.rowVersion]);
   const key = JSON.stringify(body);
   const current = checked && checked.body === key ? checked.result : null;
 
@@ -88,7 +95,7 @@ export default function ChangeDialog({ employment, today, correcting, onClose }:
     onError: (e) => { setProblem(e instanceof ApiProblem ? e : null); if (!(e instanceof ApiProblem)) toast.error(refusal(e)); },
   });
   const start = () => {
-    const bad = { kind: kind === '', reason: reason === '', date: date === '' };
+    const bad = { kind: kind === '', reason: reason === '', date: date === '', shares: !NO_JOB_DETAILS.includes(kind) && !sharesComplete(draft) };
     setMissing(bad);
     if (!Object.values(bad).some(Boolean)) { setProblem(null); check.mutate(); }
   };
@@ -121,6 +128,13 @@ export default function ChangeDialog({ employment, today, correcting, onClose }:
             {kind === 'data_correction' && <CatalogueSelect label={t('emp.field.employeeType')} items={catalogue.data?.employeeTypes ?? []} value={employeeType} onChange={setEmployeeType} error={fieldError(problem, 'employeeType', server)} />}
           </fieldset>
         )}
+        {kind === 'data_correction' && (
+          <div className="erp-emp-grid">
+            {!noEnd && <IsoDateField label={t('emp.field.expectedEndDate')} help={t('emp.field.expectedEndDate.keep')} value={endDate} onChange={setEndDate} error={fieldError(problem, 'expectedEndDate', server)} />}
+            <CheckboxField label={t('emp.field.expectedEndDate.none')} isSelected={noEnd} onChange={setNoEnd} />
+          </div>
+        )}
+        {missing.shares && <Banner tone="danger" title={t('emp.cost.incomplete')}>{null}</Banner>}
         <TextAreaField label={t('chg.field.notes')} value={notes} onChange={setNotes} />
         {current && (
           <>

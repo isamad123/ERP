@@ -156,6 +156,10 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
             {
                 On(leaves.HandedIn, s.Key + " resigns", () => ResignAsync(s, leaves));
                 On(leaves.LastDay.AddDays(1), s.Key + " has left", () => y.JobAsync("hrm.separation_complete", new { }));
+                if (leaves.SettledOn is { } soon)
+                {
+                    On(soon, s.Key + " is settled and paid before the month is over", () => SettleAsync(s, new DateOnly(soon.Year, soon.Month, 1)));
+                }
             }
         }
 
@@ -279,7 +283,7 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
 
         await DoAsync($"{name}: retroactive causes and other events", y.DispatchAsync);
         await OffCycleAsync(month, name);
-        foreach (var s in y.Script.People.Where(p => p.Leaves is { ToSecondCompany: false } l && l.LastDay >= month && l.LastDay <= YearScript.MonthEnd(month)))
+        foreach (var s in y.Script.People.Where(p => p.Leaves is { ToSecondCompany: false, SettledOn: null } l && l.LastDay >= month && l.LastDay <= YearScript.MonthEnd(month)))
         {
             await DoAsync($"{name}: final settlement of {s.Key}", () => SettleAsync(s, month));
         }

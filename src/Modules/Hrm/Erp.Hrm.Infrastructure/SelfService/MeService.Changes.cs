@@ -318,18 +318,9 @@ internal sealed partial class MeService
     {
         var current = await services.GetRequiredService<IRecordFiles>().CurrentDetailsAsync(PersonPhotoNames.OwnerType, personId, null, ct).ConfigureAwait(false);
         var id = proposed.TryGetProperty("fileId", out var f) && f.ValueKind == JsonValueKind.String && Guid.TryParse(f.GetString(), out var parsed) ? parsed : (Guid?)null;
-        var file = id is { } wanted ? current.FirstOrDefault(c => c.Id == wanted) : null;
-        if (file is null)
+        if (PersonPhotoNames.ProblemOf(id is { } wanted ? current.FirstOrDefault(c => c.Id == wanted) : null) is { } problem)
         {
-            errors["fileId"] = [SelfServiceErrors.PhotoFileMissing];
-        }
-        else if (file.Status is FileStatuses.Infected or FileStatuses.Quarantined)
-        {
-            errors["fileId"] = [SelfServiceErrors.PhotoFileRefused];
-        }
-        else if (!PersonPhotoNames.ImageTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
-        {
-            errors["fileId"] = [SelfServiceErrors.PhotoNotImage];
+            errors["fileId"] = [problem];
         }
     }
 

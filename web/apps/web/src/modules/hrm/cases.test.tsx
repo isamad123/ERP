@@ -305,6 +305,30 @@ describe('FR-HRM-ERL-01 S172e the lists', () => {
     expect(posts()[0]!.body).toEqual({ typeId: 't1', summary: 'Shouted at me', employmentId: 'e1', respondentEmploymentId: 'e-boss' });
   });
 
+  it('X2 names somebody of HR as the person it is about, and sends nothing before the person is chosen', async () => {
+    serve((method, url) => {
+      if (method === 'POST') return json({ id: 'r2', caseNo: 'CASE-9' }, 201);
+      if (url.includes('/raisable')) return json({ items: [{ id: 't1', companyId: COMPANY, code: 'g', name: names('Grievance'), kind: 'grievance', lineManagerSees: false }] });
+      if (url.includes('/me/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', companyId: COMPANY, status: 'active', isPrimary: true }] });
+      if (url.includes('/my/cases/hr-people')) return json({ items: [{ employmentId: 'e-hr', employeeNo: 'E-5', name: 'Hina Raza' }] });
+      return json({ items: [] });
+    });
+    show(<MyCasesScreen />, shell(['hrm.cases.raise']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Raise a grievance' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: /Kind of case/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Grievance' }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /What happened/ }), 'My file was read aloud');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /Somebody in HR/ }));
+    expect((within(dialog).getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await within(dialog).findByText(/Your choice is confidential/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: /Who in HR/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Hina Raza/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]!.body).toEqual({ typeId: 't1', summary: 'My file was read aloud', employmentId: 'e1', respondentEmploymentId: 'e-hr' });
+  });
+
   it('L3 never sends a grievance about the manager without the manager, and says when nobody is kept out', async () => {
     const other = '00000000-0000-7000-8000-0000000000b2';
     serve((method, url) => {

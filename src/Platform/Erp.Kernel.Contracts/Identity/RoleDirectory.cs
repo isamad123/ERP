@@ -14,6 +14,9 @@ public interface IRoleDirectory
     /// <summary>The ids of the active users holding the role in the company at the moment.</summary>
     Task<IReadOnlyList<Guid>> HoldersAsync(Guid roleId, Guid companyId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken);
 
+    /// <summary>The ids of the active users a role gives one of the permissions for the company at the moment, directly or through a group (R-3480, additive).</summary>
+    Task<IReadOnlyList<Guid>> HoldersOfPermissionsAsync(IReadOnlyCollection<string> permissions, Guid companyId, DateTimeOffset at, CancellationToken cancellationToken);
+
     /// <summary>The active roles the user holds at the moment, each with the company it is for (null: every company).</summary>
     Task<IReadOnlyList<RoleAssignment>> AssignmentsOfAsync(Guid userId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken);
 

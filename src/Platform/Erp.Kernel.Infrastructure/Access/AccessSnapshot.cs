@@ -249,7 +249,11 @@ internal sealed class AccessSnapshot
         )
         """;
 
-    public static async Task<AccessSnapshot> LoadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid userId, DateOnly today, CancellationToken cancellationToken)
+    /// <remarks>
+    /// A person who left and has the limited sign-in (gap part G24, R-3861) keeps of their roles only <paramref name="leaver"/>, over their own records; nobody but the engine of their own request names it, so
+    /// everybody else who asks what they hold is answered "nothing".
+    /// </remarks>
+    public static async Task<AccessSnapshot> LoadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid userId, DateOnly today, CancellationToken cancellationToken, IReadOnlySet<string>? leaver = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         await using var batch = new NpgsqlBatch(connection, transaction);
@@ -272,6 +276,7 @@ internal sealed class AccessSnapshot
                 """,
             // Both parameters are named so that the batch binds them alike for every statement.
             $"select {AccessDb.SoleCompanySql} where $1::uuid is not null and $2::date is not null",
+            "select access_limit is not null from iam.users where id = $1 and $2::date is not null",
         })
         {
             var command = new NpgsqlBatchCommand(sql);
@@ -312,6 +317,17 @@ internal sealed class AccessSnapshot
 
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         var sole = await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(0) ? reader.GetGuid(0) : (Guid?)null;
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && reader.GetBoolean(0))
+        {
+            foreach (var role in roles.Values)
+            {
+                role.Permissions.IntersectWith(leaver ?? new HashSet<string>(StringComparer.Ordinal));
+                role.Scopes.Clear();
+                role.Scopes[RoleRules.AnyResource] = new ScopeRule(ScopeRule.Own, [], false, []);
+            }
+        }
+
         return new AccessSnapshot(assignments, roles, sole);
     }
 

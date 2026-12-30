@@ -102,6 +102,44 @@ public sealed class StatutoryTablePackTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task G24_FR_HRM_PAY_17_FR_HRM_POL_04_a_pack_with_a_gap_or_a_rate_above_one_says_so_in_the_preview_and_to_the_approver_and_one_with_overlapping_bands_is_refused()
+    {
+        var id = NewId();
+        var code = "test.pk_look_" + Guid.NewGuid().ToString("N")[..6];
+        var customer = await _h.ProvisionAsync("sl" + Guid.NewGuid().ToString("N")[..4], Ct);
+        var admin = await _h.UserAsync(Ct, customer, "tenant_admin");
+        var second = await _h.UserAsync(Ct, customer, "tenant_admin");
+        static object Bands(decimal from, decimal rate) => new
+        {
+            kind = "slab", description = new { en = "TEST ONLY fictional slabs" },
+            rows = new object[] { new { seq = 1, lowerBound = 0, upperBound = 600000, rate = 0 }, new { seq = 2, lowerBound = from, rate } },
+        };
+        var key = code + "/2090-07-01";
+        await PublishAsync(fx, id, "1.0.0", [new TestObject("statutory_table", key, Bands(700000m, 5m))]);
+        var impact = await _h.GetAsync(admin, $"{Packs}/{id}/impact", Ct, customer);
+        Assert.True(impact.Status == HttpStatusCode.OK, impact.Body);
+        Assert.Equal([("hrm.tax.table_warning.gap", "600000 – 700000"), ("hrm.tax.table_warning.rate_above_one", "2: 500%")],
+            impact.Json.GetProperty("items").EnumerateArray().Single().GetProperty("warnings").EnumerateArray().Select(w => (w.GetProperty("textKey").GetString(), w.GetProperty("value").GetString())));
+
+        await using (var c = await _h.OwnerAsync(customer, Ct))
+        {
+            await AccessHarness.ExecAsync(c, """
+                insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by)
+                values (gen_random_uuid(), 'cfg.packs.requires_approval', 'tenant', null, 'true', now(), $1, now(), $1)
+                """, Ct, admin);
+        }
+        var held = await _h.PostAsync(admin, Packs + "/install", new { packId = id }, Ct, customer);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var pending = await _h.GetAsync(second, "/api/iam/maker-checker-requests/pending", Ct, customer);
+        var details = pending.Json.GetProperty("toDecide").EnumerateArray().Single().GetProperty("details").EnumerateArray().Select(d => (d.GetProperty("label").GetString(), d.GetProperty("text").GetString())).ToList();
+        Assert.Contains(("hrm.tax.table_warning.gap", $"{key}: 600000 – 700000"), details);
+        Assert.Contains(("hrm.tax.table_warning.rate_above_one", $"{key}: 2: 500%"), details);
+
+        // Two bands for one amount: the pack is not even built.
+        await Assert.ThrowsAnyAsync<Exception>(() => PublishAsync(fx, NewId(), "1.0.0", [new TestObject("statutory_table", code + "/2091-07-01", Bands(500000m, 0.1m))]));
+    }
+
+    [Fact]
     public void FR_HRM_PAY_21_no_shipped_pack_carries_a_statutory_table_or_a_tax_rule()
     {
         // AS-4, R-235: the shipped packs carry no statutory_table object (only tests publish fictional test.* ones) until the professional validates the content.

@@ -35,7 +35,8 @@ export function BulkUsers({ people, onClose, onDone }: { people: UserRow[]; onCl
   const [results, setResults] = useState<Outcome[]>([]);
   const roles = useQuery({ queryKey: ['iam', 'roles', 'options'], queryFn: users.roles, enabled: can('iam.roles.read'), staleTime: 60_000 });
 
-  const available = KINDS.filter((k) => (k === 'assignRole' || k === 'endRole' ? can('iam.roles.assign') : k === 'disable' ? can('iam.users.change_status') : can('iam.users.update')));
+  const outside = people.some((p) => p.ofAnotherCompany); // somebody of another company is only given a role (R-3345)
+  const available = KINDS.filter((k) => (outside && k !== 'assignRole' ? false : k === 'assignRole' || k === 'endRole' ? can('iam.roles.assign') : k === 'disable' ? can('iam.users.change_status') : can('iam.users.update')));
   const needsRole = kind === 'assignRole' || kind === 'endRole';
   const ready = kind !== null && reason.trim().length > 0 && (!needsRole || roleId !== null) && (kind !== 'extend' || until !== null);
   const roleOptions = useMemo(() => (roles.data ?? []).map((r) => ({ id: r.id, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code })), [roles.data, locale]);

@@ -168,6 +168,7 @@ cases hrm.cases.member_access tenant_admin company_admin business_user approver 
 compliance hrm.compliance_tasks.update auditor payroll_officer
 compliance hrm.pay_results.read hr_admin
 frame iam.self.manage attendance_screen
+leaver-home hrm.final_settlements.read tenant_admin company_admin business_user approver system_admin employee line_manager recruiter payroll_approver executive case_officer case_auditor attendance_screen
 my-cases hrm.cases.member_access employee case_officer case_auditor
 my-settlement hrm.final_settlements.read employee
 payroll-workspace hrm.workspace.hr payroll_officer payroll_manager
@@ -277,7 +278,8 @@ recruitment hrm.assessments.read auditor line_manager
 recruitment hrm.offers.manage auditor line_manager
 recruitment hrm.reference_checks.manage auditor line_manager
 recruitment hrm.requisitions.manage auditor
-settlements iam.users.read payroll_officer payroll_manager
+settlements hrm.separations.read finance_approver
+settlements iam.users.read hr_admin payroll_officer payroll_manager finance_approver
 shifts itg.exports.run employee line_manager
 attendance-requests hrm.duty_requests.create auditor
 field-duty hrm.field_duty_assignments.manage auditor
@@ -341,6 +343,8 @@ roles iam.user_groups.read company_admin
 
 [employee-role] A page or a part about oneself. Whoever is employed holds the role Employee beside this one, and that role has the right.
 expenses hrm.expense_claims.create auditor payroll_officer payroll_manager
+leaver-home hrm.pay_results.read tenant_admin company_admin business_user approver system_admin line_manager hr_admin recruiter finance_approver executive case_officer case_auditor attendance_screen
+leaver-home hrm.settlement.acknowledge tenant_admin company_admin business_user approver auditor system_admin line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 my-cases hrm.cases.raise case_officer case_auditor
 my-cases hrm.directory.read case_officer case_auditor
 my-cases hrm.employments.read case_officer case_auditor

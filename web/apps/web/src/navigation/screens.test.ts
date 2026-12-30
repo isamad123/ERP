@@ -2,12 +2,15 @@
 // the product owner's ruling of 2026-11-21 on the HR entries).
 import { describe, expect, it } from 'vitest';
 import { House } from 'lucide-react';
+import hrmMenu from '../../../../../src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/menu.json';
 import { hrmScreens } from '../modules/hrm';
 import { kernelScreens } from '../modules/kernel';
 import { accessFacts, decide, holds, hrefOf, menuFor, type ScreenDeclaration } from './screens';
 
 const Page = () => null;
-const screens = [...kernelScreens, ...hrmScreens];
+// What the server never sends to somebody who still works here (G24, R-3861): the one page of a person who left.
+const leaversOnly = hrmMenu.screens.flatMap((s) => ('leavers' in s && s.leavers === 'only' ? [s.id] : []));
+const screens = [...kernelScreens, ...hrmScreens.filter((s) => !leaversOnly.includes(s.id))];
 const everything = ['hrm.core', 'hrm.payroll'];
 const grant = (code: string, companies: string[] | null = null) => ({ code, companies });
 

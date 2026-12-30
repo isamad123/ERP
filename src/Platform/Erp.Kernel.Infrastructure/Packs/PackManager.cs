@@ -358,6 +358,21 @@ public sealed class PackManager(
         return plan with { Version = pack.Manifest.Version };
     }
 
+    /// <summary>The warnings about the objects an install or upgrade would add or change, each with the object it is about; none when the pack cannot be read (the approver's check then says why).</summary>
+    internal async Task<IReadOnlyList<PackObjectWarning>> WarningsAsync(NpgsqlConnection c, NpgsqlTransaction tx, PackPlan plan, CancellationToken ct)
+    {
+        try
+        {
+            var pack = await LoadAsync(plan, ct).ConfigureAwait(false);
+            var items = await installer.PreviewAsync(c, tx, pack, null, clock.UtcNow, ct).ConfigureAwait(false);
+            return [.. items.SelectMany(i => i.Warnings.Select(w => w with { Value = $"{i.Key}: {w.Value}" }))];
+        }
+        catch (PackRefusedException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>Applies an action in the caller's transaction as <paramref name="by"/> (the requester, or the approver of a held one).</summary>
     internal async Task<object> ApplyAsync(NpgsqlConnection c, NpgsqlTransaction tx, PackPlan plan, Guid by, CancellationToken ct)
     {
@@ -586,6 +601,12 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
             details.Add(new HeldChangeDetail("packs.held.detail.version", "text", Text: version));
         }
 
+        if (plan is { Action: PackManager.ActionInstall or PackManager.ActionUpgrade } && transaction is NpgsqlTransaction on)
+        {
+            // G24 (R-3857): what to look at before saying yes, for every object the pack would add or change.
+            details.AddRange((await Manager.WarningsAsync(on.Connection!, on, plan, cancellationToken).ConfigureAwait(false)).Select(w => new HeldChangeDetail(w.TextKey, "text", Text: w.Value)));
+        }
+
         // A "take the pack value" names the object and shows both values (S1.23b review finding 4).
         if (plan is { Action: PackManager.ActionTake, ItemId: { } itemId } && transaction is NpgsqlTransaction tx && tx.Connection is { } c)
         {
@@ -612,6 +633,10 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
                 plan.CompanyId is { } id ? plan.Key + "@" + id.ToString("D") : plan.Key!, country, services.GetRequiredService<IClock>().UtcNow, cancellationToken).ConfigureAwait(false);
             details.Add(new HeldChangeDetail("packs.held.detail.customer_value", "text", Text: current?.Value.ToJsonString(Readable)));
             details.Add(new HeldChangeDetail("packs.held.detail.pack_value", "text", Text: item is null ? null : JsonNode.Parse(item)!.ToJsonString(Readable)));
+            if (item is not null && plan is { Type: { } type, Key: { } key } && plan.Resolution != PackManager.ResolveKeep)
+            {
+                details.AddRange(services.GetRequiredService<PackInstaller>().WarningsOf(type, key, JsonNode.Parse(item)!.AsObject()).Select(w => new HeldChangeDetail(w.TextKey, "text", Text: w.Value)));
+            }
         }
 
         return new HeldChangeDescription(plan is null ? null : new Dictionary<string, string> { ["en"] = plan.PackId, ["ur"] = plan.PackId }, details);

@@ -74,7 +74,7 @@ internal static class CompensationPlanner
     /// Checks the plan against the database as it stands: field to error keys (empty when it can be applied). The pay that goes with a promotion or a transfer may be asked for while that waits, and is
     /// decided (<paramref name="deciding"/>) only once it stands: it never takes effect without it (G15, R-3572).
     /// </summary>
-    public static async Task<(Dictionary<string, string[]> Errors, string? Problem)> CheckAsync(HrmDbContext db, Employment employment, CompensationPlan plan, bool deciding, CancellationToken ct)
+    public static async Task<(Dictionary<string, string[]> Errors, string? Problem)> CheckAsync(HrmDbContext db, Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists, Employment employment, CompensationPlan plan, bool deciding, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         void Fail(string field, string key) => errors[field] = [.. errors.GetValueOrDefault(field, []).Append(key).Distinct(StringComparer.Ordinal)];
@@ -104,7 +104,7 @@ internal static class CompensationPlanner
             Fail("validFrom", AfterEnd);
         }
 
-        if (!EmploymentCatalogue.Default.IsReason("salary_revision", plan.ReasonCode))
+        if (!await EmploymentKinds.IsReasonAsync(optionLists, "salary_revision", plan.ReasonCode, ct).ConfigureAwait(false))
         {
             Fail("reasonCode", ReasonUnknown);
         }

@@ -5,6 +5,9 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Entities;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.SelfService;
+using Erp.Kernel.Contracts.Documents;
+using Microsoft.Extensions.DependencyInjection;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.People;
@@ -38,7 +41,8 @@ internal sealed partial class PersonService(
     INumberAllocator numbers,
     ISettings settings,
     IHeldChanges held,
-    PersonMerger merger) : IPersonService
+    PersonMerger merger,
+    IServiceProvider services) : IPersonService
 {
     public const string ValuePurpose = "hrm.person_identifiers.value";
     public const string RelationIdentifierPurpose = "hrm.person_relations.identifier";
@@ -309,8 +313,21 @@ internal sealed partial class PersonService(
             return customRefused;
         }
 
+        // A photo named on a person is one of their own photo files, clean and an image (gap part G3, B11).
+        if (request.PhotoFileId is { } photoFile && photoFile != original.PhotoFileId && await PhotoProblemAsync(person.Id, photoFile, cancellationToken).ConfigureAwait(false) is { } photoProblem)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["photoFileId"] = [photoProblem] });
+        }
+
         Touch(person, expected);
         return await SaveAsync(cancellationToken).ConfigureAwait(false) ?? Done(person.Id, person.RowVersion);
+    }
+
+    private async Task<string?> PhotoProblemAsync(Guid personId, Guid fileId, CancellationToken ct)
+    {
+        var current = await services.GetRequiredService<IRecordFiles>().CurrentDetailsAsync(PersonPhotoNames.OwnerType, personId, null, ct).ConfigureAwait(false);
+        return PersonPhotoNames.ProblemOf(current.FirstOrDefault(c => c.Id == fileId));
     }
 
     public Task<PeopleResult> CatalogueAsync(CancellationToken cancellationToken) =>
@@ -405,6 +422,11 @@ internal sealed partial class PersonService(
 
         if (f.PhotoFileId is { } photo)
         {
+            if (creating)
+            {
+                errors.Add("photoFileId", SelfServiceErrors.PhotoFileMissing); // a new person has no photo file yet
+            }
+
             person.PhotoFileId = photo;
         }
         else if (clear.Contains("photoFileId"))

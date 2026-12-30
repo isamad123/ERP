@@ -1296,6 +1296,15 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 return Results.Problem(ex.ToString());
             }
         });
+        // G24 (R-3861): the person has left and keeps the limited sign-in for that many days (the job of the exit does it in LeaverAccessTests).
+        app.MapPost("/leaver/limit", async (LeaverLimitBody body) =>
+        {
+            var last = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime).AddDays(body.Days);
+            await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+            await using var command = new NpgsqlCommand("update iam.users set access_limit = 'leaver', access_valid_to = $2 where id = $1", c) { Parameters = { new() { Value = await UserIdAsync(code, body.Username) }, new() { Value = last } } };
+            await command.ExecuteNonQueryAsync(Ct);
+            return Results.Ok(new { last = last.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) });
+        });
         // G23: a locked run of last month whose bank file was downloaded and whose reply came for two of three people: one paid, one refused, one still waiting. Written as rows with the database's
         // rules off (the arithmetic and the rules are proved by PaymentTests and PaymentAgainTests); what the scenario does from here on goes through the pages and the real server.
         app.MapPost("/payments/seed", async () =>
@@ -1690,6 +1699,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
     private sealed record PeopleSeedBody(string Username);
 
     private sealed record ReviewSeedBody(string Manager, string Employee);
+
+    private sealed record LeaverLimitBody(string Username, int Days);
 
     private sealed record CasesSeedBody(string Opener, string[] Usernames);
 

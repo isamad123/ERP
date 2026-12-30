@@ -24,6 +24,8 @@ export interface ClaimLine {
   originalCurrencyCode: string; originalAmount: string | null; exchangeRate: string | null; rateDate: string | null; amount: string | null; quantity: string | null;
   description: string | null; receiptFileId: string | null; project: string | null; costCentre: string | null; flags: ExpenseFlag[]; blocksSubmit: boolean;
   approvedAmount: string | null; decisionReason: string | null; decidedAt: string | null;
+  /** The person may not see the days or kilometres of this line: nothing is sent for them and the stored figure stays. */
+  quantityHidden?: boolean;
   /** S1.75d: matched on a card statement the company pays, so not reimbursed. */
   companyPaid?: boolean;
 }

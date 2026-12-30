@@ -1,0 +1,19 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+  "title": "errors.hrm.tax.table_warnings",
+  "status": 409,
+  "warnings": [
+    {
+      "code": "gap",
+      "textKey": "hrm.tax.table_warning.gap",
+      "value": "600000 – 700000",
+      "seq": 2
+    },
+    {
+      "code": "rate_above_one",
+      "textKey": "hrm.tax.table_warning.rate_above_one",
+      "value": "2: 500%",
+      "seq": 2
+    }
+  ]
+}

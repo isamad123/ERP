@@ -116,13 +116,29 @@ internal sealed partial class EmploymentService
         return new PeopleResult(PeopleOutcome.Done, Body: new { employmentId = employment.Id, items });
     }
 
-    public Task<PeopleResult> CatalogueAsync(CancellationToken cancellationToken) =>
-        RunReadAsync(EmploymentPermissions.EmploymentsRead, () => new PeopleResult(PeopleOutcome.Done, Body: new
+    public async Task<PeopleResult> CatalogueAsync(CancellationToken cancellationToken)
+    {
+        if (!await HasAsync(EmploymentPermissions.EmploymentsRead, cancellationToken).ConfigureAwait(false))
         {
-            status = Catalogue.Status,
-            employeeTypes = Catalogue.EmployeeTypes,
-            kinds = Catalogue.Kinds.Select(k => new { k.Code, k.Name, k.Reasons, recorded = k.Code == "hire" || ChangeKinds.Contains(k.Code, StringComparer.Ordinal) }),
-        }), cancellationToken);
+            return PeopleResult.Forbidden();
+        }
+
+        // Kinds of employee and reasons the customer added stand beside the shipped ones (gap part G3, B17).
+        var catalogue = EmploymentCatalogue.Default;
+        var kinds = new List<object>();
+        foreach (var k in catalogue.Kinds)
+        {
+            var reasons = await EmploymentKinds.ReasonsAsync(optionLists, k.Code, false, cancellationToken).ConfigureAwait(false);
+            kinds.Add(new { k.Code, k.Name, Reasons = reasons, recorded = k.Code == "hire" || ChangeKinds.Contains(k.Code, StringComparer.Ordinal) });
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            status = catalogue.Status,
+            employeeTypes = await EmploymentKinds.TypesAsync(optionLists, false, cancellationToken).ConfigureAwait(false),
+            kinds,
+        });
+    }
 
     // ================================================================== user link (FR-HRM-EMP-17, ruling Q8)
 

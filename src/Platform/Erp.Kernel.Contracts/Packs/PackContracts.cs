@@ -86,6 +86,9 @@ public sealed class PackObjectRefusedException(string errorKey, string detail) :
     public string ErrorKey { get; } = errorKey;
 }
 
+/// <summary>One warning about a pack object: a server text key and the place it is about, in figures (no word of any language).</summary>
+public sealed record PackObjectWarning(string TextKey, string Value);
+
 /// <summary>
 /// The handler of one pack object type, registered by the module that owns the records (D-10; slice S1.23 Build item 9). The
 /// kernel's installer reads and writes every object only through its handler and never touches transactional rows
@@ -107,6 +110,9 @@ public interface IPackObjectHandler
 
     /// <summary>The refusal of a key and value (shape only; needs no database), or null. <c>pack build</c> and install both run it.</summary>
     string? Validate(string key, JsonObject value);
+
+    /// <summary>What a person should look at before a valid value is taken over (G24, R-3857): shown in the preview of a pack and to its approver; it stops nothing.</summary>
+    IReadOnlyList<PackObjectWarning> Warnings(string key, JsonObject value) => [];
 
     /// <summary>The value in its full shape (defaults filled), as <see cref="ReadAsync"/> gives it back.</summary>
     JsonObject Normalize(JsonObject value);

@@ -1,4 +1,5 @@
 {
+  "users.otherCompany": "This person belongs to another company. You can give them a role for your company; nothing else about them is shown.",
   "adh.title": "Help for administrators",
   "adh.description": "Short answers with a link to the page they speak of.",
   "adh.search": "Search the help",

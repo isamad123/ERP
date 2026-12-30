@@ -563,7 +563,7 @@ internal sealed partial class YearBook
             entries.AddRange((s.From?.Leave ?? []).Select(b => new LeaveEntry(s.Key, b.Type, s.Joined.Year, s.Joined, "transfer_in", b.Days, b.Expires)));
         }
 
-        if (new DateOnly(2032, 1, 1) <= until && s.Joined.Year < 2032)
+        if (new DateOnly(2032, 1, 1) <= until && s.Joined.Year < 2032 && last is not { Year: < 2032 })
         {
             entries.Add(new LeaveEntry(s.Key, "CASUAL", 2032, new DateOnly(2032, 1, 1), "grant", TestRules.CasualPerYear));
             if (last is { } d)
@@ -591,7 +591,8 @@ internal sealed partial class YearBook
             entries.Add(new LeaveEntry(s.Key, ask.Type, ask.First.Year, ask.First, "usage", -YearScript.WorkingDays(ask.First, ask.Last).Count()));
         }
 
-        if (new DateOnly(2032, 1, 4) <= until)
+        // Somebody who left before the year is over is not part of the year end: the final settlement is all there is (R-2147).
+        if (new DateOnly(2032, 1, 4) <= until && last is not { Year: < 2032 })
         {
             var end = new DateOnly(2031, 12, 31);
             foreach (var type in new[] { "ANNUAL", "CASUAL" })

@@ -8,7 +8,8 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { separationsApi, type OpenItems, type ProposedLetter, type Separation } from '../../api/separations';
+import { separationsApi, type LeaverSignIn, type OpenItems, type ProposedLetter, type Separation } from '../../api/separations';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { useShell } from '../../shell/context';
 import { textIn } from './checklists-model';
 import { NOTE_MAX, STATUS_TONE, canAskReverse, groupItems, itemTitle } from './separations-model';
@@ -37,6 +38,7 @@ export default function SeparationDetailScreen() {
         {detail.data && s && (
           <>
             <Facts separation={s} />
+            {detail.data.leaverSignIn && <SignInBlock id={id} signIn={detail.data.leaverSignIn} reread={() => detail.refetch()} />}
             <Clearance items={detail.data.openItems} />
             {can('hrm.separations.exit_data') && <ExitDataForm key={s.rowVersion} separation={s} />}
             {can('hrm.separations.reverse') && s.status === 'accepted' && <ReverseBlock separation={s} />}
@@ -146,6 +148,35 @@ function ExitDataForm({ separation: s }: { separation: Separation }) {
       <TextAreaField label={t('sep.exit.rehireNote')} maxLength={NOTE_MAX} value={note} onChange={setNote} error={field('rehireNote')} />
       {shortfall && <TextAreaField label={t('sep.exit.waive')} help={t('sep.exit.waive.help')} maxLength={NOTE_MAX} value={waive} onChange={setWaive} error={field('waiveShortfallReason')} />}
       <div className="erp-row"><Button variant="primary" isPending={save.isPending} isDisabled={!writable} onPress={() => save.mutate()}>{t('sep.exit.save')}</Button></div>
+    </section>
+  );
+}
+
+/** The limited sign-in of the person who left (G24): until which day, and HR's end at once, said once more before it is done. */
+function SignInBlock({ id, signIn, reread }: { id: string; signIn: LeaverSignIn; reread: () => Promise<unknown> }) {
+  const { t } = useText();
+  const { writable } = useShell();
+  const toast = useToast();
+  const day = useDay();
+  const change = useChange(useAnswerWords(t('sep.error.generic')), reread);
+  const [asking, setAsking] = useState(false);
+  const close = () => { if (!change.busy) { setAsking(false); change.clear(); } };
+  return (
+    <section className="erp-card erp-stack" aria-label={t('sep.signIn.title')}>
+      <h2>{t('sep.signIn.title')}</h2>
+      <p>{signIn.open ? <>{t('sep.signIn.until')} {day(signIn.until)}</> : t('sep.signIn.over')}</p>
+      {signIn.open && signIn.mayEnd && <div className="erp-row"><Button variant="secondary" isDisabled={!writable} onPress={() => setAsking(true)}>{t('sep.signIn.end')}</Button></div>}
+      {asking && (
+        <Dialog title={t('sep.signIn.end')} isOpen onOpenChange={(o) => { if (!o) close(); }}
+          actions={() => (<>
+            <Button variant="quiet" isDisabled={change.busy} onPress={close}>{t('sep.cancel')}</Button>
+            <Button variant="danger" isPending={change.busy} isDisabled={!writable || !signIn.open}
+              onPress={() => { void change.run(() => separationsApi.endSignIn(id), async () => { toast.success(t('sep.signIn.over')); await reread(); setAsking(false); }); }}>{t('sep.signIn.end')}</Button>
+          </>)}>
+          <p>{t('sep.signIn.help')}</p>
+          {change.problem && <Banner tone="danger">{change.problem}</Banner>}
+        </Dialog>
+      )}
     </section>
   );
 }

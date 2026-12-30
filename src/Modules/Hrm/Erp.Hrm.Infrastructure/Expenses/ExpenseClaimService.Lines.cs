@@ -41,9 +41,22 @@ internal sealed partial class ExpenseClaimService
         var byId = existing.ToDictionary(l => l.Id);
         var keep = new HashSet<Guid>();
         var built = new List<(ExpenseClaimLine Line, ExpenseCategory Category)>();
+
+        // A figure the caller is not shown stays as it is stored (R-3486): the quantity is taken from the line when it is not sent and never changed, the rate stays while the day and the currency stay.
+        var (showsRate, showsQuantity) = await ShowsFiguresAsync(employment.UserRef == user || claim.CreatedBy == user, ct).ConfigureAwait(false);
         for (var n = 0; n < inputs.Count; n++)
         {
             var input = inputs[n];
+            if (!showsQuantity && input.Id is { } known && byId.TryGetValue(known, out var stored))
+            {
+                if (input.Quantity is { } typed && typed != stored.Quantity)
+                {
+                    return PeopleResult.Forbidden(BuildingBlocks.Application.Security.FieldShaping.NotEditable);
+                }
+
+                input = input with { Quantity = stored.Quantity };
+            }
+
             var at = $"lines[{n}].";
             ExpenseCategory? category = input.CategoryId is { } cid && categories.TryGetValue(cid, out var c) ? c : null;
             ExpenseRules.CheckLine(n, input, category?.Kind, errors);
@@ -76,7 +89,11 @@ internal sealed partial class ExpenseClaimService
             var currency = input.CurrencyCode!;
             decimal rate = 1m;
             DateOnly? rateDate = null;
-            if (!string.Equals(currency, claim.CurrencyCode, StringComparison.Ordinal))
+            if (!showsRate && line is not null && line.ExpenseDate == date && line.OriginalCurrencyCode == currency)
+            {
+                (rate, rateDate) = (line.ExchangeRate ?? 1m, line.RateDate);
+            }
+            else if (!string.Equals(currency, claim.CurrencyCode, StringComparison.Ordinal))
             {
                 if (!rates.TryGetValue((currency, date), out var found))
                 {

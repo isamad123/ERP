@@ -61,7 +61,7 @@ interface Manager { employmentId: string; employeeNo: string; name: string }
 const findColleague = async (text: string, signal: AbortSignal): Promise<Option[]> => (text.trim().length < 2 ? []
   : (await directoryApi.search(text.trim(), signal)).people.map((p) => ({ id: p.employmentId, label: p.name ?? p.title ?? '', detail: [p.employeeNo, p.title].filter(Boolean).join(' · ') })).filter((p) => p.label !== ''));
 
-type About = 'manager' | 'other' | 'none';
+type About = 'manager' | 'hr' | 'other' | 'none';
 
 function RaiseCase({ onClose }: { onClose: () => void }) {
   const { t } = useText();
@@ -83,15 +83,19 @@ function RaiseCase({ onClose }: { onClose: () => void }) {
     queryFn: async ({ signal }) => (await requestJson<{ job: { manager: Manager | null } | null }>('GET', `/api/hrm/me/profile/summary?employmentId=${encodeURIComponent(employmentId ?? '')}`, { signal })).job?.manager ?? null,
   });
   const boss = manager.data ?? null;
+  const hr = useQuery({ queryKey: [...CASES_KEY, 'hr-people', employmentId], enabled: employmentId !== undefined, queryFn: ({ signal }) => casesApi.hrPeople(employmentId ?? '', signal), ...CONFIDENTIAL });
+  const [pickedHr, setHr] = useState('');
+  const hrId = hr.data?.some((p) => p.employmentId === pickedHr) ? pickedHr : '';
   // "My line manager" stands only while the manager is known: after a change to another company's kind of case the person chooses again, so nothing goes without them (review part e L3).
   const about = picked === 'manager' && !boss ? '' : picked;
-  const respondent = about === 'manager' ? boss?.employmentId : about === 'other' ? other?.id : undefined;
+  const respondent = about === 'manager' ? boss?.employmentId : about === 'hr' ? hrId : about === 'other' ? other?.id : undefined;
   const choices: Option[] = [
     ...(boss ? [{ id: 'manager', label: t('cas.raise.about.manager', { name: boss.name || boss.employeeNo }) }] : []),
+    { id: 'hr', label: t('cas.raise.about.hr') },
     { id: 'other', label: t('cas.raise.about.other') }, { id: 'none', label: t('cas.raise.about.none') },
   ];
   return (
-    <ActionDialog title={t('cas.raise')} submit={t('cas.raise.send')} isDisabled={!type || about === '' || summary.trim() === ''} onClose={onClose}
+    <ActionDialog title={t('cas.raise')} submit={t('cas.raise.send')} isDisabled={!type || about === '' || (about === 'hr' && !hrId) || summary.trim() === ''} onClose={onClose}
       send={() => casesApi.raise({ typeId, summary: summary.trim(), ...(employmentId ? { employmentId } : {}), ...(respondent ? { respondentEmploymentId: respondent } : {}) })}
       done={(c) => t('cas.raise.done', { no: c.caseNo })}>
       <p>{t('cas.raise.body')}</p>
@@ -102,6 +106,10 @@ function RaiseCase({ onClose }: { onClose: () => void }) {
         <SelectField label={t('cas.col.type')} isRequired options={types.data.map((x) => ({ id: x.id, label: f.name(x.name, x.code) }))} value={typeId} onChange={setTypeId} />
         {own.length > 1 && <SelectField label={t('cas.raise.employment')} isRequired options={own.map((e) => ({ id: e.id, label: e.employeeNo }))} value={employmentId ?? ''} onChange={setChosen} />}
         <RadioGroupField label={t('cas.raise.about')} isRequired options={choices} value={about} onChange={(v) => setAbout(v as About)} />
+        {about === 'hr' && hr.isError && <ErrorPanel title={t('cas.loadError')} message={refusal(hr.error)} action={<Button onPress={() => { void hr.refetch(); }}>{t('common.retry')}</Button>} />}
+        {about === 'hr' && hr.data?.length === 0 && <Banner tone="info">{t('cas.raise.hr.none')}</Banner>}
+        {about === 'hr' && hr.data && hr.data.length > 0 && <SelectField label={t('cas.raise.hr')} help={t('cas.raise.hr.help')} isRequired
+          options={hr.data.map((p) => ({ id: p.employmentId, label: p.name || p.employeeNo, detail: p.employeeNo }))} value={hrId || null} onChange={setHr} />}
         {about === 'other' && type && <EmploymentField label={t('cas.raise.person')} help={t('cas.raise.person.help')} companyId={type.companyId} value={other} onChange={setOther} find={findColleague} />}
         {about === 'other' && !other && <Banner tone="info">{t('cas.raise.nobodyKeptOut')}</Banner>}
         {type?.lineManagerSees && about !== '' && about !== 'manager' && <Banner tone="warning" title={t('cas.raise.managerSees.title')}>{t('cas.raise.managerSees')}</Banner>}

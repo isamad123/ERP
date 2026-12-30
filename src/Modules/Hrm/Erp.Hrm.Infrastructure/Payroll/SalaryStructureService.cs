@@ -39,7 +39,8 @@ internal sealed partial class SalaryStructureService(
     IHeldChanges held,
     IFormulaValidator formulas,
     IFieldEncryptorProvider keys,
-    EmploymentApplier applier) : ISalaryStructureService
+    EmploymentApplier applier,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : ISalaryStructureService
 {
     public const string CodeInvalid = "errors.hrm.pay.structure_code";
     public const string CodeTaken = "errors.hrm.pay.structure_code_taken";
@@ -403,7 +404,8 @@ internal sealed partial class SalaryStructureService(
             }
         }
 
-        if (types.Any(t => !EmploymentCatalogue.Default.IsEmployeeType(t)))
+        var known = (await EmploymentKinds.TypesAsync(optionLists, false, ct).ConfigureAwait(false)).Select(t => t.Code).ToHashSet(StringComparer.Ordinal);
+        if (types.Any(t => !known.Contains(t)))
         {
             errors["assignRule"] = [TypeUnknown];
         }

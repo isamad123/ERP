@@ -121,6 +121,8 @@ public sealed class PlatformOperationsTests(TenancyFixture fx) : IAsyncLifetime
                 """, ct, fx.ClusterName, cluster);
         }
 
+        await fx.Secrets.PutAsync($"cluster/{cluster}/console", (await fx.Secrets.GetAsync($"cluster/{fx.ClusterName}/console", ct))!, ct); // as `cluster credentials` leaves it (X2, R-3340)
+
         Assert.Equal(HttpStatusCode.Accepted, (await h.PostConsoleAsync("/api/platform/customers", WizardBody(code, cluster: cluster), person.AccessToken, ct)).Status);
         var failed = await WaitAsync(code, person, ct);
         Assert.Equal("failed", failed.GetProperty("status").GetString());

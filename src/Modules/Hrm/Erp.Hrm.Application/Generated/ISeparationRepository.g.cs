@@ -60,6 +60,7 @@ public static class SeparationAccess
         new("completed_at", "CompletedAt", null),
         new("event_id", "EventId", null),
         new("user_disabled_at", "UserDisabledAt", null),
+        new("access_limited_at", "AccessLimitedAt", null),
         new("source_probation_id", "SourceProbationId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),

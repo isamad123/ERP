@@ -8,6 +8,7 @@
   "errors.hrm.separations.extension_too_long": "توسیع آزمائشی مدت کی پالیسی کی اجازت سے زیادہ ہے۔",
   "errors.hrm.separations.kind_invalid": "علیحدگی کی یہ قسم معلوم نہیں۔",
   "errors.hrm.separations.last_day_before_today": "آخری کام کا دن استعفے کے دن سے پہلے نہیں ہو سکتا۔",
+  "errors.hrm.separations.sign_in_not_open": "ان کا سائن ان پہلے ہی بند ہے، یا رخصت ہونے کے بعد انہیں یہ ملا ہی نہیں تھا۔",
   "errors.hrm.separations.last_day_passed": "آخری کام کا دن گزر چکا ہے۔ مکمل شدہ علیحدگی دوبارہ نہیں کھلتی: شخص کو دوبارہ بھرتی کریں یا اصلاح درج کریں۔",
   "errors.hrm.separations.last_day_required": "آخری کام کا دن بتائیں۔",
   "errors.hrm.separations.letter_unknown": "یہ خط اس قسم کی علیحدگی کے لیے تجویز نہیں کیا گیا۔",

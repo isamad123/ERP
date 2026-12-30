@@ -120,22 +120,21 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
     {
         TenantCodes.Validate(code);
         var (clusters, addresses) = await RegistryAsync(tenantId, ct).ConfigureAwait(false);
-        var databases = new List<(ClusterInfo, string)>();
-        var logins = new List<(ClusterInfo, string)>();
+        var databases = new Dictionary<(string Server, string Name), (ClusterInfo Cluster, bool May)>();
+        var logins = new Dictionary<(string Server, string Name), (ClusterInfo Cluster, bool May)>();
         var skipped = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (cluster, needed) in clusters)
         {
             NpgsqlConnection server;
             try
             {
-                server = await _servers.OpenAdminAsync(cluster, "postgres", ct).ConfigureAwait(false);
+                server = await _servers.OpenServerAsync(cluster, ct).ConfigureAwait(false);
             }
             catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
             {
                 if (needed)
                 {
-                    throw new DeletionStoppedException(OffboardingStops.ServerUnreachable, cluster.Name);
+                    throw new DeletionStoppedException(e is InvalidOperationException ? OffboardingStops.ServerRights : OffboardingStops.ServerUnreachable, cluster.Name); // no login is stored for it, or it does not answer
                 }
 
                 skipped.Add(cluster.Name); // retired and switched off: the certificate says that it was not looked at
@@ -144,16 +143,12 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
 
             await using (server.ConfigureAwait(false))
             {
-                // One server registered under two names is looked at once: the moment it started, to the microsecond, tells one running server from another (a clone of it started at another moment).
-                if (!seen.Add((await Sql.ScalarAsync<string>(server, null, "select pg_postmaster_start_time()::text || ' ' || current_setting('port')", ct).ConfigureAwait(false))!))
-                {
-                    continue;
-                }
-
+                // One server registered under two names is one server: what is there counts once, and is removed under the name whose login may do it.
+                var one = await ClusterAdministrator.ServerAsync(server, ct).ConfigureAwait(false);
                 var found = await PlatformDb.ReadAsync(server, null, """
-                    select datname, pg_get_userbyid(datdba) = any($1) from pg_database
+                    select datname, pg_get_userbyid(datdba) = any($1), pg_has_role(current_user, datdba, 'usage') from pg_database
                     where pg_get_userbyid(datdba) = any($1) or datname = any($2) or starts_with(datname, $3) or starts_with(datname, $4) order by 1
-                    """, r => (Name: r.GetString(0), Own: r.GetBoolean(1)), ct, Owners,
+                    """, r => (Name: r.GetString(0), Own: r.GetBoolean(1), May: r.GetBoolean(2)), ct, Owners,
                     new[] { TenantLogins.DatabaseName(code) }.Concat(EnvironmentTypes.Copies.Select(e => TenantLogins.EnvironmentDatabaseName(code, e))).ToArray(), $"erp_rb_{code}_", $"{TenantLogins.DatabaseName(code)}_mv").ConfigureAwait(false);
 
                 // A database with the customer's name that belongs to somebody else was made by hand: a person must say what it is.
@@ -162,12 +157,26 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
                     throw new DeletionStoppedException(OffboardingStops.ForeignDatabase, [.. foreign.Select(d => $"{cluster.Name}: {d}")]);
                 }
 
-                databases.AddRange(found.Select(d => (cluster, d.Name)));
-                logins.AddRange((await PlatformDb.ReadAsync(server, null, "select rolname from pg_roles where rolname = any($1) order by 1", r => r.GetString(0), ct, (object)LoginNames).ConfigureAwait(false)).Select(l => (cluster, l)));
+                found.ForEach(d => Note(databases, (one, d.Name), cluster, d.May));
+                (await PlatformDb.ReadAsync(server, null, "select rolname, pg_has_role(current_user, oid, 'member with admin option') from pg_roles where rolname = any($1) order by 1",
+                    r => (Name: r.GetString(0), May: r.GetBoolean(1)), ct, (object)LoginNames).ConfigureAwait(false)).ForEach(l => Note(logins, (one, l.Name), cluster, l.May));
             }
         }
 
-        return (databases, logins, skipped, addresses);
+        if (databases.Concat(logins).Where(f => !f.Value.May).Select(f => $"{f.Value.Cluster.Name}: {f.Key.Name}").ToList() is { Count: > 0 } withheld)
+        {
+            throw new DeletionStoppedException(OffboardingStops.ServerRights, [.. withheld.Take(20)]);
+        }
+
+        return ([.. databases.Select(d => (d.Value.Cluster, d.Key.Name))], [.. logins.Select(l => (l.Value.Cluster, l.Key.Name))], skipped, addresses);
+
+        static void Note(Dictionary<(string, string), (ClusterInfo Cluster, bool May)> all, (string, string) what, ClusterInfo cluster, bool may)
+        {
+            if (!all.TryGetValue(what, out var before) || (may && !before.May))
+            {
+                all[what] = (cluster, may);
+            }
+        }
     }
 
     /// <summary>
@@ -177,9 +186,9 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
     public async Task<int> HeldAsync(Guid tenantId, CancellationToken ct)
     {
         await using var cp = await PlatformDb.OpenAsync(console, ct).ConfigureAwait(false);
-        var current = await PlatformDb.ReadAsync(cp, null, "select c.name, d.database_name from cp.tenant_databases d join cp.db_clusters c on c.id = d.db_cluster_id where d.tenant_id = $1 and d.env_type = 'production'",
-            r => (Cluster: r.GetString(0), Database: r.GetString(1)), ct, tenantId).ConfigureAwait(false);
-        if (current is not [var (name, database)])
+        var current = await PlatformDb.ReadAsync(cp, null, "select c.name, d.database_name, d.app_secret_ref from cp.tenant_databases d join cp.db_clusters c on c.id = d.db_cluster_id where d.tenant_id = $1 and d.env_type = 'production'",
+            r => (Cluster: r.GetString(0), Database: r.GetString(1), Secret: r.GetString(2)), ct, tenantId).ConfigureAwait(false);
+        if (current is not [var (name, database, appSecretRef)])
         {
             throw new DeletionStoppedException(OffboardingStops.ConditionsChanged);
         }
@@ -187,7 +196,7 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
         try
         {
             var cluster = await TenantProvisioner.ReadClusterAsync(cp, null, name, ct).ConfigureAwait(false);
-            await using var customer = await _servers.OpenAdminAsync(cluster, database, ct).ConfigureAwait(false);
+            await using var customer = await _servers.OpenCustomerAsync(cluster, database, appSecretRef, ct).ConfigureAwait(false);
             var held = await PersonHolds.CountAsync(customer, ct).ConfigureAwait(false);
             return exchange.Root is null && await Sql.ScalarAsync<bool>(customer, null, "select exists (select 1 from itg.file_exchanges where transport = 'folder')", ct).ConfigureAwait(false)
                 ? throw new DeletionStoppedException(OffboardingStops.ExchangeUnknown, "FileExchange:Root") : held;
@@ -212,7 +221,7 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
             case OffboardingSteps.Databases:
                 foreach (var (cluster, database) in (await ServersAsync(tenantId, ct).ConfigureAwait(false)).Databases)
                 {
-                    await using var server = await _servers.OpenAdminAsync(cluster, "postgres", ct, commandSeconds: 600).ConfigureAwait(false);
+                    await using var server = await _servers.OpenServerAsync(cluster, ct, commandSeconds: 600).ConfigureAwait(false);
                     await Sql.ExecuteAsync(server, null, $"drop database if exists {Sql.Identifier(database)} with (force)", ct).ConfigureAwait(false);
                 }
 
@@ -220,8 +229,8 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
             case OffboardingSteps.Logins:
                 foreach (var (cluster, login) in (await ServersAsync(tenantId, ct).ConfigureAwait(false)).Logins)
                 {
-                    await using var server = await _servers.OpenAdminAsync(cluster, "postgres", ct).ConfigureAwait(false);
-                    await Sql.ExecuteAsync(server, null, $"drop role if exists {Sql.Identifier(login)}", ct).ConfigureAwait(false);
+                    await using var server = await _servers.OpenServerAsync(cluster, ct).ConfigureAwait(false);
+                    await ClusterAdministrator.DropLoginAsync(server, cluster.Name, login, ct).ConfigureAwait(false);
                 }
 
                 break;
