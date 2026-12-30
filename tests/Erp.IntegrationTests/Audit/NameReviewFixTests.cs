@@ -203,10 +203,10 @@ public sealed class NameReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         object[] columns = [new { field = "employeeNo", label = "No" }, new { field = "firstName", label = "Name" }];
         var unexplained = await _h.PostAsync(reader, Exports, new { source, query, format = "csv", companyId = o.Company, language = "en", columns }, Ct);
         Assert.Equal((HttpStatusCode.BadRequest, "errors.export.reason_required"), (unexplained.Status, unexplained.Json.GetProperty("title").GetString()));
-        var plain = await _h.PostAsync(reader, Exports, new { source, query, format = "csv", companyId = o.Company, language = "en", columns = columns[..1] }, Ct);
-        Assert.True(plain.Status == HttpStatusCode.Accepted, plain.Body); // without a name no reason is asked
         Assert.Contains(memberName, await ExportAsync(reader, o.Company, source, query, "employeeNo", "firstName"), StringComparison.Ordinal);
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and action = 'export' and entity_type = $2 and fields @> array['first_name']", Ct, reader, source));
+        var plain = await _h.PostAsync(reader, Exports, new { source, query, format = "csv", companyId = o.Company, language = "en", columns = columns[..1] }, Ct);
+        Assert.True(plain.Status == HttpStatusCode.Accepted, plain.Body); // without a name no reason is asked
     }
 
     [Fact]

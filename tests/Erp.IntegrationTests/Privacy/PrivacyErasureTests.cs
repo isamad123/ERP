@@ -237,7 +237,7 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
             var held = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{id}/bank-accounts", new
             {
                 reason = "TEST new account",
-                changes = new[] { new { action = "add", paymentMode = "cash", accountTitle = title, splitKind = "remainder", validFrom = SettlementRig.Iso(r.Today) } },
+                changes = new[] { new { action = "add", paymentMode = "cash", accountTitle = title, splitKind = "percent", splitValue = 10, priority = 2, validFrom = SettlementRig.Iso(r.Today) } },
             }, Ct);
             Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
         }

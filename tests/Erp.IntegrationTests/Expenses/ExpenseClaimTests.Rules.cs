@@ -167,7 +167,7 @@ public sealed partial class ExpenseClaimTests
         Assert.Equal(0L, await CountAsync("select count(*) from doc.files where id = $1 and status = 'deleted'", file));
 
         // The maker loses the role that let them enter claims for others: their papers of this person's claim are no longer theirs to open or remove.
-        await _h.ExecAsync("update iam.user_roles set valid_to = $2 where user_id = $1", Ct, maker.Value, _h.Today.AddDays(-1));
+        await _h.ExecAsync("delete from iam.user_roles where user_id = $1", Ct, maker.Value);
         await _h.AssignAsync(maker.Value, await _h.RoleIdAsync("employee", Ct), null, _h.Today.AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(maker.Value, $"{Attachments}/{file}/content", Ct)).Status);
         Assert.NotEqual(HttpStatusCode.NoContent, (await _h.DeleteAsync(maker.Value, $"{Attachments}/{file}", Ct)).Status);

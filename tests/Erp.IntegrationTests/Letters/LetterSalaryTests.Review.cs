@@ -96,10 +96,10 @@ public sealed partial class LetterSalaryTests
             Assert.NotEqual(HttpStatusCode.OK, (await CancelAsync(user, made.Json)).Status);
         }
 
-        // One that stated a salary before the type became HR's stays closed to payroll, and such a type never states one.
+        // One that stated a salary before the type became HR's stays closed to payroll; HR, who does not see salaries, may only cancel it (R-3521). Such a type never states one again.
         await _h.ExecAsync("update hrm.employee_letters set contains_salary = true where id = $1", Ct, id);
         Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(r.Payroll, $"{Letters}/{id}", Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Status);
+        Assert.True((await _h.GetAsync(r.Hr, $"{Letters}?employmentId={r.Employment}", Ct)).Json.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == id).GetProperty("cancelOnly").GetBoolean());
         var row = (await _h.GetAsync(r.Hr, "/api/hrm/letter-types", Ct)).Json.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == type);
         Assert.Equal("hr", row.GetProperty("handledBy").GetString());
         if (type == "warning")

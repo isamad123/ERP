@@ -544,7 +544,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var user = await _h.UserAsync(Ct);
         await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.persons.read", "hrm.person_contacts.read", "aud.history.view", "itg.exports.run"], [("*", "all")],
             [("*", "class:personal", "masked"), ("*", "class:restricted", "masked")]), null, _h.Today.AddDays(-1), null, Ct);
-        var changed = await _h.PutAsync(t.Org.Hr, $"/api/hrm/persons/{t.MemberPerson}", new { dateOfBirth = Iso(t.Birthday.AddYears(-1)), religion = "zoro", maritalStatus = "single", rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.persons where id = $1", Ct, t.MemberPerson) }, Ct);
+        var changed = await _h.PutAsync(t.Org.Hr, $"/api/hrm/persons/{t.MemberPerson}", new { dateOfBirth = Iso(t.Birthday.AddYears(-1)), maritalStatus = "single", rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.persons where id = $1", Ct, t.MemberPerson) }, Ct);
         Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
 
         var record = await _h.GetAsync(user, $"/api/hrm/persons/{t.MemberPerson}", Ct);
@@ -577,7 +577,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var csv = await file.Content.ReadAsStringAsync(Ct);
         var line = csv.Split('\n').Single(l => l.Contains(personNo, StringComparison.Ordinal));
         Assert.Equal(3, line.Split("****").Length - 1);
-        foreach (var part in new[] { "Aliov", "liov", "ried", "gle", "zoro", Iso(t.Birthday)[4..], Iso(t.Birthday.AddYears(-1)) })
+        foreach (var part in new[] { "Aliov", "liov", "ried", "gle", "aith", Iso(t.Birthday)[4..], Iso(t.Birthday.AddYears(-1)) })
         {
             Assert.DoesNotContain(part, record.Json.GetProperty("lastName").GetString() + line, StringComparison.Ordinal);
             Assert.DoesNotContain("****" + part, history.Body, StringComparison.Ordinal);

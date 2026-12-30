@@ -135,7 +135,8 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
         var (first, person) = await org.HireAsync();
         var (second, _) = await elsewhere.HireAsync(); // the same person's second employment, in another company and without a sign-in of its own
         await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = null, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, first, second);
-        var maker = await ReaderAsync([right], ("*", "class:salary", "read_only")); // may make such a request for everybody and reads none
+        string[] reads = type switch { "hrm.leave_requests" => ["hrm.leave_requests.read"], "hrm.benefit_claims" => ["hrm.benefit_enrollments.read", "hrm.benefit_claims.read"], _ => [] };
+        var maker = await ReaderAsync([right, .. reads], Masks); // may make such a request for everybody; reading opens no file to them
         var former = await ReaderAsync(["hrm.employments.read"]); // made one while they could
 
         async Task<(Guid Row, Guid File)> RequestAsync(Guid creator, string status)

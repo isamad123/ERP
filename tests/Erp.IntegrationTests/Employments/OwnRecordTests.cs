@@ -80,7 +80,7 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
         // The same change of a colleague is in force at once.
         var plain = await _h.PostAsync(r.Me, $"{Employments}/{r.Colleague}/events", new { kind = "promotion", reasonCode = "merit", effectiveDate = Iso(today), assignment = new { title = "Senior officer" }, rowVersion = await VersionAsync(r.Colleague) }, Ct);
         Assert.True(plain.Status == HttpStatusCode.Created, plain.Body);
-        Assert.Equal("accepted", await _h.ScalarAsync<string>("select status from hrm.employment_events where employment_id = $1 and kind = 'promotion'", Ct, r.Colleague));
+        Assert.Equal("effective", await _h.ScalarAsync<string>("select status from hrm.employment_events where employment_id = $1 and kind = 'promotion'", Ct, r.Colleague));
 
         foreach (var employment in new[] { r.Mine, r.Other })
         {
@@ -89,7 +89,7 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
                 var asked = await _h.PostAsync(r.Me, $"{Employments}/{employment}/events", new { kind, reasonCode = reason, effectiveDate = Iso(today), assignment, employment = facts, rowVersion = await VersionAsync(employment) }, Ct);
                 Assert.True(asked.Status == HttpStatusCode.Accepted, kind + ": " + asked.Body);
                 var id = await _h.ScalarAsync<Guid>("select id from hrm.employment_events where employment_id = $1 order by created_at desc, id desc limit 1", Ct, employment);
-                Assert.NotEqual("accepted", await _h.ScalarAsync<string>("select status from hrm.employment_events where id = $1", Ct, id));
+                Assert.Equal("pending_approval", await _h.ScalarAsync<string>("select status from hrm.employment_events where id = $1", Ct, id));
 
                 // The person never decides it; another HR administrator does, and may refuse it.
                 var task = await TaskAsync(id);
@@ -189,7 +189,7 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var employment in new[] { r.Mine, r.Other })
         {
             // Nobody records an exit of their own but the resignation they send.
-            var own = await _h.PostAsync(r.Me, Separations, new { employmentId = employment, kind = "redundancy", lastWorkingDay = Iso(r.O.Today.AddDays(10)) }, Ct);
+            var own = await _h.PostAsync(r.Me, Separations, new { employmentId = employment, kind = "retirement", lastWorkingDay = Iso(r.O.Today.AddDays(10)) }, Ct);
             Assert.True(own.Status is HttpStatusCode.Forbidden or HttpStatusCode.Conflict, own.Body);
 
             var made = await _h.PostAsync(r.O.Hr, Separations, new { employmentId = employment, kind = "termination", lastWorkingDay = Iso(r.O.Today.AddDays(10)), exitReasonCode = "relocation", note = "TEST-HR-WORDS" }, Ct);
