@@ -22,6 +22,7 @@
   "errors.user.leaver_browser_only": "جو لوگ ملازمت چھوڑ چکے ہیں ان کے لیے فون ایپ بند ہے۔ اپنا حتمی تصفیہ، تنخواہ کی پرچیاں اور ٹیکس سرٹیفکیٹ دیکھنے کے لیے ویب صفحے پر سائن ان کریں۔",
   "errors.user.transition_not_allowed": "صارف کو موجودہ حالت سے اس حالت میں منتقل نہیں کیا جا سکتا۔",
   "permissions.iam.self.manage": "اپنا پاس ورڈ، سیشن اور تصدیقی ایپس سنبھالیں",
+  "permissions.iam.self.shared_screen": "مشترکہ اسکرین پر پروگرام چلانا: اکاؤنٹ کی اپنی کوئی چیز نہیں (نہ پاس ورڈ، نہ سائن ان، نہ اطلاعات، نہ محفوظ فہرستیں)",
   "permissions.iam.users.change_status": "صارف کی حالت تبدیل کریں",
   "permissions.iam.users.force_password_change": "صارف سے پاس ورڈ تبدیل کروائیں",
   "permissions.iam.users.read_sessions": "صارف کے فعال سیشن دیکھیں",

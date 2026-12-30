@@ -5,6 +5,7 @@ using System.Text.Json;
 using Erp.Hrm.Domain.Generated;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
@@ -95,6 +96,78 @@ public sealed class ParallelRunTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, head.GetProperty("differing").GetInt32()); // B (net off, unmapped code) and the ghost
         Assert.Equal(-500m, head.GetProperty("totalNetDifference").GetDecimal());
         Assert.Equal(3, head.GetProperty("unexplained").GetInt32()); // B net, B XTRA, the ghost
+    }
+
+    [Fact]
+    public async Task G23_B95_FR_HRM_PAY_35_accepted_differences_are_a_figure_of_their_own_and_the_sign_off_waits_for_the_last_unexplained_one()
+    {
+        var r = await ParallelRig.CreateAsync(_h, fx);
+        var id = await r.ComparedAsync();
+        async Task<JsonElement> ReportAsync(Guid user) => (await _h.GetAsync(user, $"{ParallelRig.Runs}/{id}/report", Ct)).Json;
+        async Task<long> RequestsAsync() => await _h.ScalarAsync<long>("select count(*) from wf.workflow_instances where document_type = 'hrm.parallel_run_signoff' and document_id = $1", Ct, id);
+        async Task AcceptAsync(bool accepted, params Guid[] ids) =>
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Importer, $"{ParallelRig.Runs}/{id}/accept", new { differenceIds = ids, reason = "legacy error", accepted }, Ct)).Status);
+
+        // R-3802: whoever may not see salaries gets the counts and no amount, for the accepted ones too.
+        var blind = await r.PersonAsync(ParallelRig.ManageRights, "none");
+
+        // Three differences without an explanation: no request is made, and the answer says how many.
+        var early = await _h.PostAsync(r.Reviewer, $"{ParallelRig.Runs}/{id}/signoff-request", null, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, early.Status);
+        Assert.Equal(("errors.hrm.parallel.unexplained", 3), (early.Json.GetProperty("title").GetString(), early.Json.GetProperty("count").GetInt32()));
+        Assert.Equal(0L, await RequestsAsync());
+
+        // B's two are accepted: B is accepted, not "within tolerance"; the ghost still differs, so the sign-off still waits.
+        var rows = await r.DifferencesAsync(id, query: "&unexplained=true");
+        var ghost = rows.Single(d => Class(d) == "unmatched_employee").GetProperty("id").GetGuid();
+        await AcceptAsync(true, [.. rows.Select(d => d.GetProperty("id").GetGuid()).Where(d => d != ghost)]);
+        var head = (await ReportAsync(r.Importer)).GetProperty("head");
+        Assert.Equal((1, 0, 1, 1), (head.GetProperty("matching").GetInt32(), head.GetProperty("withinTolerance").GetInt32(), head.GetProperty("accepted").GetInt32(), head.GetProperty("differing").GetInt32()));
+        Assert.Equal((2, -500m, 0.3333m), (head.GetProperty("acceptedRows").GetInt32(), head.GetProperty("acceptedNetDifference").GetDecimal(), head.GetProperty("matchingFraction").GetDecimal()));
+        var counts = (await ReportAsync(blind)).GetProperty("head");
+        Assert.Equal(2, counts.GetProperty("acceptedRows").GetInt32());
+        Assert.False(counts.TryGetProperty("acceptedNetDifference", out var hidden) && hidden.ValueKind != JsonValueKind.Null, counts.ToString());
+        Assert.Equal(1, (await _h.PostAsync(r.Reviewer, $"{ParallelRig.Runs}/{id}/signoff-request", null, Ct)).Json.GetProperty("count").GetInt32());
+
+        // Everything is explained: the request goes out and tells the approver the honest share and the number accepted.
+        await AcceptAsync(true, ghost);
+        WebAnswers.Same("parallel-report", await ReportAsync(r.Importer), "status", "class", "accepted", "matching", "withinTolerance", "differing", "unexplained", "acceptedRows");
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(r.Reviewer, $"{ParallelRig.Runs}/{id}/signoff-request", null, Ct)).Status);
+        var task = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id where i.document_type = 'hrm.parallel_run_signoff' and i.document_id = $1 and t.status = 'pending' limit 1", Ct, id);
+        var shown = await _h.GetAsync(r.Approver, $"/api/wf/tasks/{task}", Ct);
+        Assert.Equal("33.33|2|0", await _h.ScalarAsync<string>("select (context #>> '{values,matching_percent}') || '|' || (context #>> '{values,accepted}') || '|' || (context #>> '{values,unexplained}') from wf.workflow_instances where document_id = $1", Ct, id));
+        Assert.Contains("accepted", shown.Body, StringComparison.Ordinal);
+
+        // An acceptance taken back while the request waits: the approval is refused until it is explained again, and is not used up.
+        await AcceptAsync(false, ghost);
+        var refused = await _h.PostAsync(r.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct);
+        Assert.False(refused.Status == HttpStatusCode.OK, refused.Body);
+        Assert.Contains("errors.hrm.parallel.unexplained_now", refused.Body, StringComparison.Ordinal); // a text without a number: the approvals page shows none (review R-3800)
+        Assert.Equal("compared", await _h.ScalarAsync<string>("select status from hrm.parallel_runs where id = $1", Ct, id));
+        await AcceptAsync(true, ghost);
+
+        // R-3804: an acceptance is taken back while the approval is being given: it waits for whoever holds the comparison.
+        await using (var approval = await _h.OwnerAsync(null, Ct))
+        {
+            await using var tx = await approval.BeginTransactionAsync(Ct);
+            await using (var hold = new Npgsql.NpgsqlCommand("select pg_backend_pid() from hrm.parallel_runs where id = $1 for update", approval, tx) { Parameters = { new() { Value = id } } })
+            {
+                var holder = (int)(await hold.ExecuteScalarAsync(Ct))!;
+                var back = _h.PostAsync(r.Importer, $"{ParallelRig.Runs}/{id}/accept", new { differenceIds = new[] { ghost }, accepted = false }, Ct);
+                for (var i = 0; await _h.ScalarAsync<long>("select count(*) from pg_stat_activity where $1 = any(pg_blocking_pids(pid))", Ct, holder) == 0; i++)
+                {
+                    Assert.True(i < 200 && !back.IsCompleted, "taking an acceptance back does not wait for the approval");
+                    await Task.Delay(50, Ct);
+                }
+
+                await tx.RollbackAsync(Ct);
+                Assert.Equal(HttpStatusCode.OK, (await back).Status);
+            }
+        }
+
+        await AcceptAsync(true, ghost);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct)).Status);
+        Assert.Equal("1|2|3|0.3333", await _h.ScalarAsync<string>("select (summary #>> '{head,matching}') || '|' || (summary #>> '{head,accepted}') || '|' || (summary #>> '{head,acceptedRows}') || '|' || (summary #>> '{head,matchingFraction}') from hrm.parallel_runs where id = $1", Ct, id));
     }
 
     [Fact]
@@ -214,6 +287,8 @@ public sealed class ParallelRunTests(TenancyFixture fx) : IAsyncLifetime
         var r = await ParallelRig.CreateAsync(_h, fx);
         var id = await r.ComparedAsync();
 
+        await r.AcceptAllAsync(id); // G23 (R-3638): asked for only once every difference is explained
+
         // The sign-off request goes to the payroll approvers; the importer is a subject of it, so cannot decide it.
         var asked = await _h.PostAsync(r.Reviewer, $"{ParallelRig.Runs}/{id}/signoff-request", null, Ct);
         Assert.Equal(HttpStatusCode.Accepted, asked.Status);
@@ -323,6 +398,7 @@ public sealed class ParallelRunTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("failed", (await ItemAsync()).GetProperty("status").GetString());
         var id = await r.ComparedAsync();
         Assert.Equal("failed", (await ItemAsync()).GetProperty("status").GetString()); // worked out is not signed off
+        await r.AcceptAllAsync(id);
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(r.Reviewer, $"{ParallelRig.Runs}/{id}/signoff-request", null, Ct)).Status);
         var task = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id where i.document_type = 'hrm.parallel_run_signoff' and i.document_id = $1 and t.status = 'pending' limit 1", Ct, id);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct)).Status);

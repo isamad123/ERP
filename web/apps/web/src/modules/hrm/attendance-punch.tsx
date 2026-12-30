@@ -4,12 +4,13 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextField } from '@erp/ui';
+import { Banner, Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextAreaField, TextField } from '@erp/ui';
 import { formatDate, formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { attendanceApi, newKey, type PunchResult } from '../../api/attendance';
 import { ApiProblem } from '../../api/client';
 import { companyName, useShell } from '../../shell/context';
 import { directionKey, doneKey, sourceKey, useRefusal } from './attendance-parts';
+import OwnPinCard from './attendance-pin';
 import './attendance-messages';
 
 const dayKey = (company: string | null) => ['hrm', 'attendance', 'my-day', company] as const;
@@ -29,6 +30,7 @@ export default function PunchScreen() {
   useDocumentTitle(t('att.title'));
   const [company, setCompany] = useState<string | null>(null);
   const [code, setCode] = useState(scannedCode);
+  const [reason, setReason] = useState('');
   const [message, setMessage] = useState<{ tone: 'success' | 'danger' | 'warning'; text: string } | null>(null);
   const key = useRef<string | null>(null); // one key per attempt: pressing again after a lost answer repeats the same punch
   const lang = locale === 'ur' ? 'ur' : 'en';
@@ -38,14 +40,15 @@ export default function PunchScreen() {
       key.current ??= newKey();
       return code.trim()
         ? attendanceApi.qrPunch(code.trim(), direction, key.current)
-        : attendanceApi.punch(direction, key.current, day.data?.companyId ?? company);
+        : attendanceApi.punch(direction, key.current, day.data?.companyId ?? company, day.data?.browser?.state === 'review' ? reason.trim() : undefined);
     },
     onSuccess: async (result: PunchResult) => {
       key.current = null;
       setCode('');
+      setReason('');
       window.history.replaceState(null, '', window.location.pathname);
       const time = formatDateTime(result.eventAt, lang, timeZone, numbers);
-      setMessage({ tone: result.isDuplicate ? 'warning' : 'success', text: t(doneKey(result), { time }) });
+      setMessage({ tone: result.isDuplicate ? 'warning' : 'success', text: `${t(doneKey(result), { time })}${result.flagged ? ` ${t(result.review ? 'att.browser.sent' : 'att.browser.noted')}` : ''}` });
       await client.invalidateQueries({ queryKey: ['hrm', 'attendance', 'my-day'] });
     },
     onError: (error) => {
@@ -57,6 +60,10 @@ export default function PunchScreen() {
   if (!can('hrm.attendance.punch')) return <div className="erp-page"><PageHeader title={t('att.title')} /><EmptyState title={t('att.denied')} /></div>;
   const problem = day.error instanceof ApiProblem ? day.error : null;
   const data = day.data;
+  // X1 (R-3330): a code of the gate stands for the place, so it opens the buttons whatever the browser may do alone.
+  const rule = data?.browser?.state ?? 'open';
+  const closed = !code.trim() && (rule === 'phone' || rule === 'off');
+  const needsReason = !code.trim() && rule === 'review' && !!data?.browser?.reasonRequired && !reason.trim();
   const companies = data?.employments ?? [];
   const options = companies.map((e) => ({ id: e.companyId, label: companyName(me.companies.find((c) => c.id === e.companyId) ?? null, lang) || e.employeeNo, detail: e.employeeNo }));
   return (
@@ -73,11 +80,14 @@ export default function PunchScreen() {
             <>
               <p role="status">{data.next === 'out' ? t('att.next.out') : t('att.next.in')}</p>
               {(code || scannedCode()) && <TextField label={t('att.scan.code')} value={code} onChange={setCode} isCode />}
+              {!code.trim() && rule !== 'open' && <Banner tone="info" title={t(`att.browser.${rule}`)}>{null}</Banner>}
+              {!code.trim() && rule === 'review' && <TextAreaField label={t('att.browser.reason')} isRequired={!!data.browser?.reasonRequired} value={reason} onChange={setReason} maxLength={500} />}
               <div className="erp-row erp-wrap">
-                <Button variant={data.next === 'in' ? 'primary' : 'secondary'} isPending={punch.isPending} isDisabled={!writable} onPress={() => punch.mutate('in')}>{t('att.checkIn')}</Button>
-                <Button variant={data.next === 'out' ? 'primary' : 'secondary'} isPending={punch.isPending} isDisabled={!writable} onPress={() => punch.mutate('out')}>{t('att.checkOut')}</Button>
+                <Button variant={data.next === 'in' ? 'primary' : 'secondary'} isPending={punch.isPending} isDisabled={!writable || closed || needsReason} onPress={() => punch.mutate('in')}>{t('att.checkIn')}</Button>
+                <Button variant={data.next === 'out' ? 'primary' : 'secondary'} isPending={punch.isPending} isDisabled={!writable || closed || needsReason} onPress={() => punch.mutate('out')}>{t('att.checkOut')}</Button>
               </div>
               <ScanBox code={code} setCode={setCode} />
+              <OwnPinCard company={data.companyId} />
               <h2>{t('att.today', { date: data.today ? formatDate(data.today, lang, 'UTC', numbers) : '' })}</h2>
               {data.events.length === 0 ? <p className="erp-muted">{t('att.noPunches')}</p> : (
                 <table className="erp-table erp-table-stack">

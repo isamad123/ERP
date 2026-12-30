@@ -53,6 +53,7 @@ import type opsEn from '../messages/ops.en.json';
 import type adminHelpEn from '../messages/adminHelp.en.json';
 import type configureChangesEn from '../messages/configure-changes.en.json';
 import type platformEstateEn from '../messages/platformEstate.en.json';
+import type platformLeavingEn from '../messages/platformLeaving.en.json';
 import type accessKeysEn from '../messages/access-keys.en.json';
 import type connectorsFilesEn from '../messages/connectors-files.en.json';
 import type exportsAdminEn from '../messages/exports-admin.en.json';
@@ -71,6 +72,7 @@ import type whatIfEn from '../messages/whatif.en.json';
 import type salaryEn from '../messages/salary.en.json';
 import type salaryBandsEn from '../messages/salary-bands.en.json';
 import type companySetupEn from '../messages/companySetup.en.json';
+import type employeeAccountsEn from '../messages/employeeAccounts.en.json';
 import type answerEn from '../messages/answer.en.json';
 import type executiveEn from '../messages/executive.en.json';
 import type mobileReportsEn from '../messages/mobileReports.en.json';
@@ -120,7 +122,7 @@ import type translationsEn from '../messages/translations.en.json';
 import type pageDesignEn from '../messages/pagedesign.en.json';
 import serverEn from './generated/server.en.json';
 import { pseudoCatalogue, pseudoText } from './pseudo';
-import { DEFAULT_NUMBERS, directionOf, LEFT_OUT, type Locale, type NumberPreferences } from './format';
+import { DEFAULT_NUMBERS, directionOf, LEFT_OUT, type Locale, type NumberPreferences, type HijriPrefs } from './format';
 
 export * from './format';
 export { pseudoText, pseudoCatalogue, PSEUDO_OPEN, PSEUDO_CLOSE } from './pseudo';
@@ -141,7 +143,7 @@ function strip(catalogue: Record<string, string>): Catalogue {
   return Object.fromEntries(Object.entries(catalogue).filter(([key]) => !key.startsWith('_')));
 }
 
-export type MessageKey = keyof typeof answerEn | keyof typeof menuEn | keyof typeof leaveRestrictionsEn | keyof typeof performanceEn | keyof typeof en | keyof typeof configEn | keyof typeof numberingEn | keyof typeof routesEn | keyof typeof notifyEn | keyof typeof doctemplatesEn | keyof typeof payEn | keyof typeof paymentsEn | keyof typeof setupEn | keyof typeof attendanceEn | keyof typeof devicesEn | keyof typeof rostersEn | keyof typeof policiesEn | keyof typeof positionsEn | keyof typeof packsEn | keyof typeof importsEn | keyof typeof exportsEn | keyof typeof apiClientsEn | keyof typeof reportsEn | keyof typeof requestsEn | keyof typeof attendanceDaysEn | keyof typeof attendanceReportsEn | keyof typeof opsEn | keyof typeof adminHelpEn | keyof typeof configureChangesEn | keyof typeof accessKeysEn | keyof typeof platformEstateEn | keyof typeof exportsAdminEn | keyof typeof connectorsFilesEn | keyof typeof connectorsEn | keyof typeof currenciesEn | keyof typeof leaveEn | keyof typeof leaveCalendarEn | keyof typeof periodsEn | keyof typeof leaveTypesEn | keyof typeof leaveReportsEn | keyof typeof loansEn | keyof typeof expensesEn | keyof typeof documentsEn | keyof typeof formsEn | keyof typeof reviewsEn | keyof typeof learningEn | keyof typeof lettersEn | keyof typeof checklistsEn | keyof typeof publicationsEn | keyof typeof payRunsEn | keyof typeof journalsEn | keyof typeof separationsEn | keyof typeof employeesEn | keyof typeof platformEn | keyof typeof employeeChangesEn | keyof typeof platformCustomersEn | keyof typeof portalEn | keyof typeof complianceEn | keyof typeof managerEn | keyof typeof workspaceEn | keyof typeof payslipsEn | keyof typeof taxEn | keyof typeof hrReportsEn | keyof typeof trainingEn | keyof typeof offCycleEn | keyof typeof incrementsEn | keyof typeof benefitsEn | keyof typeof settlementsEn | keyof typeof languagesEn | keyof typeof fundEn | keyof typeof fundsEn | keyof typeof parallelEn | keyof typeof phonesEn | keyof typeof platformFleetEn | keyof typeof supportAccessEn | keyof typeof platformSupportEn | keyof typeof platformPushRelayEn | keyof typeof recruitmentEn | keyof typeof recruitmentFlowEn | keyof typeof recruitmentOffersEn | keyof typeof sitesEn | keyof typeof sodEn | keyof typeof inboxEn | keyof typeof locationEn | keyof typeof tasksEn | keyof typeof postoolsEn | keyof typeof whatIfEn | keyof typeof recruitmentReportsEn | keyof typeof executiveEn | keyof typeof helpdeskEn | keyof typeof casesEn | keyof typeof anonymousReportEn | keyof typeof translationsEn | keyof typeof pageDesignEn | keyof typeof mobileReportsEn | keyof typeof engagementEn | keyof typeof talentEn | keyof typeof trailsEn | keyof typeof tripsEn | keyof typeof salaryEn | keyof typeof homeSetupEn | keyof typeof assetsEn | keyof typeof privacyEn | keyof typeof timesheetsEn | keyof typeof salaryBandsEn | keyof typeof companySetupEn | keyof typeof selfEn | keyof typeof selfJobsEn | keyof typeof contractsEn | keyof typeof securityEn | keyof typeof payrollExceptionsEn | keyof typeof approvalsMonitorEn | keyof typeof proofFilesEn;
+export type MessageKey = keyof typeof answerEn | keyof typeof menuEn | keyof typeof leaveRestrictionsEn | keyof typeof performanceEn | keyof typeof en | keyof typeof configEn | keyof typeof numberingEn | keyof typeof routesEn | keyof typeof notifyEn | keyof typeof doctemplatesEn | keyof typeof payEn | keyof typeof paymentsEn | keyof typeof setupEn | keyof typeof attendanceEn | keyof typeof devicesEn | keyof typeof rostersEn | keyof typeof policiesEn | keyof typeof positionsEn | keyof typeof packsEn | keyof typeof importsEn | keyof typeof exportsEn | keyof typeof apiClientsEn | keyof typeof reportsEn | keyof typeof requestsEn | keyof typeof attendanceDaysEn | keyof typeof attendanceReportsEn | keyof typeof opsEn | keyof typeof adminHelpEn | keyof typeof configureChangesEn | keyof typeof accessKeysEn | keyof typeof platformEstateEn | keyof typeof exportsAdminEn | keyof typeof connectorsFilesEn | keyof typeof connectorsEn | keyof typeof currenciesEn | keyof typeof leaveEn | keyof typeof leaveCalendarEn | keyof typeof periodsEn | keyof typeof leaveTypesEn | keyof typeof leaveReportsEn | keyof typeof loansEn | keyof typeof expensesEn | keyof typeof documentsEn | keyof typeof formsEn | keyof typeof reviewsEn | keyof typeof learningEn | keyof typeof lettersEn | keyof typeof checklistsEn | keyof typeof publicationsEn | keyof typeof payRunsEn | keyof typeof journalsEn | keyof typeof separationsEn | keyof typeof employeesEn | keyof typeof platformEn | keyof typeof employeeChangesEn | keyof typeof platformCustomersEn | keyof typeof portalEn | keyof typeof complianceEn | keyof typeof managerEn | keyof typeof workspaceEn | keyof typeof payslipsEn | keyof typeof taxEn | keyof typeof hrReportsEn | keyof typeof trainingEn | keyof typeof offCycleEn | keyof typeof incrementsEn | keyof typeof benefitsEn | keyof typeof settlementsEn | keyof typeof languagesEn | keyof typeof fundEn | keyof typeof fundsEn | keyof typeof parallelEn | keyof typeof phonesEn | keyof typeof platformFleetEn | keyof typeof supportAccessEn | keyof typeof platformSupportEn | keyof typeof platformPushRelayEn | keyof typeof recruitmentEn | keyof typeof recruitmentFlowEn | keyof typeof recruitmentOffersEn | keyof typeof sitesEn | keyof typeof sodEn | keyof typeof inboxEn | keyof typeof locationEn | keyof typeof tasksEn | keyof typeof postoolsEn | keyof typeof whatIfEn | keyof typeof recruitmentReportsEn | keyof typeof executiveEn | keyof typeof helpdeskEn | keyof typeof casesEn | keyof typeof anonymousReportEn | keyof typeof translationsEn | keyof typeof pageDesignEn | keyof typeof mobileReportsEn | keyof typeof engagementEn | keyof typeof talentEn | keyof typeof trailsEn | keyof typeof tripsEn | keyof typeof salaryEn | keyof typeof homeSetupEn | keyof typeof assetsEn | keyof typeof privacyEn | keyof typeof timesheetsEn | keyof typeof salaryBandsEn | keyof typeof companySetupEn | keyof typeof employeeAccountsEn | keyof typeof selfEn | keyof typeof selfJobsEn | keyof typeof contractsEn | keyof typeof securityEn | keyof typeof approvalsMonitorEn | keyof typeof proofFilesEn | keyof typeof payrollExceptionsEn | keyof typeof platformLeavingEn;
 
 let registryVersion = 0;
 const listeners = new Set<() => void>();
@@ -307,6 +309,13 @@ export function I18nRoot({ locale, timeZone = 'Asia/Karachi', numbers = DEFAULT_
       </IntlProvider>
     </LocaleContext.Provider>
   );
+}
+
+/** A part of the page whose dates show the Hijri date too (a person's own pages, G14). */
+export function HijriDates({ hijri, children }: { hijri: HijriPrefs | null; children: ReactNode }) {
+  const settings = useContext(LocaleContext);
+  const value = useMemo(() => ({ ...settings, numbers: { ...settings.numbers, hijri } }), [settings, hijri]);
+  return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 
 export function useLocaleSettings(): LocaleSettings & { direction: 'ltr' | 'rtl'; tag: string } {

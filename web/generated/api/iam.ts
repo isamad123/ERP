@@ -107,12 +107,11 @@ export interface MakerCheckerRequest
     actionType: string;
     subjectType: string;
     subjectId: string;
-    payload: unknown;
     requestedBy: string;
     decidedBy: string | null;
     decidedAt: string | null;
     reason: string | null;
-    status: 'pending' | 'approved' | 'rejected' | 'expired';
+    status: 'pending' | 'approved' | 'rejected' | 'expired' | 'withdrawn';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -126,7 +125,7 @@ export interface MakerCheckerRequestListQuery
     limit?: number;
     requestedBy?: string;
     decidedBy?: string;
-    status?: 'pending' | 'approved' | 'rejected' | 'expired';
+    status?: 'pending' | 'approved' | 'rejected' | 'expired' | 'withdrawn';
     /** status, createdAt; a leading minus sorts descending. */
     sort?: 'status' | '-status' | 'createdAt' | '-createdAt';
 }

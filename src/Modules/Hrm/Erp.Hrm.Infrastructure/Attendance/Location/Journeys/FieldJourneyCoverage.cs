@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Policies;
+using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
@@ -14,9 +15,10 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
 /// Whom a field journey assignment covers on a day (slice S1.81a; CR-199 Part A, R-1915 to R-1917, R-1919). The job <c>hrm.field_journey_days</c> writes down who is covered when a day
 /// begins, and a recorded day is answered from that record alone: people's details are kept as they are now, and a backdated event rewrites the dated ones, so working a past day out again
 /// would open or close it (review S1.81 M1, R-1993). A past day without a record is answered by the named employees only, whom no detail decides; a rule or a unit covers nobody on it.
-/// Reads under no permission of the caller; the services decide what may be shown.
+/// Reads under no permission of the caller; the services decide what may be shown. A rule or a unit one person made alone covers newcomers only while everybody its maker has assigned is no more than
+/// one person may assign (X1, R-3335).
 /// </summary>
-internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
+internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org, AttendanceSettingReader settings)
 {
     /// <summary>The employments an assignment may name or match when it is made.</summary>
     public static readonly string[] Current = ["pre_joining", "active", "on_notice"];
@@ -25,6 +27,8 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
     public static readonly string[] Shown = ["pre_joining", "active", "on_notice", "separated"];
 
     private static readonly IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> NoSubtrees = new Dictionary<Guid, IReadOnlySet<Guid>>();
+
+    private readonly Dictionary<(Guid Company, DateOnly Day), Dictionary<Guid, PolicyAttributes>> _details = [];
 
     /// <summary>The days of a range on which an assignment covers the person; <paramref name="today"/> is the company's.</summary>
     public async Task<HashSet<DateOnly>> DaysAsync(Employment person, DateOnly from, DateOnly to, DateOnly today, CancellationToken ct) =>
@@ -56,7 +60,9 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
         var pairs = new List<(Guid, Guid)>();
         foreach (var version in versions)
         {
-            pairs.AddRange((await MatchAsync(companyId, version, Shown, day, FieldJourneyRules.Covers, ct).ConfigureAwait(false)).Select(p => (p.Id, version.Id)));
+            var people = await MatchAsync(companyId, version, Shown, day, FieldJourneyRules.Covers, ct).ConfigureAwait(false);
+            var waiting = await WaitingAsync(companyId, version, people, day, ct).ConfigureAwait(false);
+            pairs.AddRange(people.Where(p => !waiting.Contains(p.Id)).Select(p => (p.Id, version.Id)));
         }
 
         return pairs;
@@ -92,6 +98,14 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
             var who = open.Exists(v => v.Rule is not null) ? await PolicyAttributeReader.OneAsync(db, person.Id, day, ct).ConfigureAwait(false) : null;
             var subtrees = await SubtreesAsync(open, day, ct).ConfigureAwait(false);
             var found = open.FindAll(v => FieldJourneyRules.Covers(v, who ?? NoDetails(person.Id, person.CompanyId), person.UserRef, subtrees));
+            foreach (var version in found.Where(FieldJourneyRules.MadeAlone).ToList())
+            {
+                if ((await WaitingAsync(person.CompanyId, version, [(person.Id, person.UserRef)], day, ct).ConfigureAwait(false)).Count > 0)
+                {
+                    found.Remove(version);
+                }
+            }
+
             if (found.Count > 0)
             {
                 covering[day] = found;
@@ -108,10 +122,36 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
     public Task<List<(Guid Id, Guid? User)>> NamedAsync(Guid companyId, FieldJourneyVersion version, DateOnly day, CancellationToken ct) =>
         MatchAsync(companyId, version, Current, day, (v, who, _, subtrees) => FieldJourneyRules.Names(v, who, subtrees), ct);
 
-    private async Task<List<(Guid Id, Guid? User)>> MatchAsync(Guid companyId, FieldJourneyVersion version, string[] statuses, DateOnly day,
-        Func<FieldJourneyVersion, PolicyAttributes, Guid?, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>>, bool> matches, CancellationToken ct)
+    /// <summary>
+    /// Everybody the assignments one person made name, started or planned, approved ones too, each once (X1, R-3334): as they stand on <paramref name="day"/>, a planned one on its first day.
+    /// <paramref name="except"/> is the assignment being changed, which counts as it will be.
+    /// </summary>
+    public async Task<HashSet<Guid>> AssignedByAsync(Guid companyId, Guid maker, DateOnly day, Guid? except, CancellationToken ct)
     {
-        var people = db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && statuses.Contains(e.Status) && e.JoiningDate <= day);
+        var rows = await db.Set<FieldJourney>().AsNoTracking()
+            .Where(j => j.CompanyId == companyId && j.CreatedBy == maker && j.WithdrawnAt == null && (j.ValidTo == null || j.ValidTo > day) && (except == null || j.SeriesId != except)).ToListAsync(ct).ConfigureAwait(false);
+        var people = new HashSet<Guid>();
+        foreach (var version in await ReadAsync(rows, ct).ConfigureAwait(false))
+        {
+            people.UnionWith((await NamedAsync(companyId, version, version.From > day ? version.From : day, ct).ConfigureAwait(false)).Select(p => p.Id));
+        }
+
+        return people;
+    }
+
+    /// <summary>The ones among the people a version names who wait for a second person's approval (X1, R-3335).</summary>
+    public async Task<HashSet<Guid>> WaitingAsync(Guid companyId, FieldJourneyVersion version, IReadOnlyCollection<(Guid Id, Guid? User)> people, DateOnly day, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        var newcomers = FieldJourneyRules.MadeAlone(version) ? people.Select(p => p.Id).Where(p => !version.Members.Contains(p)).ToHashSet() : [];
+        return newcomers.Count > 0 && FieldJourneyRules.NeedsSecondPerson((await AssignedByAsync(companyId, version.Maker, day, null, ct).ConfigureAwait(false)).Count,
+            await settings.IntAsync(HrmSettingKeys.HrmAttJourneyApprovalAbove, companyId, 0, ct).ConfigureAwait(false)) ? newcomers : [];
+    }
+
+    private async Task<List<(Guid Id, Guid? User)>> MatchAsync(Guid companyId, FieldJourneyVersion version, string[] statuses, DateOnly day,
+        Func<FieldJourneyVersion, PolicyAttributes, Guid?, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>>, bool> matches, CancellationToken ct, DateTimeOffset? known = null)
+    {
+        var people = db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && statuses.Contains(e.Status) && e.JoiningDate <= day && (known == null || e.CreatedAt <= known));
         if (version.Rule is null)
         {
             var named = version.Members.ToList();
@@ -119,9 +159,20 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
         }
 
         var rows = await people.Select(e => new { e.Id, e.UserRef }).ToListAsync(ct).ConfigureAwait(false);
-        var attributes = version.Rule is not null ? await PolicyAttributeReader.CompanyAttributesAsync(db, companyId, statuses, day, ct).ConfigureAwait(false) : [];
+        var attributes = version.Rule is not null ? await DetailsAsync(companyId, day, ct).ConfigureAwait(false) : [];
         var subtrees = await SubtreesAsync([version], day, ct).ConfigureAwait(false);
         return [.. rows.Where(r => matches(version, attributes.GetValueOrDefault(r.Id) ?? NoDetails(r.Id, companyId), r.UserRef, subtrees)).Select(r => (r.Id, r.UserRef))];
+    }
+
+    /// <summary>The details of everybody of a company on a day, read once by one instance.</summary>
+    private async Task<Dictionary<Guid, PolicyAttributes>> DetailsAsync(Guid companyId, DateOnly day, CancellationToken ct)
+    {
+        if (!_details.TryGetValue((companyId, day), out var details))
+        {
+            _details[(companyId, day)] = details = await PolicyAttributeReader.CompanyAttributesAsync(db, companyId, Shown, day, ct).ConfigureAwait(false);
+        }
+
+        return details;
     }
 
     private static PolicyAttributes NoDetails(Guid employment, Guid company) => new(employment, company, string.Empty, string.Empty, false, null, null, null, null, default, null);
@@ -130,7 +181,17 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
     {
         var rows = await db.Set<FieldJourney>().AsNoTracking()
             .Where(j => j.CompanyId == companyId && j.WithdrawnAt == null && j.ValidFrom <= to && (j.ValidTo == null || j.ValidTo > from)).ToListAsync(ct).ConfigureAwait(false);
-        var ids = rows.Where(r => r.TargetKind == FieldJourneyTargets.Employees).Select(r => r.Id).ToList();
+        return await ReadAsync(rows, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Stored versions as the rules read them, with the people they name or that were counted when they were made. A rule or a unit made alone before these were kept (R-3335) has none stored: its
+    /// first people are those it names on its first day, until the daily record has written them down (<see cref="KeepFirstAsync"/>, R-3337).
+    /// </summary>
+    public async Task<List<FieldJourneyVersion>> ReadAsync(IReadOnlyCollection<FieldJourney> rows, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var ids = rows.Select(r => r.Id).ToList();
         var members = ids.Count == 0 ? [] : await db.Set<FieldJourneyMember>().AsNoTracking().Where(m => ids.Contains(m.JourneyId)).Select(m => new { m.JourneyId, m.EmploymentId }).ToListAsync(ct).ConfigureAwait(false);
         var byVersion = members.ToLookup(m => m.JourneyId, m => m.EmploymentId);
         var versions = new List<FieldJourneyVersion>();
@@ -139,11 +200,28 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org)
             var rule = RuleOf(row.TargetKind, row.Rule, row.OrgUnitId, row.IncludeSubUnits);
             if (row.TargetKind == FieldJourneyTargets.Employees || rule is not null) // a stored rule that no longer reads covers nobody
             {
-                versions.Add(new FieldJourneyVersion(row.Id, rule, byVersion[row.Id].ToHashSet(), row.ValidFrom, row.ValidTo, false, row.CreatedBy, row.ApprovedBy));
+                var version = new FieldJourneyVersion(row.Id, rule, byVersion[row.Id].ToHashSet(), row.ValidFrom, row.ValidTo, false, row.CreatedBy, row.ApprovedBy);
+                versions.Add(FieldJourneyRules.MadeAlone(version) && version.Members.Count == 0
+                    ? version with { Members = (await MatchAsync(row.CompanyId, version, Shown, version.From, (v, who, _, subtrees) => FieldJourneyRules.Names(v, who, subtrees), ct, row.CreatedAt).ConfigureAwait(false)).Select(p => p.Id).ToHashSet() } : version);
             }
         }
 
         return versions;
+    }
+
+    /// <summary>Writes down the first people of the versions that have none stored (R-3337).</summary>
+    public async Task KeepFirstAsync(IReadOnlyCollection<FieldJourney> rows, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var ids = rows.Select(r => r.Id).ToList();
+        var kept = (await db.Set<FieldJourneyMember>().Where(m => ids.Contains(m.JourneyId)).Select(m => m.JourneyId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        foreach (var version in await ReadAsync([.. rows.Where(r => !kept.Contains(r.Id))], ct).ConfigureAwait(false))
+        {
+            var company = rows.First(r => r.Id == version.Id).CompanyId;
+            db.AddRange(version.Members.Select(e => new FieldJourneyMember { Id = Guid.CreateVersion7(now), CompanyId = company, JourneyId = version.Id, EmploymentId = e, CreatedAt = now, CreatedBy = actor }));
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     public static PolicyRule? RuleOf(string kind, JsonDocument? rule, Guid? unit, bool subUnits) => kind switch

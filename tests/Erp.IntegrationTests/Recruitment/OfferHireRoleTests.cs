@@ -48,7 +48,7 @@ public sealed partial class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifeti
 
     private async Task<object> BodyAsync(OfferCase c, Guid? structure, object? move = null) => new
     {
-        hire = new { person = new { firstName = "Ayesha", lastName = "Khan " + Guid.NewGuid().ToString("N")[..6], gender = "female", dateOfBirth = "1994-03-12" }, employeeType = "permanent", assignment = new { branchId = c.Rig.Place.Branch } },
+        hire = new { person = new { firstName = "Ayesha", lastName = "K" + Guid.NewGuid().ToString("N"), gender = "female", dateOfBirth = "1994-03-12" }, employeeType = "permanent", assignment = new { branchId = c.Rig.Place.Branch } },
         structureId = structure, reasonCode = (string?)null, rowVersion = await VersionAsync(_h, c.Offer), move,
     };
 

@@ -181,6 +181,14 @@ public interface IDeviceGatedAttachmentOwner
 }
 
 /// <summary>
+/// An attachment owner whose records hold papers of two sides (G14 review, R-3756): a file is deleted, restored to an earlier version or replaced by a new one only by the person who added
+/// every version of it, so one side never removes the other's paper. Additive.
+/// </summary>
+public interface IOwnFileChangesOwner
+{
+}
+
+/// <summary>
 /// The current files of a record (CR-114, first used by slice S1.32b): the ids of its attachments that are not deleted, archived, infected or
 /// quarantined (clean, or still waiting for the scan), newest first. For a module that keeps the file ids on its own document (the leave
 /// request's <c>file_ids</c>, FR-HRM-LVE-16). No access check: the caller has its own. Read on the caller's transaction when given.
@@ -195,6 +203,9 @@ public interface IRecordFiles
     /// is unusable. No access check: the caller has its own.
     /// </summary>
     Task<IReadOnlyList<RecordFileInfo>> CurrentDetailsAsync(string ownerType, Guid ownerId, System.Data.Common.DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>Whether the record holds a file, not deleted, that somebody other than <paramref name="userId"/> added (G14 review, R-3755, additive). No access check: the caller has its own.</summary>
+    Task<bool> AddedByOthersAsync(string ownerType, Guid ownerId, Guid userId, CancellationToken cancellationToken);
 
     /// <summary>
     /// The SHA-256 checksum (as stored, lower-case hex) of each named file that is still current (clean or waiting for the scan; not deleted or archived), for a

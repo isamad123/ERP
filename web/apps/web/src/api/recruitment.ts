@@ -57,6 +57,10 @@ export const recruitmentApi = {
   templates: (signal?: AbortSignal) => requestJson<{ items: TextTemplate[]; offerWords: string[] }>('GET', `${base}/templates`, { ...(signal ? { signal } : {}) }),
   createTemplate: (body: TextTemplateWrite) => requestJson<TextTemplate>('POST', `${base}/templates`, { body }),
   updateTemplate: (id: string, body: TextTemplateWrite) => requestJson<TextTemplate>('PUT', `${base}/templates/${enc(id)}`, { body }),
+  /** Colleagues for a hiring manager or an interview panel: name and number of current employees, for whoever manages requisitions or interviews of the company (R-3266). */
+  people: async (companyId: string, search: string, signal?: AbortSignal) =>
+    (await requestJson<{ items: { employmentId: string; employeeNo: string; name: string }[] }>('GET', `${base}/people?${q({ companyId, search })}`, { ...(signal ? { signal } : {}) })).items
+      .map((p) => ({ id: p.employmentId, label: p.name || p.employeeNo, detail: p.employeeNo })),
   requisitions: (companyId: string, status: string | null, signal?: AbortSignal) =>
     allNumbered<Requisition, Page<Requisition>>((ask) => requestJson('GET', `${base}/requisitions?${q({ companyId, status, ...ask })}`, { ...(signal ? { signal } : {}) })),
   requisition: (id: string, signal?: AbortSignal) => requestJson<Requisition>('GET', `${base}/requisitions/${enc(id)}`, { ...(signal ? { signal } : {}) }),

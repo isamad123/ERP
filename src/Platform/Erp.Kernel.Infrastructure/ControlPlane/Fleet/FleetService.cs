@@ -68,7 +68,7 @@ public sealed partial class FleetService(FleetOptions o, FleetLauncher launch)
             from cp.tenant_databases d
             join cp.tenants t on t.id = d.tenant_id
             join cp.db_clusters cl on cl.id = d.db_cluster_id
-            where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating', 'maintenance')
+            where t.status in ('active', 'suspended', 'offboarding') and d.status in ('ready', 'migrating', 'maintenance')
               and (cardinality($1::text[]) = 0 or t.code = any($1))
               and {FleetReads.PendingPredicate("$2", "$3", "$4")}
               and (d.status <> 'maintenance' or t.code = any($1))

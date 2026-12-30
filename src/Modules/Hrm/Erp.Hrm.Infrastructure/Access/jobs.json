@@ -683,7 +683,7 @@
     {
       "code": "hrm.field_journey_days",
       "name": {"en": "Field journeys: record of the day", "ur": "فیلڈ سفر: دن کا ریکارڈ"},
-      "description": {"en": "Writes down, soon after a company's day begins, who has a field journey on that day, so that a detail corrected later never opens or closes a day that is over, and tells each person whose field journeys start, change or end. It writes nothing twice. A whole day on which the job does not run is not filled in later: a rule or a unit then covers nobody on that day.", "ur": "کمپنی کا دن شروع ہونے کے فوراً بعد لکھتا ہے کہ اس دن کس کا فیلڈ سفر ہے، تاکہ بعد میں درست کی گئی کوئی تفصیل گزرے ہوئے دن کو نہ کھولے نہ بند کرے، اور ہر اس شخص کو بتاتا ہے جس کا فیلڈ سفر شروع ہو، بدلے یا ختم ہو۔ کچھ بھی دو بار نہیں لکھا جاتا۔ جس پورے دن یہ کام نہ چلے وہ بعد میں نہیں بھرا جاتا: اس دن کوئی اصول یا یونٹ کسی پر لاگو نہیں ہوتا۔"},
+      "description": {"en": "Writes down, soon after a company's day begins, who has a field journey on that day, so that a detail corrected later never opens or closes a day that is over, and tells each person whose field journeys start, change or end. It writes nothing twice. A whole day on which the job does not run is not filled in later: a rule or a unit then covers nobody on that day. With the day it also asks for a second person's approval where a rule or a unit one person made alone now names more people than one person may assign.", "ur": "کمپنی کا دن شروع ہونے کے فوراً بعد لکھتا ہے کہ اس دن کس کا فیلڈ سفر ہے، تاکہ بعد میں درست کی گئی کوئی تفصیل گزرے ہوئے دن کو نہ کھولے نہ بند کرے، اور ہر اس شخص کو بتاتا ہے جس کا فیلڈ سفر شروع ہو، بدلے یا ختم ہو۔ کچھ بھی دو بار نہیں لکھا جاتا۔ جس پورے دن یہ کام نہ چلے وہ بعد میں نہیں بھرا جاتا: اس دن کوئی اصول یا یونٹ کسی پر لاگو نہیں ہوتا۔ دن کے ساتھ یہ وہاں دوسرے فرد کی منظوری بھی مانگتا ہے جہاں ایک فرد کا اکیلے بنایا ہوا اصول یا یونٹ اب اس سے زیادہ لوگوں پر لاگو ہو جتنے ایک فرد تفویض کر سکتا ہے۔"},
       "schedule": {"every_minutes": 15},
       "permissions": [],
       "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
@@ -715,7 +715,7 @@
     {
       "code": "hrm.trail_sessions_close",
       "name": {"en": "Work trails: close forgotten sessions", "ur": "کام کے راستے: بھولے ہوئے سیشن بند کرنا"},
-      "description": {"en": "Closes every work trail whose latest end has passed without a check-out, at that end, and marks it as forgotten. Nothing is recorded after the latest end whether this has run or not.", "ur": "کام کا ہر وہ راستہ بند کرتا ہے جس کا آخری وقت حاضری ختم کیے بغیر گزر چکا ہو، اسی وقت پر، اور اسے بھولا ہوا درج کرتا ہے۔ آخری وقت کے بعد کچھ ریکارڈ نہیں ہوتا، چاہے یہ کام چلا ہو یا نہیں۔"},
+      "description": {"en": "Closes every work trail whose latest end has passed without a check-out, at that end, and marks it as forgotten. Nothing is recorded after the latest end whether this has run or not. It also asks for a second person's approval where a rule or a unit one person made alone now names more people than one person may assign.", "ur": "کام کا ہر وہ راستہ بند کرتا ہے جس کا آخری وقت حاضری ختم کیے بغیر گزر چکا ہو، اسی وقت پر، اور اسے بھولا ہوا درج کرتا ہے۔ آخری وقت کے بعد کچھ ریکارڈ نہیں ہوتا، چاہے یہ کام چلا ہو یا نہیں۔ یہ وہاں دوسرے فرد کی منظوری بھی مانگتا ہے جہاں ایک فرد کا اکیلے بنایا ہوا اصول یا یونٹ اب اس سے زیادہ لوگوں پر لاگو ہو جتنے ایک فرد تفویض کر سکتا ہے۔"},
       "schedule": {"daily": {"at": "03:05"}},
       "permissions": [],
       "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},

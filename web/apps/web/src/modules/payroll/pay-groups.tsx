@@ -67,10 +67,12 @@ function GroupList() {
 const GROUP_EDITORS = {
   companyBankAccountId: recordEditor((values) => {
     const { locale } = useLocaleSettings();
+    const { can } = useShell();
     const company = typeof values.companyId === 'string' ? values.companyId : null;
-    const choices = useQuery({ queryKey: ['hrm', 'pay-group-accounts', company], enabled: company !== null, staleTime: 60_000, queryFn: ({ signal }) => payApi.bankAccounts(company as string, signal) });
+    const asked = company !== null && can('hrm.pay_groups.update'); // who only reads a group is not shown its account, and the page does not ask for it (R-3261)
+    const choices = useQuery({ queryKey: ['hrm', 'pay-group-accounts', company], enabled: asked, staleTime: 60_000, queryFn: ({ signal }) => payApi.bankAccounts(company as string, signal) });
     const options = useMemo(() => accountOptions(choices.data?.accounts ?? [], locale), [choices.data, locale]);
-    return { options, isPending: choices.isPending && company !== null, failed: choices.isError };
+    return { options, isPending: asked && choices.isPending, failed: choices.isError };
   }),
 };
 

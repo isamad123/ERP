@@ -9,6 +9,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Location;
@@ -38,6 +39,44 @@ internal static class LocationNoticeStore
         db.Set<LocationAcknowledgement>().AsNoTracking().AnyAsync(a => a.EmploymentId == employmentId && a.VersionNo == versionNo && a.AcknowledgedAt <= at, ct);
 }
 
+/// <summary>Why a published notice no longer says what is done with positions, and since when (X1, R-3333).</summary>
+internal sealed record LocationNoticeAge(DateTimeOffset Since, bool PurposeChanged, bool RetentionChanged);
+
+/// <summary>
+/// Whether the notice in force is older than what it tells (X1, R-3333; FR-HRM-PRV-06), for the page of the notices and the HR workspace: the purpose register changed after it was published (what is
+/// kept, why, how long, who sees it; not the work-time trails, which have a notice of their own, nor the site boundaries, which are nobody's data), or the company now keeps positions for another time
+/// than on the day of publication. It is a reminder only: capture goes on by the notice in force, and publishing a new one asks everybody again.
+/// </summary>
+internal sealed class LocationNoticeAges(HrmDbContext db, IClock clock, ISettingChanges settings)
+{
+    /// <summary>Codes of the register that this notice does not speak of.</summary>
+    private static readonly string[] Elsewhere = ["work_trail", "site_boundaries"];
+
+    public async Task<LocationNoticeAge?> OfAsync(Guid company, CancellationToken ct)
+    {
+        var published = await db.Set<LocationNotice>().AsNoTracking().Where(n => n.CompanyId == company && n.Status == "published").Select(n => n.PublishedAt).MaxAsync(ct).ConfigureAwait(false);
+        if (published is not { } at)
+        {
+            return null; // without a notice nothing is captured (R-872)
+        }
+
+        var now = clock.UtcNow;
+        var purpose = await db.Set<LocationPurpose>().AsNoTracking().Where(p => !Elsewhere.Contains(p.Code) && p.ChangedAt > at).Select(p => p.ChangedAt).MaxAsync(ct).ConfigureAwait(false);
+        DateTimeOffset? retention = null;
+        if ((await settings.ChangeTimesAsync(HrmSettingKeys.HrmAttEvidenceRetentionMonths, company, at, now, ct).ConfigureAwait(false)) is { Count: > 0 } times
+            && await MonthsAsync(company, at, ct).ConfigureAwait(false) != await MonthsAsync(company, now, ct).ConfigureAwait(false))
+        {
+            retention = times[^1];
+        }
+
+        DateTimeOffset?[] changes = [purpose, retention];
+        return changes.Max() is { } since ? new LocationNoticeAge(since, purpose is not null, retention is not null) : null;
+    }
+
+    private async Task<int> MonthsAsync(Guid company, DateTimeOffset at, CancellationToken ct) =>
+        await settings.ValueAtAsync(HrmSettingKeys.HrmAttEvidenceRetentionMonths, company, at, ct).ConfigureAwait(false) is { ValueKind: System.Text.Json.JsonValueKind.Number } v && v.TryGetInt32(out var months) ? months : 0;
+}
+
 /// <summary>
 /// The location notice (slice S1.64b Build item 12; FR-HRM-ATT-43, PRV-06; R-872). HR with <c>hrm.location_notices.manage</c> in the company's scope drafts a version with a
 /// text per language (English required, the other enabled languages as written) and publishes it: the version before becomes superseded and everybody must acknowledge
@@ -53,7 +92,8 @@ internal sealed class LocationNoticeService(
     ICurrentDevice device,
     EmploymentApplier applier,
     AttendanceSettingReader settings,
-    IPolicyResolver policies) : ILocationNoticeService
+    IPolicyResolver policies,
+    LocationNoticeAges ages) : ILocationNoticeService
 {
     public const string CompanyRequired = "errors.hrm.location_notice.company_required";
     public const string EnglishRequired = "errors.hrm.location_notice.english_required";
@@ -86,6 +126,7 @@ internal sealed class LocationNoticeService(
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             companyId = company,
+            outdated = await ages.OfAsync(company, cancellationToken).ConfigureAwait(false) is { } age ? new { since = age.Since, purposeChanged = age.PurposeChanged, retentionChanged = age.RetentionChanged } : null,
             versions = rows.GroupBy(r => r.VersionNo).Select(g => new
             {
                 versionNo = g.Key,

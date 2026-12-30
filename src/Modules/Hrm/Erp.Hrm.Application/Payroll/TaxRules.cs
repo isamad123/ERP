@@ -226,6 +226,18 @@ public static class TaxRulePolicy
         ];
 
     /// <summary>The rule of a parameter object that passed the schema and <see cref="Check"/>.</summary>
+    /// <summary>
+    /// Whether a component with these flags and this irregular kind is taxed together with the month's pay, so that a run which pays no month cannot work it out (R-445): it enters the base and the rule names no
+    /// treatment that stands alone for it (a separate rate, or exempt).
+    /// </summary>
+    public static bool NeedsTheMonth(TaxRule rule, IReadOnlyCollection<string> flags, string? kind)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(flags);
+        return flags.Any(f => rule.Include.Contains(f, StringComparer.Ordinal) || rule.Subtract.Contains(f, StringComparer.Ordinal)) && !flags.Any(f => rule.Exclude.Contains(f, StringComparer.Ordinal))
+            && (kind is null || rule.Irregular?.Kinds.FirstOrDefault(k => k.Kind == kind)?.Treatment is not (TaxIrregular.SeparateRate or TaxIrregular.Exempt));
+    }
+
     public static TaxRule Read(JsonElement p)
     {
         static IReadOnlyList<string> List(JsonElement o, string name) =>

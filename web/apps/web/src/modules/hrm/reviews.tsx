@@ -33,7 +33,7 @@ function Hub({ children }: { children: ReactNode }) {
   if (!can('hrm.review_participants.read')) return <div className="erp-page"><PageHeader title={t('nav.reviews')} /><EmptyState title={t('perf.denied')}>{t('perf.denied.body')}</EmptyState></div>;
   const tabs = [
     { href: REVIEWS, label: t('rev.tab.my') },
-    { href: `${REVIEWS}/team`, label: t('rev.tab.team') },
+    ...(can('hrm.review_cycles.read') ? [{ href: `${REVIEWS}/team`, label: t('rev.tab.team') }] : []), // the team's reviews start from the cycles; an employee reads none
     ...(can('hrm.review_participants.outcomes') ? [{ href: `${REVIEWS}/outcomes`, label: t('rev.tab.outcomes') }] : []),
   ];
   const here = pathname.replace(/\/$/, '');

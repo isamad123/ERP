@@ -29,6 +29,7 @@ internal static class Parts
     public const string Loan = "LOAN";
     public const string AdvancePaid = "ADVANCE-PAID";
     public const string Claim = "CLAIM";
+    public const string Medical = "MEDICAL-CLAIM";
     public const string Released = "RELEASED";
     public const string FundEmployee = "FUND-EE";
     public const string FundEmployer = "FUND-ER";
@@ -44,7 +45,7 @@ internal static class Parts
     public const string LeaverLoan = "LEAVER-LOAN";
 
     private static readonly HashSet<string> Earnings = [Basic, House, Fuel, Overtime, PaidOutLeave, Forgotten, Award, Spot, Abroad, Gratuity, LeaverLeave];
-    private static readonly HashSet<string> Reimbursements = [AdvancePaid, Claim, Released, EarlyPaid];
+    private static readonly HashSet<string> Reimbursements = [AdvancePaid, Claim, Medical, Released, EarlyPaid];
     private static readonly HashSet<string> EmployerCost = [FundEmployer, SocialEmployer];
 
     public static bool IsEarning(string part) => Earnings.Contains(part);
@@ -263,6 +264,13 @@ internal sealed partial class YearBook
                 mine.Add(slip);
             }
 
+            foreach (var bill in TreatmentsOf(s).Where(t => !t.ThroughPayroll && MonthOf(t.On) == month))
+            {
+                var slip = new Slip(s.Key, month, Runs.Expense);
+                slip.Add(Parts.Medical, bill.Approved);
+                mine.Add(slip);
+            }
+
             if (s.Holds.FirstOrDefault(h => h.ReleasedByOwnRun && h.Month.AddMonths(1) == month) is { } held)
             {
                 var slip = new Slip(s.Key, month, Runs.Release);
@@ -351,6 +359,8 @@ internal sealed partial class YearBook
             {
                 slip.Add(Parts.Claim, StillPays(s, claim));
             }
+
+            slip.Add(Parts.Medical, TreatmentsOf(s).Where(t => t.ThroughPayroll && MonthOf(t.On) == month).Sum(t => t.Approved));
         }
 
         if (s.Contributes)

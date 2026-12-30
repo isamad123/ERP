@@ -72,7 +72,62 @@ internal sealed class PaymentRunQueries(
             await accessLog.RecordAsync("hrm.expense_claims", null, ["approved_total"], "view", shown, cancellationToken).ConfigureAwait(false);
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items, hidden = waiting.Count - claims.Count });
+        var benefits = await BenefitItemsAsync([.. waiting.Where(w => w.Benefit)], cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items = items.Concat(benefits).ToList(), hidden = waiting.Count - claims.Count - benefits.Count });
+    }
+
+    /// <summary>
+    /// G8 (R-3314): the benefit claims among those waiting, in the caller's right to make such a run. That somebody has one, its number and the amount are what a payment needs; the plan's name only for whoever may read
+    /// claims, never a patient, a reason or a paper. The amount follows the salary class and is logged.
+    /// </summary>
+    private async Task<List<Dictionary<string, object?>>> BenefitItemsAsync(List<OffCycleRunCreator.WaitingClaim> waiting, CancellationToken ct)
+    {
+        if (waiting.Count == 0)
+        {
+            return [];
+        }
+
+        var visible = await Compensation.BenefitClaimPayments.VisibleAsync(db, scope, [.. waiting.Select(w => w.ClaimId)], ct).ConfigureAwait(false);
+        var rows = await (from c in db.Set<BenefitClaim>().AsNoTracking()
+                          join e in db.Set<BenefitEnrollment>().AsNoTracking() on c.EnrollmentId equals e.Id
+                          join p in db.Set<BenefitPlan>().AsNoTracking() on e.PlanId equals p.Id
+                          join m in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals m.Id
+                          where visible.Contains(c.Id)
+                          select new { Claim = c, Enrolment = e, p.Code, p.CurrencyCode, m.EmployeeNo }).ToListAsync(ct).ConfigureAwait(false);
+        var readable = (await (await scope.ApplyActionAsync(db.Set<BenefitEnrollment>().AsNoTracking(), BenefitEnrollmentAccess.Scope, Erp.Hrm.Contracts.Compensation.CompensationPermissions.ClaimsRead, Source, ct).ConfigureAwait(false))
+            .Where(e => rows.Select(r => r.Enrolment.Id).Contains(e.Id)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var access = await Compensation.BenefitService.ClaimAccessAsync(fields, [.. rows.Select(r => r.Enrolment)], Source, ct).ConfigureAwait(false);
+        var items = new List<Dictionary<string, object?>>();
+        var shown = 0;
+        foreach (var w in waiting)
+        {
+            if (rows.FindIndex(r => r.Claim.Id == w.ClaimId) is var i && i < 0)
+            {
+                continue;
+            }
+
+            var r = rows[i];
+            var item = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["claimId"] = r.Claim.Id, ["claimNo"] = w.ClaimNo, ["employmentId"] = r.Enrolment.EmploymentId, ["employeeNo"] = r.EmployeeNo, ["kind"] = "benefit",
+                ["title"] = readable.Contains(r.Enrolment.Id) ? r.Code : null, ["currencyCode"] = r.CurrencyCode, ["submittedAt"] = r.Claim.CreatedAt, ["problem"] = w.Problem,
+            };
+            if (access[r.Enrolment.Id].Shows("amount_approved"))
+            {
+                item["approvedTotal"] = r.Claim.AmountApproved;
+                item["payable"] = Compensation.BenefitClaimPayments.StillPays(r.Claim);
+                shown++;
+            }
+
+            items.Add(item);
+        }
+
+        if (shown > 0)
+        {
+            await accessLog.RecordAsync("hrm.benefit_claims", rows[0].Claim.CompanyId, ["amount_approved"], "view", shown, ct).ConfigureAwait(false);
+        }
+
+        return items;
     }
 
     public async Task<PeopleResult> WaitingHoldsAsync(Guid payGroupId, Guid? payPeriodId, CancellationToken cancellationToken)
@@ -129,7 +184,7 @@ internal sealed class PaymentRunQueries(
     {
         var list = ids.ToList();
         var q = await scope.ApplyActionAsync(db.Set<ExpenseClaim>().AsNoTracking().Where(c => list.Contains(c.Id)), ExpenseClaimAccess.Scope, OffCyclePermissions.ExpensePaymentCreate, new DbContextScopeSource(db), ct).ConfigureAwait(false);
-        return [.. await q.Select(c => c.Id).ToListAsync(ct).ConfigureAwait(false)];
+        return [.. await q.Select(c => c.Id).ToListAsync(ct).ConfigureAwait(false), .. await Compensation.BenefitClaimPayments.VisibleAsync(db, scope, ids, ct).ConfigureAwait(false)]; // G8: benefit claims too
     }
 
     /// <summary>The ids among <paramref name="ids"/> of holds the caller may read and release (review S1.62 finding 4; S1.84c, R-2600).</summary>

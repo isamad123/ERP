@@ -279,3 +279,69 @@ test('FR-ADM-PLT-05 the fleet dashboard shows the release and the customers with
     await admin.context.close();
   }
 });
+
+// G19 (FR-ADM-PLT-11, FR-KRN-TEN-10, FR-KRN-TEN-06): closing a customer who leaves is asked for by one person and approved by another, and the page says what still stands in the way of a deletion.
+// The deletion itself needs real databases, files and a waiting time: OffboardingTests.
+test('FR-ADM-PLT-11 G19 a customer who leaves is closed by two people, the page names what stands in the way of a deletion, and two people open them again', async ({ browser }) => {
+  const asker = await signIn(browser, people.provisioning);
+  await asker.page.goto(`/customers/${customer.code}`);
+  await asker.page.getByRole('tab', { name: 'Leaving' }).click();
+  await asker.page.getByRole('button', { name: 'Ask to close the customer' }).click();
+  const ask = asker.page.getByRole('dialog', { name: 'Ask to close the customer' });
+  await inside(ask, 'Reason').fill('Contract ended');
+  await inside(ask, 'Contact at the customer').fill('Amina Shah');
+  await inside(ask, 'E-mail of the contact').fill('amina@customer.test');
+  await accessible(asker.page, 'console-leaving-close');
+  await shot(asker.page, 'console-leaving-close');
+  await ask.getByRole('button', { name: 'Send' }).click();
+  await expect(asker.page.getByText(/Waiting for a second person/)).toBeVisible();
+  await asker.context.close();
+
+  const approver = await signIn(browser, people.admin);
+  await menu(approver.page, 'Requests').click();
+  await approver.page.getByRole('row', { name: /Close a customer who leaves/ }).getByRole('button', { name: 'Approve' }).click();
+  const dialog = approver.page.getByRole('dialog', { name: 'Approve this request' });
+  await expect(dialog.getByText('Contact: Amina Shah, amina@customer.test')).toBeVisible();
+  await accessible(approver.page, 'console-leaving-approve');
+  await dialog.getByRole('button', { name: 'Approve' }).click();
+  await expect(approver.page.getByText('The request is approved.')).toBeVisible();
+  noProblems(approver.page);
+  await approver.context.close();
+
+  for (const width of [1280, 768, 375]) {
+    const urdu = width === 768;
+    const { context, page } = await signIn(browser, people.provisioning, width, urdu ? 'ur' : 'en');
+    await page.goto(`/customers/${customer.code}`);
+    await page.getByRole('tab', { name: urdu ? 'رخصتی' : 'Leaving' }).click();
+    await expect(page.getByRole('heading', { name: urdu ? 'حذف کی درخواست سے پہلے' : 'Before the deletion can be asked for' })).toBeVisible();
+    await expect(page.getByText(urdu ? /کسی نے نہیں بتایا کہ مکمل نقل/ : /Nobody has said that the full copy was received/)).toBeVisible();
+    await fitsWidth(page);
+    await accessible(page, `console-leaving-${width}`);
+    await shot(page, `console-leaving-${urdu ? 'ur' : 'en'}-${width}`);
+    await page.getByRole('tab', { name: urdu ? 'سرور' : 'Server' }).click();
+    await expect(page.getByRole('heading', { name: urdu ? 'اب تک کی منتقلیاں' : 'Moves so far' })).toBeVisible();
+    await fitsWidth(page);
+    await accessible(page, `console-move-${width}`);
+    noProblems(page);
+    await context.close();
+  }
+
+  // The customer stays: asked for on the same tab, approved by the other person; the rest of the run works with this customer.
+  const back = await signIn(browser, people.provisioning);
+  await back.page.goto(`/customers/${customer.code}`);
+  await back.page.getByRole('tab', { name: 'Leaving' }).click();
+  await back.page.getByRole('button', { name: 'The customer stays: ask to open it again' }).click();
+  const stay = back.page.getByRole('dialog', { name: 'The customer stays: ask to open it again' });
+  await inside(stay, 'Reason').fill('They renewed');
+  await stay.getByRole('button', { name: 'Send' }).click();
+  await expect(back.page.getByText(/Waiting for a second person/)).toBeVisible();
+  await back.context.close();
+  const again = await signIn(browser, people.admin);
+  await menu(again.page, 'Requests').click();
+  await again.page.getByRole('row', { name: /Resume a customer/ }).getByRole('button', { name: 'Approve' }).click();
+  await again.page.getByRole('dialog', { name: 'Approve this request' }).getByRole('button', { name: 'Approve' }).click();
+  await expect(again.page.getByText('The request is approved.')).toBeVisible();
+  await menu(again.page, 'Customers').click();
+  await expect(again.page.getByRole('row', { name: new RegExp(customer.name) })).toContainText('Active');
+  await again.context.close();
+});

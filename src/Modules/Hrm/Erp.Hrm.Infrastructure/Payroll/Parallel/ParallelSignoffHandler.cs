@@ -45,6 +45,11 @@ internal sealed class ParallelSignoffHandler(IServiceProvider services, IClock c
         var rows = await db.Set<ParallelRunDifference>().AsNoTracking().Where(d => d.ParallelRunId == run.Id && d.CompareNo == run.CompareNo)
             .Select(d => new { d.EmploymentId, d.EmployeeKey, d.Class, d.Accepted, d.IsNet, d.Difference }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var head = ParallelRules.Summarize([.. rows.Select(r => ((Guid?)r.EmploymentId, (string?)r.EmployeeKey, r.Class, r.Accepted, r.IsNet, r.Difference))]);
+        if (!ParallelRules.MaySignOff(head))
+        {
+            throw new WorkflowException(ParallelRunService.UnexplainedNow, [head.Unexplained.ToString(System.Globalization.CultureInfo.InvariantCulture)]); // an acceptance was taken back, or it was compared again, while the request waited (R-3638)
+        }
+
         var now = clock.UtcNow;
         run.Status = ParallelStatuses.SignedOff;
         run.SignedOffBy = outcome.DecidedBy;
@@ -52,11 +57,7 @@ internal sealed class ParallelSignoffHandler(IServiceProvider services, IClock c
         run.Summary = JsonSerializer.SerializeToDocument(new
         {
             compareNo = run.CompareNo, toleranceAmount = run.Tolerance, tolerancePercent = run.TolerancePercent, signedOffAt = outcome.DecidedAt,
-            head = new
-            {
-                employees = head.Employees, matching = head.Matching, withinTolerance = head.WithinTolerance, differing = head.Differing, matchingFraction = head.MatchingFraction,
-                totalNetDifference = head.TotalNetDifference, unexplained = head.Unexplained, byClass = head.ByClass,
-            },
+            head = ParallelRunService.HeadView(head),
         }, Web);
         EmploymentApplier.Bump(run, now, outcome.DecidedBy);
         try

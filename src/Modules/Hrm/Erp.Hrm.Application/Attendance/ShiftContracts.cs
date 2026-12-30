@@ -100,7 +100,8 @@ public sealed record CustomFieldMatch(string? Key, JsonElement Value);
 /// time and the lines stay editable). The people are named employments, or a group: the unit of the roster (or <see cref="OrgUnitId"/>,
 /// with its sub-units when <see cref="SubUnits"/>), a grade, a custom field value, or <see cref="Everyone"/> in the roster's unit or company.
 /// <see cref="WeeklyOff"/> (default true) makes the days the person's shift policy names as weekly off into weekly-off lines instead.
-/// A day that already has a line is kept unless <see cref="Replace"/> is true.
+/// A day that already has a line is kept unless <see cref="Replace"/> is true. On a published roster (G25, line A19) a <see cref="Reason"/> is needed, and days that are locked or stand in another
+/// published roster are left out and counted.
 /// </summary>
 public sealed class AssignRequest
 {
@@ -125,14 +126,18 @@ public sealed class AssignRequest
     public bool? WeeklyOff { get; init; }
 
     public bool? Replace { get; init; }
+
+    public string? Reason { get; init; }
 }
 
-/// <summary>Copy a roster forward: a new draft with the same days moved by the length of the period (or to <see cref="PeriodStart"/>).</summary>
+/// <summary>Copy a roster forward: a new draft for the period after it, or from <see cref="PeriodStart"/> to <see cref="PeriodEnd"/>; whole months stay whole months (<see cref="RosterPeriods"/>).</summary>
 public sealed class CopyForwardRequest
 {
     public string? Name { get; init; }
 
     public DateOnly? PeriodStart { get; init; }
+
+    public DateOnly? PeriodEnd { get; init; }
 }
 
 /// <summary>One day of one person to set. <see cref="DayType"/> working needs a shift; weekly_off and holiday take none; <see cref="Remove"/> deletes a draft's day.</summary>
@@ -199,5 +204,11 @@ public interface IRosterService
     /// <summary>Every finding of the roster checks, together.</summary>
     Task<PeopleResult> ChecksAsync(Guid rosterId, CancellationToken cancellationToken);
 
+    /// <summary>The planner says a draft is ready to publish; whoever publishes is told (G25, R-3780).</summary>
+    Task<PeopleResult> ReadyAsync(Guid rosterId, PublishRosterRequest request, CancellationToken cancellationToken);
+
     Task<PeopleResult> PublishAsync(Guid rosterId, PublishRosterRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Throws a draft away with its days (G25, R-3783).</summary>
+    Task<PeopleResult> DeleteAsync(Guid rosterId, long? rowVersion, CancellationToken cancellationToken);
 }

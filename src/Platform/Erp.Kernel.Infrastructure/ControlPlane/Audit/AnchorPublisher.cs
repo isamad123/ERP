@@ -59,7 +59,7 @@ public sealed class AnchorPublisher(ControlPlaneOptions options, ISecretStore se
         await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = new NpgsqlCommand("""
             select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
-            where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating', 'maintenance')
+            where t.status in ('active', 'suspended', 'offboarding') and d.status in ('ready', 'migrating', 'maintenance')
             order by t.code
             """, cp);
         var codes = new List<string>();

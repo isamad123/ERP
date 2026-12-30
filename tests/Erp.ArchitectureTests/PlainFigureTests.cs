@@ -28,6 +28,7 @@ public sealed partial class PlainFigureTests
         ["FieldJourneyService.cs"] = Place,
         ["LocationExceptionService.cs"] = Place,
         ["LocationSimulator.cs"] = Place,
+        ["MyAttendanceService.cs"] = Place + "; and " + Job,
         ["SiteExportReader.cs"] = Place,
         ["SiteSupport.cs"] = Place,
         ["TaskLocationCapture.cs"] = Place,
@@ -76,7 +77,7 @@ public sealed partial class PlainFigureTests
         ["LetterMergeFields.cs"] = "a letter states the person's job title by design; the addresses of letters are on the list PlainTables",
         ["SalaryLetterFields.cs"] = "reads only how often the pay group pays, for a letter whose salary nobody gets who may not see it (G9, R-3302)",
         ["ExecutiveIndicatorService.Sources.cs"] = "counts the people of each pay group (G33, R-3549); beside the pay totals it names the pay groups without a finished payroll, only from the smallest group up and only for who reads every amount added; never whose pay group it is",
-        ["RosterService.Lines.cs"] = Job, ["AttendancePeriodLocks.cs"] = Job, ["AttendanceClosings.cs"] = Job, ["MyAttendanceService.cs"] = Job, ["PolicyResolver.cs"] = Job, ["LoanFacts.cs"] = Job, ["LoanService.cs"] = Job, ["TravelRequestService.cs"] = Job,
+        ["AttendancePeriodLocks.cs"] = Job, ["AttendanceClosings.cs"] = Job, ["PolicyResolver.cs"] = Job, ["LoanFacts.cs"] = Job, ["LoanService.cs"] = Job, ["TravelRequestService.cs"] = Job,
         ["FundTransfers.cs"] = Job, ["LiabilityService.cs"] = Job, ["MovedLiability.cs"] = Job, ["ExpensePayrollInputs.cs"] = Job, ["EarlySalaryLedger.cs"] = Job, ["PayInputService.cs"] = Job, ["PaidMonths.cs"] = Job,
         ["PayReadiness.cs"] = Job, ["TaxElectionService.cs"] = Job, ["OffCycleRunCreator.cs"] = Job, ["OffCycleRunCreator.Payments.cs"] = Job, ["BonusBatchService.cs"] = Job, ["PayGroupService.cs"] = Job,
         ["AttendanceProcessJob.cs"] = Job, ["PayCutoffReminderJob.cs"] = Job, ["PayCalendarService.cs"] = Job, // G7: whose days wait for a period, and which pay groups have people

@@ -8,7 +8,7 @@ import { accessible, display, fitsWidth, noProblems, openPage, PASSWORD, person,
 test.describe.configure({ mode: 'serial' });
 
 const PERMISSIONS = [
-  'hrm.reports.hr.read', 'hrm.employments.read', 'hrm.employment_assignments.read', 'hrm.employment_events.read', 'hrm.persons.read', 'hrm.leave_reports.read',
+  'hrm.reports.hr.read', 'hrm.employments.read', 'hrm.employment_assignments.read', 'hrm.employment_events.read', 'hrm.persons.read', 'hrm.leave_reports.read', 'hrm.employee_documents.read',
   'org.companies.read', 'org.org_units.read', 'org.locations.read', 'org.branches.read', 'itg.exports.run',
 ];
 const SCREENS = [

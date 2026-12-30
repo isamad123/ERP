@@ -2,10 +2,11 @@
 // R-1018). It runs the steps of a punch and of a correction (notice, location permission, one foreground fix, the outbox, the send) and the reads of the month and the day,
 // and reports what happened. It decides nothing the server decides: whether a punch counts, its distance and whether a day may still be corrected are the server's answer.
 import {
-  acknowledgeNotice, answerReturnedReview, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, fetchReturnedReviews, MonthCache, needsNotice, OfflineError, punchItems, punchRequest, punchView, readNotice,
+  acknowledgeNotice, answerReturnedReview, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, fetchPlanned, fetchReturnedReviews, MonthCache, needsNotice, OfflineError, punchItems, punchRequest, punchView, readNotice,
   regularizationGaps, regularizationRequest,
 } from '@erp/mobile-api-client';
 import type {
+  Planned,
   ApiClient, Clock, DayView, KeyValueStore, MonthView, NoFix, NoticeView, Outbox, OutboxItem, PunchDirection, PunchView, RegularizationInput, ReturnedReview,
 } from '@erp/mobile-api-client';
 import type { LocationPort } from './location';
@@ -222,37 +223,35 @@ export class AttendanceController {
     return held ? { kind: 'cache', value: held } : { kind: 'offline' };
   }
 
-  /** One day with its punches (online only: the day screen also offers the person's own positions, which are never kept on the phone). */
-  async day(date: string): Promise<Loaded<DayView>> {
+  /** Asks the server for something that is never kept on the phone. */
+  private async ask<T>(read: (api: ApiClient) => Promise<T>): Promise<Loaded<T>> {
     const api = this.d.api();
     if (!api) return { kind: 'offline' };
     try {
-      return { kind: 'server', value: await fetchDay(api, date) };
+      return { kind: 'server', value: await read(api) };
     } catch (error) {
       return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'error', code: (error as { code?: string }).code ?? 'errors.client.unknown' };
     }
+  }
+
+  /** One day with its punches (online only: the day screen also offers the person's own positions, which are never kept on the phone). */
+  async day(date: string): Promise<Loaded<DayView>> {
+    return this.ask((api) => fetchDay(api, date));
+  }
+
+  /** The planned shifts of the coming four weeks (G25, R-3785), of the person a message named or of the person themselves (R-3814). */
+  async planned(employment?: string | null): Promise<Loaded<Planned>> {
+    return this.ask((api) => fetchPlanned(api, employment));
   }
 
   /** The person's own positions of a day (ATT-79), read when they ask; the server records the read in its access log. */
   async positions(date: string): Promise<Loaded<Awaited<ReturnType<typeof fetchOwnPositions>>>> {
-    const api = this.d.api();
-    if (!api) return { kind: 'offline' };
-    try {
-      return { kind: 'server', value: await fetchOwnPositions(api, date) };
-    } catch (error) {
-      return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'error', code: (error as { code?: string }).code ?? 'errors.client.unknown' };
-    }
+    return this.ask((api) => fetchOwnPositions(api, date));
   }
 
   /** Location reviews the reviewer sent back to the person (online only; a help: an error shows nothing here, never blocks the month). */
   async returnedReviews(): Promise<Loaded<ReturnedReview[]>> {
-    const api = this.d.api();
-    if (!api) return { kind: 'offline' };
-    try {
-      return { kind: 'server', value: await fetchReturnedReviews(api) };
-    } catch (error) {
-      return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'error', code: (error as { code?: string }).code ?? 'errors.client.unknown' };
-    }
+    return this.ask((api) => fetchReturnedReviews(api));
   }
 
   /** Sends the answer to a returned review (needs a connection). */

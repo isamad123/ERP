@@ -84,6 +84,9 @@ public sealed partial class TenantDatabase : global::Erp.BuildingBlocks.Domain.E
     /// <summary>stats_at: S1.74b: when size_bytes and the job figures were measured by the tenant report</summary>
     public global::System.DateTimeOffset? StatsAt { get; set; }
 
+    /// <summary>files_held: S1.138 (part G19, R-3375): files a person of the customer put on hold when the figures were measured; a count, never a name or a reason</summary>
+    public int? FilesHeld { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

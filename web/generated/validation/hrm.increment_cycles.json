@@ -51,10 +51,6 @@
       "format": "uuid",
       "nullable": true
     },
-    "exceptionReason": {
-      "type": "string",
-      "nullable": true
-    },
     "exceptionApprovedBy": {
       "type": "string",
       "format": "uuid",

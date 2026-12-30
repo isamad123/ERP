@@ -145,6 +145,7 @@ internal sealed class MyAttendanceService(
                 {
                     id = x.Id, at = x.EventAt, receivedAt = x.ReceivedAt, direction = x.Direction, source = x.Source, duplicate = x.IsDuplicate, correction = x.SupersedesEventId != null,
                     locationResult = x.LocationResult, distanceBand = x.DistanceBand, exception = x.IsException == true,
+                    atFieldDuty = db.Set<LocationEvidence>().Any(v => v.EventId == x.Id && v.EventDate == x.EventDate && v.AtFieldDuty),
                 })
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
         }

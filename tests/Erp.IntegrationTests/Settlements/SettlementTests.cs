@@ -23,7 +23,7 @@ namespace Erp.IntegrationTests.Settlements;
 /// benefit (AS-4, R-002, R-185). The company's dates come from the harness clock in Asia/Karachi.</para>
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string S = SettlementRig.Settlements;
     private static readonly string[] Permanent = ["permanent"];

@@ -164,7 +164,8 @@ export interface ChangeRequest {
   requestedBy: string;
   requestedByName: string | null;
   requestedAt: string;
-  expiresAt: string;
+  /** Until when it can be decided; null: as long as what it belongs to is open (R-3612). */
+  expiresAt: string | null;
   reason: string | null;
   subject: Names | null;
   details: ChangeDetail[];

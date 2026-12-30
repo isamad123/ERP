@@ -23,7 +23,7 @@ const CHIP: Record<string, Status> = { draft: 'draft', calculated: 'info', block
 const STATUSES = ['draft', 'calculated', 'blocked', 'submitted', 'approved', 'paid', 'cancelled'];
 const KINDS = ['pending_salary', 'leave_encashment', 'gratuity', 'notice_pay', 'notice_recovery', 'loan_recovery', 'advance_recovery', 'bond_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other', 'asset_recovery', 'early_salary_recovery'];
 const MANUAL = ['asset_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other'];
-const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances', 'early_salary', 'field_tasks'];
+const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances', 'early_salary', 'benefit_claims', 'field_tasks'];
 
 export default function SettlementsScreen() {
   return (
@@ -333,6 +333,7 @@ function CancelDialog({ id, mayOpen, onClose, onDone }: { id: string; mayOpen: b
 function waysOf(item: SettlementItem): string[] {
   switch (item.source) {
     case 'loans': case 'assets': case 'expenses': case 'early_salary': return ['recovered', 'written_off'];
+    case 'benefit_claims': return ['recovered'];
     case 'clearance': case 'tasks': case 'compliance': return ['reassigned', 'written_off'];
     case 'approval': return item.titleKey === 'hrm.separation.open.approval_request' ? ['written_off'] : ['reassigned', 'written_off'];
     default: return ['written_off'];

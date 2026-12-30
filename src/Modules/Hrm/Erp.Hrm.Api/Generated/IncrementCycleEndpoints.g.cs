@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Generated;
 
-/// <summary>API view of hrm.increment_cycles. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of hrm.increment_cycles. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: exception_reason (CR-213).</summary>
 public sealed class IncrementCycleResponse
 {
     public global::System.Guid Id { get; init; }
@@ -23,7 +23,6 @@ public sealed class IncrementCycleResponse
     public global::System.Text.Json.JsonElement Guidelines { get; init; }
     public global::System.Guid? ReviewCycleId { get; init; }
     public global::System.Guid? BasisComponentId { get; init; }
-    public string? ExceptionReason { get; init; }
     public global::System.Guid? ExceptionApprovedBy { get; init; }
     public global::System.DateTimeOffset? ExceptionApprovedAt { get; init; }
     public string Status { get; init; } = null!;
@@ -93,7 +92,6 @@ internal static class IncrementCycleEndpoints
         Guidelines = row.Guidelines.RootElement.Clone(),
         ReviewCycleId = row.ReviewCycleId,
         BasisComponentId = row.BasisComponentId,
-        ExceptionReason = row.ExceptionReason,
         ExceptionApprovedBy = row.ExceptionApprovedBy,
         ExceptionApprovedAt = row.ExceptionApprovedAt,
         Status = row.Status,

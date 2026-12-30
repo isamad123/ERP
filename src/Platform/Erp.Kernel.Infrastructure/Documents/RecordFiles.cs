@@ -32,6 +32,13 @@ public sealed class RecordFiles(ITenantConnectionProvider tenant, IClock clock, 
         return await Notifications.NotificationConsumer.ReadAsync(c, null, Sql, r => r.GetGuid(0), cancellationToken, ownerType, ownerId).ConfigureAwait(false);
     }
 
+    public async Task<bool> AddedByOthersAsync(string ownerType, Guid ownerId, Guid userId, CancellationToken cancellationToken)
+    {
+        await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.files where owner_type = $1 and owner_id = $2 and status <> 'deleted' and created_by <> $3)",
+            cancellationToken, ownerType, ownerId, userId).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<RecordFileInfo>> CurrentDetailsAsync(string ownerType, Guid ownerId, DbTransaction? transaction, CancellationToken cancellationToken)
     {
         const string Sql = $"""

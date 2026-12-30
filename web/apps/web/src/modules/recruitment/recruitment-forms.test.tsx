@@ -62,7 +62,7 @@ describe('FR-HRM-REC-01 a hiring request', () => {
     show(<NewRequisition companyId={COMPANY} onCreated={() => undefined} />, shell(['hrm.requisitions.manage', 'hrm.grades.read', 'org.locations.read', 'hrm.positions.read']));
     await userEvent.click(screen.getByRole('button', { name: 'New hiring request' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('combobox', { name: /Hiring manager/ })).toBeNull(); // who may not read employees gets no field that can only fail
+    expect(within(dialog).queryByRole('combobox', { name: /Hiring manager/ })).toBeTruthy(); // its search asks the recruitment list of colleagues, not the employee list (G1, line A24)
     await pick(dialog, /Unit/, /Shops/);
     await userEvent.type(within(dialog).getByRole('textbox', { name: /Job title/ }), 'Cashier');
     await userEvent.click(await within(dialog).findByRole('button', { name: /Grade/ }));

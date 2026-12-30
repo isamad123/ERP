@@ -102,6 +102,9 @@ public sealed partial class LocationEvidence : global::Erp.BuildingBlocks.Domain
     /// <summary>purge_reason: why the position was cleared (S1.64c)</summary>
     public string? PurgeReason { get; set; }
 
+    /// <summary>at_field_duty: default false; the punch was at the place of a field duty of that day, whatever the verdict against the person's own sites (G25, FR-HRM-ATT-39)</summary>
+    public bool AtFieldDuty { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

@@ -32,6 +32,8 @@ public static class HolidayEndpoints
             PersonEndpoints.Answer(await s.ChooseAsync(id, body, ct).ConfigureAwait(false))), "record_action", Employments, HolidayPermissions.OptionalHolidaysChoose);
         Tag(app.MapGet("/api/hrm/shifts/effective", async ([FromQuery] Guid employment, [FromQuery] DateOnly date, IEffectiveShiftService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.EffectiveAsync(employment, date, ct).ConfigureAwait(false))), "record_action", Employments, HolidayPermissions.EffectiveShiftRead);
+        Tag(app.MapGet("/api/hrm/shifts/planned", async ([FromQuery] Guid? employment, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, IEffectiveShiftService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PlannedAsync(employment, from, to, ct).ConfigureAwait(false))), "record_action", Employments, HolidayPermissions.EffectiveShiftRead);
         return app;
     }
 

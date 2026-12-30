@@ -427,7 +427,7 @@
   columns:
     - [code, code, req]
     - [name, text, req]
-    - [kind, "enum(repeated_failures,new_admin,bulk_export,permission_change,licence_change)", req]
+    - [kind, "enum(repeated_failures,new_admin,bulk_export,permission_change,licence_change,evidence_access)", req]
     - [threshold, int, opt, "repeated_failures: failures for one account or address; bulk_export: rows (a sensitive class always counts)"]
     - [window_minutes, int, opt, "repeated_failures: the window the failures are counted in"]
     - [recipient_user_ids, "uuid[]", req, "people to tell (may be empty when roles are named)"]
@@ -436,6 +436,8 @@
     - [ended_at, ts, opt, "a rule is ended, never deleted"]
     - [checked_until, ts, opt, "the newest event time the job has looked at for this rule"]
   unique: [[lower(code)]]
+  # X1 (CR-247, R-3332; FR-HRM-PRV-05): looks at positions and evidence files by one person on one day; its threshold is the number of looks.
+  enum_added_in: {S1.121b: {kind: [evidence_access]}}
   api_actions: [read]
   reqs: [ADM-SEC-03]
 
@@ -459,7 +461,7 @@
 - table: iam.maker_checker_requests
   purpose: Sensitive changes held for a second person
   traits: [std]
-  status: [pending, approved, rejected, expired]
+  status: [pending, approved, rejected, expired, withdrawn]
   columns:
     - [action_type, code, req]
     - [subject_type, text, req]
@@ -473,9 +475,14 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: requested_by}
   api_actions: [read]
+  # G4 (CR-250; generator name S1.06-r3: a follow-up of the slice that made the table): a change taken back by who asked for it, while it waited (an employee's request about their own pay account); also G1 (CR-231).
+  enum_added_in: {S1.06-r3: {status: [withdrawn]}}
   # S1.84a (R-2281): a held change repeats what it would write (the account title of a bank account); amounts and numbers are sealed by the module that holds it.
   field_class: {payload: personal}
   field_class_no_subject: [payload]
+  # G4 (R-3712): what a change would write is described by its kind's handler, by the reader's own rights; no generated list, record, export or page of the change log answers it.
+  api_withheld: [payload]
+  field_view: [payload]
   reqs: [KRN-IAM-14, ADM-SET-04, HRM-PAY-13]
 
 - table: iam.api_clients
@@ -1371,6 +1378,8 @@
   # S1.07 (CR-028 P4): correlation_id listed in spec 03 section 6.2 but missing from the first design.
   # S1.64c (CR-150; slice S1.64 Build item 14, FR-HRM-ATT-72, ROL-03; R-976): a use of location evidence records its purpose and scope.
   added_in: {S1.07: [correlation_id], S1.64c: [purpose, view_scope]}
+  # X1 (CR-247, R-3332): the alert rule on looks at evidence counts the day's entries of a few tables every minute.
+  indexes_added_in: {S1.121b: [[entity_type, occurred_at]]}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "the audit tables themselves (S1.07 Q4)"
@@ -1863,7 +1872,7 @@
   purpose: "Maps payroll components and cost allocations to the customer's external chart of accounts"
   traits: [std, co]
   columns:
-    - [source_kind, "enum(pay_component,liability,payment,loan,expense,expense_reimbursement,held_salary_release,early_salary_payment)", req]
+    - [source_kind, "enum(pay_component,liability,payment,loan,expense,expense_reimbursement,held_salary_release,early_salary_payment,benefit_claim)", req]
     - [source_key, code, req]
     - [allocation_key, code, opt, cost centre or department code; null means any]
     - [debit_account, text, req]
@@ -1872,7 +1881,8 @@
   # S1.62b (CR-138, slice S1.62 Build item 12): the facts of an expense_payment run and of a held_release run have kinds of their own, so a finance export maps them apart
   # from the pay components of a regular run (the claim's expense and the held salary were booked when the claim was approved and when the held run locked). Expand only.
   # S1.82a (CR-201, R-2102): the payment of an early salary run; the month's pay is booked once, by the regular run.
-  enum_added_in: {S1.62b: {source_kind: [expense_reimbursement, held_salary_release]}, S1.82a: {source_kind: [early_salary_payment]}}
+  # G8 (CR-236; generator key S1.44c): an approved medical or other benefit claim the company pays, keyed by the plan's code.
+  enum_added_in: {S1.62b: {source_kind: [expense_reimbursement, held_salary_release]}, S1.82a: {source_kind: [early_salary_payment]}, S1.44c: {source_kind: [benefit_claim]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   reqs: [KRN-INT-09, ADM-INT-07]

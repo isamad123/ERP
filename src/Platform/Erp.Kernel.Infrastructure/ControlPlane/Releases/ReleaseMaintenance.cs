@@ -73,7 +73,7 @@ public static class ReleaseMaintenance
             left join lateral (select * from cp.entitlements x
                                where x.tenant_id = t.id and x.status <> 'superseded' and (x.status <> 'scheduled' or x.effective_from <= $1)
                                order by x.version desc limit 1) e on true
-            where t.status in ('active', 'suspended') order by t.code
+            where t.status in ('active', 'suspended', 'offboarding') order by t.code
             """, [today]))
         {
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

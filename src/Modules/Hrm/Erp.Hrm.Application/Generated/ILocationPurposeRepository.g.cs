@@ -47,6 +47,7 @@ public static class LocationPurposeAccess
         new("note", "Note", null),
         new("reviewed_by", "ReviewedBy", null),
         new("reviewed_at", "ReviewedAt", null),
+        new("changed_at", "ChangedAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

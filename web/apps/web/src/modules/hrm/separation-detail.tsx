@@ -110,7 +110,7 @@ function Clearance({ items }: { items: OpenItems | null }) {
     </section>
   );
 }
-const SOURCES = ['clearance', 'approval', 'loans', 'expenses'] as const;
+const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'benefit_claims'] as const;
 
 /** HR's exit data: the exit reason, rehire eligibility with a note, and (only while days are short of the notice) the reason to waive the shortfall. */
 function ExitDataForm({ separation: s }: { separation: Separation }) {

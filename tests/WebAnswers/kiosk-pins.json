@@ -1,0 +1,56 @@
+{
+  "pin": "changeover",
+  "pinNeededFrom": "2027-01-12",
+  "counts": {
+    "set": 1,
+    "waiting": 1,
+    "none": 2
+  },
+  "total": 4,
+  "items": [
+    {
+      "employmentId": "01a2c1bc-ddf0-79d8-b1d6-615f56bdc848",
+      "employeeNo": "EMP-00001",
+      "numbers": [
+        "K1737818507"
+      ],
+      "state": "set",
+      "chosenAt": "2026-12-29T12:18:30+00:00",
+      "codeUntil": null,
+      "isOwn": false
+    },
+    {
+      "employmentId": "01a2c1bc-ddf0-78a1-b9d8-d49ca80664a6",
+      "employeeNo": "EMP-00002",
+      "numbers": [
+        "K2483490176"
+      ],
+      "state": "waiting",
+      "chosenAt": null,
+      "codeUntil": "2027-01-05T12:18:30+00:00",
+      "isOwn": false
+    },
+    {
+      "employmentId": "01a2c1bc-ddf0-7150-b2f1-0a675c0dbbe0",
+      "employeeNo": "EMP-00003",
+      "numbers": [
+        "K2039178301"
+      ],
+      "state": "none",
+      "chosenAt": null,
+      "codeUntil": null,
+      "isOwn": false
+    },
+    {
+      "employmentId": "01a2c1bc-ddf0-73fd-a33e-1c4a817a4796",
+      "employeeNo": "EMP-00004",
+      "numbers": [
+        "K8698445421"
+      ],
+      "state": "none",
+      "chosenAt": null,
+      "codeUntil": null,
+      "isOwn": true
+    }
+  ]
+}

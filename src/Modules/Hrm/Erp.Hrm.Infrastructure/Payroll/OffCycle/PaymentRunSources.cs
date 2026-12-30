@@ -1,4 +1,3 @@
-using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -26,7 +25,7 @@ internal static class PaymentRunSources
         }
 
         var claims = db.Set<ExpenseClaim>().Where(c => c.PaymentRunId == run.Id);
-        var inputs = db.Set<PayInput>().Where(i => i.ForRunId == run.Id && i.SourceType == ExpenseEvents.PayInputSource && i.Status == "pending");
+        var inputs = db.Set<PayInput>().Where(i => i.ForRunId == run.Id && Expenses.ClaimInputProvider.Sources.Contains(i.SourceType) && i.Status == "pending");
         var holds = db.Set<SalaryHold>().Where(h => h.ReleaseRunId == run.Id);
         if (employmentIds is not null)
         {
@@ -49,6 +48,7 @@ internal static class PaymentRunSources
             EmploymentApplier.Bump(claim, now, user);
         }
 
+        await Compensation.BenefitClaimPayments.ReleaseAsync(db, run, employmentIds, now, user, ct).ConfigureAwait(false); // G8
         foreach (var hold in await holds.ToListAsync(ct).ConfigureAwait(false))
         {
             hold.ReleaseRunId = null;

@@ -45,7 +45,8 @@ public interface ISecurityAlertRules
 
 /// <summary>
 /// The pure checks of a security alert rule (slice S1.74a, R-1264): the kind is one of the closed list; <c>repeated_failures</c> names a count (2 to 1,000) and a window
-/// (1 to 1,440 minutes); <c>bulk_export</c> names a row count (1 to 50,000; an export with a sensitive class always counts); the other kinds take neither; a rule tells
+/// (1 to 1,440 minutes); <c>bulk_export</c> names a row count (1 to 50,000; an export with a sensitive class always counts); <c>evidence_access</c> names how many looks of one
+/// person on one day (1 to 50,000; X1, R-3332); the other kinds take neither; a rule tells
 /// at least one person or role and at most 50 of each. Returns the message key of the first problem, or null.
 /// </summary>
 public static class SecurityAlertRuleChecks
@@ -72,7 +73,7 @@ public static class SecurityAlertRuleChecks
         var thresholdOk = kind switch
         {
             SecurityAlertKinds.RepeatedFailures => threshold is >= 2 and <= 1000 && window is >= 1 and <= 1440,
-            SecurityAlertKinds.BulkExport => threshold is >= 1 and <= 50000 && window is null,
+            SecurityAlertKinds.BulkExport or SecurityAlertKinds.EvidenceAccess => threshold is >= 1 and <= 50000 && window is null,
             _ => threshold is null && window is null,
         };
         if (!thresholdOk)

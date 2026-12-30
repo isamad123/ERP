@@ -20,6 +20,9 @@ public sealed class SecurityAlertRuleUnitTests
     [InlineData(SecurityAlertKinds.NewAdmin, 3, null, "errors.security_alerts.threshold_invalid")]
     [InlineData(SecurityAlertKinds.PermissionChange, null, null, null)]
     [InlineData(SecurityAlertKinds.LicenceChange, null, null, null)]
+    [InlineData(SecurityAlertKinds.EvidenceAccess, 1, null, null)]
+    [InlineData(SecurityAlertKinds.EvidenceAccess, null, null, "errors.security_alerts.threshold_invalid")]
+    [InlineData(SecurityAlertKinds.EvidenceAccess, 50, 60, "errors.security_alerts.threshold_invalid")]
     [InlineData("delete_everything", null, null, "errors.security_alerts.kind_invalid")]
     public void FR_ADM_SEC_03_a_rule_takes_only_the_numbers_its_kind_needs(string kind, int? threshold, int? window, string? expected) =>
         Assert.Equal(expected, SecurityAlertRuleChecks.Problem("r1", "Rule", kind, threshold, window, [Person], null));

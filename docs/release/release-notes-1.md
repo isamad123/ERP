@@ -10,7 +10,7 @@ An HR and payroll system for companies in Pakistan, in English and Urdu, on the 
 | Area | In plain words |
 | --- | --- |
 | **People** | Employee records with their history, positions and planned staff numbers, documents with expiry reminders, letters, policies that people accept, joining and leaving with checklists, ID cards, bulk changes and reorganisations |
-| **Time** | Check-in by web, QR code, kiosk, fingerprint device and phone; shifts, rosters, holidays and Ramzan times; lateness, overtime, corrections; the month is locked when payroll is calculated |
+| **Time** | Check-in by web, QR code, kiosk (with a PIN if the company wants one), fingerprint device and phone; shifts, rosters, holidays and Ramzan times; lateness, overtime, corrections; the month is locked when payroll is calculated |
 | **Location** (off until switched on) | Sites with boundaries, punches judged against them, a map of punches, journeys of field staff; work-time trails only for chosen people who agreed |
 | **Leave** | Types and balances, requests and approvals, the year end, blackout days, what the company owes in leave |
 | **Payroll** | Pay components, salary structures and salaries on their own pages; monthly runs from calculation to lock with two people, income tax and contributions from tables, gratuity, arrears, bonuses, salary holds, a salary paid early in the month, corrections, final settlement, loans, expense claims, travel advances and company cards, bank files, payslips, a journal file for the accounts, comparison with the old system, "what if" calculations, several companies and currencies |
@@ -68,6 +68,11 @@ A role given for one company reads only that company's versions, lines, approval
 **Papers:** receipts, medical and leave papers and proofs of corrections always count as sensitive, also those uploaded before; each opening is in the access log. To let auditors see receipts, add to their role the field rule `hrm.expense_claims` `class:personal` "read only".
 **Pay:** a line manager no longer opens the total rewards statement of a team member, and a payroll right for one company shows no pay of another.
 
+## The ready-made roles (G1)
+Each ready-made role now does the work of its pages alone; there are three new ones for named people or accounts (two for employee-relations cases, one for a check-in screen). `migrate` updates the roles nobody changed and names every changed or copied one that `lacks` a right, a reach or a field rule: its administrator adds it, or leaves it out on purpose.
+**The Payroll Officer enters salaries and one-time inputs, a payroll manager approves them.** Look at the setting "Approval of salary structure and compensation changes" (`hrm.pay.change_approval`) before the upgrade: where a company switched it off, what the officer enters is in force at once.
+The upgrade names such companies (`REVIEW setting`); switch the approval on, or copy the role with the three pay fields read only. A company whose payroll managers enter one-time inputs themselves needs a second payroll manager to approve them. A run is not locked while such an input waits, and such an input does not expire while its pay period is open; when the period is closed first, the person who sent it is told.
+
 ## Rights and companies (S1.84c)
 A right counts for the companies and people its role was given for, in every action and on every page. With one company, or the same roles for every company, nothing changes. Otherwise look at these before the upgrade:
 - Who works for several companies needs the role in each of them, or for all companies. This now holds for company assets, resources and bookings, the helpdesk, the knowledge base and the set-up checklist too: with a role for one company they show that company only. One's own assets, bookings and tickets, and articles for everybody, stay as they were.
@@ -96,6 +101,9 @@ A right counts for the companies and people its role was given for, in every act
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
 - **Upgrades from now on: databases first, servers after.** The old servers work on an upgraded database; the new servers do not work on one that is not upgraded (R-2392). `docs/runbooks/fleet-releases.md` gives the order; `install.sh --control-plane-only yes` prepares it.
 - **Going back to a backup:** `docs/runbooks/tenant-backup-restore.md`, with `deploy/put-in-service.sh`. It works after an upgrade that failed and after one that succeeded, and the next upgrade takes the customer again (R-2404).
+- **Backups of an installation on one server, two steps once** (`docs/runbooks/single-server-ubuntu.md`, step 8):
+  - Wherever a trial restore has already run with an earlier version, the storage gets a new login and a new password, with new places for the backups; then the vault again.
+  - Every installation has a storage login and a password of its own. Where production and test share one today, the daily backup stops with that sentence after the update, until step 8 is done.
 - **The Pakistan pack's rules start on the day it is installed.** For a month before that day, copy the tax rule into a policy of the company (R-2400).
 - **The staff directory** is off for a customer whose database is older than the directory; new customers start with it on (R-1651).
 - **Wrong sign-ins per address** (R-1801, R-2311, R-2320): name every proxy or load balancer on another machine in `ERP_TRUSTED_PROXIES`; the one on the same machine is trusted by itself. The outermost one must write `X-Forwarded-For` itself, else everybody shares one address (`docs/runbooks/release-and-install.md`). Host settings `SignIn__FailuresPerAddressPerMinute` (60) and `SignIn__PasswordLinksPerAddressPerMinute` (20); 0 only when the proxy limits instead. Browsers keep the cookie `__Secure-erp_kb` for this.

@@ -181,12 +181,13 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal([file], (await FilesAsync(await ReaderAsync(rights, Masks), type, id)).Files);
         }
 
-        // Payroll and HR have no field rules on these: unchanged.
+        // HR decides claims and opens the bills. Payroll pays what HR approved and needs none of them (G8, R-3315).
         var claim = (Guid)(await _h.RowAsync("hrm.benefit_claims", org.Company, null, Ct))["id"]!;
         var bill = await FileAsync("hrm.benefit_claims", claim, org.Company, sensitive: true);
-        foreach (var role in new[] { "hr_admin", "payroll_officer", "payroll_manager" })
+        Assert.Equal([bill], (await FilesAsync(await _h.UserAsync(Ct, null, "hr_admin"), "hrm.benefit_claims", claim)).Files);
+        foreach (var role in new[] { "payroll_officer", "payroll_manager" })
         {
-            Assert.Equal([bill], (await FilesAsync(await _h.UserAsync(Ct, null, role), "hrm.benefit_claims", claim)).Files);
+            Assert.DoesNotContain(bill, (await FilesAsync(await _h.UserAsync(Ct, null, role), "hrm.benefit_claims", claim)).Files);
         }
     }
 
@@ -226,15 +227,20 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
         var (mine, other) = (await _h.CompanyAsync(Ct), await _h.CompanyAsync(Ct));
         var user = await _h.UserAsync(Ct, null, "auditor");
         await _h.AssignAsync(user, await _h.RoleIdAsync("hr_admin", Ct), mine, _h.Today.AddDays(-1), null, Ct);
-        async Task<Guid> ClaimAsync(Guid company, string status) =>
-            (Guid)(await _h.RowAsync("hrm.benefit_claims", company, new Dictionary<string, object?> { ["status"] = status, ["amount_approved"] = status == "submitted" ? null : 1m }, Ct))["id"]!;
+        async Task<Guid> ClaimAsync(Guid company, string status)
+        {
+            // A claim starts as submitted and is decided afterwards, as the database demands (G8, R-3546).
+            var id = (Guid)(await _h.RowAsync("hrm.benefit_claims", company, new Dictionary<string, object?> { ["status"] = "submitted", ["amount_claimed"] = 1m, ["amount_approved"] = null }, Ct))["id"]!;
+            return status == "submitted" ? id : await _h.ScalarAsync<Guid>("update hrm.benefit_claims set status = $2, amount_approved = 1 where id = $1 returning id", Ct, id, status);
+        }
+
         var (theirs, approved, own) = (await ClaimAsync(other, "submitted"), await ClaimAsync(other, "approved"), await ClaimAsync(mine, "submitted"));
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{theirs}/decide", new { decision = "reject" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{theirs}/decide", new { decision = "reject", reason = "TEST" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{approved}/paid", new { }, Ct)).Status);
         Assert.Equal("submitted", await _h.ScalarAsync<string>("select status from hrm.benefit_claims where id = $1", Ct, theirs));
         Assert.Equal("approved", await _h.ScalarAsync<string>("select status from hrm.benefit_claims where id = $1", Ct, approved));
-        var decided = await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{own}/decide", new { decision = "reject" }, Ct);
+        var decided = await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{own}/decide", new { decision = "reject", reason = "TEST" }, Ct);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
     }
 

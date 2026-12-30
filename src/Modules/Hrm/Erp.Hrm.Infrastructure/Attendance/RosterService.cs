@@ -23,6 +23,8 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 /// checked (every finding together, <see cref="RosterChecks"/>) and published: the lines are locked for normal editing, every person on
 /// it and their manager is told once, and a change after publication needs a reason and tells the people it touches again. No
 /// statutory working-time limit is coded: the minimum rest is the customer's own number on the policy and is checked only when set (AS-4).
+/// Since G25 (R-3780 to R-3784) line managers plan too: every step asks its own right for the roster in hand, and whom a planner may put on it is asked with that same right for the person
+/// (<see cref="PlannedForAsync"/>), never with the right to read employees. A change of days that are over works them out again (<see cref="WorkOutAgain"/>).
 /// </summary>
 internal sealed partial class RosterService(
     HrmDbContext db,
@@ -32,7 +34,8 @@ internal sealed partial class RosterService(
     IDataScopeFilter scope,
     ShiftPolicyReader policies,
     IOrgStructure orgs,
-    EmploymentApplier applier) : IRosterService
+    EmploymentApplier applier,
+    IFieldAccess fields) : IRosterService
 {
     public const string NameRequired = "errors.hrm.roster.name_required";
     public const string PeriodRequired = "errors.hrm.roster.period_required";
@@ -62,6 +65,9 @@ internal sealed partial class RosterService(
     public const string ChecksFailed = "errors.hrm.roster.checks_failed";
     public const string DoubleBooked = "errors.hrm.roster.double_booked";
     public const string CustomFieldInvalid = "errors.hrm.roster.custom_field_invalid";
+    /// <summary>The attendance of that day is locked for payroll (FR-XM-26, R-3782): its plan does not change any more.</summary>
+    public const string PeriodLocked = "errors.hrm.roster.period_locked";
+    public const string DeletePublished = "errors.hrm.roster.delete_published";
 
     /// <summary>A technical limit on one roster's length (not a working-time rule): the grid and the checks load a whole roster.</summary>
     public const int MaxPeriodDays = 100;
@@ -134,7 +140,7 @@ internal sealed partial class RosterService(
         await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.rosters where id = {rosterId} for update", ct).ConfigureAwait(false);
         var result = await change().ConfigureAwait(false);
-        if (result.Outcome == PeopleOutcome.Done)
+        if (result.Outcome is PeopleOutcome.Done or PeopleOutcome.Created)
         {
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
@@ -223,6 +229,7 @@ internal sealed partial class RosterService(
             }
         }
 
+        (row.ReadyAt, row.ReadyBy) = (null, null);
         EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
         return await SaveAsync(row, created: false, cancellationToken).ConfigureAwait(false);
     }
@@ -268,7 +275,64 @@ internal sealed partial class RosterService(
         }
     }
 
-    /// <summary>The roster if the caller may reach it (data scope); otherwise the refusal, which is "not found" for a roster out of scope.</summary>
+    /// <summary>
+    /// Throws a draft away with its days (G25, R-3783; line B102): it is in force for nobody. A roster copied from it stays and forgets where it came from. A published roster is never thrown away.
+    /// </summary>
+    public Task<PeopleResult> DeleteAsync(Guid rosterId, long? rowVersion, CancellationToken cancellationToken) =>
+        LockedAsync(rosterId, () => DeleteLockedAsync(rosterId, rowVersion, cancellationToken), cancellationToken);
+
+    private async Task<PeopleResult> DeleteLockedAsync(Guid rosterId, long? rowVersion, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(ShiftPermissions.RostersUpdate, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (rowVersion is not { } expected)
+        {
+            return PeopleResult.Invalid(PersonService.RowVersionRequired);
+        }
+
+        var (row, refusal) = await LoadAsync(rosterId, "update", ct).ConfigureAwait(false);
+        if (row is null)
+        {
+            return refusal!;
+        }
+
+        if (row.Status != "draft")
+        {
+            return PeopleResult.Conflict(DeletePublished);
+        }
+
+        if (row.RowVersion != expected)
+        {
+            return PeopleResult.Conflict(PersonService.Concurrency);
+        }
+
+        var now = clock.UtcNow;
+        foreach (var copy in await db.Set<Roster>().Where(r => r.CopiedFromRosterId == row.Id).ToListAsync(ct).ConfigureAwait(false))
+        {
+            copy.CopiedFromRosterId = null;
+            EmploymentApplier.Bump(copy, now, actor.UserId);
+        }
+
+        db.RemoveRange(await db.Set<RosterLine>().Where(l => l.RosterId == row.Id).ToListAsync(ct).ConfigureAwait(false));
+        try
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false); // the days and the copies' link first: both point at the roster
+            db.Remove(row);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PersonService.Concurrency);
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { id = rosterId, deleted = true });
+    }
+
+    /// <summary>The roster if the caller may reach it (data scope); otherwise the refusal, which is "not found" for a roster out of scope. <paramref name="action"/> is the right asked for this very roster.</summary>
     private async Task<(Roster? Row, PeopleResult? Refusal)> LoadAsync(Guid id, string action, CancellationToken ct)
     {
         var row = await db.Set<Roster>().FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
@@ -319,6 +383,8 @@ internal sealed partial class RosterService(
         ["publishedAt"] = r.PublishedAt,
         ["publishedBy"] = r.PublishedBy,
         ["copiedFromRosterId"] = r.CopiedFromRosterId,
+        ["readyAt"] = r.ReadyAt,
+        ["readyBy"] = r.ReadyBy,
         ["rowVersion"] = r.RowVersion,
     };
 

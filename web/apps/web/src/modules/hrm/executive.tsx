@@ -310,12 +310,12 @@ function MapTile({ companies, eventLevel, preferred }: { companies: string[]; ev
       {summary.isError && <p role="alert" className="erp-muted">{refusal(summary.error)}</p>}
       {summary.data && summary.data.summary.bySite.length === 0 && <p className="erp-muted">{t('exec.map.none')}</p>}
       {summary.data && summary.data.summary.bySite.length > 0 && (
-        <TableView caption={t('exec.map.title')} headers={[t('exec.map.site'), t('exec.map.punches'), t('exec.people'), t('exec.map.inside'), t('exec.map.outside'), t('exec.map.exceptions'), t('exec.map.sentLater')]} numeric={[1, 2, 3, 4, 5, 6]}
+        <TableView caption={t('exec.map.title')} headers={[t('exec.map.site'), t('exec.map.punches'), t('exec.people'), t('exec.map.inside'), t('exec.map.outside'), t('exec.map.atFieldDuty'), t('exec.map.exceptions'), t('exec.map.sentLater')]} numeric={[1, 2, 3, 4, 5, 6, 7]}
           rows={summary.data.summary.bySite.map((s, i) => ({
             key: s.siteId ?? `s${i}`,
             cells: [s.siteId ? names.get(s.siteId) ?? s.siteId : t('exec.notAssigned'), ...(s.suppressed
-              ? [t('exec.suppressedShort', { floor: text.count(summary.data.floor) }), '', '', '', '', '']
-              : [text.count(s.punches ?? 0), text.count(s.people ?? 0), text.count(s.inside ?? 0), text.count(s.outside ?? 0), text.count(s.exceptions ?? 0), text.count(s.sentLater ?? 0)])],
+              ? [t('exec.suppressedShort', { floor: text.count(summary.data.floor) }), '', '', '', '', '', '']
+              : [text.count(s.punches ?? 0), text.count(s.people ?? 0), text.count(s.inside ?? 0), text.count(s.outside ?? 0), text.count(s.atFieldDuty ?? 0), text.count(s.exceptions ?? 0), text.count(s.sentLater ?? 0)])],
           }))} />
       )}
       {eventLevel.includes(company) && <Link href="/time/map">{t('exec.map.eventLevel')}</Link>}

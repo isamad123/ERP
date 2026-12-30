@@ -96,6 +96,12 @@ public sealed class PlanningTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(rig.Admin, "/api/cfg/settings/hrm.wfp.ready_readiness", new { layer = "company", scopeId = rig.Company, value = new[] { "ready_now" }, reason = "test" }, Ct)).Status);
 
+        // R-3263 (gap B54): HR gets the ratings with their labels from the page's own answer; it may not read the option lists.
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(rig.Hr, "/api/cfg/option-lists", Ct)).Status);
+        var ratings = (await _h.GetAsync(rig.Hr, "/api/hrm/planning/succession", Ct)).Json.GetProperty("readiness").EnumerateArray().ToList();
+        Assert.Equal(["ready_now", "two_years"], ratings.Select(x => x.GetProperty("code").GetString()).Order(StringComparer.Ordinal));
+        Assert.Contains(ratings, x => x.GetProperty("label").GetProperty("en").GetString() == "Ready in two years" && x.GetProperty("isActive").GetBoolean());
+
         // With nobody named the role is at risk for that reason; the position has no holder either.
         var before = (await _h.GetAsync(rig.Hr, "/api/hrm/planning/succession", Ct)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == roleId);
         Assert.Equal(["vacant", "no_ready_successor"], before.GetProperty("vacancyRisk").EnumerateArray().Select(r => r.GetString()!));

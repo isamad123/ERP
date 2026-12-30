@@ -40,7 +40,8 @@ internal sealed class PayRunFinalizeService(
     Erp.Hrm.Contracts.Compensation.IProvidentFundPosting providentFund,
     PayRunStageService stages,
     IPayRunStages payStages,
-    IEnumerable<IStatutoryCalculator> calculators) : IPayRunFinalizeService
+    IEnumerable<IStatutoryCalculator> calculators,
+    IServiceProvider services) : IPayRunFinalizeService
 {
     /// <summary>The module whose go-live milestone allows payroll finalization (S1.18 ruling Q4; the HR set-up manifest names the action).</summary>
     public const string GoLiveModule = "hrm";
@@ -69,6 +70,9 @@ internal sealed class PayRunFinalizeService(
 
     /// <summary>S1.39b (FR-XM-27): the period has a reversed result that no correction run has paid again yet; it closes once the correction run is closed.</summary>
     public const string ReversalUncorrected = "errors.hrm.pay.run.reversal_uncorrected";
+
+    /// <summary>R-3612: one-time inputs of the run's employees, or cancellations of them, wait for a payroll manager. The run stays approved: it is locked once they are decided.</summary>
+    public const string InputsWaiting = "errors.hrm.pay.run.inputs_waiting";
     public const string NotReopenable = "errors.hrm.pay.run.not_reopenable";
     public const string ReopenAfterPayment = "errors.hrm.pay.run.reopen_after_payment";
     public const string ReopenLoansRecovered = "errors.hrm.pay.run.reopen_loans_recovered";
@@ -154,6 +158,17 @@ internal sealed class PayRunFinalizeService(
             return PeopleResult.Conflict(notReady[0].Key, facts);
         }
 
+        // R-3612: an entry or a cancellation nobody has decided is in no result, and once the run is locked no run could pay it. Nothing of the run changes: it stays approved, and is locked when the
+        // payroll manager rejected what waits; what they approve sends it back below, like any input that came after the calculation. Somebody whose salary is on hold is asked about like everybody
+        // else: their result is paid unchanged after the release.
+        var paid = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && e.Status != "excluded").Select(e => e.EmploymentId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (await Engine.PayInputsHeld.OfRunAsync(db, services, run, paid, cancellationToken).ConfigureAwait(false) is { Count: > 0 } undecided)
+        {
+            var first = undecided.Take(100).ToList();
+            var waitFor = await db.Set<Employment>().AsNoTracking().Where(e => first.Contains(e.Id)).OrderBy(e => e.EmployeeNo).Select(e => e.EmployeeNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+            return PeopleResult.Conflict(InputsWaiting, new Dictionary<string, object?> { ["status"] = run.Status, ["employees"] = undecided.Count, ["employeeNumbers"] = waitFor });
+        }
+
         // The results must be those the approvers saw (fingerprint of every result id and row version in the approved stage), and no blocking flag may have
         // appeared since validation (review S1.38a finding 4: an account ended, a payment by another run, a negative net; BR-10).
         var approved = PayRunStageService.LastEntry(run.StageLog, "approved")?["resultsFingerprint"]?.GetValue<string>();
@@ -176,7 +191,7 @@ internal sealed class PayRunFinalizeService(
         // S1.39b: an input reserved for another run is that run's; an off-cycle run waits only for its own (a bonus run never for the regular run's inputs). Every source counts,
         // expense claims included (review S1.39b finding 1: a claim approved after the calculation must send the run back, never be stranded in a final period).
         var periodInputs = db.Set<PayInput>().AsNoTracking().Where(i => i.PayPeriodId == run.PayPeriodId && i.Status == "pending"
-                             && db.Set<PayRunEmployee>().Any(e => e.PayRunId == run.Id && e.EmploymentId == i.EmploymentId && e.Status != "excluded" && e.Status != "held"));
+                             && db.Set<PayRunEmployee>().Any(e => e.PayRunId == run.Id && e.EmploymentId == i.EmploymentId && e.Status != "excluded")); // R-3612: a held result is paid as it was locked, so it takes them too
         var pending = await Engine.PayInputRowsProvider.Takeable(periodInputs, run.Id, PayRunKinds.PaysPeriod(run.Kind)).CountAsync(cancellationToken).ConfigureAwait(false);
         // S1.39b: an advance this run pays must still be approved and unpaid (another run or a payout by hand took it): the run is calculated again to leave it out.
         var advanceChanged = run.Kind == PayRunKinds.Advance ? await OffCycle.AdvanceInputProvider.ChangedAsync(db, run.Id, cancellationToken).ConfigureAwait(false) : 0;

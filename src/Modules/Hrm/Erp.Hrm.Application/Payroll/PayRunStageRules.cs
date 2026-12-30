@@ -61,6 +61,9 @@ public static class PayFlags
     /// <summary>S1.87 (R-2547): payroll locked an earlier month without this employee, although their employment, pay group and salary covered it; nothing pays it by itself (R-2421).</summary>
     public const string LockedMonthUnpaid = "locked_month_unpaid";
 
+    /// <summary>R-3612: a one-time input of the employee, or the cancellation of one, waits for a payroll manager; the run is not locked before it is decided.</summary>
+    public const string InputWaiting = "input_waiting";
+
     /// <summary>G6 A7 (R-3281): approved overtime of the month that no part of the salary reads, so it is not paid; in a salary by the hour only when the overtime carries an extra rate (R-3491).</summary>
     public const string OvertimeNotPaid = "overtime_not_paid";
 
@@ -137,7 +140,7 @@ public static class PayFlags
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
     public static IReadOnlyList<string> Warnings { get; } =
         [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen, EarlyAfterMove, LockedMonthUnpaid,
-            OvertimeNotPaid, LatenessNotDeducted, UnpaidLeaveNotDeducted, AbsenceNotDeducted, LeavePayoutNotPaid, TaxComponentMissing, TaxWordMissing, DaysWithoutSalary, DaysWithoutPayGroup, StructureNotForPerson, LeaveTakenTwice];
+            OvertimeNotPaid, LatenessNotDeducted, UnpaidLeaveNotDeducted, AbsenceNotDeducted, LeavePayoutNotPaid, TaxComponentMissing, TaxWordMissing, DaysWithoutSalary, DaysWithoutPayGroup, StructureNotForPerson, LeaveTakenTwice, InputWaiting];
 
     /// <summary>Every validation flag, blocking first, then approvals, then warnings.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Approvals, .. Warnings];
@@ -147,6 +150,13 @@ public static class PayFlags
     public static bool IsWarning(string flag) => Warnings.Contains(flag, StringComparer.Ordinal);
 
     public static bool IsApproval(string flag) => Approvals.Contains(flag, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether two runs of a month pay one person different claims through the same component (G8, re-check N4): everything either run took for it comes from claims (<paramref name="claimSources"/>), and no claim is in
+    /// both. Then nothing is paid twice. The same claim in both, or an amount entered by hand in either, stays a possible duplicate.
+    /// </summary>
+    public static bool DifferentClaims(IReadOnlyCollection<(string Source, Guid? Id)> mine, IReadOnlyCollection<(string Source, Guid? Id)> theirs, IReadOnlyCollection<string> claimSources) =>
+        mine.Count > 0 && theirs.Count > 0 && mine.Concat(theirs).All(i => i.Id is not null && claimSources.Contains(i.Source)) && !mine.Intersect(theirs).Any();
 
     /// <summary>Whether an open flag stops validation, the review and the lock: a blocking flag, or an approval not yet given (S1.54b).</summary>
     public static bool Stops(string flag) => IsBlocking(flag) || IsApproval(flag);

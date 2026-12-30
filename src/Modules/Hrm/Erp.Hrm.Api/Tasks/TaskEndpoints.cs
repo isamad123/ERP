@@ -155,6 +155,9 @@ public static class TaskEndpoints
         app.MapGet(Duty, async ([FromQuery] Guid? employmentId, [FromQuery] Guid? companyId, IFieldDutyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(employmentId, companyId, ct).ConfigureAwait(false)))
             .WithTags("hrm.field_duty_assignments").WithMetadata(new HrmEndpointMetadata("catalog", "hrm.field_duty_assignments", TaskPermissions.FieldDutyRead), Core);
+        app.MapGet(Duty + "/sites", async ([FromQuery] Guid? companyId, IFieldDutyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SitesAsync(companyId, ct).ConfigureAwait(false)))
+            .WithTags("hrm.field_duty_assignments").WithMetadata(new HrmEndpointMetadata("catalog", "hrm.field_duty_assignments", TaskPermissions.FieldDutyManage), Core);
         app.MapPost(Duty, async (FieldDutyWrite body, IFieldDutyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false)))
             .WithTags("hrm.field_duty_assignments").WithMetadata(new HrmEndpointMetadata("create", "hrm.field_duty_assignments", TaskPermissions.FieldDutyManage), Core);

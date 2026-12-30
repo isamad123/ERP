@@ -1,29 +1,29 @@
 // The profile screens of the app (slice S1.68c Build items 12 to 15; FR-HRM-MOB-60 to -63, EMP-08, SSP-04, OFF-01, MUX-05, MUX-08, MSEC-11, FR-XM-32). They show what the controller and the
-// server say: the person's profile in sections, their own payment accounts masked with a reveal that needs a fresh proof and hides itself, the change form of each kind with the drafts kept on
+// server say: the person's profile in sections, their own payment accounts (bank.tsx), the change form of each kind with the drafts kept on
 // the phone, the requests with their status chips, and the profile photo. All text from the catalogues (English and Urdu), logical layout only, status as text plus a mark, large touch
 // targets. A refusal is shown in plain words, never as a code; nothing sensitive is written to a log or copied to the clipboard.
 import { useCallback, useEffect, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import { changeChip, profileReasonCode, toBase64 } from '@erp/mobile-api-client';
-import type { BankAccount, ChangeInput, ChangeKind, ChangeRow, ChangeRules, PhotoProblem, ProfileSummary } from '@erp/mobile-api-client';
+import { Image, View } from 'react-native';
+import { changeChip, toBase64 } from '@erp/mobile-api-client';
+import type { ChangeInput, ChangeKind, ChangeRow, ChangeRules, PhotoProblem, ProfileSummary } from '@erp/mobile-api-client';
 import { formatDay } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
-import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, Row, colours, useLook, TextInput } from '../shell/ui';
+import { Body, Button, Card, Chip, Row, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { PickedFile } from '../files/port';
-import type { Loaded } from '../leave/controller';
-import { textOf } from '../leave/screens';
-import type { PhotoOutcome, ProfileController, ProfileData, RevealOutcome, SendOutcome } from './controller';
+import { BankScreen } from './bank';
+import { LoadState, nameOf, reasonText, styles, textFor, useInput, useLoaded } from './parts';
+import type { PhotoOutcome, ProfileController, ProfileData, SendOutcome } from './controller';
+import { ProofSection } from '../files/ProofSection';
+import type { ProofController } from '../files/proof';
 
 type Section = 'overview' | 'bank' | 'requests';
-type Form = { kind: ChangeKind; entityId: string | null; initial: Record<string, unknown>; draftId: string | null } | { kind: 'photo' };
+type Form = { kind: ChangeKind; entityId: string | null; initial: Record<string, unknown>; draftId: string | null; again?: { id: string; rowVersion: number } } | { kind: 'photo' };
 
-const textFor = textOf;
+/** The kinds that normally carry a proof (R-900). */
+const PROOF_KINDS = ['address', 'dependent', 'marital_status'];
 
-const nameOf = (name: Record<string, string>, language: Language, fallback: string) => name[language] ?? name.en ?? Object.values(name)[0] ?? fallback;
-
-export function ProfileScreen({ controller }: { controller: ProfileController }) {
+export function ProfileScreen({ controller, proof }: { controller: ProfileController; proof?: ProofController }) {
   const { t } = useLook();
   const [section, setSection] = useState<Section>('overview');
   const [notice, setNotice] = useState<string | null>(null);
@@ -34,45 +34,9 @@ export function ProfileScreen({ controller }: { controller: ProfileController })
         {tabs.map(([code, label]) => <Button key={code} label={t(label)} secondary={section !== code} role="tab" selected={section === code} onPress={() => { setNotice(null); setSection(code); }} />)}
       </View>
       {notice ? <Body>{notice}</Body> : null}
-      {section === 'overview' ? <OverviewScreen controller={controller} onNotice={(text, go) => { setNotice(text); if (go) setSection(go); }} /> : section === 'bank' ? <BankScreen controller={controller} /> : <RequestsScreen controller={controller} onNotice={setNotice} />}
+      {section === 'overview' ? <OverviewScreen controller={controller} onNotice={(text, go) => { setNotice(text); if (go) setSection(go); }} /> : section === 'bank' ? <BankScreen controller={controller} onNotice={setNotice} /> : <RequestsScreen controller={controller} proof={proof} onNotice={setNotice} />}
     </View>
   );
-}
-
-function useLoaded<T>(load: () => Promise<Loaded<T>>, deps: readonly unknown[]): { state: Loaded<T> | null; reload: () => void } {
-  const [state, setState] = useState<Loaded<T> | null>(null);
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setState(null);
-    void load().then((v) => { if (live) setState(v); });
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick]);
-  return { state, reload: () => setTick((n) => n + 1) };
-}
-
-const reasonText = (t: Translate, code: string | null) => textFor(t, `pf.reason.${profileReasonCode(code)}`, 'pf.reason.generic');
-
-function LoadState({ state, onRetry }: { state: Loaded<unknown> | null; onRetry: () => void }) {
-  const { t } = useLook();
-  if (state === null) return <Body muted>{t('pf.loading')}</Body>;
-  if (state.kind === 'offline') {
-    return (
-      <Card title={t('pf.tab.overview')}>
-        <Body muted>{t('pf.needs_connection')}</Body>
-        <Button label={t('pf.retry')} secondary onPress={onRetry} />
-      </Card>
-    );
-  }
-  if (state.kind === 'error') return <Body>{reasonText(t, state.code)}</Body>;
-  return null;
-}
-
-function useInput() {
-  const { themeName } = useLook();
-  const c = colours(themeName);
-  return [styles.input, { borderColor: c.colorBorder, color: c.colorText }];
 }
 
 // ------------------------------------------------------------------ overview (item 12)
@@ -276,7 +240,7 @@ function ChangeForm({ controller, form, rules, onDone, onCancel }: { controller:
     setBusy(true);
     setMessage(null);
     try {
-      const out: SendOutcome = await controller.send(input(), form.draftId);
+      const out: SendOutcome = form.again ? await controller.resend(form.again.id, form.again.rowVersion, input()) : await controller.send(input(), form.draftId);
       if (out.kind === 'gaps') { setField(out.gaps[0] ?? null); setMessage(t('pf.gap', { field: textFor(t, `pf.field.${out.gaps[0]}`, 'pf.field.other') })); }
       else if (out.kind === 'sent') onDone(out.status === 'applied' ? t('pf.sent.applied') : t('pf.sent.waiting'));
       else if (out.kind === 'kept_on_phone') onDone(t('pf.kept_on_phone'));
@@ -312,67 +276,9 @@ function ChangeForm({ controller, form, rules, onDone, onCancel }: { controller:
   );
 }
 
-// ------------------------------------------------------------------ own payment accounts (item 13)
-function BankScreen({ controller }: { controller: ProfileController }) {
-  const { t } = useLook();
-  const { state, reload } = useLoaded(() => controller.bank(), [controller]);
-  const [seconds, setSeconds] = useState(15);
-  useEffect(() => { void controller.load().then((l) => { if (l.kind === 'server') setSeconds(l.value.summary.mobile.bankRevealSeconds); }); }, [controller]);
-  if (!state || state.kind !== 'server') return <LoadState state={state} onRetry={reload} />;
-  return (
-    <View style={styles.gap}>
-      <Body muted>{t('pf.bank.note')}</Body>
-      {state.value.length === 0 ? <Body muted>{t('pf.bank.empty')}</Body> : state.value.map((a) => <AccountCard key={a.id} controller={controller} account={a} seconds={seconds} />)}
-    </View>
-  );
-}
-
-function AccountCard({ controller, account, seconds }: { controller: ProfileController; account: BankAccount; seconds: number }) {
-  const { t, language } = useLook();
-  const inputStyle = useInput();
-  const [shown, setShown] = useState<{ accountNumber: string | null; iban: string | null } | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [password, setPassword] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // The full value hides itself after the company's number of seconds, and when the person leaves the screen: it is never kept in a place the screen does not own (MSEC-11).
-  useEffect(() => {
-    if (!shown) return undefined;
-    const timer = setTimeout(() => setShown(null), seconds * 1000);
-    return () => clearTimeout(timer);
-  }, [shown, seconds]);
-  const say = (out: RevealOutcome) => {
-    if (out.kind === 'revealed') { setShown(out.value); setAsking(false); setPassword(''); setMessage(null); }
-    else if (out.kind === 'needs_proof') { setAsking(true); setMessage(null); }
-    else if (out.kind === 'proof_failed') setMessage(t('pf.reveal.failed'));
-    else if (out.kind === 'offline') setMessage(t('pf.needs_connection'));
-    else if (out.kind === 'refused') setMessage(reasonText(t, out.code));
-  };
-  const reveal = useCallback(async (proof?: { password: string }) => {
-    setBusy(true);
-    try { say(await controller.reveal(account.id, proof)); } finally { setBusy(false); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [controller, account.id]);
-  return (
-    <Card title={account.accountTitle ?? t('pf.bank.account')}>
-      <Body>{`${textFor(t, `pf.bank.mode.${account.paymentMode}`, 'pf.bank.mode.other')}`}</Body>
-      <Body>{shown ? `${shown.iban ?? shown.accountNumber ?? ''}` : `${account.iban ?? account.accountNumber ?? t('pf.masked')}`}</Body>
-      {account.validFrom ? <Body muted>{t('pf.bank.since', { date: formatDay(language, account.validFrom) })}</Body> : null}
-      {shown ? <Body muted>{t('pf.reveal.hides', { seconds })}</Body> : null}
-      {asking ? (
-        <View style={styles.gap}>
-          <Body>{t('pf.reveal.ask')}</Body>
-          <TextInput accessibilityLabel={t('pf.reveal.password')} placeholder={t('pf.reveal.password')} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} style={inputStyle} />
-          <Button label={t('pf.reveal.confirm')} busy={busy} onPress={() => void reveal({ password })} />
-        </View>
-      ) : shown ? <Button label={t('pf.reveal.hide')} secondary onPress={() => setShown(null)} /> : <Button label={t('pf.reveal.show')} secondary busy={busy} onPress={() => void reveal()} />}
-      {message ? <Body>{message}</Body> : null}
-    </Card>
-  );
-}
-
 // ------------------------------------------------------------------ requests and drafts (item 14)
-function RequestsScreen({ controller, onNotice }: { controller: ProfileController; onNotice: (text: string | null) => void }) {
+function RequestsScreen({ controller, proof, onNotice }: { controller: ProfileController; proof?: ProofController; onNotice: (text: string | null) => void }) {
+  const [filesFor, setFilesFor] = useState<string | null>(null);
   const { t, language } = useLook();
   const { state, reload } = useLoaded(() => controller.load(), [controller]);
   const [drafts, setDrafts] = useState<Awaited<ReturnType<ProfileController['phoneDrafts']>>>([]);
@@ -415,6 +321,9 @@ function RequestsScreen({ controller, onNotice }: { controller: ProfileControlle
               <Chip label={textFor(t, `pf.chip.${chip.code}`, 'pf.chip.other')} tone={chip.tone} />
               {r.returned && r.returnReason ? <Body>{t('pf.requests.returned', { reason: r.returnReason })}</Body> : null}
               {r.createdAt ? <Body muted>{formatDay(language, r.createdAt.slice(0, 10))}</Body> : null}
+              {proof && PROOF_KINDS.includes(r.kind) ? <Button label={t('fl.title')} secondary onPress={() => setFilesFor(filesFor === r.id ? null : r.id)} /> : null}
+              {proof && filesFor === r.id ? <ProofSection proof={proof} ownerType="hrm.change_requests" ownerId={r.id} canAdd={r.status === 'submitted'} sensitive /> : null}
+              {r.canResend && r.kind !== 'photo' ? <Button label={t('pf.requests.resend')} secondary onPress={() => setForm({ kind: r.kind as ChangeKind, entityId: null, initial: r.proposed, draftId: null, again: { id: r.id, rowVersion: r.rowVersion } })} /> : null}
               {r.status === 'submitted' && r.instanceId ? <Button label={t('pf.requests.withdraw')} secondary onPress={() => void withdraw(r)} /> : null}
             </View>
           );
@@ -423,12 +332,3 @@ function RequestsScreen({ controller, onNotice }: { controller: ProfileControlle
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  gap: { gap: theme.scale.space3 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: theme.scale.space2, flexWrap: 'wrap' },
-  listRow: { gap: theme.scale.space1, paddingVertical: theme.scale.space1 },
-  input: { borderWidth: theme.scale.borderWidth, borderRadius: theme.scale.radiusControl, padding: theme.scale.space3, fontSize: theme.scale.fontSizeMd },
-  bad: { borderWidth: theme.scale.focusWidth },
-  photo: { width: theme.scale.space8 * 2.5, height: theme.scale.space8 * 2.5, borderRadius: theme.scale.radiusControl },
-});

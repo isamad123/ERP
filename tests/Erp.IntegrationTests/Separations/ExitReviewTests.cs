@@ -280,6 +280,9 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         var (elsewhere, second) = await o.HireAsync("hr_admin"); // the same person, with a second employment and a user of its own
         await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, employment, elsewhere);
 
+        // Numbers of their own: an ordinary one exists in several companies of this customer, whose notices name it too.
+        await _h.ExecAsync("update hrm.employments set employee_no = 'X' || upper(right(replace(id::text, '-', ''), 12)) where id = any($1)", Ct, new[] { employment, elsewhere });
+
         // Who has a notice that names this employment; with their role of HR both users hear of everybody else.
         async Task<(bool Hr, bool User, bool Second)> AboutAsync(Guid about, string code)
         {

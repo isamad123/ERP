@@ -22,6 +22,7 @@ public sealed class DutyRequestResponse
     public string Purpose { get; init; } = null!;
     public global::System.Guid? WorkflowInstanceId { get; init; }
     public global::System.Guid[]? FileIds { get; init; }
+    public global::System.Guid? SiteId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -88,6 +89,7 @@ internal static class DutyRequestEndpoints
         Purpose = row.Purpose,
         WorkflowInstanceId = row.WorkflowInstanceId,
         FileIds = row.FileIds,
+        SiteId = row.SiteId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

@@ -95,5 +95,7 @@
  "jrn.run.state.waiting": "waiting for export",
  "jrn.run.empty": "This run has no journal events yet.",
  "jrn.run.export": "Export journal and mark posted",
- "jrn.run.done.posted": "The journal was exported and the run is marked posted."
+ "jrn.run.done.posted": "The journal was exported and the run is marked posted.",
+ "jrn.kind.benefit_claim": "Benefit claim",
+ "jrn.source.hrm.benefit_claim.approved": "Approved benefit claim"
 }

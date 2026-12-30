@@ -209,9 +209,11 @@ export function ReportPanel({ run, companyId }: { run: ParallelRun; companyId: s
         <dt>{t('par.report.employees')}</dt><dd>{shown.count(h.employees)}</dd>
         <dt>{t('par.report.matching')}</dt><dd>{shown.count(h.matching)}</dd>
         <dt>{t('par.report.within')}</dt><dd>{shown.count(h.withinTolerance)}</dd>
+        <dt>{t('par.report.accepted')}</dt><dd>{shown.count(h.accepted)}</dd>
         <dt>{t('par.report.differing')}</dt><dd>{shown.count(h.differing)}</dd>
         <dt>{t('par.report.percent')}</dt><dd>{h.matchingFraction === null ? t('par.notShown') : t('par.percent', { value: shown.fraction(h.matchingFraction) })}</dd>
         <dt>{t('par.report.netDifference')}</dt><dd>{h.totalNetDifference === null || h.totalNetDifference === undefined ? t('par.notShown') : shown.money(h.totalNetDifference, currency)}</dd>
+        {h.acceptedRows > 0 && <><dt>{t('par.report.acceptedNet')}</dt><dd>{h.acceptedNetDifference === null ? t('par.notShown') : shown.money(h.acceptedNetDifference, currency)}</dd></>}
         <dt>{t('par.report.unexplained')}</dt><dd>{shown.count(h.unexplained)}</dd>
         <dt>{t('par.report.tolerance')}</dt>
         <dd>{r.tolerance.tolerancePercent === null || r.tolerance.tolerancePercent === undefined ? t('par.tolerance.none') : t('par.percent', { value: shown.percentOfFraction(r.tolerance.tolerancePercent) })}

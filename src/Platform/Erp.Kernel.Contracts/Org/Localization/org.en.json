@@ -1,6 +1,7 @@
 {
   "errors.org.account_number_required": "Enter the account number (up to 50 characters).",
   "errors.org.account_title_required": "Enter the account title (up to 120 characters).",
+  "errors.org.account_text": "Write the title and the number of the account as one line of ordinary text each.",
   "errors.org.authority_invalid": "Enter the issuing authority (up to 40 characters), or \"none\" when there is none.",
   "errors.org.bank_unknown": "This bank is not in the list of banks.",
   "errors.org.calendar_is_pack": "This calendar comes with a country pack and cannot be changed. Copy it into a calendar of your own first.",

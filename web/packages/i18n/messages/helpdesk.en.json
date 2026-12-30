@@ -157,5 +157,6 @@
   "hd.rel.merge": "Merge this request into it",
   "hd.rel.linked": "The requests are linked.",
   "hd.rel.merged": "The request was merged.",
-  "hd.err.whole": "Write a whole number of 1 or more, in digits only."
+  "hd.err.whole": "Write a whole number of 1 or more, in digits only.",
+  "hd.ticket.filesSeen": "The person who asked can see files you add."
 }

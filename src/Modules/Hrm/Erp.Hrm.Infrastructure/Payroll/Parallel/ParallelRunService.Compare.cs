@@ -206,9 +206,11 @@ internal sealed partial class ParallelRunService
             compareNo, toleranceAmount = tolerance.Amount, tolerancePercent = tolerance.Percent, roundingUnit = tolerance.RoundingUnit, head = HeadView(head),
         }, Web);
 
-    private static object HeadView(ParallelSummary h) => new
+    /// <summary>The head as every answer and the kept summary show it; the amounts only for whoever may read every difference in view.</summary>
+    internal static object HeadView(ParallelSummary h, bool amounts = true) => new
     {
-        employees = h.Employees, matching = h.Matching, withinTolerance = h.WithinTolerance, differing = h.Differing, matchingFraction = h.MatchingFraction, totalNetDifference = h.TotalNetDifference,
+        employees = h.Employees, matching = h.Matching, withinTolerance = h.WithinTolerance, accepted = h.Accepted, differing = h.Differing, matchingFraction = h.MatchingFraction,
+        totalNetDifference = amounts ? h.TotalNetDifference : null, acceptedRows = h.AcceptedRows, acceptedNetDifference = amounts ? h.AcceptedNetDifference : null,
         unexplained = h.Unexplained, byClass = h.ByClass,
     };
 }

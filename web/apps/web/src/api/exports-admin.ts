@@ -34,9 +34,19 @@ export interface PortableExport {
   manifestSha256: string | null; errorKey: string | null; parts: { number: number; name: string; size: number; sha256: string }[];
   /** What a finished copy does not hold, by area (`hrm.pay`, `cfg`) and reason; `whole`: nothing of the area is in it. */
   leftOut: { area: string; reason: string; whole: boolean }[];
+  /** The attached files of a finished copy (G19); null for a copy made before they were part of it. */
+  files: { count: number; bytes: number; lost: number; leftOut: { ownerType: string; reason: string; whole: boolean }[] } | null;
 }
+/** The closing of a customer who leaves (G19): from when their data can be deleted, what was said about the copy, and the copies that count because every file was downloaded. */
+export interface PortableClosing { closed: boolean; closedAt: string | null; notBefore: string | null; state: 'received' | 'declined' | null; statedBy: string | null; statedAt: string | null; receivable: string[]; canState: boolean }
 /** A copy that waits for a second person, read at the copy's own address, which is open when the licence is locked. */
 export interface PortableWaiting { requestId: string; requestedByName: string | null; reason: string | null; mine: boolean; canApprove: boolean; approveProblem: string | null }
+
+/** For a closed customer (G19): which roles there are, and those that wait for a second person. */
+export interface CopyRights {
+  mayGive: boolean; roles: { id: string; name: Record<string, string> }[];
+  waiting: { requestId: string; requestedByName: string | null; person: Record<string, string> | null; role: Record<string, string> | null; reason: string | null; mine: boolean; canApprove: boolean; approveProblem: string | null }[];
+}
 
 const portable = '/api/itg/portable-exports';
 export const portableApi = {
@@ -45,6 +55,12 @@ export const portableApi = {
   ask: (reason: string) => requestJson<{ requestId: string }>('POST', portable, { body: { reason } }),
   /** Its own approval: it stays open when the licence is read-only or locked, as an exit must. */
   approve: (requestId: string, reason: string) => requestJson<unknown>('POST', `${portable}/approvals/${enc(requestId)}/approve`, { body: { reason } }),
+  closing: () => requestJson<PortableClosing>('GET', `${portable}/closing`),
+  received: (id: string, leftOutRead: boolean) => requestJson<PortableClosing>('POST', `${portable}/${enc(id)}/received`, { body: { leftOutRead } }),
+  declined: (reason: string) => requestJson<PortableClosing>('POST', `${portable}/declined`, { body: { reason } }),
+  rights: () => requestJson<CopyRights>('GET', `${portable}/rights`),
+  give: (user: string, roleId: string, reason: string) => requestJson<{ outcome: string }>('POST', `${portable}/rights`, { body: { user, roleId, reason } }),
+  approveRight: (requestId: string, reason: string) => requestJson<unknown>('POST', `${portable}/rights/${enc(requestId)}/approve`, { body: { reason } }),
   start: (id: string) => requestJson<PortableExport>('POST', `${portable}/${enc(id)}/start`),
   download: (id: string, part: { number: number; name: string }) => saveFile(`${portable}/${enc(id)}/parts/${part.number}`, part.name),
 };

@@ -56,7 +56,8 @@ internal sealed class PayInputImportWriter(HrmDbContext db, IPayInputService inp
 
             var line = new PayInputLine(employment, period, SiteImportSupport.Id(v, "componentId"), SiteImportSupport.Number(v, "amount"), SiteImportSupport.Number(v, "units"), null, null);
             var made = await inputs.AddAsync(new PayInputsRequest([line]), batch, cancellationToken).ConfigureAwait(false);
-            return made.Outcome == PeopleOutcome.Created ? ModuleImportOutcome.Done("created") : Refused(made);
+            // Pending: the row waits with the others of the file for a payroll manager (R-3415).
+            return made.Outcome is PeopleOutcome.Created or PeopleOutcome.Pending ? ModuleImportOutcome.Done("created") : Refused(made);
         }
         finally
         {

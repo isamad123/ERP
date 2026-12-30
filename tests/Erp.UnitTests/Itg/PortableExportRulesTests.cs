@@ -66,4 +66,25 @@ public sealed class PortableExportRulesTests
         Assert.Equal("status in ('accepted', 'completed')", PortableExportRules.RowFilter("hrm.separations")!.Value.Keep);
         Assert.Equal(["hrm.separations.exit_data"], PortableExportRules.FurtherPermissions("hrm.checklist_items.notes")!);
     }
+
+    [Theory]
+    [InlineData("contract 2031.PDF", "-contract_2031.PDF")]
+    [InlineData("../../etc/passwd", "-etc_passwd")]
+    [InlineData("شناختی کارڈ.pdf", "-شناختی_کارڈ.pdf")]
+    [InlineData("a:b*c?.docx", "-a_b_c.docx")]
+    [InlineData("...", "")]
+    public void G19_R_3370_a_file_gets_a_name_every_system_can_write_inside_its_own_folder(string name, string expected)
+    {
+        var (owner, file) = (Guid.NewGuid(), Guid.NewGuid());
+        Assert.Equal($"files/hrm.tasks/{owner:D}/{file:N}{expected}", PortableExportRules.FilePath("hrm.tasks", owner, file, name));
+        Assert.True(PortableExportRules.FilePath("hrm.tasks", owner, file, new string('x', 250) + ".pdf").Length < 160);
+    }
+
+    [Fact]
+    public void G19_R_3370_a_kind_of_file_nobody_decided_about_stays_out()
+    {
+        Assert.Equal(PortableExportRules.Unreviewed, PortableExportRules.FileOmitted("hrm.brand_new"));
+        Assert.Equal(PortableExportRules.Confidential, PortableExportRules.FileOmitted("hrm.case_notes"));
+        Assert.Null(PortableExportRules.FileOmitted("hrm.employee_documents"));
+    }
 }

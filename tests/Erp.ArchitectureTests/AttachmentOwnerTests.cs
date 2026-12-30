@@ -36,6 +36,7 @@ public sealed class AttachmentOwnerTests
         ["hrm.reference_checks"] = "ReferenceChecks",
         ["hrm.parallel_runs"] = "ParallelRuns",
         ["hrm.expense_claims"] = "ExpenseClaims", // a receipt marked sensitive; an ordinary one is a paper of the company's spending
+        ["hrm.change_requests"] = "ChangeRequests", // G14: the proof of a change of personal data
         ["hrm.compliance_tasks"] = "ComplianceTasks", // a filing marked sensitive; an ordinary one is the company's proof that it filed (S1.46a)
     };
 
@@ -56,6 +57,8 @@ public sealed class AttachmentOwnerTests
         ["hrm.policy_publications"] = "a policy the company publishes to its people (S1.24c)",
         ["org.companies"] = "the company's logo (S1.14a)",
         ["cfg.branding"] = "the sign-in logo (S1.15a)",
+        ["hrm.service_requests"] = "the person who asked, and hrm.service_requests.handle for that very request (G14)",
+        ["hrm.helpdesk_tickets"] = "the requester and the agents of the ticket's queue only, as the ticket itself (G14)",
     };
 
     private static IReadOnlyList<Type> Owners() =>
@@ -76,6 +79,27 @@ public sealed class AttachmentOwnerTests
         Assert.True(undecided.Count == 0,
             "Who may open the files of these records is not decided. Ask RecordFileRules in the owner and name it under UnderFieldRules, or say in Decided why no field rule is needed: " + string.Join(", ", undecided));
         Assert.Empty(decided.Except(found, StringComparer.Ordinal)); // no entry outlives its owner
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-DAT-09")]
+    public void G19_R_3370_whether_the_files_of_each_kind_of_record_may_leave_in_a_copy_of_all_data_is_decided()
+    {
+        var rules = (In: Kernel.Application.Itg.PortableExportRules.FileOwnersIn, Out: Kernel.Application.Itg.PortableExportRules.FileOwnersOut);
+        Assert.Empty(rules.In.Intersect(rules.Out.Keys, StringComparer.Ordinal));
+        var found = Owners().Select(TypeOf).ToHashSet(StringComparer.Ordinal);
+        var undecided = found.Where(o => !rules.In.Contains(o) && !rules.Out.ContainsKey(o)).ToList();
+        Assert.True(undecided.Count == 0, "Decide in PortableExportRules.Files.cs whether these files may leave in a copy of all data: " + string.Join(", ", undecided));
+        Assert.Empty(rules.In.Except(found, StringComparer.Ordinal)); // a kind that may leave has a record that is asked
+
+        // The kinds nobody may take out: read from the text of every OwnerType constant of the product, so that a store of files without an owner class is decided too.
+        var constants = new[] { typeof(Hrm.Infrastructure.Generated.HrmResourceCatalog).Assembly, typeof(Kernel.Infrastructure.Generated.KernelResourceCatalog).Assembly, typeof(IAttachmentOwner).Assembly,
+                typeof(Hrm.Contracts.Payroll.PayslipEvents).Assembly }
+            .SelectMany(a => a.GetTypes()).SelectMany(t => t.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string) && f.Name.EndsWith("OwnerType", StringComparison.Ordinal)).Select(f => (string)f.GetRawConstantValue()!).ToHashSet(StringComparer.Ordinal);
+        Assert.True(constants.Count >= 30, $"{constants.Count} owner types found");
+        var unknown = constants.Where(o => o != "hrm.offers" && !rules.In.Contains(o) && !rules.Out.ContainsKey(o)).ToList(); // an offer is text, it has no file (R-1172)
+        Assert.True(unknown.Count == 0, "Decide in PortableExportRules.Files.cs: " + string.Join(", ", unknown));
     }
 
     [Fact]

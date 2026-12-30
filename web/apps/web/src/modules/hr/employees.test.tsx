@@ -11,6 +11,8 @@ import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import EmployeesScreen from './employees';
 import UnfinishedHiresScreen from './unfinished-hires';
 import { emptyHire } from './employee-hire-model';
+import { recruitmentApi } from '../../api/recruitment';
+import { EmployeePicker } from './employee-pickers';
 
 const row = (o: Record<string, unknown> = {}) => ({
   id: 'e1', companyId: '00000000-0000-7000-8000-000000000001', personId: 'p1', employeeNo: 'E-0001', employeeType: 'permanent', joiningDate: '2025-03-01', separationDate: null, status: 'active', isPrimary: true, rowVersion: 2,
@@ -219,7 +221,7 @@ describe('FR-ADM-UXA-05 unfinished hires', () => {
 describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
   const PERSON = { id: 'p1', personNo: 'P-1', firstName: 'Ali', middleName: null, lastName: 'Khan', nameLocal: 'علی خان', gender: 'male', dateOfBirth: '1990-04-02', maritalStatus: null, rowVersion: 3, custom: {} };
   const company = '00000000-0000-7000-8000-000000000001';
-  const profileServer = (bank: unknown = { items: [], pending: [] }, refuse = false, extra?: (url: string) => Response | undefined) => serve((method, url) => {
+  const profileServer = (bank: unknown = { items: [], pending: [], firstDay: '2026-12-01', revealSeconds: 15 }, refuse = false, extra?: (url: string) => Response | undefined) => serve((method, url) => {
     const answer = extra?.(url);
     if (answer) return answer;
     if (refuse && method === 'PUT' && url === '/api/hrm/persons/p1') return problem('errors.data.invalid_request', 400, { firstName: ['errors.hrm.person.name_required'] });
@@ -277,7 +279,7 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
   });
 
   it('FR-HRM-EMP-06 bank accounts are masked and a change waiting for a second person is marked', async () => {
-    profileServer({ items: [{ id: 'b1', paymentMode: 'bank_transfer', bankId: 'k1', accountTitle: 'Ali Khan', accountNumber: '*****6789', iban: '*****6702', validFrom: '2026-01-01', validTo: null, rowVersion: 1 }], pending: [{ requestId: 'r1', requestedAt: '2026-11-30T00:00:00Z', mine: false }] });
+    profileServer({ items: [{ id: 'b1', paymentMode: 'bank_transfer', bankId: 'k1', accountTitle: 'Ali Khan', accountNumber: '*****6789', iban: '*****6702', validFrom: '2026-01-01', validTo: null, rowVersion: 1 }], pending: [{ requestId: 'r1', requestedAt: '2026-11-30T00:00:00Z', mine: false, byEmployee: false }], firstDay: '2026-12-01', revealSeconds: 15 });
     open([...READ, 'hrm.employee_bank_accounts.read', 'hrm.employee_bank_accounts.create']);
     await userEvent.click(await screen.findByRole('tab', { name: 'Bank accounts' }));
     expect(await screen.findByText('*****6789')).toBeTruthy();
@@ -330,6 +332,16 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
     expect(screen.queryByText(/that the link leads to/)).toBeNull();
   });
 
+  it('GHR-05 R-3266 the History tab asks the right to read the history (B8), which the reading of the person does not give', async () => {
+    profileServer();
+    open(['hrm.employments.read', 'hrm.persons.read']);
+    await screen.findByRole('tab', { name: 'Employment' });
+    expect(screen.queryByRole('tab', { name: 'History' })).toBeNull();
+    cleanup();
+    open(['hrm.employments.read', 'hrm.persons.read', 'aud.history.view']);
+    expect(await screen.findByRole('tab', { name: 'History' })).toBeTruthy();
+  });
+
   it('shows the gone state when the server does not know the employee, and the denied state without the read permission', async () => {
     serve(() => problem('errors.data.not_found', 404));
     open(READ);
@@ -349,6 +361,46 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT' && c.url === '/api/hrm/persons/p1')).toBe(true));
     expect(sent.find((c) => c.method === 'PUT')!.body).toMatchObject({ rowVersion: 3, firstName: 'Aly' });
+  });
+});
+
+describe('FR-HRM-REC-06 R-3266 finding a colleague without the right to read employee records', () => {
+  const colleagues = (text: string, signal: AbortSignal) => recruitmentApi.people('c1', text, signal);
+  const panel = (mode: 'employment' | 'person') => show(<EmployeePicker label="Colleague" mode={mode} value={null} onChange={() => undefined} colleagues={colleagues} />, shell([]));
+  const asked = (path: string) => sent.some((c) => c.url.startsWith(path));
+  const refused = (url: string) => (url.startsWith('/api/hrm/employee-list') ? problem('errors.access.forbidden', 403)
+    : url.startsWith('/api/hrm/directory') ? json({ people: [{ employmentId: 'e7', employeeNo: 'E-0007', name: 'Bilal Ahmed', title: 'Engineer', unitName: null, managerName: null, workEmail: null, workPhone: null }], total: 1, next: null }) : json({}));
+
+  it('a page that names no other way leaves the refusal: the staff directory is never asked behind its back', async () => {
+    serve((_m, url) => refused(url));
+    show(<EmployeePicker label="Colleague" mode="employment" value={null} onChange={() => undefined} />, shell([]));
+    await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
+    await vi.waitFor(() => expect(asked('/api/hrm/employee-list')).toBe(true));
+    expect(screen.queryByRole('option', { name: /Bilal Ahmed/ })).toBeNull();
+    expect(asked('/api/hrm/directory')).toBe(false);
+  });
+
+  it('G1 A24: a function with an answer of its own is asked in place of the directory, which needs another licence and an own employment', async () => {
+    serve((_m, url) => (url.startsWith('/api/hrm/recruitment/people') ? json({ items: [{ employmentId: 'e8', employeeNo: 'E-0008', name: 'Sana Malik' }] }) : refused(url)));
+    panel('employment');
+    await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'san');
+    expect(await screen.findByRole('option', { name: /Sana Malik/ })).toBeTruthy();
+    expect(sent.some((c) => c.url === '/api/hrm/recruitment/people?companyId=c1&search=san')).toBe(true);
+    expect(sent.some((c) => c.url.startsWith('/api/hrm/directory'))).toBe(false);
+  });
+
+  it('the record of a person is never picked from that answer, and another failure is not hidden by it', async () => {
+    serve((_m, url) => refused(url));
+    panel('person');
+    await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
+    await vi.waitFor(() => expect(asked('/api/hrm/employee-list')).toBe(true));
+    expect(asked('/api/hrm/recruitment/people')).toBe(false);
+    cleanup();
+    serve((_m, url) => (url.startsWith('/api/hrm/employee-list') ? problem('errors.server', 500) : refused(url)));
+    panel('employment');
+    await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
+    await vi.waitFor(() => expect(sent.filter((c) => c.url.startsWith('/api/hrm/employee-list')).length).toBeGreaterThan(0));
+    expect(asked('/api/hrm/recruitment/people')).toBe(false);
   });
 });
 

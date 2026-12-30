@@ -36,6 +36,15 @@ export default function LocationNoticesScreen() {
         {options.length > 1 && <SelectField label={t('loc.company')} options={options} value={company} onChange={setCompany} />}
         {notices.isLoading && <Skeleton lines={4} />}
         {notices.isError && <ErrorPanel title={t('loc.notices.loadError')} message={refusal(notices.error)} />}
+        {notices.data?.outdated && (
+          <Banner tone="warning" title={t('loc.notices.old', { at: f.instant(notices.data.outdated.since) })}>
+            <ul>
+              {notices.data.outdated.purposeChanged && <li>{t('loc.notices.old.purpose')}</li>}
+              {notices.data.outdated.retentionChanged && <li>{t('loc.notices.old.retention')}</li>}
+            </ul>
+            <p>{t(hasDraft ? 'loc.notices.old.draft' : 'loc.notices.old.body')}</p>
+          </Banner>
+        )}
         {notices.data && (versions.length === 0 ? <EmptyState title={t('loc.notices.empty')}>{t('loc.notices.empty.body')}</EmptyState> : versions.map((v) => (
           <section key={v.versionNo} className="erp-card erp-stack" aria-labelledby={`loc-notice-${v.versionNo}`}>
             <div className="erp-row erp-wrap">

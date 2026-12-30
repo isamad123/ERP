@@ -18,6 +18,13 @@ public static class AttendancePermissions
     public const string QrDisplay = "hrm.attendance.qr_display";
 }
 
+/// <summary>Business events of attendance capture kept in the security log.</summary>
+public static class AttendanceSecurityEvents
+{
+    /// <summary>A shared check-in screen was given too many wrong numbers and takes none for a while (X1, R-3331): the screen's user, the count and the minutes, never a number.</summary>
+    public const string KioskStopped = "hrm.attendance.kiosk_stopped";
+}
+
 /// <summary>The sources of a punch (<c>hrm.attendance_events.source</c>).</summary>
 public static class AttendanceSources
 {

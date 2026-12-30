@@ -15,7 +15,7 @@ public static class PaymentPermissions
     /// <summary>Download the bank file of a validated batch (CR-094): who and when is recorded; the file carries account numbers, so it is also in the access log.</summary>
     public const string BankFileDownload = "hrm.pay.bankfile.download";
 
-    /// <summary>Load the bank's reply file and mark cheque and cash lines issued or paid by hand (FR-HRM-PAY-25).</summary>
+    /// <summary>Load the bank's reply file, mark cheque and cash lines issued or paid by hand, and confirm the payments of a bank batch without a file of the bank, which the maker of the batch does only when nobody else can (FR-HRM-PAY-25; G23, R-3636).</summary>
     public const string StatusImport = "hrm.pay.payment_status.import";
 
     /// <summary>Pay a failed line again as a new line in a new batch (FR-HRM-PAY-25, FR-XM-06).</summary>
@@ -35,6 +35,8 @@ public static class PaymentEvents
     public const string BatchDownloaded = "hrm.payment_batch.downloaded";
     public const string LineFailed = "hrm.payment_line.failed";
     public const string ReplyImported = "hrm.payment_batch.reply_imported";
+    /// <summary>Payments of a batch were confirmed as made without a file of the bank (G23, R-3635): ids, number of lines, who, and whether it was done alone.</summary>
+    public const string BatchConfirmed = "hrm.payment_batch.confirmed";
     public const string RunPaid = "hrm.pay_run.paid";
 
     /// <summary>The owner type of a batch's bank file in the file store.</summary>
