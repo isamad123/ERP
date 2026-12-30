@@ -196,7 +196,8 @@ internal sealed partial class EmploymentService : IEmploymentMoves
             return (null, PeopleResult.Conflict(TransferPendingChanges));
         }
 
-        if (events.Any(e => e.Status is "approved" or "effective" && (e.EffectiveDate >= day || e.Kind == EmploymentApplier.SeparationKind) && !EmploymentTimeline.ReplacedBy([.. events.Select(EmploymentApplier.ToTimeline)]).ContainsKey(e.Id)))
+        // A contract's end date (R-3837) changes nothing the transfer carries: the first employment ends either way.
+        if (events.Any(e => e.ReasonCode != EmploymentTermsService.EndDateReason && e.Status is "approved" or "effective" && (e.EffectiveDate >= day || e.Kind == EmploymentApplier.SeparationKind) && !EmploymentTimeline.ReplacedBy([.. events.Select(EmploymentApplier.ToTimeline)]).ContainsKey(e.Id)))
         {
             return (null, PeopleResult.Conflict(TransferLaterChanges));
         }

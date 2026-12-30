@@ -246,7 +246,7 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
 
 /** The fields that have a text `emp.field.<name>`, and those whose text has another name. */
 const FIELD_LABEL_KEYS: Record<string, string> = { companyId: 'company', orgUnitId: 'orgUnit', branchId: 'branch', bankId: 'bank', managerEmploymentId: 'manager', payGroupId: 'payGroup', structureId: 'structure', moveKind: 'moveKind', moveReason: 'moveReason', payFrom: 'payFrom', positionId: 'position', gradeId: 'grade', locationId: 'workPlace', expectedEndDate: 'expectedEndDate', costAllocation: 'cost' };
-const FIELD_LABELS = new Set(['firstName', 'middleName', 'lastName', 'nameLocal', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'maritalStatus', 'idKind', 'idCountry', 'countryCode', 'idValue', 'idExpiry',
+const FIELD_LABELS = new Set(['firstName', 'middleName', 'lastName', 'nameLocal', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'maritalStatus', 'idKind', 'idCountry', 'countryCode', 'idValue', 'idExpiry', 'nationalityCode',
   'mobile', 'emailPersonal', 'employeeType', 'joiningDate', 'employeeNo', 'title', 'paymentMode', 'accountTitle', 'iban', 'accountNumber', ...Object.keys(FIELD_LABEL_KEYS)]);
 
 /** Moves the keyboard to the field with this label in the step on show. */
@@ -257,7 +257,7 @@ function focusField(step: HTMLElement | null, label: string) {
 
 /** Which form fields belong to which step: the server's field errors send the person back to the right one. */
 const STEP_FIELDS: Record<string, string[]> = {
-  person: ['firstName', 'middleName', 'lastName', 'nameLocal', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'maritalStatus', 'duplicates'],
+  person: ['firstName', 'middleName', 'lastName', 'nameLocal', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'maritalStatus', 'nationalityCode', 'duplicates'],
   identifiers: ['identifiers', 'kind', 'value', 'expiryDate', 'issueDate', 'countryCode'],
   contacts: ['contacts', 'addresses', 'address', 'mobile'],
   pay: ['structureId', 'payFrom'],

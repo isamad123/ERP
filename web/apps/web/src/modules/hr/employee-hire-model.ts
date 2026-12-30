@@ -11,7 +11,7 @@ export type Step = (typeof STEPS)[number] | 'pay';
 export interface HireForm {
   step: number;
   personId: string; personLabel: string;
-  firstName: string; middleName: string; lastName: string; nameLocal: string; fatherOrSpouseName: string; gender: string; dateOfBirth: string; maritalStatus: string;
+  firstName: string; middleName: string; lastName: string; nameLocal: string; fatherOrSpouseName: string; gender: string; dateOfBirth: string; maritalStatus: string; nationalityCode: string;
   idKind: string; idCountry: string; idValue: string; idExpiry: string;
   mobile: string; emailPersonal: string; addressLine: string; addressCity: string;
   companyId: string; employeeType: string; joiningDate: string; employeeNo: string; reasonCode: string; orgUnitId: string; branchId: string; title: string; managerId: string; managerLabel: string; payGroupId: string;
@@ -21,7 +21,7 @@ export interface HireForm {
 }
 
 export const emptyHire = (): HireForm => ({
-  step: 0, personId: '', personLabel: '', firstName: '', middleName: '', lastName: '', nameLocal: '', fatherOrSpouseName: '', gender: '', dateOfBirth: '', maritalStatus: '',
+  step: 0, personId: '', personLabel: '', firstName: '', middleName: '', lastName: '', nameLocal: '', fatherOrSpouseName: '', gender: '', dateOfBirth: '', maritalStatus: '', nationalityCode: '',
   idKind: '', idCountry: '', idValue: '', idExpiry: '', mobile: '', emailPersonal: '', addressLine: '', addressCity: '',
   companyId: '', employeeType: '', joiningDate: '', employeeNo: '', reasonCode: '', orgUnitId: '', branchId: '', title: '', managerId: '', managerLabel: '', payGroupId: '', locationId: '', positionId: '', gradeId: '', expectedEndDate: '', shares: [],
   bankUse: false, paymentMode: 'bank_transfer', bankId: '', accountTitle: '', iban: '', accountNumber: '', duplicates: '',
@@ -95,7 +95,7 @@ export function toPerson(form: HireForm): HirePerson {
   if (clean(form.emailPersonal)) contacts.push({ kind: 'email_personal', value: form.emailPersonal.trim(), isPrimary: !clean(form.mobile) });
   const person: HirePerson = { firstName: form.firstName.trim() };
   const optional: [keyof HirePerson, string][] = [['middleName', form.middleName], ['lastName', form.lastName], ['nameLocal', form.nameLocal], ['fatherOrSpouseName', form.fatherOrSpouseName],
-    ['gender', form.gender], ['dateOfBirth', form.dateOfBirth], ['maritalStatus', form.maritalStatus]];
+    ['gender', form.gender], ['dateOfBirth', form.dateOfBirth], ['maritalStatus', form.maritalStatus], ['nationalityCode', form.nationalityCode.toUpperCase()]];
   for (const [key, value] of optional) { const v = clean(value); if (v) (person as unknown as Record<string, unknown>)[key] = v; }
   if (clean(form.idValue)) person.identifiers = [{ kind: form.idKind, countryCode: form.idCountry.trim().toUpperCase(), value: form.idValue.trim(), ...(clean(form.idExpiry) ? { expiryDate: form.idExpiry } : {}) }];
   if (contacts.length) person.contacts = contacts;

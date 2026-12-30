@@ -341,5 +341,7 @@
   "emp.field.serviceStart": "ملازمت کا پہلا دن",
   "emp.field.acting": "قائم مقام ذمہ داری",
   "emp.value.yes": "ہاں",
-  "emp.value.no": "نہیں"
+  "emp.value.no": "نہیں",
+  "emp.field.nationalityCode": "قومیت (ملک کا دو حرفی کوڈ)",
+  "emp.field.nationalityCode.help": "مثلاً PK۔ درج نہ ہو تو خالی چھوڑیں۔"
 }

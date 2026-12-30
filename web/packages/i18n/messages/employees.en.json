@@ -341,5 +341,7 @@
   "emp.field.serviceStart": "First day of service",
   "emp.field.acting": "Acting charge",
   "emp.value.yes": "Yes",
-  "emp.value.no": "No"
+  "emp.value.no": "No",
+  "emp.field.nationalityCode": "Nationality (two-letter country code)",
+  "emp.field.nationalityCode.help": "For example PK. Leave empty when not recorded."
 }

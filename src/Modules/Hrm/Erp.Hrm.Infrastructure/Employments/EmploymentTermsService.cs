@@ -293,11 +293,13 @@ internal sealed class EmploymentTermsService(
         }
 
         var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        // Dated from the contract's first day and no later than today, so it is in force at once and does not stand between a later change and its date.
+        var date = contract.StartDate < today ? contract.StartDate : today;
         var result = await employments.RecordChangeAsync(employment.Id, new EmploymentChangeRequest
         {
             Kind = "data_correction",
             ReasonCode = EndDateReason,
-            EffectiveDate = today < employment.JoiningDate ? employment.JoiningDate : today,
+            EffectiveDate = date < employment.JoiningDate ? employment.JoiningDate : date,
             Employment = contract.EndDate is { } end ? new EmploymentFieldsInput { ExpectedEndDate = end } : new EmploymentFieldsInput { Clear = ["expectedEndDate"] },
             RowVersion = employment.RowVersion,
         }, ct).ConfigureAwait(false);

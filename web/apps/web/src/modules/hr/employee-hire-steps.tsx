@@ -65,6 +65,7 @@ function PersonStep({ form, set, error }: StepProps) {
           <SelectField label={t('emp.field.gender')} isRequired options={GENDERS.map((g) => ({ id: g, label: t(`emp.choice.${g}` as MessageKey) }))} value={form.gender} onChange={(v) => set({ gender: v })} error={error('gender')} />
           <IsoDateField label={t('emp.field.dateOfBirth')} isRequired value={form.dateOfBirth} onChange={(v) => set({ dateOfBirth: v })} error={error('dateOfBirth')} />
           <CatalogueSelect label={t('emp.field.maritalStatus')} items={catalogue.data?.maritalStatuses ?? []} value={form.maritalStatus} onChange={(v) => set({ maritalStatus: v })} error={error('maritalStatus')} />
+          <TextField label={t('emp.field.nationalityCode')} help={t('emp.field.nationalityCode.help')} value={form.nationalityCode} onChange={(v) => set({ nationalityCode: v })} error={error('nationalityCode')} maxLength={2} isCode />
         </div>
       )}
     </div>
