@@ -158,7 +158,7 @@ public sealed partial class PaymentRunTests
         var bankBatch = await _h.ScalarAsync<Guid>("select id from hrm.payment_batches where pay_run_id = $1 and payment_mode = 'bank_transfer'", Ct, run);
         Assert.Equal(HttpStatusCode.OK, (await ReplyAsync(p, bankBatch, "failed,,Account closed,")).Status);
         Assert.Equal("approved|payment_run|failed", await StateAsync(a));
-        var again = (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/reissue", new { }, Ct)).Json.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid();
+        var again = (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bankBatch}/reissue", new { sameAccountReason = "The account was opened again" }, Ct)).Json.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid();
         var paid = await ReplyAsync(p, again, $"paid,BK-9,,{PayRunRig.Iso(p.Rig.Today)}");
         Assert.True(paid.Json.GetProperty("runPaid").GetBoolean(), paid.Body);
         Assert.Equal("paid|payment_run|paid", await StateAsync(a));
@@ -170,7 +170,7 @@ public sealed partial class PaymentRunTests
         Assert.True((await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/download", null, Ct)).Status);
         var reference = await _h.ScalarAsync<string>("select payment_reference from hrm.payment_lines where batch_id = $1", Ct, batch);
-        return await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/status-import", new { content = $"reference,status,bank_reference,reason,date\n{reference},{answer}\n", fileName = "reply.csv" }, Ct);
+        return await _h.PostAsync(p.Colleague, $"/api/hrm/payment-batches/{batch}/status-import", new { content = $"reference,status,bank_reference,reason,date\n{reference},{answer}\n", fileName = "reply.csv" }, Ct);
     }
 
     [Fact]
