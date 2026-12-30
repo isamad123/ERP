@@ -249,7 +249,7 @@ internal sealed partial class ExpenseClaimService
 
         var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
         var started = claim.WorkflowInstanceId is null
-            ? await workflow.StartAsync(new WorkflowStartRequest(ExpenseEvents.DocumentType, claim.Id, claim.CompanyId, employment.UserRef is { } subject ? [subject] : [], values), transaction, ct).ConfigureAwait(false)
+            ? await workflow.StartAsync(new WorkflowStartRequest(ExpenseEvents.DocumentType, claim.Id, claim.CompanyId, await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), values), transaction, ct).ConfigureAwait(false)
             : await workflow.ResubmitAsync(ExpenseEvents.DocumentType, claim.Id, values, transaction, ct).ConfigureAwait(false);
         claim.WorkflowInstanceId = started.InstanceId;
         claim.RowVersion++;

@@ -299,7 +299,7 @@ internal sealed class TaxDeclarationService(
                 && await db.Database.SqlQuery<string>($"select status as \"Value\" from wf.workflow_instances where id = {instance}").FirstOrDefaultAsync(ct).ConfigureAwait(false) == "returned";
             var started = returned
                 ? await workflow.ResubmitAsync(TaxNames.DeclarationDocumentType, declaration.Id, values, tx, ct).ConfigureAwait(false)
-                : await workflow.StartAsync(new WorkflowStartRequest(TaxNames.DeclarationDocumentType, declaration.Id, declaration.CompanyId, employment.UserRef is { } s ? [s] : [], values), tx, ct).ConfigureAwait(false);
+                : await workflow.StartAsync(new WorkflowStartRequest(TaxNames.DeclarationDocumentType, declaration.Id, declaration.CompanyId, await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), values), tx, ct).ConfigureAwait(false);
             declaration.WorkflowInstanceId = started.InstanceId;
             declaration.RowVersion++;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);

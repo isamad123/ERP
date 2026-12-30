@@ -608,6 +608,10 @@ public sealed partial class AttendanceConsequenceTests(TenancyFixture fx) : IAsy
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, allow, new { minutes = 30 }, Ct)).Status); // one's own
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(o.Hr, allow, new { minutes = 30 }, Ct)).Status); // not their turn
+        var person = await _h.UserAsync(Ct, null, "hr_admin");
+        await _h.LinkAsync(await _h.ScalarAsync<Guid>("select employment_id from hrm.overtime_entries where id = $1", Ct, entry), person, elsewhere: true, Ct); // X4: the same person by another employment
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(person, allow, new { minutes = 30 }, Ct)).Status);
+        await _h.NotTheirsToDecideAsync(person, claim.Json.GetProperty("instanceId").GetGuid(), Ct);
         var tooMany = await _h.PostAsync(o.Approver, allow, new { minutes = 100000 }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, tooMany.Status);
         Assert.Contains("errors.hrm.attendance.overtime.allow_too_many", tooMany.Body, StringComparison.Ordinal);

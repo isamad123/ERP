@@ -275,7 +275,7 @@ internal sealed partial class MeService
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 if (mode == ChangeModes.Approval)
                 {
-                    var started = await workflow.StartAsync(new WorkflowStartRequest(SelfServiceNames.ChangeDocumentType, row.Id, employment.CompanyId, Subjects(employment, onBehalf), WorkflowValues(employment, kind, proposed, onBehalf ? null : before)),
+                    var started = await workflow.StartAsync(new WorkflowStartRequest(SelfServiceNames.ChangeDocumentType, row.Id, employment.CompanyId, await SubjectsAsync(employment, onBehalf, cancellationToken).ConfigureAwait(false), WorkflowValues(employment, kind, proposed, onBehalf ? null : before)),
                         tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                     instance = started.InstanceId;
                     row.WorkflowInstanceId = instance;
@@ -333,14 +333,9 @@ internal sealed partial class MeService
         }
     }
 
-    private List<Guid> Subjects(Employment employment, bool onBehalf)
+    private async Task<List<Guid>> SubjectsAsync(Employment employment, bool onBehalf, CancellationToken ct)
     {
-        var list = new List<Guid>();
-        if (employment.UserRef is { } subject)
-        {
-            list.Add(subject);
-        }
-
+        var list = await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false);
         if (onBehalf && !list.Contains(actor.UserId))
         {
             list.Add(actor.UserId);

@@ -654,7 +654,8 @@ internal sealed class BulkUpdateService(
     private async Task<List<Guid>> SubjectsAsync(BulkUpdate batch, string outcome, CancellationToken ct)
     {
         var subjects = await (from i in db.Set<BulkUpdateItem>().AsNoTracking()
-                              join e in db.Set<Employment>().AsNoTracking() on i.EmploymentId equals e.Id
+                              join p in db.Set<Employment>().AsNoTracking() on i.EmploymentId equals p.Id
+                              join e in db.Set<Employment>().AsNoTracking() on p.PersonId equals e.PersonId // every sign-in of the person, whichever employment the batch changes
                               where i.BulkUpdateId == batch.Id && i.Status == outcome && e.UserRef != null
                               select e.UserRef!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false);
         if (!subjects.Contains(batch.CreatedBy))

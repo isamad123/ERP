@@ -439,7 +439,7 @@ internal sealed partial class EmploymentService
             await StrengthGuard.UseAsync(db, changes, e.Id, now, actor.UserId, ct).ConfigureAwait(false);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, e.Id, employment.CompanyId,
-                employment.UserRef is { } subject ? [subject] : [], RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
+                await Access.OwnRows.UsersOfAsync(db, employment.PersonId, ct).ConfigureAwait(false), RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
             e.WorkflowInstanceId = started.InstanceId;
             Touch(employment, r.RowVersion!.Value);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);

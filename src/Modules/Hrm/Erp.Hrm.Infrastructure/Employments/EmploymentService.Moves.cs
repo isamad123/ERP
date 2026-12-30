@@ -336,7 +336,7 @@ internal sealed partial class EmploymentService : IEmploymentMoves
                 values["employee"] = JsonSerializer.SerializeToElement(user.ToString());
             }
 
-            var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, separation.Id, from.CompanyId, from.UserRef is { } subject ? [subject] : [], values), Transaction, ct).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, separation.Id, from.CompanyId, await Access.OwnRows.UsersOfAsync(db, from.PersonId, ct).ConfigureAwait(false), values), Transaction, ct).ConfigureAwait(false);
             separation.WorkflowInstanceId = started.InstanceId;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Pending, Body: new { id = to.Id, employeeNo = to.EmployeeNo, separationEventId = separation.Id, eventId = start.Id, status = separation.Status, instanceId = started.InstanceId, rowVersion = to.RowVersion, fromRowVersion = from.RowVersion, impact = p.Report });

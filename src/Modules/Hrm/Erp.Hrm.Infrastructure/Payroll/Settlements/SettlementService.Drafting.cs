@@ -460,7 +460,7 @@ internal sealed partial class SettlementService
                     }
 
                     var started = await workflow.StartAsync(new WorkflowStartRequest(SettlementEvents.WriteOffDocumentType, item.Id, row.CompanyId,
-                        employment.UserRef is { } subject ? [subject] : [], values), db.Database.CurrentTransaction!.GetDbTransaction(), ct2).ConfigureAwait(false);
+                        await OwnEmployment.UsersAsync(db, employment, ct2).ConfigureAwait(false), values), db.Database.CurrentTransaction!.GetDbTransaction(), ct2).ConfigureAwait(false);
                     item.WorkflowInstanceId = started.InstanceId;
                     break;
             }

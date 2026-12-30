@@ -383,6 +383,22 @@ public sealed class AccessHarness
         return (Guid)row["id"]!;
     }
 
+    /// <summary>
+    /// A second person cannot be the person itself (X4, FR-XM-32): the open task of a request is not in the user's inbox and they decide it neither way; the request goes on waiting for somebody else, who is found.
+    /// </summary>
+    public async Task NotTheirsToDecideAsync(Guid user, Guid instance, CancellationToken ct)
+    {
+        var task = await ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", ct, instance);
+        Assert.DoesNotContain(task.ToString(), (await GetAsync(user, "/api/wf/inbox", ct)).Body, StringComparison.Ordinal);
+        foreach (var step in new[] { "claim", "approve", "reject", "return" })
+        {
+            Assert.NotEqual(System.Net.HttpStatusCode.OK, (await PostAsync(user, $"/api/wf/tasks/{task}/{step}", new { comment = "about me", reason = "about me" }, ct)).Status);
+        }
+
+        Assert.Equal("running", await ScalarAsync<string>("select status from wf.workflow_instances where id = $1", ct, instance));
+        Assert.True(await ScalarAsync<bool>("select status = 'pending' and coalesce(assignee_user_id, $2) <> $2 or assignee_role_id is not null from wf.workflow_tasks where id = $1", ct, task, user), "the request waits for nobody else");
+    }
+
     /// <summary>Takes the sign-in away again, so that the user is nobody of this person.</summary>
     public Task UnlinkAsync(Guid employment, CancellationToken ct) => ExecAsync("update hrm.employments set user_ref = null, row_version = row_version + 1 where id = $1", ct, employment);
 

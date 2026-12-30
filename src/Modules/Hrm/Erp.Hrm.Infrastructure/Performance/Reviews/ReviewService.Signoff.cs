@@ -92,7 +92,7 @@ internal sealed partial class ReviewService
             WorkflowStarted started;
             try
             {
-                started = await workflow.StartAsync(new WorkflowStartRequest(ReviewEvents.SignoffDocumentType, p.Id, p.CompanyId, subject.UserRef is { } u ? [u] : [], values), transaction, cancellationToken).ConfigureAwait(false);
+                started = await workflow.StartAsync(new WorkflowStartRequest(ReviewEvents.SignoffDocumentType, p.Id, p.CompanyId, await OwnEmployment.UsersAsync(db, subject, cancellationToken).ConfigureAwait(false), values), transaction, cancellationToken).ConfigureAwait(false);
             }
             catch (WorkflowException ex) when (ex.ErrorKey == "errors.workflow.request_open")
             {

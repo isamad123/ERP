@@ -99,6 +99,26 @@ public sealed class BulkUpdateTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-EMP-13")]
+    public async Task FR_XM_32_FR_HRM_EMP_12_X4_a_bulk_update_of_one_employment_and_its_way_back_are_never_decided_by_the_person_through_another()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var (approver, person) = (await _h.UserAsync(Ct, null, "hr_admin"), await _h.UserAsync(Ct, null, "hr_admin"));
+        var (company, place) = await CompanyAsync();
+        await NoPerPersonApprovalAsync(company);
+        var employment = await HireAsync(hr, company, place);
+        await _h.LinkAsync(employment, person, elsewhere: true, Ct);
+        var made = await _h.PostAsync(hr, Bulk, Request(company, [employment]), Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var batch = made.Json.GetProperty("id").GetGuid();
+        await ApprovedAsync(hr, approver, batch, alsoTry: person);
+        Assert.Equal("applied", (await _h.PostAsync(hr, $"{Bulk}/{batch}/apply", new { }, Ct)).Text("status"));
+        var back = await _h.PostAsync(hr, $"{Bulk}/{batch}/rollback", new { reasonCode = "vacancy", effectiveDate = Iso(Today.AddDays(-1)) }, Ct);
+        Assert.True(back.Status == HttpStatusCode.Accepted, back.Body);
+        await _h.NotTheirsToDecideAsync(person, back.Json.GetProperty("instanceId").GetGuid(), Ct);
+    }
+
+    [Fact]
     [Trait("Requirement", "FR-ADM-USR-03")]
     public async Task FR_ADM_USR_03_S199_a_bulk_update_and_its_way_back_that_were_sent_back_are_ended_by_a_cancel()
     {

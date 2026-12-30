@@ -325,7 +325,7 @@ internal sealed class BondService(
             }
 
             var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
-            var started = await workflow.StartAsync(new WorkflowStartRequest(BondWaiverFlow.DocumentType, row.Id, row.CompanyId, employment.UserRef is { } subject ? [subject] : [], values), transaction, ct).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(BondWaiverFlow.DocumentType, row.Id, row.CompanyId, await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), values), transaction, ct).ConfigureAwait(false);
             row.WaiverInstanceId = started.InstanceId;
             row.RowVersion++;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);

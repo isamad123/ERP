@@ -148,6 +148,21 @@ public sealed partial class OwnEmploymentTests
         Assert.All(Reviewed.Keys, reason => Assert.True(reason.Length > 20));
     }
 
+    /// <summary>A request says whom it is about by every sign-in of the person (R-3890): never by the one the employment carries, which may be none.</summary>
+    [Fact]
+    public void FR_XM_32_no_request_names_only_the_sign_in_of_one_employment()
+    {
+        var root = Path.Combine(RepositoryLayout.Src, "Modules", "Hrm");
+        var files = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains("/obj/", StringComparison.Ordinal)).Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f))).ToList();
+        Assert.True(files.Count(f => f.Text.Contains("new WorkflowStartRequest(", StringComparison.Ordinal)) > 25, "the requests of HR have moved");
+        var wrong = files.Where(f => f.Name != "TaskNotices.cs" && OneSignIn().IsMatch(f.Text)).Select(f => f.Name).ToList(); // a notice goes to one sign-in
+        Assert.True(wrong.Count == 0, "Name the people of a request with OwnEmployment.UsersAsync (FR-XM-32): " + string.Join(", ", wrong));
+        Assert.Matches(OneSignIn(), "employment.UserRef is { } subject ? [subject] : []");
+    }
+
+    [GeneratedRegex(@"UserRef is \{ \} (\w+)\s*\?\s*\[\1\]\s*:\s*\[\]", RegexOptions.CultureInvariant)]
+    private static partial Regex OneSignIn();
+
     [Theory]
     [InlineData("if (employment.UserRef == actor.UserId)", true)]
     [InlineData("if (employment.UserRef is { } own && own == actor.UserId)", true)]

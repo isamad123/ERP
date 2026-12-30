@@ -102,7 +102,7 @@ internal static class LocationExceptionRaiser
         if (d.Route is { } route)
         {
             var values = LocationExceptionReview.Values(row, e, route, await LocationExceptionReview.ReviewerAsync(approvers, e.Id, route, eventDate, ct).ConfigureAwait(false));
-            var started = await workflow.StartAsync(new WorkflowStartRequest(LocationNames.ExceptionDocumentType, row.Id, e.CompanyId, e.UserRef is { } subject ? [subject] : [], values),
+            var started = await workflow.StartAsync(new WorkflowStartRequest(LocationNames.ExceptionDocumentType, row.Id, e.CompanyId, await OwnEmployment.UsersAsync(db, e, ct).ConfigureAwait(false), values),
                 db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
             row.WorkflowInstanceId = started.InstanceId;
             row.RowVersion++;

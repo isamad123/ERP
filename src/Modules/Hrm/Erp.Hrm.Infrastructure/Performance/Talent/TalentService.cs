@@ -313,7 +313,7 @@ internal sealed partial class TalentService(
             }
 
             var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
-            var started = await workflow.StartAsync(new WorkflowStartRequest(TalentEvents.CalibrationDocumentType, row.Id, p.CompanyId, subject.UserRef is { } u ? [u] : [], values), transaction, cancellationToken).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(TalentEvents.CalibrationDocumentType, row.Id, p.CompanyId, await OwnEmployment.UsersAsync(db, subject, cancellationToken).ConfigureAwait(false), values), transaction, cancellationToken).ConfigureAwait(false);
             row.InstanceId = started.InstanceId;
             EmploymentApplier.Bump(row, now, actor.UserId);
             return new PeopleResult(PeopleOutcome.Pending, Body: new { adjustmentId = row.Id, instanceId = started.InstanceId });
