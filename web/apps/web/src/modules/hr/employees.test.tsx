@@ -12,6 +12,7 @@ import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import EmployeesScreen from './employees';
 import UnfinishedHiresScreen from './unfinished-hires';
 import { emptyHire } from './employee-hire-model';
+import AS_OF from '../../../../../../tests/WebAnswers/employment-as-of-job.json';
 import { recruitmentApi } from '../../api/recruitment';
 import { EmployeePicker } from './employee-pickers';
 
@@ -277,6 +278,23 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
     expect(names).toEqual(['Personal', 'Identity numbers', 'Employment', 'Contracts', 'Additional fields']);
     expect(screen.queryByRole('tab', { name: 'Bank accounts' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'History' })).toBeNull();
+  });
+
+  it('G3 B144 R-3441 the Employment tab shows grade, position, place of work, dates and the cost split by name, from the answer the server gives', async () => {
+    const answer = AS_OF as { companyId: string; assignment: { orgUnitId: string; gradeId: string; locationId: string; costAllocation: { department?: string }[] } };
+    profileServer(undefined, false, (url) => {
+      if (url.startsWith('/api/hrm/employments/e1/as-of')) return json({ ...answer, companyId: company });
+      if (url.startsWith('/api/org/org-units?')) return json({ items: [{ id: answer.assignment.orgUnitId, code: 'FIN', nameI18n: { en: 'Finance' } }], next: null });
+      if (url.startsWith('/api/hrm/grades')) return json({ items: [{ id: answer.assignment.gradeId, code: 'G7', nameI18n: { en: 'Grade seven' } }], next: null });
+      if (url.startsWith('/api/org/locations')) return json({ items: [{ id: answer.assignment.locationId, code: 'LHR', nameI18n: { en: 'Lahore office' } }], next: null });
+      return undefined;
+    });
+    open([...READ, 'hrm.persons.read', 'org.org_units.read', 'org.locations.read', 'hrm.grades.read']);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Employment' }));
+    expect(await screen.findByText('Grade seven')).toBeTruthy();
+    expect(screen.getByText('Lahore office')).toBeTruthy();
+    expect(screen.getByText('Expected end date')).toBeTruthy();
+    expect(screen.getByText(/Finance 60%, CC-7 40%/)).toBeTruthy();
   });
 
   it('GHR-02 an identity number is masked; "Show" (with the permission) fetches it once and it is hidden again on leaving the tab', async () => {

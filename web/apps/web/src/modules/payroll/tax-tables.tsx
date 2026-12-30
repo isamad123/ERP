@@ -9,7 +9,7 @@ import { Banner, Button, Dialog, EmptyState, ErrorPanel, IconButton, ScrollRegio
 import { formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, unclear } from '../../api/client';
 import { useChange } from '../../app/answer';
-import { TABLE_KINDS, taxApi, type TableVersion } from '../../api/tax';
+import { TABLE_KINDS, taxApi, type TableVersion, type TableWarning } from '../../api/tax';
 import { companyName, useShell } from '../../shell/context';
 import { TABLE_CODE, byCode, checkRows, draftsOfRows, emptyRow, rowBodies, type RowDraft } from './tax-model';
 import { IsoDateField, isDenied, useDates, useTaxRefusal } from './tax-support';
@@ -146,7 +146,13 @@ const ALL_COMPANIES = 'all';
 function useTableWords() {
   const { t } = useText();
   const refusal = useTaxRefusal();
-  return (e: unknown) => (unclear(e) ? t('ans.unsure') : refusal(e, 'rows'));
+  const dates = useDates();
+  return (e: unknown) => {
+    if (unclear(e)) return t('ans.unsure');
+    // G24 (R-3858): the first day that is possible, where the server knows it.
+    const first = e instanceof ApiProblem ? e.extensions.firstPossible : undefined;
+    return typeof first === 'string' ? `${refusal(e, 'rows')} ${t('tax.tables.firstPossible', { date: dates.day(first) })}` : refusal(e, 'rows');
+  };
 }
 
 /** A version that should not exist is taken away; the one before it goes on. Always a second person (R-3764). */
@@ -184,7 +190,7 @@ function RemoveDialog({ version, onClose, onHeld }: { version: TableVersion; onC
 
 /** A new version from a date, or (with `corrects`) the right rows of a version nothing was calculated with, from its own first day. */
 function VersionDialog({ corrects, onClose, onHeld }: { corrects?: TableVersion; onClose: () => void; onHeld: (requestId: string) => void }) {
-  const { t } = useText();
+  const { t, server } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
   const { me } = useShell();
@@ -203,6 +209,9 @@ function VersionDialog({ corrects, onClose, onHeld }: { corrects?: TableVersion;
   const [next, setNext] = useState(rows.length);
   const [shown, setShown] = useState(false);
   const change = useChange(useTableWords(), () => queryClient.refetchQueries({ queryKey: TABLES_KEY }));
+  // G24 (R-3857): what the server asked to look at, for exactly the rows it saw; it saves them only when they are accepted.
+  const [warned, setWarned] = useState<{ rows: RowDraft[]; items: TableWarning[] } | null>(null);
+  const warnings = warned && warned.rows === rows ? warned.items : [];
   const badRows = checkRows(rows);
   const codeBad = !TABLE_CODE.test(code.trim());
   const dateBad = !/^\d{4}-\d{2}-\d{2}$/.test(validFrom);
@@ -212,10 +221,17 @@ function VersionDialog({ corrects, onClose, onHeld }: { corrects?: TableVersion;
   const save = () => {
     setShown(true);
     if (!valid) return;
-    const written = { description: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, rows: rowBodies(rows) };
+    const written = { description: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, rows: rowBodies(rows), ...(warnings.length > 0 ? { acceptWarnings: true } : {}) };
     void change.run(
-      () => (corrects ? taxApi.correctTable(corrects.id, { ...written, reason: reason.trim(), rowVersion: corrects.rowVersion })
-        : taxApi.addTable({ code: code.trim(), kind, ...(companyId === ALL_COMPANIES ? {} : { companyId }), validFrom, ...written })),
+      async () => {
+        try {
+          return await (corrects ? taxApi.correctTable(corrects.id, { ...written, reason: reason.trim(), rowVersion: corrects.rowVersion })
+        : taxApi.addTable({ code: code.trim(), kind, ...(companyId === ALL_COMPANIES ? {} : { companyId }), validFrom, ...written }));
+        } catch (e) {
+          if (e instanceof ApiProblem && Array.isArray(e.extensions.warnings)) setWarned({ rows, items: e.extensions.warnings as TableWarning[] });
+          throw e;
+        }
+      },
       async (answer) => {
         if (answer.status === 'pending') { onHeld(answer.requestId ?? ''); toast.success(t('tax.tables.held.title')); } else toast.success(t('tax.tables.saved'));
         await queryClient.invalidateQueries({ queryKey: TABLES_KEY });
@@ -235,7 +251,7 @@ function VersionDialog({ corrects, onClose, onHeld }: { corrects?: TableVersion;
       actions={() => (
         <>
           <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('tax.cancel')}</Button>
-          <Button variant="primary" isPending={change.busy} onPress={save}>{corrects ? t('tax.tables.correct.send') : t('tax.tables.new.save')}</Button>
+          <Button variant="primary" isPending={change.busy} onPress={save}>{warnings.length > 0 ? t('tax.tables.saveAnyway') : corrects ? t('tax.tables.correct.send') : t('tax.tables.new.save')}</Button>
         </>
       )}>
       <div className="erp-stack">
@@ -277,7 +293,11 @@ function VersionDialog({ corrects, onClose, onHeld }: { corrects?: TableVersion;
         </ScrollRegion>
         <div><Button variant="secondary" icon={<Plus size={16} aria-hidden="true" />} isDisabled={rows.length >= 200} onPress={() => { setRows([...rows, emptyRow(next)]); setNext(next + 1); }}>{t('tax.row.add')}</Button></div>
         {shown && !valid && <p className="erp-field-error" role="alert">{t('tax.tables.err.form')}</p>}
-        {change.problem && <Banner tone="danger">{change.problem}</Banner>}
+        {warnings.length > 0 ? (
+          <Banner tone="warning" title={change.problem ?? t('tax.tables.saveAnyway')}>
+            <ul>{warnings.map((w) => <li key={w.code + w.value}>{server(w.textKey) ?? w.code} <bdi className="erp-code">{w.value}</bdi></li>)}</ul>
+          </Banner>
+        ) : change.problem && <Banner tone="danger">{change.problem}</Banner>}
       </div>
     </Dialog>
   );

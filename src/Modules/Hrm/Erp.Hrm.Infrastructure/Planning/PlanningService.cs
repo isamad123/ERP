@@ -291,6 +291,16 @@ internal sealed class PlanningService(
             budgets.Add(b);
         }
 
+        // One line for a post (R-3488): its number is planned once.
+        var posts = new HashSet<Guid>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (lines[i].PositionId is { } post && !posts.Add(post))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { [$"lines[{i}]"] = [TalentRules.PostTwice] });
+            }
+        }
+
         return await InTransactionAsync(async () =>
         {
             var plan = await db.Set<HeadcountPlan>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);

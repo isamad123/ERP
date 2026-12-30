@@ -2,11 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router';
 import en from '@erp/i18n/messages/helpdesk.en.json';
 import ur from '@erp/i18n/messages/helpdesk.ur.json';
 import { COMPANY, json, sent, serve, shell, show } from './leave-test-kit';
 import HelpdeskScreen from './helpdesk';
 import HelpdeskQueueScreen from './helpdesk-queue';
+import TicketScreen from './helpdesk-ticket';
 import { articleHtml } from './helpdesk-articles';
 import RelatedTickets from './helpdesk-related';
 
@@ -140,5 +142,20 @@ describe('helpdesk texts', () => {
     expect(Object.keys(ur).sort()).toEqual(Object.keys(en).sort());
     const holes = (s: string) => (s.match(/\{[a-z]+/g) ?? []).sort().join();
     for (const k of Object.keys(en) as Array<keyof typeof en>) expect(holes(ur[k])).toBe(holes(en[k]));
+  });
+});
+
+describe('X2 internal notes on a request (FR-HRM-ERL-05)', () => {
+  const page = (internalNotes: boolean) => {
+    serve((_, url) => (url.includes('/helpdesk/tickets/t1') ? json({ ticket: ticket(), messages: [], rating: null, links: [], kb: [], internalNotes }) : url.includes('/helpdesk/canned') ? json([]) : json({})));
+    show(<Routes><Route path="/helpdesk/tickets/:id" element={<TicketScreen />} /></Routes>, shell(['hrm.helpdesk.agent']), '/helpdesk/tickets/t1');
+  };
+  it('offers one to an agent, and none on the agent\'s own request', async () => {
+    page(true);
+    expect(await screen.findByRole('checkbox', { name: /nternal/ })).toBeTruthy();
+    cleanup();
+    page(false);
+    await screen.findByRole('textbox', { name: /eply/ });
+    expect(screen.queryByRole('checkbox', { name: /nternal/ })).toBeNull();
   });
 });

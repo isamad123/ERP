@@ -32,7 +32,8 @@ internal sealed class InternalJobService(
     ISettings settings,
     IOrgStructure org,
     CareersKeys keys,
-    EmploymentApplier applier) : IInternalJobService
+    EmploymentApplier applier,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : IInternalJobService
 {
     public const string NoEmployment = "errors.hrm.internal.no_employment";
     public const string NoticeNotSet = "errors.hrm.internal.notice_not_set";
@@ -63,12 +64,13 @@ internal sealed class InternalJobService(
         var applied = await AppliedAsync(rows.Select(r => r.Id).ToList(), cancellationToken).ConfigureAwait(false);
         var names = await NamesAsync(rows.Select(r => r.LocationId), rows.Select(r => (Guid?)r.OrgUnitId), cancellationToken).ConfigureAwait(false);
         var zones = await RecruitmentSupport.ZonesAsync(applier, rows.Select(r => r.CompanyId), cancellationToken).ConfigureAwait(false);
+        var types = await EmploymentKinds.TypesAsync(optionLists, true, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             total, page = pageNo, pageSize = size,
             items = rows.Select(p => new
             {
-                id = p.Id, title = p.Title, companyId = p.CompanyId, location = Name(names, p.LocationId), department = Name(names, p.OrgUnitId), employmentType = p.EmploymentType, employmentTypeName = TypeName(p.EmploymentType),
+                id = p.Id, title = p.Title, companyId = p.CompanyId, location = Name(names, p.LocationId), department = Name(names, p.OrgUnitId), employmentType = p.EmploymentType, employmentTypeName = TypeName(types, p.EmploymentType),
                 language = p.Language, publishedAt = p.PublishedAt, closesAt = p.ClosesAt, closesOn = RecruitmentDays.Of(p.ClosesAt, zones[p.CompanyId]), applicationId = applied.TryGetValue(p.Id, out var mine) ? mine : (Guid?)null, applied = applied.ContainsKey(p.Id),
             }),
         });
@@ -93,10 +95,11 @@ internal sealed class InternalJobService(
         var applied = await AppliedAsync([posting.Id], cancellationToken).ConfigureAwait(false);
         var names = await NamesAsync([posting.LocationId], [posting.OrgUnitId], cancellationToken).ConfigureAwait(false);
         var notice = await NoticeAsync(cancellationToken).ConfigureAwait(false);
+        var types = await EmploymentKinds.TypesAsync(optionLists, true, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             id = posting.Id, title = posting.Title, description = RichText.Sanitize(posting.Description), companyId = posting.CompanyId, location = Name(names, posting.LocationId),
-            department = Name(names, posting.OrgUnitId), employmentType = posting.EmploymentType, employmentTypeName = TypeName(posting.EmploymentType), language = posting.Language, publishedAt = posting.PublishedAt, closesAt = posting.ClosesAt,
+            department = Name(names, posting.OrgUnitId), employmentType = posting.EmploymentType, employmentTypeName = TypeName(types, posting.EmploymentType), language = posting.Language, publishedAt = posting.PublishedAt, closesAt = posting.ClosesAt,
             closesOn = RecruitmentDays.Of(posting.ClosesAt, await applier.ZoneAsync(posting.CompanyId, cancellationToken).ConfigureAwait(false)),
             applicationId = applied.TryGetValue(posting.Id, out var mine) ? mine : (Guid?)null, applied = applied.ContainsKey(posting.Id),
             noticeVersion = notice?.Version, notice = notice?.Texts,
@@ -385,7 +388,7 @@ internal sealed class InternalJobService(
         return own;
     }
 
-    private static IReadOnlyDictionary<string, string>? TypeName(string? code) => EmploymentCatalogue.Default.EmployeeTypes.FirstOrDefault(t => t.Code == code)?.Name;
+    private static IReadOnlyDictionary<string, string>? TypeName(IReadOnlyList<Erp.Hrm.Application.People.CatalogueCode> types, string? code) => types.FirstOrDefault(t => t.Code == code)?.Name;
 
     private IQueryable<JobPosting> Open(List<Guid> companies, DateTimeOffset now) =>
         db.Set<JobPosting>().AsNoTracking().Where(p => companies.Contains(p.CompanyId) && p.Status == RecruitmentCodes.Published && p.InternalOnly

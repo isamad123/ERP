@@ -35,7 +35,7 @@ internal sealed class RecruitmentTemplates(IPermissionChecker permissions, IOpti
             templates[kind] = items.Select(i => new { code = i.Code, name = Name(i.Label), languages = new[] { (Code: "en", Key: en), (Code: "ur", Key: ur) }.Where(l => Text(i.Attributes, l.Key).Length > 0).Select(l => l.Code) });
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { employmentTypes = EmploymentCatalogue.Default.EmployeeTypes.Select(t => new { code = t.Code, name = t.Name }), templates });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { employmentTypes = (await EmploymentKinds.TypesAsync(reader, false, cancellationToken).ConfigureAwait(false)).Select(t => new { code = t.Code, name = t.Name }), templates });
     }
 
     public async Task<PeopleResult> ListAsync(CancellationToken cancellationToken)

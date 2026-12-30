@@ -201,7 +201,7 @@ public sealed partial class PayGateTests
         ],
         ["Leaving: dates, reasons, states, clearance and exit data; the settlement asks the gate."] =
         [
-            "PUT /api/hrm/separations/{id:guid}/exit-data", "POST /api/hrm/separations/{id:guid}/reverse",
+            "PUT /api/hrm/separations/{id:guid}/exit-data", "POST /api/hrm/separations/{id:guid}/reverse", "POST /api/hrm/separations/{id:guid}/end-sign-in",
         ],
         ["Performance: goals, reviews, ratings, calibration, improvement plans, check-ins and succession; a raise that follows asks the gate."] =
         [

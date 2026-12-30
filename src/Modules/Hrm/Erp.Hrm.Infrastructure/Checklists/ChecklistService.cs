@@ -341,7 +341,9 @@ internal sealed class ChecklistService(
                 return PeopleResult.Conflict(ChecklistErrors.OwnChecklist);
             }
 
-            if (!await scope.AllowsAsync(checklist, ChecklistAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+            // The right to waive is asked for this checklist: through a role whose own company and data scope cover it (R-3477).
+            if (!await scope.AllowsAsync(checklist, ChecklistAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false)
+                || !await scope.AllowsActionAsync(checklist, ChecklistAccess.Scope, ChecklistPermissions.ItemsWaive, Source, cancellationToken).ConfigureAwait(false))
             {
                 db.ChangeTracker.Clear();
                 return PeopleResult.NotFound;

@@ -59,6 +59,21 @@
       "format": "uuid",
       "nullable": true
     },
+    "attendanceClosedThrough": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "attendanceClosedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "attendanceClosedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

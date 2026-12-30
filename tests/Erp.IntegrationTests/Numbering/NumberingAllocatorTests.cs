@@ -243,6 +243,19 @@ public sealed class NumberingAllocatorTests(TenancyFixture fx, ITestOutputHelper
         }
     }
 
+    [Fact]
+    public async Task R_3920_FR_KRN_NUM_06_a_number_of_a_customer_with_many_schemes_is_given_without_compiling_the_search()
+    {
+        // The search for the owner of a series looks costly to the database once there are many schemes; compiling it took a quarter of a second for every number.
+        await using var c = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = new NpgsqlConnectionStringBuilder(_rig.App.ConnectionString).Database, Pooling = false }.ConnectionString);
+        await c.OpenAsync(Ct);
+        await using var cmd = new NpgsqlCommand("""
+            select string_agg(p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'cfg' and p.proname in ('numbering_next', 'numbering_series_root', 'numbering_series_state') and 'jit=off' = any(p.proconfig)
+            """, c);
+        Assert.Equal("numbering_next,numbering_series_root,numbering_series_state", await cmd.ExecuteScalarAsync(Ct));
+    }
+
     /// <summary>Counts the commands the Npgsql driver sends to one database, from its trace events (other tests use other databases).</summary>
     private sealed class CommandCounter : IDisposable
     {

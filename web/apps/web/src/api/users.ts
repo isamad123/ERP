@@ -35,6 +35,8 @@ export interface UserRow {
   roles: RoleChip[];
   companyIds: string[];
   allCompanies: boolean;
+  /** A person of another company, found by the whole user name or address: they can only be given a role for one's own company. */
+  ofAnotherCompany?: boolean;
 }
 
 export interface UserPage { items: UserRow[]; next: string | null }
@@ -105,6 +107,8 @@ export interface UserAccess {
   userId: string;
   /** The last day of the account is over (S1.94b). */
   accessEnded?: boolean;
+  /** A person who left: the sign-in reaches only their own settlement, payslips and tax certificates (G24). */
+  leaver?: boolean;
   roles: RoleLine[];
   groups: GroupLine[];
   scopes: ScopeLine[];

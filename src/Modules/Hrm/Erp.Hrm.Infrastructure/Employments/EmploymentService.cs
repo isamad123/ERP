@@ -48,6 +48,7 @@ internal sealed partial class EmploymentService(
     IWorkflowService workflow,
     IUserDirectory users,
     EmploymentApplier applier,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists,
     EmploymentChangeCheck impact,
     PersonService persons,
     BatchApproval batchApproval) : IEmploymentService
@@ -106,8 +107,6 @@ internal sealed partial class EmploymentService(
     /// <summary>The action of <see cref="EmploymentPermissions.NumberOverride"/>, asked for the employment that gets the typed number.</summary>
     private const string NumberOverrideAction = "number_override";
 
-    private static EmploymentCatalogue Catalogue => EmploymentCatalogue.Default;
-
     private DbContextScopeSource Source => new(db);
 
     private DbTransaction Transaction => db.Database.CurrentTransaction?.GetDbTransaction() ?? throw new InvalidOperationException("No open transaction.");
@@ -164,7 +163,7 @@ internal sealed partial class EmploymentService(
             IsPrimary = !concurrent,
             PreviousEmploymentId = previous,
         };
-        if (!Catalogue.IsEmployeeType(request.EmployeeType))
+        if (!await EmploymentKinds.IsTypeAsync(optionLists, request.EmployeeType, cancellationToken).ConfigureAwait(false))
         {
             errors.Add("employeeType", request.EmployeeType is null ? Required : UnknownCode);
         }
@@ -199,7 +198,7 @@ internal sealed partial class EmploymentService(
         // A rehire has its own kind and reasons; the transfer-in reason belongs to transfers only (S1.20c).
         var kind = previous is null ? "hire" : "rehire";
         var reason = request.ReasonCode ?? "new_hire";
-        if (!Catalogue.IsReason(kind, reason) || reason == TransferApplier.TransferInReason)
+        if (!await EmploymentKinds.IsReasonAsync(optionLists, kind, reason, cancellationToken).ConfigureAwait(false) || reason == TransferApplier.TransferInReason)
         {
             errors.Add("reasonCode", UnknownCode);
         }

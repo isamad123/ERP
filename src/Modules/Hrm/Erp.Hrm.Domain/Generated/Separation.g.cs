@@ -69,6 +69,9 @@ public sealed partial class Separation : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>user_disabled_at: when the user linked to the employment was disabled after completion; empty while open approval tasks are still to be handed over, or when the company keeps the user (S1.25b, FR-HRM-EMP-17)</summary>
     public global::System.DateTimeOffset? UserDisabledAt { get; set; }
 
+    /// <summary>access_limited_at: G24 (R-3863): when the sign-in of the user linked to the employment was limited to the pages of somebody who left (setting hrm.sep.leaver_access_days); empty when it was disabled at once or is kept</summary>
+    public global::System.DateTimeOffset? AccessLimitedAt { get; set; }
+
     /// <summary>source_probation_id: the probation record whose not-confirm started this termination (S1.25b); no foreign key: the record's own key would change a frozen migration</summary>
     public global::System.Guid? SourceProbationId { get; set; }
 

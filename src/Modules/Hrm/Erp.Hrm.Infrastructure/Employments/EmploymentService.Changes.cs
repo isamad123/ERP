@@ -94,10 +94,10 @@ internal sealed partial class EmploymentService
         }
         else if (!ChangeKinds.Contains(kind, StringComparer.Ordinal))
         {
-            errors.Add("kind", Catalogue.Kinds.Any(k => k.Code == kind) ? KindNotRecorded : UnknownCode);
+            errors.Add("kind", EmploymentCatalogue.Default.Kinds.Any(k => k.Code == kind) ? KindNotRecorded : UnknownCode);
         }
 
-        if (kind is not null && errors.Has("kind") is false && !Catalogue.IsReason(kind, r.ReasonCode))
+        if (kind is not null && errors.Has("kind") is false && !await EmploymentKinds.IsReasonAsync(optionLists, kind, r.ReasonCode, ct).ConfigureAwait(false))
         {
             errors.Add("reasonCode", r.ReasonCode is null ? Required : UnknownCode);
         }
@@ -178,7 +178,7 @@ internal sealed partial class EmploymentService
             }
             else
             {
-                EmploymentDelta(fieldsInput, employment, employmentDelta, errors);
+                EmploymentDelta(fieldsInput, employment, employmentDelta, errors, await EmploymentKinds.TypesAsync(optionLists, false, ct).ConfigureAwait(false));
             }
         }
 
@@ -508,7 +508,7 @@ internal sealed partial class EmploymentService
         : target.Changes?.RootElement.TryGetProperty("corrects_kind", out var k) == true && k.ValueKind == JsonValueKind.String ? k.GetString()! : "data_correction";
 
     /// <summary>The employment fields of a correction (ruling Q2), checked and stored as snake_case keys.</summary>
-    private static void EmploymentDelta(EmploymentFieldsInput input, Employment employment, JsonObject delta, Errors errors)
+    private static void EmploymentDelta(EmploymentFieldsInput input, Employment employment, JsonObject delta, Errors errors, IReadOnlyList<CatalogueCode> types)
     {
         var clear = (input.Clear ?? []).ToHashSet(StringComparer.Ordinal);
         foreach (var name in clear.Where(n => n != "expectedEndDate"))
@@ -518,7 +518,7 @@ internal sealed partial class EmploymentService
 
         if (input.EmployeeType is { } type)
         {
-            if (!Catalogue.IsEmployeeType(type))
+            if (!types.Any(t => t.Code == type))
             {
                 errors.Add("employment.employeeType", UnknownCode);
             }

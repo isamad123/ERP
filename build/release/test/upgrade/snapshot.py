@@ -14,6 +14,7 @@ What EXPECTED allows:
   "adds"     new rows only; every old row must still be there, unchanged.
   "changes"  rows the PRODUCT ships may be brought up to date: found again by their key, and only the listed columns may differ. A row the CUSTOMER made or changed
              (written by one of their people, or belonging to a role of their own) must be there unchanged, and none may be added beside it.
+             Columns with a pattern each may differ only in the rows whose key fits it.
              A shipped row may be missing only when LOST names it with the reason.
 A new column of the newer release is not a difference; a removed column, table or row is. Standard library only; psql on PATH.
 """
@@ -30,7 +31,7 @@ WRITTEN = ("updated_at", "updated_by", "row_version")  # who wrote a shipped row
 
 
 def changes(reason, key, columns, own="false"):
-    return {"mode": "changes", "reason": reason, "key": key, "own": own, "may": (*columns, *WRITTEN)}
+    return {"mode": "changes", "reason": reason, "key": key, "own": own, "may": (*columns, *WRITTEN), "only": columns if isinstance(columns, dict) else {}}
 
 
 def adds(reason):
@@ -47,7 +48,8 @@ EXPECTED = {
                                     f"{ROLE} || ' ' || (select p.code from iam.permissions p where p.id = t.permission_id)", (), OWN_ROLE),
     "iam.role_data_scopes": changes("the shipped roles' record scopes", f"{ROLE} || ' ' || t.resource_type", (), OWN_ROLE),
     "iam.field_policies": changes("the shipped roles' field rules", f"{ROLE} || ' ' || t.resource_type || ' ' || t.field_key", (), OWN_ROLE),
-    "cfg.settings": changes("the list of settings the new release knows (not the customer's values)", "t.key", ()),
+    "cfg.settings": changes("the list of settings the new release knows, with what it says about each (not the customer's values)", "t.key",
+                            {"description_i18n": r"hrm\.pay\.change_approval", "help_i18n": r"hrm\.pay\.change_approval|iam\.maker_checker\.expiry_days"}),
     "cfg.feature_flags": changes("the list of switches the new release knows (not the customer's choices)", "t.key", ()),
     "cfg.config_versions": changes("counters that make the hosts read their settings again", "t.name", ("version", "changed_at")),
     "cfg.option_lists": changes("the shipped choice lists", "t.code", (), "not t.is_system"),
@@ -60,8 +62,9 @@ EXPECTED = {
     "cfg.numbering_schemes": adds("number series of new kinds of document"),
     "wf.workflow_definitions": adds("approval routes of new kinds of document"),
     "wf.workflow_versions": adds("approval routes of new kinds of document"),
-    "job.definitions": changes("the new release's background jobs", "t.code", ()),
-    "ntf.templates": changes("the new release's messages", "t.event_code || ' ' || t.channel || ' ' || t.language || ' ' || t.version", ()),
+    "job.definitions": changes("the new release's background jobs, and what each may be asked with (attendance: one pay group, CR-258)", "t.code", {"parameters": r"hrm\.attendance_process"}),
+    "ntf.templates": changes("the new release's messages, and a shipped one in better words (the published roster, CR-258); a text the customer wrote is a version of its own and stays", "t.event_code || ' ' || t.channel || ' ' || t.language || ' ' || t.version",
+                             {"body": r"hrm\.roster\.published .*"}),
     "ntf.subscriptions": changes("the new release's messages", "t.id::text", ()),
     "doc.templates": changes("the new release's document layouts; a shipped one nobody changed goes on with its next version (R-3308)", "t.id::text", ("active_version_id",), "t.source = 'tenant'"),
     "doc.template_versions": changes("the new release's document layouts; the version before the next one is retired, its text stays (R-3308)", "t.id::text", ("status",)),
@@ -109,6 +112,9 @@ DAMAGE = [
     ("update doc.templates set is_active = false where source = 'tenant'", "doc.templates: the customer's own row"),
     ("update doc.template_versions set body = body || 'x' where ctid = " + FIRST.format("doc.template_versions", "created_by in (select id from iam.users where is_system)"), "doc.template_versions: body changed"),
     ("update job.definitions set is_enabled = not is_enabled where ctid = " + FIRST.format("job.definitions", "true"), "job.definitions: is_enabled changed"),
+    ("update job.definitions set parameters = '[]' where code = 'hrm.leave_accrual'", "job.definitions: parameters changed: hrm.leave_accrual"),
+    ("update cfg.settings set help_i18n = '{\"en\": \"x\"}' where key = 'hrm.pay.chunk_size'", "cfg.settings: help_i18n changed: hrm.pay.chunk_size"),
+    ("update ntf.templates set body = body || 'x' where event_code = 'hrm.contract_ending' and source = 'product'", "ntf.templates: body changed: hrm.contract_ending"),
     ("update itg.import_templates set is_active = not is_active where ctid = " + FIRST.format("itg.import_templates", "is_default"), "itg.import_templates: is_active changed"),
     ("update cfg.setting_values set value = 'false' where ctid = " + FIRST.format("cfg.setting_values", "true"), "cfg.setting_values: "),
     ("update hrm.pay_results set net = net + 0.01 where ctid = " + FIRST.format("hrm.pay_results", "true"), "hrm.pay_results: "),
@@ -215,8 +221,10 @@ def look_inside(table, old, new):
     if gone:
         wrong.append(f"{table}: gone: {short(gone)}")
     for column, keys in touched.items():
-        if column not in may:
-            wrong.append(f"{table}: {column} changed: {short(keys)}")
+        pattern = EXPECTED[table]["only"].get(column)
+        beyond = keys if column not in may else [k for k in keys if pattern and not re.fullmatch(pattern, k)]
+        if beyond:
+            wrong.append(f"{table}: {column} changed: {short(beyond)}")
     told = [f"{len(set(new) - set(old))} added", *(f"{c} of {len(k)}: {short(k)}" for c, k in touched.items() if c in may and c not in WRITTEN), *([f"{len(lost)} taken away on purpose"] if lost else [])]
     return wrong, ", ".join(told)
 

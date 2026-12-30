@@ -557,6 +557,23 @@ internal sealed partial class SettlementService
         return subjects;
     }
 
+    /// <summary>
+    /// Whoever had a hand in the settlement or its run (R-3860, FR-XM-32): the people of <see cref="SubjectsAsync"/>, everybody the run's stage log names (calculated it, accepted what was open) and
+    /// whoever closed the attendance. None of them opens it again.
+    /// </summary>
+    internal async Task<HashSet<Guid>> WorkedOnAsync(FinalSettlement row, PayRun? run, CancellationToken ct)
+    {
+        var people = await SubjectsAsync(row, ct).ConfigureAwait(false);
+        if (run is not null)
+        {
+            people.Add(run.CreatedBy);
+            people.UnionWith(Engine.PayCalculator.Entries(run.StageLog).Select(e => Guid.TryParse(e["by"]?.GetValue<string>(), out var by) ? by : run.CreatedBy));
+            people.UnionWith(await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && e.AttendanceClosedBy != null).Select(e => e.AttendanceClosedBy!.Value).ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        return people;
+    }
+
     /// <summary>The problems that stop completion now, with the items and lines read.</summary>
     internal async Task<(List<string> Problems, List<FinalSettlementItem> Items, List<FinalSettlementLine> Lines)> ProblemsAsync(FinalSettlement row, CancellationToken ct)
     {

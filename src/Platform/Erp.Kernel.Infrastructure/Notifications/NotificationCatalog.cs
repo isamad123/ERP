@@ -50,9 +50,11 @@ public sealed record NotificationEventSpec(
     bool Direct = false,
     bool Push = false,
     bool Webhook = false,
+    bool Confidential = false,
     bool Private = false,
     string? PushTitle = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, NotificationGroupName>>? Labels = null)
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, NotificationGroupName>>? Labels = null,
+    bool Leavers = false)
 {
     /// <summary>
     /// A direct entry (the identity e-mails of slice S1.11b2) comes from no outbox event: the identity services queue its
@@ -220,9 +222,11 @@ public sealed partial class NotificationCatalog
                 e.TryGetProperty("direct", out var direct) && direct.GetBoolean(),
                 e.TryGetProperty("push", out var push) && push.GetBoolean(), // S1.61b: the people the event names are also told by push
                 e.TryGetProperty("webhook", out var webhook) && webhook.GetBoolean(), // S1.74b: customers may subscribe a webhook endpoint to it
+                e.TryGetProperty("confidential", out var confidential) && confidential.GetBoolean(), // X2: the message log answers no recipient, text or link
                 e.TryGetProperty("private", out var secret) && secret.GetBoolean(), // G34: nobody but the person can tell that they were told
                 e.TryGetProperty("push_title", out var pushTitle) ? pushTitle.GetString() : null, // part G12 (R-3642): a general phone title
-                labels));
+                labels,
+                e.TryGetProperty("leavers", out var leavers) && leavers.GetBoolean())); // G24 (R-3861): also sent to a person who left and has the limited sign-in
         }
 
         return specs;
@@ -265,6 +269,11 @@ public sealed partial class NotificationCatalog
         if (spec.Webhook && (spec.Direct || spec.Fields.Any(f => !string.Equals(f.FieldClass, "general", StringComparison.Ordinal))))
         {
             problems.Add("a webhook event is not direct and declares only fields of class general");
+        }
+
+        if (spec.Confidential && spec.Webhook)
+        {
+            problems.Add("a confidential event is no webhook event");
         }
 
         if (spec.Private && (spec.Direct || spec.Push || spec.Webhook || spec.Audited || spec.Mandatory || spec.MandatoryWhen.Count > 0 || spec.Audience.Roles.Count > 0 || spec.Audience.RoleProperty is not null))

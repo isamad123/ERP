@@ -22,6 +22,7 @@ public sealed class AccountEndTests(TenancyFixture fx) : IAsyncLifetime
         h = await IdentityHarness.StartAsync(fx, Ct);
         _code = "ae" + Guid.NewGuid().ToString("N")[..6];
         await fx.ProvisionAsync(_code, Ct);
+        await h.SetSettingAsync(_code, "iam.session.absolute_minutes", "2880", null, Ct); // these cases go to the end of the day: a session of 12 hours could be over by itself before it (R-3779)
     }
 
     public async ValueTask DisposeAsync() => await h.App.DisposeAsync();

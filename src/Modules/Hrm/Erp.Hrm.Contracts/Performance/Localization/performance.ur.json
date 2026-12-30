@@ -119,6 +119,7 @@
   "errors.hrm.talent.plan_approved_exists": "اس یونٹ اور مدت کے لیے منظور شدہ منصوبہ پہلے سے موجود ہے۔",
   "errors.hrm.talent.plan_own_approval": "آپ اپنا بنایا ہوا منصوبہ منظور نہیں کر سکتے۔",
   "errors.hrm.talent.budget_currency": "بجٹ کے ساتھ تین بڑے حروف کی کرنسی ضروری ہے۔",
+  "errors.hrm.talent.post_twice": "یہ عہدہ منصوبے کی ایک اور سطر پر پہلے سے موجود ہے۔ اسے ایک ہی بار، پوری تعداد کے ساتھ درج کریں۔",
   "errors.hrm.talent.unit_unknown": "یہ تنظیمی یونٹ معلوم نہیں۔",
   "errors.hrm.talent.role_unknown": "یہ اہم عہدہ معلوم نہیں۔",
   "errors.hrm.talent.readiness_unknown": "یہ تیاری کمپنی کی فہرست میں نہیں۔",

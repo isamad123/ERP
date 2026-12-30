@@ -59,6 +59,12 @@ tables:
         check: { name: ck_push_relay_deliveries_attempts, sql: "attempts >= 0" }
 
   # S1.63c (CR-143; FR-KRN-IAM-15): a segregation-of-duties rule pairs two different codes.
+  iam.users:
+    checks:
+      # G24 (R-3861, S1.124): the limit of a leaver ends by itself; without a last day it would stand for ever.
+      - text: "a limited sign-in has a last day"
+        check: { name: ck_users_limited_last_day, sql: "access_limit is null or access_valid_to is not null" }
+
   iam.sod_rules:
     checks:
       - text: "left_code <> right_code"
@@ -6119,6 +6125,16 @@ functions:
       grant select on all sequences in schema cfg to backup;
       alter default privileges in schema cfg grant select on sequences to backup;
 
+  # R-3920: a customer with many numbering schemes (from about 110: about seven companies) waited a quarter of a second for every document number. The search for the
+  # series' owner is estimated by the database as costly, so the server compiled it (JIT) at every call; without compiling it takes about two milliseconds. Only the setting changes.
+  - slice: S1.08-r2
+    name: numbering without compiled plans
+    purpose: "The numbering functions run without just-in-time compilation (R-3920): with many schemes the compilation took a quarter of a second for every number, the search itself two milliseconds."
+    sql: |
+      alter function cfg.numbering_series_root(uuid) set jit = off;
+      alter function cfg.numbering_series_state(uuid) set jit = off;
+      alter function cfg.numbering_next(uuid, bigint, text, timestamptz) set jit = off;
+
   # R-533 (product owner's ruling of 2026-12-08, R-600): the names of a person are classed personal, so every answer that shows them unmasked
   # would write an access-log row. A list that shows only names (employee lists, pickers, search) is recorded once per user, table and day,
   # so the log keeps the fact that the user browsed people's names without one row per page. Single records, exports, prints and answers
@@ -10400,3 +10416,161 @@ functions:
       where v.subject_kind = 'attendance_event'
       group by v.company_id, v.site_id, s.location_id, v.event_date;
       grant select on hrm.rpt_att_location_site_days to app_rw, app_ro, backup;
+  # G24 (CR-261, R-3859; FR-XM-26, FR-HRM-PAY-26, FR-HRM-ATT-17; expand only, a new file): a final settlement closes the attendance and leave of the leaver alone, up to the last working day, on its row of
+  # the run (hrm.pay_run_employees). The guards of S1.31 stand as they are and ask for one thing more: is the day one of those? The closing ends only with the cancellation of the run, which a locked run never
+  # has (FR-XM-05), and the later lock or reopening of the month of the others changes nothing about it.
+  - slice: S1.124
+    name: hrm.tg_pay_run_employees_attendance_closed
+    purpose: "The attendance a final settlement read of the leaver is closed up to the last working day: set once, only ever later, never taken away while the run stands; no day result, lateness deduction, leave, overtime or approved correction of those days changes (FR-XM-26, R-3859); refused with constraint ck_attendance_period_locked."
+    triggers:
+      - [hrm.pay_run_employees, tg_pay_run_employees_attendance_closed]
+    sql: |
+      create or replace function hrm.attendance_closed_for(p_employment_id uuid, p_date date) returns boolean
+      language sql stable as $fn$
+          select exists (select 1 from hrm.pay_run_employees c where c.employment_id = p_employment_id and c.attendance_closed_through >= p_date
+                         and c.period_start <= p_date and c.run_status <> 'cancelled')
+      $fn$;
+      create or replace function hrm.tg_pay_run_employees_attendance_closed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              if old.attendance_closed_through is not null and old.run_status <> 'cancelled' then
+                  raise exception 'pay run employee %: the attendance closed for a settlement is not taken away while its run stands (FR-XM-26)', old.id
+                      using errcode = '23514', constraint = 'ck_attendance_period_locked';
+              end if;
+              return old;
+          end if;
+          if (new.attendance_closed_through is null) <> (new.attendance_closed_at is null)
+             or new.attendance_closed_through is not null and (new.run_kind <> 'final_settlement' or new.attendance_closed_through < new.period_start or new.attendance_closed_through > new.period_end)
+             or tg_op = 'UPDATE' and old.attendance_closed_through is not null
+                and (new.attendance_closed_through is null or new.attendance_closed_through < old.attendance_closed_through or new.attendance_closed_at <> old.attendance_closed_at
+                     or new.employment_id <> old.employment_id or new.period_start <> old.period_start) then
+              raise exception 'pay run employee %: attendance is closed by a final settlement only, for days of its period, once and only ever later (FR-XM-26)', new.id
+                  using errcode = '23514', constraint = 'ck_attendance_period_locked';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_pay_run_employees_attendance_closed on hrm.pay_run_employees;
+      create trigger tg_pay_run_employees_attendance_closed before insert or update or delete on hrm.pay_run_employees
+          for each row execute function hrm.tg_pay_run_employees_attendance_closed();
+
+      -- S1.31's guards, asking for the closed days too (the texts are those of S1.31 but for that).
+      create or replace function hrm.locked_attendance_period(p_employment_id uuid, p_date date) returns uuid
+      language plpgsql as $fn$
+      declare
+          v_group uuid;
+          v_id uuid;
+          v_status text;
+      begin
+          select a.pay_group_id into v_group from hrm.employment_assignments a
+           where a.employment_id = p_employment_id and a.valid_from <= p_date and (a.valid_to is null or a.valid_to > p_date)
+           order by a.valid_from desc limit 1;
+          if v_group is null then
+              return null;
+          end if;
+          select p.id, p.status into v_id, v_status from hrm.attendance_periods p
+           where p.pay_group_id = v_group and p.period_start <= p_date and p.period_end >= p_date
+           for share;
+          if v_id is null then
+              perform 1 from hrm.pay_periods pp
+               where pp.pay_group_id = v_group and pp.start_date <= p_date and pp.end_date >= p_date
+               for share;
+              select p.id, p.status into v_id, v_status from hrm.attendance_periods p
+               where p.pay_group_id = v_group and p.period_start <= p_date and p.period_end >= p_date
+               for share;
+          end if;
+          return case when v_status = 'locked' or hrm.attendance_closed_for(p_employment_id, p_date) then coalesce(v_id, p_employment_id) end;
+      end
+      $fn$;
+      create or replace function hrm.tg_attendance_days_lock() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+      begin
+          -- The row is locked whatever its status, so a lock being taken is waited for and its result is the status read.
+          for v_status in select p.status from hrm.attendance_periods p
+                           where p.id in (case when tg_op <> 'INSERT' then old.period_id end, case when tg_op <> 'DELETE' then new.period_id end)
+                           for share loop
+              if v_status = 'locked' then
+                  raise exception 'attendance day % of %: its attendance period is locked; use a retroactive adjustment (FR-XM-26)', coalesce(new.work_date, old.work_date), coalesce(new.employment_id, old.employment_id)
+                      using errcode = '23514', constraint = 'ck_attendance_period_locked';
+              end if;
+          end loop;
+          -- G24 (R-3859): the days a final settlement read of one person, whatever the period of the others does. Asked after the period's lock was waited for, so a closing is seen.
+          if tg_op <> 'INSERT' and hrm.attendance_closed_for(old.employment_id, old.work_date) or tg_op <> 'DELETE' and hrm.attendance_closed_for(new.employment_id, new.work_date) then
+              raise exception 'attendance day of % on %: a final settlement has closed this person''s attendance up to that day (FR-XM-26)', coalesce(new.employment_id, old.employment_id), coalesce(new.work_date, old.work_date)
+                  using errcode = '23514', constraint = 'ck_attendance_period_locked';
+          end if;
+          return case when tg_op = 'DELETE' then old else new end;
+      end
+      $fn$;
+      create or replace function hrm.tg_attendance_penalties_lock() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+      begin
+          for v_status in select p.status from hrm.attendance_periods p
+                           where p.id in (case when tg_op <> 'INSERT' then old.period_id end, case when tg_op <> 'DELETE' then new.period_id end)
+                           for share loop
+              if v_status = 'locked' then
+                  raise exception 'attendance penalty of % on %: its attendance period is locked; use a retroactive adjustment (FR-XM-26)', coalesce(new.employment_id, old.employment_id), coalesce(new.work_date, old.work_date)
+                      using errcode = '23514', constraint = 'ck_attendance_period_locked';
+              end if;
+          end loop;
+          -- G24 (R-3859): the days a final settlement read of one person, whatever the period of the others does. Asked after the period's lock was waited for, so a closing is seen.
+          if tg_op <> 'INSERT' and hrm.attendance_closed_for(old.employment_id, old.work_date) or tg_op <> 'DELETE' and hrm.attendance_closed_for(new.employment_id, new.work_date) then
+              raise exception 'attendance penalty of % on %: a final settlement has closed this person''s attendance up to that day (FR-XM-26)', coalesce(new.employment_id, old.employment_id), coalesce(new.work_date, old.work_date)
+                  using errcode = '23514', constraint = 'ck_attendance_period_locked';
+          end if;
+          return case when tg_op = 'DELETE' then old else new end;
+      end
+      $fn$;
+      create or replace function hrm.tg_attendance_adjustments_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_period hrm.attendance_periods%rowtype;
+          v_keep text[] := array['status', 'status_history', 'target_pay_period_id', 'leave_reversal_id', 'workflow_instance_id', 'applied_in_run_id', 'updated_at', 'updated_by', 'row_version'];
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'attendance adjustment %: an adjustment is never removed', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_adjustments_rules';
+          end if;
+          if new.from_date > new.to_date or length(btrim(new.reason)) = 0 or jsonb_typeof(new.status_history) <> 'array'
+             or jsonb_array_length(new.status_history) = 0 or (new.status_history -> -1 ->> 'status') is distinct from new.status
+             or (new.status_history -> -1 ->> 'at') is null or (new.kind = 'leave_cancellation') <> (new.leave_request_id is not null)
+             or (new.status = 'applied') <> (new.applied_in_run_id is not null) then
+              raise exception 'attendance adjustment %: dates, reason, kind or status history out of rule', new.id
+                  using errcode = '23514', constraint = 'ck_attendance_adjustments_rules';
+          end if;
+          if (tg_op = 'INSERT' or new.status = 'approved' and old.status <> 'approved')
+             and exists (select 1 from hrm.attendance_periods t where t.company_id = new.company_id and t.pay_period_id = new.target_pay_period_id and t.status = 'locked') then
+              raise exception 'attendance adjustment %: the target pay period is locked; the next open one is taken', new.id
+                  using errcode = '23514', constraint = 'ck_attendance_adjustments_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              select * into v_period from hrm.attendance_periods p where p.company_id = new.company_id and p.id = new.period_id;
+              if new.status <> 'submitted' or jsonb_array_length(new.status_history) <> 1 or new.leave_reversal_id is not null
+                 or not found or (v_period.status <> 'locked' and not (hrm.attendance_closed_for(new.employment_id, new.from_date) and hrm.attendance_closed_for(new.employment_id, new.to_date))) or new.from_date < v_period.period_start or new.to_date > v_period.period_end
+                 or new.target_pay_period_id = v_period.pay_period_id then
+                  raise exception 'attendance adjustment %: a new adjustment is asked for dates of a locked period and targets another one', new.id
+                      using errcode = '23514', constraint = 'ck_attendance_adjustments_rules';
+              end if;
+              return new;
+          end if;
+          if (to_jsonb(new) - v_keep) <> (to_jsonb(old) - v_keep)
+             or (new.status <> old.status and not (old.status = 'submitted' and new.status in ('approved', 'rejected', 'withdrawn')
+                                                   or old.status = 'approved' and new.status = 'applied'))
+             or (new.status_history <> old.status_history and (jsonb_array_length(new.status_history) <> jsonb_array_length(old.status_history) + 1
+                                                               or (new.status_history - (-1)) <> old.status_history))
+             or (new.status <> old.status and new.status_history = old.status_history)
+             or (new.target_pay_period_id <> old.target_pay_period_id and not (old.status = 'submitted' and new.status = 'approved'))
+             or (new.leave_reversal_id is distinct from old.leave_reversal_id and not (old.leave_reversal_id is null and old.status = 'submitted' and new.status = 'approved'))
+             or (new.applied_in_run_id is distinct from old.applied_in_run_id and old.applied_in_run_id is not null)
+             or (new.workflow_instance_id is distinct from old.workflow_instance_id and old.workflow_instance_id is not null) then
+              raise exception 'attendance adjustment %: its facts never change and its status only moves forward, each move added to its history', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_adjustments_rules';
+          end if;
+          return new;
+      end
+      $fn$;

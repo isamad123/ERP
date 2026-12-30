@@ -45,7 +45,8 @@ internal sealed partial class CareersService(
     CandidateRetention retention,
     IOutboundMessageLog messageLog,
     IJobBoardPublisher publisher,
-    EmploymentApplier applier) : ICareersService
+    EmploymentApplier applier,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : ICareersService
 {
     public const string FormExpired = "errors.hrm.careers.form_expired";
     public const string CodeInvalid = "errors.hrm.careers.code_invalid";
@@ -150,6 +151,7 @@ internal sealed partial class CareersService(
         }
 
         var zones = await RecruitmentSupport.ZonesAsync(applier, items.Select(i => i.CompanyId), cancellationToken).ConfigureAwait(false);
+        var types = await EmploymentKinds.TypesAsync(optionLists, true, cancellationToken).ConfigureAwait(false);
         return new CareersResult(200, new
         {
             total,
@@ -159,7 +161,7 @@ internal sealed partial class CareersService(
             groupBy = group is "department" or "location" ? group : null,
             items = items.Select(p => new
             {
-                publicId = p.PublicId, title = p.Title, location = Name(names, p.LocationId), department = Name(names, p.OrgUnitId), employmentType = TypeName(p.EmploymentType, caller.Language),
+                publicId = p.PublicId, title = p.Title, location = Name(names, p.LocationId), department = Name(names, p.OrgUnitId), employmentType = TypeName(types, p.EmploymentType, caller.Language),
                 language = p.Language, publishedAt = PostingAudience.Since(p.PublishedAt, p.PublicFrom), closesAt = p.ClosesAt, closesOn = RecruitmentDays.Of(p.ClosesAt, zones[p.CompanyId]), summary = Summary(p.Description),
             }),
             filters = new
@@ -167,7 +169,7 @@ internal sealed partial class CareersService(
                 locations = all.Where(a => a.LocationId != null).Select(a => a.LocationId!.Value).Distinct().Select(id => new { id, name = Name(names, id) }).OrderBy(x => x.name, StringComparer.Ordinal),
                 departments = all.Select(a => a.OrgUnitId).Distinct().Select(id => new { id, name = Name(names, id) }).OrderBy(x => x.name, StringComparer.Ordinal),
                 employmentTypes = all.Where(a => a.EmploymentType != null).Select(a => a.EmploymentType!).Distinct().Order(StringComparer.Ordinal),
-                employmentTypeNames = all.Where(a => a.EmploymentType != null).Select(a => a.EmploymentType!).Distinct().ToDictionary(t => t, t => TypeName(t, caller.Language)),
+                employmentTypeNames = all.Where(a => a.EmploymentType != null).Select(a => a.EmploymentType!).Distinct().ToDictionary(t => t, t => TypeName(types, t, caller.Language)),
             },
         }, Cacheable: true);
     }
@@ -187,6 +189,7 @@ internal sealed partial class CareersService(
         }
 
         var names = await NamesAsync([posting.LocationId], [posting.OrgUnitId], caller.Language, cancellationToken).ConfigureAwait(false);
+        var types = await EmploymentKinds.TypesAsync(optionLists, true, cancellationToken).ConfigureAwait(false);
         return new CareersResult(200, new
         {
             publicId = posting.PublicId,
@@ -194,7 +197,7 @@ internal sealed partial class CareersService(
             description = RichText.Sanitize(posting.Description),
             location = Name(names, posting.LocationId),
             department = Name(names, posting.OrgUnitId),
-            employmentType = TypeName(posting.EmploymentType, caller.Language),
+            employmentType = TypeName(types, posting.EmploymentType, caller.Language),
             language = posting.Language,
             publishedAt = PostingAudience.Since(posting.PublishedAt, posting.PublicFrom),
             closesAt = posting.ClosesAt,
@@ -819,8 +822,8 @@ internal sealed partial class CareersService(
 
     /// <summary>The kind of job in the reader's words; a code no list knows (typed before the list was offered) is shown as it is.</summary>
     [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(code))]
-    private static string? TypeName(string? code, string language) =>
-        EmploymentCatalogue.Default.EmployeeTypes.FirstOrDefault(t => t.Code == code)?.Name is { } names ? names.GetValueOrDefault(language) ?? names.GetValueOrDefault("en") ?? code : code;
+    private static string? TypeName(IReadOnlyList<Erp.Hrm.Application.People.CatalogueCode> types, string? code, string language) =>
+        types.FirstOrDefault(t => t.Code == code)?.Name is { } names ? names.GetValueOrDefault(language) ?? names.GetValueOrDefault("en") ?? code : code;
 
     private IQueryable<JobPosting> Accepting(DateTimeOffset now) => db.Set<JobPosting>().AsNoTracking()
         .Where(p => p.Status == RecruitmentCodes.Published && (!p.InternalOnly || (p.PublicFrom != null && p.PublicFrom <= now)) && (p.OpensAt == null || p.OpensAt <= now) && (p.ClosesAt == null || p.ClosesAt > now));

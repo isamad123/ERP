@@ -59,6 +59,12 @@ public sealed class PlanningTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(lines.Status == HttpStatusCode.OK, lines.Body);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PutAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}/lines", new[] { new { positionId = (Guid?)null, gradeId = (Guid?)null, plannedHeadcount = 1, lineBudget = (string?)null, requisitionId = (Guid?)null, note = (string?)null } }, Ct)).Status); // a line names a position or a grade
 
+        // X2 (R-3488): a post is planned once, whatever request the second line names.
+        object Line(Guid? request) => new { positionId = (Guid?)position, gradeId = (Guid?)null, plannedHeadcount = 1, requisitionId = request };
+        var twice = await _h.PutAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}/lines", new[] { Line(requisition), Line(null) }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, twice.Status);
+        Assert.Contains("errors.hrm.talent.post_twice", twice.Body, StringComparison.Ordinal);
+
         var detail = await _h.GetAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}", Ct);
         Assert.True(detail.Status == HttpStatusCode.OK, detail.Body);
         var comparison = detail.Json.GetProperty("comparison");

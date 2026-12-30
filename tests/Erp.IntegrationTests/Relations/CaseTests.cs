@@ -335,8 +335,103 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await r.GetAsync(r.Decider, id)).Status);
     }
 
-    [Trait("Requirement", "FR-HRM-ERL-01")]
+    /// <summary>
+    /// X2 (R-3480): who raises a matter can say that it is about somebody of HR. The person named is a party: another of the intake takes it in, or a designated auditor when nobody of the intake may, and
+    /// the one named is on no team, gets no notice and finds nothing.
+    /// </summary>
+    [Trait("Requirement", "FR-HRM-ERL-03")]
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task X2_R3480_FR_HRM_ERL_03_a_matter_about_somebody_of_HR_goes_to_somebody_else(bool another)
+    {
+        var r = await CaseRig.CreateAsync(_h);
+        var (named, namedUser) = await r.Org.HireAsync("employee");
+        await _h.AssignAsync(namedUser, await _h.RoleIdAsync("hr_admin", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        var type = await r.TypeAsync(employeeMayRaise: true, intake: another ? [namedUser, r.Investigator] : [namedUser]);
+
+        var people = await _h.GetAsync(r.ComplainantUser, $"/api/hrm/my/cases/hr-people?employmentId={r.Complainant}", Ct);
+        Assert.True(people.Status == HttpStatusCode.OK, people.Body);
+        var listed = people.Json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.ComplainantUser, $"/api/hrm/my/cases/hr-people?employmentId={r.Respondent}", Ct)).Status); // only for one's own employment
+        Assert.Contains(listed, p => p.GetProperty("employmentId").GetGuid() == named && !string.IsNullOrEmpty(p.GetProperty("name").GetString()));
+        Assert.DoesNotContain(listed, p => p.GetProperty("employmentId").GetGuid() == r.Complainant);
+        Assert.DoesNotContain(listed, p => p.GetProperty("employmentId").GetGuid() == r.Respondent); // neither in HR nor in the intake
+        Assert.All(listed, p => Assert.Equal(["employeeNo", "employmentId", "name"], p.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal)));
+
+        var raised = await _h.PostAsync(r.ComplainantUser, "/api/hrm/my/cases", new { typeId = type, employmentId = r.Complainant, respondentEmploymentId = named, summary = "About how I was treated in HR." }, Ct);
+        Assert.True(raised.Status == HttpStatusCode.Created, raised.Body);
+        var id = raised.Json.GetProperty("id").GetGuid();
+        var owner = await _h.ScalarAsync<Guid>("select owner_user_id from hrm.cases where id = $1", Ct, id);
+        Assert.NotEqual(namedUser, owner);
+        Assert.True(another ? owner == r.Investigator : await _h.ScalarAsync<bool>("""
+            select exists (select 1 from iam.user_roles ur join iam.role_permissions rp on rp.role_id = ur.role_id join iam.permissions p on p.id = rp.permission_id where ur.user_id = $1 and p.code = 'hrm.cases.audit')
+            """, Ct, owner));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.case_members where case_id = $1 and user_id = $2", Ct, id, namedUser));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where aggregate_id = $1 and payload->>'user_id' = $2::text", Ct, id, namedUser));
+        Assert.Equal(HttpStatusCode.NotFound, (await r.GetAsync(namedUser, id)).Status);
+        Assert.DoesNotContain(id.ToString(), (await _h.GetAsync(namedUser, "/api/hrm/my/case-invitations", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(owner, $"{CaseRig.Cases}/{id}/declaration", new { noConflict = true }, Ct)).Status);
+        Assert.False((await _h.PostAsync(owner, $"{CaseRig.Cases}/{id}/members", new { userId = namedUser, role = "investigator" }, Ct)).Status == HttpStatusCode.Created);
+    }
+
+    /// <summary>X2 (review point R-3775): a designated auditor of cases finds the entries of cases in the logs, except those of a case they are a party to; another auditor finds them all.</summary>
     [Trait("Requirement", "BR-14")]
+    [Fact]
+    public async Task X2_R3775_the_logs_follow_the_rule_for_parties_of_a_case()
+    {
+        var r = await CaseRig.CreateAsync(_h);
+        var logs = await _h.RoleAsync(Ct, ["hrm.cases.audit", "aud.changes.view", "aud.access_log.view", "aud.history.view", "aud.export"], [("*", "all")]);
+        var (named, namedUser) = await r.Org.HireAsync("employee");
+        var second = await _h.UserAsync(Ct, null, "employee");
+        await _h.ExecAsync("update hrm.employments set user_ref = null where id = $1", Ct, named);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, named, second); // the person's other user counts as they do
+        var (neutral, _) = (await _h.UserAsync(Ct), 0);
+        foreach (var user in new[] { second, neutral })
+        {
+            await _h.AssignAsync(user, logs, null, _h.Today.AddDays(-1), null, Ct);
+        }
+
+        var type = await r.TypeAsync(employeeMayRaise: true, intake: [r.Investigator]);
+        async Task<Guid> RaisedAsync(Guid respondent)
+        {
+            var raised = await _h.PostAsync(r.ComplainantUser, "/api/hrm/my/cases", new { typeId = type, employmentId = r.Complainant, respondentEmploymentId = respondent, summary = "How I was treated." }, Ct);
+            Assert.True(raised.Status == HttpStatusCode.Created, raised.Body);
+            var id = raised.Json.GetProperty("id").GetGuid();
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Investigator, $"{CaseRig.Cases}/{id}/declaration", new { noConflict = true }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.OK, (await r.GetAsync(r.Investigator, id)).Status); // an entry of the access log
+            return id;
+        }
+
+        var (about, another) = (await RaisedAsync(named), await RaisedAsync(r.Respondent));
+        async Task<List<bool>> FoundAsync(Guid reader, Guid id)
+        {
+            var member = await _h.ScalarAsync<Guid>("select id from hrm.case_members where case_id = $1 limit 1", Ct, id);
+            var found = new List<bool>();
+            foreach (var path in new[]
+            {
+                $"/api/aud/changes?entityType=hrm.cases&entityId={id}", $"/api/aud/changes?entityType=hrm.case_members&entityId={member}", $"/api/aud/export?entityType=hrm.cases&entityId={id}",
+                $"/api/aud/access-log?entityType=hrm.cases&entityId={id}",
+            })
+            {
+                var answer = await _h.GetAsync(reader, path, Ct);
+                Assert.True(answer.Status == HttpStatusCode.OK, path + answer.Body);
+                found.Add(answer.Body.Contains(id.ToString(), StringComparison.Ordinal) || answer.Body.Contains(member.ToString(), StringComparison.Ordinal));
+            }
+
+            var history = await _h.GetAsync(reader, $"/api/aud/history/hrm.cases/{id}", Ct);
+            found.Add(history.Status == HttpStatusCode.OK && history.Body.Contains("create", StringComparison.Ordinal));
+            return found;
+        }
+
+        Assert.All(await FoundAsync(second, about), Assert.False);
+        Assert.All((await FoundAsync(second, another)).Take(4), Assert.True);
+        Assert.All((await FoundAsync(neutral, about)).Take(4), Assert.True);
+        _ = namedUser;
+    }
+
+    [Trait("Requirement", "BR-14")]
+    [Trait("Requirement", "FR-HRM-ERL-01")]
     [Fact]
     public async Task FR_HRM_ERL_01_an_employee_raises_a_grievance_the_intake_takes_it_in_and_the_raiser_sees_only_its_status()
     {
@@ -447,22 +542,66 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("/api/hrm/my", Erp.Kernel.Api.Access.SupportGrantGate.DeniedPrefixes);
     }
 
+    /// <summary>X2 (review point R-3775): the entries of a case's files follow the entries of the case in both logs and in the record's history.</summary>
+    [Trait("Requirement", "BR-14")]
+    [Fact]
+    public async Task X2_R3775_the_entries_of_a_file_follow_the_case_in_both_logs()
+    {
+        var r = await CaseRig.CreateAsync(_h);
+        var id = await r.OpenAsync(await r.TypeAsync());
+        var file = await UploadAsync(r.Intake, id);
+        await _h.ExecAsync("update doc.files set status = 'clean' where id = $1", Ct, file);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Intake, $"/api/doc/attachments/{file}/content", Ct)).Status); // an entry of the access log
+        string[] rights = ["aud.changes.view", "aud.access_log.view", "aud.history.view", "aud.export"];
+        var (logs, withCases) = (await _h.RoleAsync(Ct, rights, [("*", "all")]), await _h.RoleAsync(Ct, [.. rights, "hrm.cases.audit"], [("*", "all")]));
+        async Task<Guid> ReaderAsync(Guid role, Guid? user = null)
+        {
+            var reader = user ?? await _h.UserAsync(Ct);
+            await _h.AssignAsync(reader, role, null, _h.Today.AddDays(-1), null, Ct);
+            return reader;
+        }
+
+        async Task<bool[]> FoundAsync(Guid reader)
+        {
+            var found = new List<bool>();
+            foreach (var path in new[] { "changes", "export", "access-log" })
+            {
+                var answer = await _h.GetAsync(reader, $"/api/aud/{path}?entityType=doc.files&entityId={file}", Ct);
+                Assert.True(answer.Status == HttpStatusCode.OK, path + answer.Body);
+                found.Add(answer.Body.Contains(file.ToString(), StringComparison.Ordinal));
+            }
+
+            var history = await _h.GetAsync(reader, $"/api/aud/history/doc.files/{file}", Ct);
+            found.Add(history.Status == HttpStatusCode.OK && history.Body.Contains("create", StringComparison.Ordinal));
+            return [.. found];
+        }
+
+        Assert.All((await FoundAsync(await ReaderAsync(withCases))).Take(3), Assert.True); // a designated auditor of cases
+        Assert.All(await FoundAsync(await ReaderAsync(logs)), Assert.False); // the logs alone
+        Assert.All(await FoundAsync(await ReaderAsync(withCases, r.RespondentUser)), Assert.False); // a party
+    }
+
+    private async Task<Guid> UploadAsync(Guid user, Guid caseId)
+    {
+        using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(user));
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("hrm.cases"), "OwnerType" }, { new StringContent(caseId.ToString()), "OwnerId" }, { new StringContent("false"), "IsSensitive" },
+        };
+        form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.4 statement")) { Headers = { ContentType = new("application/pdf") } }, "File", "statement.pdf");
+        using var uploaded = await client.PostAsync(new Uri("/api/doc/attachments", UriKind.Relative), form, Ct);
+        var body = await uploaded.Content.ReadAsStringAsync(Ct);
+        Assert.True(uploaded.StatusCode == HttpStatusCode.Created, body);
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+    }
+
     [Trait("Requirement", "FR-HRM-ERL-01")]
     [Fact]
     public async Task FR_HRM_ERL_01_a_note_carries_only_clean_files_of_its_case_and_puts_them_on_legal_hold()
     {
         var r = await CaseRig.CreateAsync(_h);
         var id = await r.OpenAsync(await r.TypeAsync());
-        using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(r.Intake));
-        using var form = new MultipartFormDataContent
-        {
-            { new StringContent("hrm.cases"), "OwnerType" }, { new StringContent(id.ToString()), "OwnerId" }, { new StringContent("false"), "IsSensitive" },
-        };
-        form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.4 statement")) { Headers = { ContentType = new("application/pdf") } }, "File", "statement.pdf");
-        using var uploaded = await client.PostAsync(new Uri("/api/doc/attachments", UriKind.Relative), form, Ct);
-        var body = await uploaded.Content.ReadAsStringAsync(Ct);
-        Assert.True(uploaded.StatusCode == HttpStatusCode.Created, body);
-        var file = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+        var file = await UploadAsync(r.Intake, id);
         Assert.True(await _h.ScalarAsync<bool>("select is_sensitive from doc.files where id = $1", Ct, file)); // every case file is sensitive
 
         // Waiting for the scan: refused; once clean: carried and held.

@@ -1177,6 +1177,7 @@ public sealed partial class WorkflowEngine(
                 outcome,
                 cancel_notice = request.Type.OwnCancelNotice ? "own" : "general",
                 link = Link(request),
+                confidential = request.Type.Confidential,
             }, ct).ConfigureAwait(false);
             return;
         }
@@ -1365,6 +1366,7 @@ public sealed partial class WorkflowEngine(
         recipients,
         outcome,
         link = link is null ? Link(request) : WorkflowCatalog.Render(link, request.Instance.DocumentId, request.Values),
+        confidential = request.Type.Confidential,
     };
 
     private static string? Trim(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

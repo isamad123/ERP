@@ -2,7 +2,7 @@
 // calculation, HR's lines and unreturned assets, the resolution of each open item, sending for approval, cancelling, the statement and letter, and the employee's own settlement with
 // its acknowledgement. Amounts are salary-class and absent from an answer the person may not read (GHR-06); amounts sent are exact decimal strings.
 import { allNumbered } from './every-page';
-import { requestJson } from './client';
+import { problemOf, requestJson, send } from './client';
 
 const enc = encodeURIComponent;
 
@@ -32,6 +32,8 @@ export interface SettlementDetail {
   documents: { statementLetterId: string | null; finalLetterId: string | null; statementDocumentId: string | null; acknowledgedAt: string | null };
   workflowInstanceId: string | null; calculatedAt: string | null; submittedAt: string | null; approvedAt: string | null; paidAt: string | null; cancelledAt: string | null;
   cancelReason: string | null; rowVersion: number;
+  /** G24: up to this day the attendance and leave of this person are closed for the settlement's run; the reader may cancel both together. */
+  attendanceClosedThrough?: string | null; canOpenAttendance?: boolean;
 }
 
 export interface MySettlement {
@@ -57,10 +59,17 @@ export const settlementApi = {
   resolve: (id: string, itemId: string, body: { resolution: string; reason?: string; toUserId?: string | null }) =>
     requestJson<{ status: string; resolution: string; instanceId: string | null }>('POST', `/api/hrm/settlements/${enc(id)}/items/${enc(itemId)}/resolve`, { body }),
   submit: (id: string, rowVersion: number) => requestJson<{ status: string; instanceId: string }>('POST', `/api/hrm/settlements/${enc(id)}/submit`, { body: { rowVersion } }),
-  cancel: (id: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/settlements/${enc(id)}/cancel`, { body: { reason } }),
+  /** `openAttendance`: the run is cancelled with it and the closed days open again; a checker's step (R-3860). */
+  cancel: (id: string, reason: string, openAttendance = false) => requestJson<{ status: string }>('POST', `/api/hrm/settlements/${enc(id)}/cancel`, { body: openAttendance ? { reason, openAttendance } : { reason } }),
   documents: (id: string) => requestJson<{ statementLetterId: string; finalLetterId: string }>('POST', `/api/hrm/settlements/${enc(id)}/documents`, { body: {} }),
   mine: (signal?: AbortSignal) => requestJson<{ items: MySettlement[] }>('GET', '/api/hrm/me/settlement', { signal }),
   acknowledge: (id: string, rowVersion: number) => requestJson<{ acknowledgedAt: string }>('POST', `/api/hrm/me/settlement/${enc(id)}/acknowledge`, { body: { rowVersion } }),
+  /** The statement or the letter of one's own settlement as it was issued. */
+  ownDocument: async (id: string, letterId: string): Promise<Blob> => {
+    const response = await send('GET', `/api/hrm/me/settlement/${enc(id)}/documents/${enc(letterId)}`);
+    if (!response.ok) throw await problemOf(response);
+    return response.blob();
+  },
   separations: (signal?: AbortSignal) =>
     allNumbered<AcceptedSeparation, { total: number; items: AcceptedSeparation[] }>((ask) => requestJson('GET', `/api/hrm/separations?status=accepted&page=${ask.page}&pageSize=${ask.pageSize}`, { signal })),
 };

@@ -216,12 +216,12 @@ public sealed class EmailBounceJob(MailServerResolver servers, IBounceMailboxRea
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             var row = (await NotificationConsumer.ReadAsync(c, tx, """
                 update ntf.outbound_messages set status = 'failed', error = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1
-                where id = $1 and status = 'sent' returning company_id, event_code, user_id
-                """, r => (Company: r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), Code: r.IsDBNull(1) ? null : r.GetString(1), User: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2)),
+                where id = $1 and status = 'sent' returning company_id, event_code, user_id, payload @> '{"confidential": true}'::jsonb
+                """, r => (Company: r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), Code: r.IsDBNull(1) ? null : r.GetString(1), User: r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2), Confidential: r.GetBoolean(3)),
                 cancellationToken, bounce.MessageId, bounce.Reason, now, BaselineSeed.SystemUserId).ConfigureAwait(false)).FirstOrDefault();
             if (row.Code is { } code && catalog.Find(code) is { Audited: true })
             {
-                await DeliveryAudit.RecordAsync(c, tx, bounce.MessageId, row.Company, code, row.User, DeliveryStatuses.Failed, bounce.Reason, job.RunId, now, cancellationToken,
+                await DeliveryAudit.RecordAsync(c, tx, bounce.MessageId, row.Company, code, row.Confidential ? null : row.User, DeliveryStatuses.Failed, row.Confidential ? null : bounce.Reason, job.RunId, now, cancellationToken,
                     before: DeliveryStatuses.Sent).ConfigureAwait(false);
             }
 

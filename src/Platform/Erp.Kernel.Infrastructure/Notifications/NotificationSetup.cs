@@ -62,6 +62,11 @@ public static class NotificationSetup
                 }
             }
 
+            // X2 (R-3341): every queued message of a case carries the mark.
+            await IdentityDb.ExecuteAsync(connection, tx, """
+                update ntf.outbound_messages m set payload = m.payload || $1, updated_at = $2, updated_by = $3, row_version = m.row_version + 1
+                where not m.payload ? 'confidential' and (m.event_code like $4 || '%' or m.payload ->> 'link' like '/cases/%')
+                """, cancellationToken, new JsonPayload(ConfidentialMessages.Mark), now, system, ConfidentialMessages.CaseEvents).ConfigureAwait(false);
             if (own)
             {
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

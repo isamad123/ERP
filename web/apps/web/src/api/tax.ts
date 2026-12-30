@@ -47,7 +47,9 @@ export interface TableVersion {
   correctable: boolean; rowVersion: number;
 }
 export interface TableRowBody { seq: number; lowerBound?: string; upperBound?: string; fixedAmount?: string; rate?: string; key?: string; currencyCode?: string }
-export interface TableBody { code: string; kind: string; companyId?: string; validFrom: string; description: { en: string; ur?: string }; rows: TableRowBody[] }
+export interface TableBody { code: string; kind: string; companyId?: string; validFrom: string; description: { en: string; ur?: string }; rows: TableRowBody[]; acceptWarnings?: boolean }
+/** Something in a table that may be a mistake (G24, R-3857): the server text that says what, and the amounts or the row it is about. */
+export interface TableWarning { code: string; textKey: string; value: string; seq: number }
 
 export interface PreviewEmployee { employmentId: string; employeeNo: string | null; oldTax: string | null; newTax: string | null; difference: string | null; oldProblem: string | null; newProblem: string | null }
 export interface PreviewAnswer {
@@ -106,7 +108,7 @@ export const taxApi = {
   changePrevious: (employmentId: string, body: PreviousIncomeBody) => write<HeldAnswer>('POST', `/api/hrm/employments/${enc(employmentId)}/previous-employer-income`, body),
   tables: (code?: string, signal?: AbortSignal) => get<{ items: TableVersion[] }>(`/api/hrm/pay/tax/tables${query({ code })}`, signal),
   addTable: (body: TableBody) => write<HeldAnswer>('POST', '/api/hrm/pay/tax/tables', body),
-  correctTable: (id: string, body: { reason: string; rowVersion: number } & ({ takeAway: true } | { description: { en: string; ur?: string }; rows: TableRowBody[] })) =>
+  correctTable: (id: string, body: { reason: string; rowVersion: number } & ({ takeAway: true } | { description: { en: string; ur?: string }; rows: TableRowBody[]; acceptWarnings?: boolean })) =>
     write<HeldAnswer>('POST', `/api/hrm/pay/tax/tables/${enc(id)}/correct`, body),
   /** The versions of the income tax rules by name, for the preview (gap part G2). */
   rules: (signal?: AbortSignal) => get<{ items: { versionId: string; code: string; version: number; status: string; validFrom: string }[] }>('/api/hrm/pay/tax/rules', signal),

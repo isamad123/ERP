@@ -53,6 +53,8 @@ public static class CaseEndpoints
             PersonEndpoints.Answer(await s.RaiseAsync(body, ct).ConfigureAwait(false))), "create", "hrm.cases", CasePermissions.Raise);
         Tag(app.MapGet(Mine, async (ICaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RaisedAsync(ct).ConfigureAwait(false))), "catalog", "hrm.cases", CasePermissions.Raise);
+        Tag(app.MapGet(Mine + "/hr-people", async ([FromQuery] Guid? employmentId, ICaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.HrPeopleAsync(employmentId, ct).ConfigureAwait(false))), "record_action", "hrm.cases", CasePermissions.Raise);
 
         // The invited member's view and declaration (Build item 1)
         Tag(app.MapGet("/api/hrm/my/case-invitations", async (ICaseService s, CancellationToken ct) =>

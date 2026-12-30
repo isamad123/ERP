@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Contracts.Entitlements;
 using Microsoft.AspNetCore.Builder;
@@ -27,7 +28,7 @@ public static class LicenceEndpoints
         app.MapGet("/api/kernel/capabilities", async (ILicenceService s, IPermissionChecker p, CancellationToken ct) =>
                 await Identity.SessionContextEndpoints.StartsAsync(p, ct).ConfigureAwait(false) ? Results.Ok(await s.CapabilitiesAsync(ct).ConfigureAwait(false))
                     : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))
-            .WithTags("kernel.capabilities").WithMetadata(new LicenceEndpointMetadata("capabilities", SignedIn), new AllowedWhenLockedMetadata());
+            .WithTags("kernel.capabilities").WithMetadata(new LicenceEndpointMetadata("capabilities", SignedIn), new AllowedWhenLockedMetadata()).OpenToLeavers();
         app.MapGet("/api/cfg/licence", (ILicenceService s, IPermissionChecker p, CancellationToken ct) =>
                 RunAsync(p, LicencePermissions.Read, async () => Results.Ok(await s.LicenceAsync(ct).ConfigureAwait(false)), ct))
             .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("licence", LicencePermissions.Read), new AllowedWhenLockedMetadata());

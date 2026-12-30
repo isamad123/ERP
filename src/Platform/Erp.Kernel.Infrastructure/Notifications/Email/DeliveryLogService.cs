@@ -34,11 +34,12 @@ public sealed class DeliveryLogService(
         await RequireAsync(NotificationPermissions.DeliveriesRead, cancellationToken).ConfigureAwait(false);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var (all, companies) = await CoverageAsync(c, NotificationPermissions.DeliveriesRead, cancellationToken).ConfigureAwait(false);
-        return await NotificationConsumer.ReadAsync(c, null, DeliveryLog.Select + """
+        return await NotificationConsumer.ReadAsync(c, null, DeliveryLog.Select + $$"""
             where ($1::text is null or m.status = $1) and ($2::uuid is null or m.user_id = $2) and ($3::text is null or m.event_code = $3)
               and ($4::uuid is null or m.company_id = $4) and ($5::text is null or lower(m.recipient) = lower($5))
               and ($6::timestamptz is null or m.created_at >= $6) and ($7::timestamptz is null or m.created_at < $7)
               and ($8 or m.company_id = any($9))
+              and (($2::uuid is null and $5::text is null) or not {{ConfidentialMessages.Sql}})
             order by m.created_at desc, m.id desc limit $10 offset $11
             """, DeliveryLog.Read, cancellationToken, query.Status, query.UserId, query.EventCode, query.CompanyId, query.Recipient, query.From, query.To, all, companies,
             Math.Clamp(query.Limit ?? 50, 1, MaxLimit), Math.Max(0, query.Offset ?? 0)).ConfigureAwait(false);
@@ -57,7 +58,7 @@ public sealed class DeliveryLogService(
 
         var payload = JsonSerializer.Deserialize<EmailPayload>(row.Payload, EmailOutbox.Json)!;
         // GHR-06: the text of identity e-mails (links, codes) and of salary messages is never shown in the log.
-        return DeliveryLog.IsBodyWithheld(row.View.EventCode)
+        return row.View.Confidential || DeliveryLog.IsBodyWithheld(row.View.EventCode)
             ? new DeliveryDetail(row.View, string.Empty, null, payload.Language, payload.ResendOf, BodyWithheld: true)
             : new DeliveryDetail(row.View, payload.Body, payload.Link, payload.Language, payload.ResendOf);
     }
@@ -199,11 +200,12 @@ public sealed class DeliveryLogService(
 /// <summary>The SQL of the delivery log shared by the service, the resend and the tests.</summary>
 public static class DeliveryLog
 {
-    internal const int Columns = 14;
+    internal const int Columns = 15;
 
-    internal const string Select = """
+    /// <summary>A search for a person or an address finds no confidential message: that it does would say who was told.</summary>
+    internal const string Select = $$"""
         select m.id, m.created_at, m.channel, m.status, m.recipient, m.user_id, m.event_code, m.company_id, m.payload->>'subject', m.attempts, m.next_attempt_at,
-               m.error, m.provider_ref, m.updated_at
+               m.error, m.provider_ref, m.updated_at, {{ConfidentialMessages.Sql}}
         from ntf.outbound_messages m
 
         """;
@@ -211,8 +213,15 @@ public static class DeliveryLog
     internal static DeliveryView Read(NpgsqlDataReader r)
     {
         var code = r.IsDBNull(6) ? null : r.GetString(6);
+        if (r.GetBoolean(14))
+        {
+            // X2 (R-3341): that a message went out, when and with which result; neither to whom, nor its subject, nor the server's words, which may quote the address.
+            return new DeliveryView(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetString(2), r.GetString(3), string.Empty, null, code, r.IsDBNull(7) ? null : r.GetGuid(7), string.Empty,
+                r.GetInt32(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10), null, null, r.GetFieldValue<DateTimeOffset>(13), IsResendable(code), Confidential: true);
+        }
+
         return new DeliveryView(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetGuid(5), code,
-            r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) || IsSubjectWithheld(code) ? string.Empty : r.GetString(8), r.GetInt32(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10),
+            r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? string.Empty : r.GetString(8), r.GetInt32(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10),
             r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12), r.GetFieldValue<DateTimeOffset>(13), IsResendable(code));
     }
 
@@ -220,13 +229,7 @@ public static class DeliveryLog
     /// <summary>The text of these messages is not shown in the log: identity e-mails carry links and codes, salary messages carry pay data (GHR-06).</summary>
     public static bool IsBodyWithheld(string? eventCode) =>
         eventCode is not null && (eventCode.StartsWith("identity.", StringComparison.Ordinal) || eventCode.StartsWith("payroll.", StringComparison.Ordinal)
-            || eventCode.Contains(".payslip", StringComparison.Ordinal) || eventCode.Contains(".salary", StringComparison.Ordinal) || IsSubjectWithheld(eventCode));
-
-    /// <summary>
-    /// Notices of confidential employee-relations cases (S1.72a review M8, R-1209): neither their subject (it carries the case number) nor their text is shown
-    /// in the log; the row keeps only that a case notice went to an address, which bounce handling needs.
-    /// </summary>
-    public static bool IsSubjectWithheld(string? eventCode) => eventCode is not null && eventCode.StartsWith("hrm.case.", StringComparison.Ordinal);
+            || eventCode.Contains(".payslip", StringComparison.Ordinal) || eventCode.Contains(".salary", StringComparison.Ordinal));
 
     public static bool IsResendable(string? eventCode) => eventCode is null || !eventCode.StartsWith("identity.", StringComparison.Ordinal);
 

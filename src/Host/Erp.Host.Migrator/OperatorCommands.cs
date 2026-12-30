@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Tenancy;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -49,7 +50,9 @@ public static class OperatorCommands
                                                          of another installation. Never while another installation works with the same place   [as]
           cluster add --name <n> --region <r> --host <h> --port <p> --max-databases <n> --admin-user <u>
                                                          [--change-address yes] (only to re-point a cluster that holds databases)
-                                                         (password from ERP_CLUSTER_ADMIN_PASSWORD)
+                                                         (password from ERP_CLUSTER_ADMIN_PASSWORD; kept in the operator's store, ERP_OPERATOR_SECRETS_FILE)
+          cluster credentials                            every database server: administrator credential in the operator's store and no longer in the
+                                                         hosts', console login repaired; `migrate` does it by itself, after a fleet run this command does
           signing-key add --key-id <id> --public-key <file.pem> [--purpose entitlement|pack|revocation]
           signing-key revoke --key-id <id>              every file the key signed is refused from now on (S1.74a-r1)
           licence trust                                  the vendor licence keys built into this release (on premises, R-1255); exit 3 when none
@@ -217,6 +220,7 @@ public static class OperatorCommands
             {
                 "migrate" => await MigrateAsync(context, cancellationToken).ConfigureAwait(false),
                 "cluster add" => await ClusterAddAsync(context, cancellationToken).ConfigureAwait(false),
+                "cluster credentials" => await ArrangeClustersAsync(context, context.Clusters, takeFromHosts: true, null, cancellationToken).ConfigureAwait(false),
                 "signing-key add" => await SigningKeyAddAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement sign" => await EntitlementSignAsync(context).ConfigureAwait(false),
                 "pack build" => await PackBuildAsync(context, cancellationToken).ConfigureAwait(false),
@@ -299,7 +303,11 @@ public static class OperatorCommands
 
     private sealed class Context(TextWriter output, Dictionary<string, string> options)
     {
-        private readonly Lazy<EncryptedFileSecretStore> _secrets = new(() => EncryptedFileSecretStore.FromSettings(Env("ERP_SECRETS_FILE"), Env("ERP_SECRETS_KEY")));
+        private readonly Lazy<EncryptedFileSecretStore> _hosts = new(() => EncryptedFileSecretStore.FromSettings(Env("ERP_SECRETS_FILE"), Env("ERP_SECRETS_KEY")));
+
+        // X2 (R-3340): the credentials of the database servers' administrators, in a file and under a key no host has.
+        private readonly Lazy<EncryptedFileSecretStore> _operators = new(() => new EncryptedFileSecretStore(
+            Required(Env("ERP_OPERATOR_SECRETS_FILE"), "ERP_OPERATOR_SECRETS_FILE"), Convert.FromBase64String(Required(Env("ERP_OPERATOR_SECRETS_KEY"), "ERP_OPERATOR_SECRETS_KEY")), ownerOnly: true));
 
         public TextWriter Output { get; } = output;
 
@@ -314,7 +322,21 @@ public static class OperatorCommands
             DeploymentMode = DeploymentModes.FromSetting(Env("Deployment__Mode")),
         };
 
-        public EncryptedFileSecretStore Secrets => _secrets.Value;
+        public ISecretStore Secrets => field ??= new OperatorSecretStore(_hosts.Value, new LazyStore(_operators));
+
+        public ClusterCredentials Clusters => new(ControlPlane, _hosts.Value, _operators.Value);
+
+        /// <summary>The operator's settings are asked for only by a command that needs an administrator's credential.</summary>
+        private sealed class LazyStore(Lazy<EncryptedFileSecretStore> store) : ISecretStore
+        {
+            public Task<string?> GetAsync(string reference, CancellationToken cancellationToken) => store.Value.GetAsync(reference, cancellationToken);
+
+            public Task PutAsync(string reference, string value, CancellationToken cancellationToken) => store.Value.PutAsync(reference, value, cancellationToken);
+
+            public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken) => store.Value.RemoveFolderAsync(folder, cancellationToken);
+
+            public Task<int> CountFolderAsync(string folder, CancellationToken cancellationToken) => store.Value.CountFolderAsync(folder, cancellationToken);
+        }
 
         public static MigrationSet Migrations
         {
@@ -360,6 +382,7 @@ public static class OperatorCommands
     private static async Task<int> MigrateAsync(Context c, CancellationToken cancellationToken)
     {
         SchemaMigrationResult? controlPlane = null;
+        var clusters = c.Clusters; // its settings are missing: said before anything is changed
         var admin = await c.Admin.BootstrapAsync(Context.Migrations, Required(Env("ERP_PLATFORM_ADMIN_EMAIL"), "ERP_PLATFORM_ADMIN_EMAIL"),
             Required(Env("ERP_PLATFORM_ADMIN_NAME"), "ERP_PLATFORM_ADMIN_NAME"), cancellationToken, r => controlPlane = r,
             Env("ERP_PLATFORM_ADMIN2_EMAIL") is { } second ? (second, Required(Env("ERP_PLATFORM_ADMIN2_NAME"), "ERP_PLATFORM_ADMIN2_NAME")) : null).ConfigureAwait(false);
@@ -382,6 +405,7 @@ public static class OperatorCommands
         {
             // Slice S1.63a: the customers are migrated by a fleet release (fleet plan, fleet start), not all at once.
             await c.Output.WriteLineAsync("customers: not migrated (control plane only); plan a fleet release next").ConfigureAwait(false);
+            await ArrangeClustersAsync(c, clusters, takeFromHosts: false, null, cancellationToken).ConfigureAwait(false);
             return 0;
         }
 
@@ -454,7 +478,33 @@ public static class OperatorCommands
         }
 
         await c.Output.WriteLineAsync($"customers: {outcomes.Count(o => o.Succeeded)} migrated, {outcomes.Count(o => !o.Succeeded)} failed").ConfigureAwait(false);
-        return outcomes.Any(o => !o.Succeeded) ? 3 : 0;
+        if (outcomes.Any(o => !o.Succeeded))
+        {
+            return 3; // the way back to the release before stays open: the credentials are arranged by the run that succeeds
+        }
+
+        if (c.OptionalOption("tenant") is null)
+        {
+            await ArrangeClustersAsync(c, clusters, takeFromHosts: true, null, cancellationToken).ConfigureAwait(false); // what is left to do stands in its REVIEW line
+        }
+
+        return 0;
+    }
+
+    /// <summary>X2 (R-3340): administrator credentials into the operator's store, the console's login on every database server; exit 3 when something is left to do.</summary>
+    private static async Task<int> ArrangeClustersAsync(Context c, ClusterCredentials clusters, bool takeFromHosts, string? name, CancellationToken cancellationToken)
+    {
+        var outcomes = await clusters.ArrangeAsync(takeFromHosts, name, cancellationToken).ConfigureAwait(false);
+        foreach (var o in outcomes)
+        {
+            await c.Output.WriteLineAsync($"cluster {o.Cluster}: " + (o.Missing ? "REVIEW no administrator credential is stored; give it again with `cluster add`"
+                : o.Refused ? "REVIEW the server cannot be reached or does not take the stored administrator credential, nothing was taken out of a store; the console has no login there until `cluster add` or `cluster credentials` succeeds"
+                : "administrator credential in the operator's store, console login ready"
+                    + (o.Taken ? ", taken out of the hosts' store: give the administrator a new password when convenient" : string.Empty)
+                    + (o.StillWithHosts ? "; still in the hosts' store for the hosts of the release before: run `cluster credentials` when they are out of service" : string.Empty))).ConfigureAwait(false);
+        }
+
+        return outcomes.Any(o => o.Missing || o.Refused) ? 3 : 0;
     }
 
     private static async Task<int> InstallationMarkAsync(Context c, CancellationToken cancellationToken)
@@ -532,7 +582,7 @@ public static class OperatorCommands
         await c.Admin.AddClusterAsync(actor, c.Option("name"), c.Option("region"), c.Option("host"), Int(c.Option("port")), Int(c.Option("max-databases")), credential, cancellationToken,
             allowAddressChange: c.OptionalOption("change-address") == "yes").ConfigureAwait(false);
         await c.Output.WriteLineAsync($"cluster {c.Option("name")}: registered").ConfigureAwait(false);
-        return 0;
+        return await ArrangeClustersAsync(c, c.Clusters, takeFromHosts: false, c.Option("name"), cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<int> SigningKeyAddAsync(Context c, CancellationToken cancellationToken)

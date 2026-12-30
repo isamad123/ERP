@@ -240,9 +240,15 @@ internal sealed partial class HelpdeskService
         }
 
         var agent = await IsAgentOfAsync(t.QueueId, ct).ConfigureAwait(false);
-        var requester = t.RequesterUserId == actor.UserId;
+        var requester = await IsRequesterAsync(t, ct).ConfigureAwait(false);
         return agent || requester ? (t, agent, requester) : null;
     }
+
+    /// <summary>The caller asked for this themselves, through whichever of their users: on their own request everybody is the requester, whatever their work on the helpdesk is (R-3479).</summary>
+    private async Task<bool> IsRequesterAsync(HelpdeskTicket t, CancellationToken ct) =>
+        t.RequesterUserId == actor.UserId
+        || await (from own in db.Set<Employment>() join asked in db.Set<Employment>() on own.PersonId equals asked.PersonId where asked.Id == t.RequesterEmploymentId && own.UserRef == actor.UserId select own.Id)
+            .AnyAsync(ct).ConfigureAwait(false);
 
     /// <summary>Whether somebody else than the requester has added a file to the ticket (R-3755).</summary>
     internal async Task<bool> FilesOfOthersAsync(Guid id, Erp.Kernel.Contracts.Documents.IRecordFiles files, CancellationToken ct)
@@ -276,13 +282,13 @@ internal sealed partial class HelpdeskService
         }
 
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
-        var agentView = r.Agent && !(r.Requester && !r.Agent);
+        var agentView = r.Agent && !r.Requester; // internal notes are for the others who work on the request
         var messages = await db.Set<HelpdeskMessage>().AsNoTracking().Where(m => m.TicketId == id && (agentView || m.Kind != "internal")).OrderBy(m => m.CapturedAt).ThenBy(m => m.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var rating = await db.Set<HelpdeskRating>().AsNoTracking().FirstOrDefaultAsync(x => x.TicketId == id, cancellationToken).ConfigureAwait(false);
         var links = agentView ? await db.Set<HelpdeskTicketLink>().AsNoTracking().Where(l => l.TicketId == id || l.LinkedTicketId == id).ToListAsync(cancellationToken).ConfigureAwait(false) : [];
         return Done(new
         {
-            Ticket = View(r.Ticket, requester: !agentView),
+            Ticket = View(r.Ticket, requester: !agentView), InternalNotes = agentView,
             Messages = messages.Select(m => new { m.Id, m.Kind, m.AuthorUserId, m.CapturedAt, Body = CaseSeal.Open(enc, m.Body, HelpdeskNames.MessagePurpose), m.CannedCode }).ToList(),
             Rating = rating is null ? null : new { rating.Score, rating.RatedAt },
             Links = links.Select(l => l.TicketId == id ? l.LinkedTicketId : l.TicketId).ToList(),
@@ -313,17 +319,13 @@ internal sealed partial class HelpdeskService
         }
 
         var internalNote = message.Internal == true;
-        if (internalNote && !r.Agent)
+        var asAgent = r.Agent && !r.Requester; // an agent writing on their own ticket is the requester: never a first response, never an internal note
+        if (internalNote && !asAgent)
         {
             return PeopleResult.Forbidden();
         }
 
-        var asAgent = r.Agent && !(r.Requester && !r.Agent) && (internalNote || !r.Requester || r.Agent);
-        var kind = internalNote ? "internal" : asAgent && !(r.Requester && !r.Agent) ? "agent" : "requester";
-        if (kind == "agent" && t.RequesterUserId == actor.UserId)
-        {
-            kind = "requester"; // an agent answering their own ticket is the requester, never a first response
-        }
+        var kind = internalNote ? "internal" : asAgent ? "agent" : "requester";
 
         var now = Now();
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
@@ -434,7 +436,7 @@ internal sealed partial class HelpdeskService
         var size = Math.Clamp(pageSize, 1, 200);
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
         var rows = await query.OrderBy(t => t.ResolutionDueAt).ThenBy(t => t.Id).Skip((Math.Max(page, 1) - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return Done(new { total, items = rows.Select(t => View(t, requester: false)).ToList() });
+        return Done(new { total, items = rows.Select(t => View(t, requester: t.RequesterUserId == actor.UserId)).ToList() });
     }
 
     public async Task<PeopleResult> AssignAsync(Guid id, Guid? userId, CancellationToken cancellationToken)

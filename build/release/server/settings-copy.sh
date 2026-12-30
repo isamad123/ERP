@@ -14,7 +14,7 @@ fail() { echo "stopped: $*; no file was written" >&2; exit 2; }
 files=()
 for I in "$@"; do
   instance_name_ok "$I" && instance_exists "$I" || fail "there is no installation '$I' on this machine (install.sh comes first: it makes the last keys)"
-  for v in ERP_SECRETS_KEY ERP_BACKUP_KEY ERP_PG_ADMIN_PASSWORD ERP_CP_OWNER_PASSWORD; do [ -n "$(. "/etc/erp/$I/erp.env"; echo "${!v:-}")" ] || fail "$v is empty in /etc/erp/$I/erp.env: was install.sh run with --generate-keys yes?"; done
+  for v in ERP_SECRETS_KEY ERP_OPERATOR_SECRETS_KEY ERP_BACKUP_KEY ERP_PG_ADMIN_PASSWORD ERP_CP_OWNER_PASSWORD; do [ -n "$(. "/etc/erp/$I/erp.env"; echo "${!v:-}")" ] || fail "$v is empty in /etc/erp/$I/erp.env: was install.sh run with --generate-keys yes?"; done
   for v in RESTIC_REPOSITORY RESTIC_PASSWORD; do [ -n "$(. "/etc/erp/$I/backup.env"; echo "${!v:-}")" ] || fail "$v is empty in /etc/erp/$I/backup.env: fill in where the backups go first"; done
   [ -s "/etc/erp/$I/ent-public.pem" ] || fail "/etc/erp/$I/ent-public.pem is missing"
   for f in $INSTANCE_VAULT_FILES; do [ ! -e "/etc/erp/$I/$f" ] || files+=("$I/$f"); done

@@ -12,9 +12,11 @@ import { useDay } from './employees-common';
 import { PositionPicker } from './position-picker';
 import './employee-changes-messages';
 import { RecordPicker } from '../organization/org-record-picker';
+import { shareProblem, toCostAllocation, type Share } from './employee-cost-model';
+import { CostSplitFields, PlaceField } from './employee-job-fields';
 
-export interface AssignmentDraft { orgUnitId: string; branchId: string; title: string; manager: Option | null; gradeId: string; positionId: string | null; payGroupId: string; fte: string }
-export const emptyAssignment = (): AssignmentDraft => ({ orgUnitId: '', branchId: '', title: '', manager: null, gradeId: '', positionId: null, payGroupId: '', fte: '' });
+export interface AssignmentDraft { orgUnitId: string; branchId: string; title: string; manager: Option | null; gradeId: string; positionId: string | null; payGroupId: string; fte: string; locationId: string; shares: Share[] }
+export const emptyAssignment = (): AssignmentDraft => ({ orgUnitId: '', branchId: '', title: '', manager: null, gradeId: '', positionId: null, payGroupId: '', fte: '', locationId: '', shares: [] });
 
 /** The request's job details: only what was filled in (a change leaves the rest as it is). */
 export function toAssignment(d: AssignmentDraft, extra: Partial<ChangeAssignment> = {}): ChangeAssignment {
@@ -26,11 +28,16 @@ export function toAssignment(d: AssignmentDraft, extra: Partial<ChangeAssignment
   if (d.gradeId) out.gradeId = d.gradeId;
   if (d.positionId) out.positionId = d.positionId;
   if (d.payGroupId) out.payGroupId = d.payGroupId;
+  if (d.locationId) out.locationId = d.locationId;
+  if (d.shares.length > 0) out.costAllocation = toCostAllocation(d.shares) ?? [];
   if (d.fte.trim() !== '' && !Number.isNaN(Number(d.fte))) out.fte = Number(d.fte);
   return out;
 }
 
 export const hasAssignment = (a: ChangeAssignment): boolean => Object.keys(a).filter((k) => k !== 'clear').length > 0;
+
+/** Whether every share typed can be sent; the sum is the server's to check. */
+export const sharesComplete = (d: AssignmentDraft): boolean => d.shares.every((s) => shareProblem(s) === null);
 
 /** A field error of the server for a field name, whatever its prefix ("assignment.title" or "title"), as text. */
 export function fieldError(problem: ApiProblem | null, name: string, server: (key: string) => string | null | undefined): string | null {
@@ -71,8 +78,10 @@ export function AssignmentFields({ companyId, draft, onChange, problem, asOf, on
       {show('manager') && <EmployeePicker label={t('emp.col.manager')} mode="employment" value={draft.manager} onChange={(o) => set({ manager: o })} error={err('managerEmploymentId')} />}
       {show('gradeId') && <RecordPicker label={t('chg.field.grade')} options={gradeOptions} value={draft.gradeId} onChange={(v) => set({ gradeId: v })} error={err('gradeId')} isDisabled={grades.isPending} />}
       {show('positionId') && <PositionPicker companyId={companyId} asOf={asOf || '2000-01-01'} value={draft.positionId} onChange={(v) => set({ positionId: v })} />}
+      {show('locationId') && <PlaceField companyId={companyId} value={draft.locationId} onChange={(v) => set({ locationId: v })} error={err('locationId')} />}
       {show('payGroupId') && <PayGroupField companyId={companyId} value={draft.payGroupId} onChange={(v) => set({ payGroupId: v })} error={err('payGroupId')} fresh={!present} present={present?.payGroupId} recorded={recorded} />}
       {show('fte') && <TextField label={t('emp.field.fte')} help={t('chg.field.fte.help')} value={draft.fte} onChange={(v) => set({ fte: v })} error={err('fte')} inputMode="numeric" />}
+      {show('shares') && <CostSplitFields companyId={companyId} shares={draft.shares} onChange={(shares) => set({ shares })} error={err('costAllocation')} help={present ? 'emp.cost.help.change' : 'emp.cost.help.new'} />}
     </div>
   );
 }

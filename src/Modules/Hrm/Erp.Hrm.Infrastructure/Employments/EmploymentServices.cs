@@ -41,6 +41,7 @@ public static class EmploymentServices
         services.AddScoped<IPersonAccounts, HrmPersonAccounts>(); // X4: one person, whatever the account or employment (R-3890)
         Letters.LetterServices.AddHrmLettersOutcome(services); // S1.24b letter approval end
         SelfService.SelfServiceServices.AddHrmSelfServiceOutcome(services); // S1.26a change request approval end
+        services.AddSingleton(new Erp.Kernel.Contracts.Settings.SettingCeiling(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmSepLeaverAccessDays)); // G24: more days for leavers only by two people
         Separations.SeparationServices.AddHrmSeparationsOutcome(services); // S1.25b separation and probation sign-off ends
         Expenses.ExpenseServices.AddHrmExpenses(services); // S1.42 expense claims: approval end, receipt files, payroll input, payment return
         Learning.LearningServices.AddHrmLearning(services); // S1.50a enrolment approval end and learning files

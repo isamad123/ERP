@@ -8222,6 +8222,9 @@ Who is in a run, the frozen input snapshot, status and validation flags. Require
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| attendance_closed_through | date | yes |  | G24 (R-3859): a final-settlement run closed this person's attendance and leave from period_start up to and with this day (the last working day); set with the calculation, only ever later, and ends with the cancellation of the run (FR-XM-26) |
+| attendance_closed_at | timestamp with time zone | yes |  | G24 (R-3859): when it was closed (the first time) |
+| attendance_closed_by | uuid | yes |  | G24 (R-3860): who closed it, accepting what was open; that person never opens it again |
 
 Constraints:
 
@@ -8240,9 +8243,11 @@ Indexes:
 - `ix_pay_run_employees_company_id_employment_id` CREATE INDEX ix_pay_run_employees_company_id_employment_id ON hrm.pay_run_employees USING btree (company_id, employment_id)
 - `ix_pay_run_employees_company_id_hold_id` CREATE INDEX ix_pay_run_employees_company_id_hold_id ON hrm.pay_run_employees USING btree (company_id, hold_id)
 - `ix_pay_run_employees_company_id_pay_run_id` CREATE INDEX ix_pay_run_employees_company_id_pay_run_id ON hrm.pay_run_employees USING btree (company_id, pay_run_id)
+- `ix_pay_run_employees_employment_id_attendance_closed_through` CREATE INDEX ix_pay_run_employees_employment_id_attendance_closed_through ON hrm.pay_run_employees USING btree (employment_id, attendance_closed_through)
 
 Triggers:
 
+- `tg_pay_run_employees_attendance_closed` CREATE TRIGGER tg_pay_run_employees_attendance_closed BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_run_employees FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_run_employees_attendance_closed()
 - `tg_pay_run_employees_lock` CREATE TRIGGER tg_pay_run_employees_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_run_employees FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_run_results_lock()
 - `tg_pay_run_employees_lock_truncate` CREATE TRIGGER tg_pay_run_employees_lock_truncate BEFORE TRUNCATE ON hrm.pay_run_employees FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
 
@@ -10518,6 +10523,7 @@ Requirements: ONB-03, ONB-06, ONB-13, ONB-14. Source: hrm-people.yaml.
 | event_id | uuid | yes |  | fk hrm.employment_events |
 | user_disabled_at | timestamp with time zone | yes |  | when the user linked to the employment was disabled after completion; empty while open approval tasks are still to be handed over, or when the company keeps the user (S1.25b, FR-HRM-EMP-17) |
 | source_probation_id | uuid | yes |  | the probation record whose not-confirm started this termination (S1.25b); no foreign key: the record's own key would change a frozen migration |
+| access_limited_at | timestamp with time zone | yes |  | G24 (R-3863): when the sign-in of the user linked to the employment was limited to the pages of somebody who left (setting hrm.sep.leaver_access_days); empty when it was disabled at once or is kept |
 
 Constraints:
 
@@ -13854,9 +13860,12 @@ People who sign in (employees, HR, admins). Requirements: KRN-IAM-01, ADM-USR-01
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| access_limit | text | yes |  | G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one |
 
 Constraints:
 
+- `ck_users_access_limit` CHECK ((access_limit = 'leaver'::text))
+- `ck_users_limited_last_day` CHECK (((access_limit IS NULL) OR (access_valid_to IS NOT NULL)))
 - `ck_users_status` CHECK ((status = ANY (ARRAY['invited'::text, 'active'::text, 'locked'::text, 'disabled'::text, 'archived'::text])))
 - `fk_users_default_company_id` FOREIGN KEY (default_company_id) REFERENCES org.companies(id)
 - `pk_users` PRIMARY KEY (id)
@@ -16159,6 +16168,7 @@ Constraints:
 - `cfg.tg_refuse_change` 
 - `cfg.tg_text_overrides_rules` 
 - `doc.tg_refuse_change` 
+- `hrm.attendance_closed_for` 
 - `hrm.attendance_explanation` 
 - `hrm.case_note_canonical` 
 - `hrm.case_note_part` 
@@ -16252,6 +16262,7 @@ Constraints:
 - `hrm.tg_pay_periods_fixed` 
 - `hrm.tg_pay_result_reversals_before_payment` 
 - `hrm.tg_pay_result_reversals_released` 
+- `hrm.tg_pay_run_employees_attendance_closed` 
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_early_salary_final` 

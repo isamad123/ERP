@@ -101,9 +101,9 @@ test('S1.87b FR-HRM-EMP-12 FR-HRM-PAY-01 FR-XM-32 a unit without a pay group is 
 
   // HR starts from the employee list; nothing is typed but the day.
   await page.goto('/people/employees');
-  await page.getByRole('button', { name: 'Pay group for many' }).click();
+  await page.getByRole('button', { name: 'Change many' }).click();
   const form = page.getByRole('region', { name: 'New change' });
-  await pick(form, /Pay group/, PAYGROUP);
+  await pick(form, /Pay group$/, PAYGROUP);
   await pick(form, /Unit/, `Team ${mark}`);
   await typeDate(form, /^From/, first(0));
   await accessible(page, 'pay group for many employees');

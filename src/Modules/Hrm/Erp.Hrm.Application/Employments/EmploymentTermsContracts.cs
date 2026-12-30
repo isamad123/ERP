@@ -34,6 +34,9 @@ public sealed class TransferRequest
     /// <summary>The employee type in the receiving company (default: as now).</summary>
     public string? EmployeeType { get; init; }
 
+    /// <summary>The planned end of the employment in the receiving company (G3, A2), not before <see cref="EffectiveDate"/>; none when left out.</summary>
+    public DateOnly? ExpectedEndDate { get; init; }
+
     /// <summary>A typed employee number of the receiving company; only with <c>hrm.employments.number_override</c>.</summary>
     public string? EmployeeNo { get; init; }
 
