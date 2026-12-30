@@ -20,6 +20,7 @@ public sealed class RoleCopyTests(TenancyFixture fx) : IAsyncLifetime
     private AccessHarness _h = null!;
     private Guid _admin;
     private Guid _second;
+    private readonly List<Guid> _readyMade = [];
 
     public async ValueTask InitializeAsync()
     {
@@ -29,7 +30,14 @@ public sealed class RoleCopyTests(TenancyFixture fx) : IAsyncLifetime
         _second = await _h.UserAsync(Ct, null, "tenant_admin");
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    /// <summary>The customer is shared with other tests, which count the shipped roles: what this test called shipped is one of the customer's own again.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_readyMade.Count > 0)
+        {
+            await _h.ExecAsync("update iam.roles set source = 'tenant', baseline_code = null where id = any($1)", Ct, (object)_readyMade.ToArray());
+        }
+    }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -66,6 +74,7 @@ public sealed class RoleCopyTests(TenancyFixture fx) : IAsyncLifetime
     {
         var id = await _h.RoleAsync(Ct, [Jobs, People], scopes ?? [("*", "all")], [("*", "class:personal", "read_only"), ("*", "class:restricted", "hidden"), ("hrm.persons", "class:salary", "read_only")]);
         await _h.ExecAsync("update iam.roles set source = 'module', baseline_code = code where id = $1", Ct, id);
+        _readyMade.Add(id);
         return id;
     }
 

@@ -145,6 +145,15 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from iam.user_group_members where group_id = $1", Ct, group));
     }
 
+    /// <summary>The copy of a standard role somebody asks for who does not hold its rights: it waits, and no role exists until a second administrator has approved it (R-3416).</summary>
+    private async Task CopyWaitsAsync(Guid admin, Guid source)
+    {
+        var code = "c" + Guid.NewGuid().ToString("N")[..10];
+        var copy = await _h.PostAsync(admin, "/api/iam/roles", new { code, name = new { en = "Copy" }, copyFromRoleId = source, reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, copy.Status);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from iam.roles where code = $1", Ct, code));
+    }
+
     [Fact]
     public async Task CR_210_only_the_Tenant_Admin_role_and_only_standard_roles_have_the_exception()
     {
@@ -162,11 +171,11 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
         Refused(await ApproveAsync(assigner, held));
 
         // A role the customer made still needs its permissions held, and an administrator adds no permission they do not hold to any role,
-        // nor copies a standard role to make one of their own.
+        // nor has a copy of a standard role without a second administrator (ruled in R-3416; RoleCopyTests).
         var custom = await _h.RoleAsync(Ct, ["hrm.employments.read"]);
         Refused(await GiveAsync(admin, target, custom));
         Refused(await _h.PutAsync(admin, $"/api/iam/roles/{custom}/permissions", new { permissions = new[] { "hrm.employments.read", "hrm.persons.read" }, reason = "x" }, Ct));
-        Refused(await _h.PostAsync(admin, "/api/iam/roles", new { code = "c" + Guid.NewGuid().ToString("N")[..10], name = new { en = "Copy" }, copyFromRoleId = hr }, Ct));
+        await CopyWaitsAsync(admin, hr);
 
         // An administrator role that has ended gives nothing.
         var former = await _h.UserAsync(Ct);
@@ -311,10 +320,10 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal(HttpStatusCode.OK, wide.Status);
         Refused(await _h.PutAsync(admin, $"/api/iam/roles/{role}/permissions", new { permissions = new[] { "hrm.employments.read" }, reason = "x" }, Ct));
 
-        // Nor may they widen a scope for permissions they hold in one company, or copy a role with them.
+        // Nor may they widen a scope for permissions they hold in one company, or have a copy of a role with them at once (R-3416).
         var narrow = await _h.RoleAsync(Ct, ["hrm.employments.read"]);
         Refused(await _h.PutAsync(admin, $"/api/iam/roles/{narrow}/data-scopes", new { scopes = new[] { new { resource = "*", dataScopeId = await ScopeIdAsync("all") } }, reason = "x" }, Ct));
-        Refused(await _h.PostAsync(admin, "/api/iam/roles", new { code = "c" + Guid.NewGuid().ToString("N")[..10], name = new { en = "Copy" }, copyFromRoleId = hr }, Ct));
+        await CopyWaitsAsync(admin, hr);
 
         // The administrator of one company joins no group that gives a role for all companies.
         var tenantAdmin = await _h.RoleIdAsync("tenant_admin", Ct);

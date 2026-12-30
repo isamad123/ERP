@@ -1,6 +1,8 @@
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Documents;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -67,8 +69,10 @@ public static class DocumentEndpoints
             RunAsync(async () => Results.Ok(await s.LegalHoldsAsync(ct).ConfigureAwait(false)))), "catalog", DocumentPermissions.LegalHold); // S1.97 (R-2947)
         Tag(g.MapGet("/holdable", (string? name, IAttachmentService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.HoldableAsync(name ?? string.Empty, ct).ConfigureAwait(false)))), "catalog", DocumentPermissions.LegalHold); // S1.97 (R-3089)
-        Tag(g.MapGet("/blocked", (IAttachmentService s, CancellationToken ct) =>
-            RunAsync(async () => Results.Ok(await s.BlockedAsync(ct).ConfigureAwait(false)))), "catalog", OwnerDecides); // G26 (B115): anybody sees what they sent themselves
+        // G26 (B115): everybody with an account of their own sees what they sent themselves; the shared check-in screen is nobody (G1, R-3269).
+        Tag(g.MapGet("/blocked", async (IAttachmentService s, IPermissionChecker p, CancellationToken ct) => await p.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false)
+            ? await RunAsync(async () => Results.Ok(await s.BlockedAsync(ct).ConfigureAwait(false))).ConfigureAwait(false)
+            : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden")), "catalog", IdentityPermissions.SelfManage);
         Tag(g.MapGet("/{id:guid}", (Guid id, IAttachmentService s, CancellationToken ct) =>
             RunAsync(async () => await s.GetAsync(id, ct).ConfigureAwait(false) is { } found ? Results.Ok(found) : throw new DocumentException(DocumentErrors.NotFound, 404))), "record_action", OwnerDecides);
         Tag(g.MapGet("/{id:guid}/versions", (Guid id, IAttachmentService s, CancellationToken ct) =>
