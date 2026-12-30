@@ -4207,7 +4207,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var claimDay = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2));
         object[] oneLine = [new { categoryId = category, expenseDate = claimDay, amount = 10m, currencyCode = claimCurrency, description = "Probe expense" }];
         var draftClaim = await PostAsync(host, token, "/api/hrm/expense-claims", new { employmentId = lockedEmployment, reimburseVia = "payment_batch", lines = oneLine }, ct);
-        var claimMaker = fx.Token(code, user: freeUser); // X3: the probe user decides on it, so somebody else makes and sends it
+        var claimMaker = fx.Tenancy.Token(code, user: freeUser); // X3: the probe user decides on it, so somebody else makes and sends it
         var waitingClaim = await PostAsync(host, claimMaker, "/api/hrm/expense-claims", new { employmentId = lockedEmployment, reimburseVia = "payment_batch", lines = oneLine }, ct);
         var waitingId = waitingClaim.GetProperty("id").GetGuid();
         var submitted = await SendAsync(host, claimMaker, HttpMethod.Post, $"/api/hrm/expense-claims/{waitingId}/submit", Json(new { rowVersion = waitingClaim.GetProperty("rowVersion").GetInt64() }), hints: false, ct);
