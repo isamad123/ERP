@@ -85449,6 +85449,18 @@
           "enum_values": []
         },
         {
+          "name": "access_limit",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "leaver"
+          ]
+        },
+        {
           "name": "mfa_required",
           "kind": "Bool",
           "type": "boolean",
@@ -85477,18 +85489,6 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
-        },
-        {
-          "name": "access_limit",
-          "kind": "Enum",
-          "type": "text",
-          "not_null": false,
-          "has_default": false,
-          "generated": false,
-          "sensitive": false,
-          "enum_values": [
-            "leaver"
-          ]
         }
       ],
       "uniques": [

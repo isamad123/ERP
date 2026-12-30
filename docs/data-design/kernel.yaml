@@ -24,8 +24,8 @@
     - [mfa_decided_at, ts, opt, "G28: when the box was last ticked or unticked by hand; the time to set the app up counts from here"]
     - [mfa_waived_for, "text[]", opt, "G28: the reasons the box was unticked against (everybody, role:<id>); a reason that is not here ticks it again"]
     - [access_limit, "enum(leaver)", opt, "G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one"]
-  # G28 (CR-243, R-3451; generator name S1.05-r2: a follow-up of the slice that made sign-in): the authenticator app as a tick box of each user.
-  added_in: {S1.124: [access_limit], S1.05-r2: [mfa_required, mfa_decided_at, mfa_waived_for]}
+  # G28 (CR-243, R-3451; generator name S1.128-r1: after S1.124, on whose columns of the same table it follows): the authenticator app as a tick box of each user.
+  added_in: {S1.124: [access_limit], S1.128-r1: [mfa_required, mfa_decided_at, mfa_waived_for]}
   checks_added_in:
     S1.124:
       - "a limited sign-in has a last day"
@@ -278,7 +278,7 @@
     - [is_api_client, bool, req, "S1.27c: the manifest flag api_client: an API client may be given this permission as a scope"]
     - [everyday_scope, text, opt, "G28 (R-3450): the reach with which the shipped role Employee gives this right (own or all); a role that gives no more is not a powerful one. Empty: a sensitive right that always makes a role powerful"]
   unique: [[code]]
-  added_in: {S1.06: [retired_at], S1.27c: [is_api_client], S1.05-r2: [everyday_scope]}
+  added_in: {S1.06: [retired_at], S1.27c: [is_api_client], S1.128-r1: [everyday_scope]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   api_actions: [read]
   reqs: [KRN-IAM-10, ADM-ROL-01]

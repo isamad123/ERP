@@ -31,7 +31,7 @@ and its holders choose an ordinary password. Where giving roles still waits for 
 ## Build
 ### B112
 1. Data design: `iam.permissions.everyday_scope`; `iam.users.mfa_required` (true: ticked by an administrator; false: unticked with approval; empty: the start value), `mfa_decided_at`, `mfa_waived_for` (the reasons it was unticked
-   against). Generator slice `S1.05-r2`. The generated user API takes `mfaRequired` only when a user is made, and only as true: anything else is the start value.
+   against). Generator slice `S1.128-r1`. The generated user API takes `mfaRequired` only when a user is made, and only as true: anything else is the start value.
 2. `AccessDb.PowerfulSql`, the one rule; every reader of "holds a sensitive right" about a role or a person uses it. A change of a role is judged before and after it (rights and reach).
 3. `AuthenticatorDemand`: one query for the demand, its start and its reasons, for one person (sign-in) and for lists.
 4. `POST /api/iam/users/{id}/authenticator` {required, reason}: right `iam.users.reset_mfa`, for every company the account reaches. Held kind `iam.user.authenticator_off`. Events `iam.mfa_demand_set`, `iam.mfa_demand_ended`

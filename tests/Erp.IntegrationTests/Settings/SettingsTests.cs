@@ -53,7 +53,7 @@ public sealed class SettingsTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_SET_01_moving_existing_settings_into_manifests_changes_no_key_default_validation_or_text()
     {
         var golden = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Settings", "settings-before-s1-09a.json"), Ct)).RootElement.GetProperty("settings");
-        Assert.Equal(22, golden.GetArrayLength());
+        Assert.Equal(22, golden.GetArrayLength()); // the one ruled change since: iam.mfa.required has no value for a single person any more, that is the box of the user (G28, R-3451)
         foreach (var expected in golden.EnumerateArray())
         {
             var key = expected.GetProperty("key").GetString()!;

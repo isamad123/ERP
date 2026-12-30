@@ -25,7 +25,4 @@ comment on column iam.users.time_zone is 'IANA, default Asia/Karachi';
 comment on column iam.users.employee_ref is 'links to hrm.employments.id; no FK (module boundary)';
 comment on column iam.users.is_system is 'reserved job and system users';
 comment on column iam.users.access_valid_to is 'automatic disable date';
-comment on column iam.users.mfa_required is 'G28: the box ''needs an authenticator app'': true = ticked by an administrator, false = unticked with a second person''s approval, empty = the start value (roles and settings decide)';
-comment on column iam.users.mfa_decided_at is 'G28: when the box was last ticked or unticked by hand; the time to set the app up counts from here';
-comment on column iam.users.mfa_waived_for is 'G28: the reasons the box was unticked against (everybody, role:<id>); a reason that is not here ticks it again';
 comment on column iam.users.access_limit is 'G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one';
