@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Generated;
 
-/// <summary>API view of hrm.learning_records. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of hrm.learning_records. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: feedback (CR-213).</summary>
 public sealed class LearningRecordResponse
 {
     public global::System.Guid Id { get; init; }
@@ -28,7 +28,6 @@ public sealed class LearningRecordResponse
     public string? Outcome { get; init; }
     public decimal? Score { get; init; }
     public decimal? AttendancePct { get; init; }
-    public global::System.Text.Json.JsonElement? Feedback { get; init; }
     public global::System.Guid? CorrectsRecordId { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -105,7 +104,6 @@ internal static class LearningRecordEndpoints
         Outcome = row.Outcome,
         Score = row.Score,
         AttendancePct = row.AttendancePct,
-        Feedback = row.Feedback?.RootElement.Clone(),
         CorrectsRecordId = row.CorrectsRecordId,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

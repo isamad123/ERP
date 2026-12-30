@@ -66,6 +66,7 @@
  "inc.col.compa": "Compa-ratio",
  "inc.col.suggested": "Suggested percent",
  "inc.col.rating": "Rating",
+ "inc.rating.now": "Now {rating}",
  "inc.col.proposalStatus": "Status",
  "inc.col.actions": "Actions",
  "inc.proposal.hidden": "Hidden",

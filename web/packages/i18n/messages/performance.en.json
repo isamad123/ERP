@@ -169,6 +169,7 @@
   "perf.goals.notParticipant": "You do not take part in this cycle, so you cannot add goals to it.",
   "perf.goal.add": "Add goal",
   "perf.goal.addTitle": "Add a goal",
+  "perf.goal.for": "Goal for",
   "perf.goal.editTitle": "Change the goal",
   "perf.goal.versionTitle": "New version of the goal",
   "perf.goal.versionHelp": "A new version needs your manager's approval again. Until it is approved, the agreed version stays in force.",

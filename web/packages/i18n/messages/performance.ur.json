@@ -169,6 +169,7 @@
   "perf.goals.notParticipant": "آپ اس دور میں شریک نہیں، اس لیے اس میں اہداف شامل نہیں کر سکتے۔",
   "perf.goal.add": "ہدف شامل کریں",
   "perf.goal.addTitle": "ہدف شامل کریں",
+  "perf.goal.for": "ہدف کس کے لیے",
   "perf.goal.editTitle": "ہدف میں تبدیلی کریں",
   "perf.goal.versionTitle": "ہدف کا نیا ورژن",
   "perf.goal.versionHelp": "نئے ورژن کے لیے دوبارہ آپ کے مینیجر کی منظوری درکار ہے۔ منظوری تک طے شدہ ورژن ہی نافذ رہے گا۔",

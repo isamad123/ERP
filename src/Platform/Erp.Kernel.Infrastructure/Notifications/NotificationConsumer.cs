@@ -165,15 +165,15 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         }
 
         // 1: the people the event names by itself (in-app and e-mail, ruling Q14).
-        Add(spec.Audience.UserProperties.SelectMany(p => Guids(payload, p, spec.FieldsFrom)), true, true, mandatory, spec.Push);
+        Add(spec.Audience.UserProperties.SelectMany(p => Guids(payload, p, spec.FieldsFrom)), true, !spec.Private, mandatory, spec.Push);
         var roleCodes = spec.Audience.Roles.Concat(spec.Audience.RoleProperty is { } rp ? Strings(payload, rp) : []).Distinct(StringComparer.Ordinal).ToArray();
         if (roleCodes.Length > 0)
         {
             Add(await RoleHoldersAsync(c, tx, roleCodes, company, now, ct).ConfigureAwait(false), true, true, mandatory, spec.Push);
         }
 
-        // 2: the customer's rules.
-        var rules = await ReadAsync(c, tx, """
+        // 2: the customer's rules; none reaches a private event, also one written before it became private (R-3867).
+        var rules = spec.Private ? [] : await ReadAsync(c, tx, """
             select id, audience::text, channels, is_mandatory, condition::text from ntf.subscriptions
             where event_code = $1 and (company_id is null or company_id = $2)
             order by created_at, id

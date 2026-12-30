@@ -1,7 +1,7 @@
 // The learning controller of the app (slice S1.71b Build item 7; FR-HRM-MOB-120, LND-10, OFF-01). It reads the person's assigned training, enrolments, records and certifications, the
 // catalogue and the server's enrolment check, and sends an enrolment request or a withdrawal. It decides nothing the server decides (prerequisites, seats, the waitlist, the budget and
 // the approval route are S1.50a's answers). Reading works without a connection from the last answer kept in the encrypted store; enrolling and withdrawing need the server.
-import { LearningCache, OfflineError, checkEnrolment, fetchCatalogue, fetchMyCertifications, fetchMyLearning, fetchMyRequirements, requestEnrolment, withdrawEnrolment } from '@erp/mobile-api-client';
+import { LearningCache, OfflineError, checkEnrolment, fetchCatalogue, fetchMyCertifications, fetchMyLearning, fetchMyRequirements, requestEnrolment, sendFeedback, withdrawEnrolment } from '@erp/mobile-api-client';
 import type { ApiClient, CatalogueCourse, Certification, Clock, EnrolmentAnswer, EnrolmentCheck, KeyValueStore, MyLearning, TrainingRequirement } from '@erp/mobile-api-client';
 import { Guarded, refusalCode } from '../work/base';
 import type { Acted, Loaded } from '../work/base';
@@ -62,6 +62,10 @@ export class LearningController extends Guarded {
 
   enrol(sessionId: string): Promise<Acted<EnrolmentAnswer>> {
     return this.act((api) => requestEnrolment(api, sessionId));
+  }
+
+  feedback(enrolmentId: string, rating: number, comment: string): Promise<Acted<void>> {
+    return this.act((api) => sendFeedback(api, enrolmentId, rating, comment.trim()));
   }
 
   withdraw(enrolmentId: string): Promise<Acted<void>> {

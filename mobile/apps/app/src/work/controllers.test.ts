@@ -1,5 +1,5 @@
 // Controller tests of slice S1.71b (learning, performance, internal jobs, benefits and tax declarations; FR-HRM-MOB-120, -130, -131, -110, -111, LND-10, PRF-11, OFF-01, FR-XM-32).
-import { ApiClient } from '@erp/mobile-api-client';
+import { ApiClient, readGoal } from '@erp/mobile-api-client';
 import type { ClientEnvironment, HttpRequest, HttpResponse, KeyValueStore } from '@erp/mobile-api-client';
 import { BenefitsController } from '../benefits/controller';
 import { JobsController } from '../jobs/controller';
@@ -146,10 +146,14 @@ describe('performance controller (S1.71b item 8; FR-HRM-MOB-130, -131, PRF-11, O
   it('progress is a percent turned into the fraction the server takes; nonsense is refused before sending; the server refuses a closed cycle in its own words', async () => {
     const r = rig({ 'POST /api/hrm/performance/goals/g1/progress': (b) => ((b as { progress?: number }).progress === 0.5 ? problem(409, 'errors.hrm.performance.cycle.closed') : json(200, {})) });
     const c = make(r);
-    expect(c.progressGaps('150', '')).toEqual([{ field: 'progress', code: 'range' }]);
-    expect(await c.recordProgress('g1', '35', 'on track')).toMatchObject({ kind: 'done' });
+    const plain = readGoal({ id: 'g1', target: { direction: 'none', value: null } });
+    expect(c.progressGaps(plain, '150')).toEqual([{ field: 'progress', code: 'range' }]);
+    expect(await c.recordProgress(plain, '35', 'on track')).toMatchObject({ kind: 'done' });
     expect(JSON.parse(String(r.sent[0]?.body))).toEqual({ progress: 0.35, comment: 'on track' });
-    expect(await c.recordProgress('g1', '50', '')).toEqual({ kind: 'refused', code: 'errors.hrm.performance.cycle.closed' });
+    expect(await c.recordProgress(plain, '50', '')).toEqual({ kind: 'refused', code: 'errors.hrm.performance.cycle.closed' });
+    // G34 (B161): with a target figure the figure is sent, so the server never has to guess it from a percentage
+    expect(await c.recordProgress({ ...plain, targetValue: 100 }, '35', '')).toMatchObject({ kind: 'done' });
+    expect(JSON.parse(String(r.sent.at(-1)?.body))).toEqual({ actual: 35 });
   });
 
   it('FR-XM-32: the server refusing a person their own record is shown as its code, never worked around', async () => {

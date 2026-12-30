@@ -21,7 +21,7 @@ internal sealed partial class PerformanceService
 
     private static bool Waiting(Goal g) => g.WorkflowInstanceId is not null && g.Status == PerformanceStatus.Draft;
 
-    private static object GoalView(Goal g, IReadOnlyDictionary<Guid, Person> people, Dictionary<Guid, Guid>? pendingVersions = null, int children = 0) => new
+    private static object GoalView(Goal g, IReadOnlyDictionary<Guid, Person> people, Dictionary<Guid, Guid>? pendingVersions = null, int children = 0, IReadOnlyDictionary<Guid, OrgRecord>? units = null) => new
     {
         id = g.Id,
         cycleId = g.CycleId,
@@ -29,6 +29,7 @@ internal sealed partial class PerformanceService
         ownerNo = g.OwnerEmploymentId is { } o ? people.GetValueOrDefault(o)?.No : null,
         ownerName = g.OwnerEmploymentId is { } o2 ? people.GetValueOrDefault(o2)?.Name : null,
         orgUnitId = g.OrgUnitId,
+        orgUnitName = g.OrgUnitId is { } unit ? units?.GetValueOrDefault(unit)?.Name : null,
         level = g.OwnerEmploymentId is not null ? "person" : g.OrgUnitId is not null ? "unit" : "company",
         parentGoalId = g.ParentGoalId,
         framework = g.Framework,
@@ -717,7 +718,9 @@ internal sealed partial class PerformanceService
             .Select(g => new { Key = g.PreviousGoalId!.Value, g.Id }).ToDictionaryAsync(x => x.Key, x => x.Id, ct).ConfigureAwait(false);
         var kids = await db.Set<Goal>().AsNoTracking().Where(g => g.ParentGoalId != null && ids.Contains(g.ParentGoalId.Value) && g.SupersededAt == null && g.Status != PerformanceStatus.GoalCancelled && !(g.PreviousGoalId != null && g.Status == PerformanceStatus.Draft))
             .GroupBy(g => g.ParentGoalId!.Value).Select(x => new { x.Key, N = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct).ConfigureAwait(false);
-        return [.. rows.Select(g => GoalView(g, people, pending, kids.GetValueOrDefault(g.Id)))];
+        var unitIds = rows.Where(g => g.OrgUnitId != null).Select(g => g.OrgUnitId!.Value).Distinct().ToList();
+        var units = unitIds.Count == 0 ? null : (await org.FindAsync(OrgRecordKind.OrgUnit, unitIds, ct).ConfigureAwait(false)).ToDictionary(u => u.Id);
+        return [.. rows.Select(g => GoalView(g, people, pending, kids.GetValueOrDefault(g.Id), units))];
     }
 
     public async Task<PeopleResult> GoalAsync(Guid goalId, CancellationToken cancellationToken)
@@ -789,6 +792,30 @@ internal sealed partial class PerformanceService
         return new PeopleResult(PeopleOutcome.Done, Body: new { items = await ViewsAsync([.. list.Where(g => keep.Contains(g.Id))], cancellationToken).ConfigureAwait(false) });
     }
 
+    /// <summary>For whom the caller may make goals beyond single persons (B159, R-3869): the company for who runs its rounds, a unit for who may manage the goals of units (asked for the own unit).</summary>
+    private async Task<IReadOnlyList<string>> GoalLevelsAsync(Guid company, IReadOnlyCollection<Guid> own, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(PerformancePermissions.ManageGoals, ct).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        var levels = new List<string>();
+        if (await MayManageCycleAsync(company, ct).ConfigureAwait(false))
+        {
+            levels.Add("company");
+        }
+
+        var today = await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
+        var unit = own.Count == 0 ? null : await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => own.Contains(a.EmploymentId) && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)).Select(a => (Guid?)a.OrgUnitId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (await scope.AllowsAsync(new Goal { CompanyId = company, OrgUnitId = unit }, GoalAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
+        {
+            levels.Add("unit");
+        }
+
+        return levels;
+    }
+
     public async Task<PeopleResult> MyAsync(CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(PerformancePermissions.ReadGoals, cancellationToken).ConfigureAwait(false))
@@ -803,7 +830,25 @@ internal sealed partial class PerformanceService
                                     where ids.Contains(p.EmploymentId) && p.Status != PerformanceStatus.Excluded && c.Status != PerformanceStatus.Draft
                                     orderby c.PeriodStart descending
                                     select new { p, c }).Take(50).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var cycleIds = participations.Select(x => x.c.Id).ToList();
+        // The rounds somebody answers for without taking part (B159): as a line manager of participants, or as HR. They follow the person's own ones.
+        var taken = participations.Select(x => x.c.Id).ToList();
+        var asManager = db.Set<ReviewCycle>().AsNoTracking().Where(c => db.Set<ReviewParticipant>().Any(p => p.CycleId == c.Id && p.ManagerEmploymentId != null && ids.Contains(p.ManagerEmploymentId.Value) && p.Status != PerformanceStatus.Excluded));
+        var led = asManager;
+        if (await permissions.HasPermissionAsync(PerformancePermissions.ReadCycles, cancellationToken).ConfigureAwait(false))
+        {
+            var readable = await scope.ApplyAsync(db.Set<ReviewCycle>().AsNoTracking(), ReviewCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+            var readableIds = readable.Select(c => c.Id);
+            led = db.Set<ReviewCycle>().AsNoTracking().Where(c => readableIds.Contains(c.Id) || asManager.Any(l => l.Id == c.Id));
+        }
+
+        var others = await led.Where(c => c.Status != PerformanceStatus.Draft && !taken.Contains(c.Id)).OrderByDescending(c => c.PeriodStart).ThenBy(c => c.Name).ThenBy(c => c.Id).Take(50).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var cycleIds = taken.Concat(others.Select(c => c.Id)).ToList();
+        var levels = new Dictionary<Guid, IReadOnlyList<string>>();
+        foreach (var company in participations.Select(x => x.c.CompanyId).Concat(others.Select(c => c.CompanyId)).Distinct().ToList())
+        {
+            levels[company] = await GoalLevelsAsync(company, [.. mine.Where(e => e.CompanyId == company).Select(e => e.Id)], cancellationToken).ConfigureAwait(false);
+        }
+
         var counts = await db.Set<Goal>().AsNoTracking().Where(g => g.CycleId != null && cycleIds.Contains(g.CycleId.Value) && g.OwnerEmploymentId != null && ids.Contains(g.OwnerEmploymentId.Value)
                                                                     && g.SupersededAt == null && g.Status != PerformanceStatus.GoalCancelled && !(g.PreviousGoalId != null && g.Status == PerformanceStatus.Draft))
             .GroupBy(g => new { g.CycleId, g.Status }).Select(x => new { x.Key.CycleId, x.Key.Status, N = x.Count() }).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -812,20 +857,22 @@ internal sealed partial class PerformanceService
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employments = mine.Select(e => new { id = e.Id, employeeNo = e.EmployeeNo }).ToList(),
-            cycles = participations.Select(x => new
+            cycles = participations.Select(x => (x.c, Participant: (ReviewParticipant?)x.p)).Concat(others.Select(c => (c, Participant: (ReviewParticipant?)null))).Select(x => new
             {
                 cycleId = x.c.Id,
+                companyId = x.c.CompanyId,
                 name = x.c.Name,
                 cycleType = x.c.CycleType,
                 periodStart = x.c.PeriodStart,
                 periodEnd = x.c.PeriodEnd,
                 status = x.c.Status,
                 phases = x.c.Phases.RootElement,
-                participantId = x.p.Id,
-                employmentId = x.p.EmploymentId,
-                participantStatus = x.p.Status,
+                participantId = x.Participant?.Id,
+                employmentId = x.Participant?.EmploymentId,
+                participantStatus = x.Participant?.Status,
                 goalsByStatus = counts.Where(n => n.CycleId == x.c.Id).ToDictionary(n => n.Status, n => n.N),
                 teamSize = team.GetValueOrDefault(x.c.Id),
+                goalLevels = levels[x.c.CompanyId],
             }).ToList(),
         });
     }

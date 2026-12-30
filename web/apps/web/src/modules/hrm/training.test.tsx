@@ -18,7 +18,7 @@ const never = () => new Promise<Response>(() => undefined) as unknown as Respons
 
 const requirement = (extra: Partial<Requirement> = {}): Requirement => ({
   id: 'q1', ruleId: 'r1', employmentId: 'e2', employeeNo: 'E-2', name: 'Sana Colleague', unitId: 'u1', unitName: 'Plant', courseId: 'co1', courseCode: 'SAFE-1', courseName: { en: 'Workplace safety', ur: 'حفاظت' },
-  dueDate: '2026-11-01', status: 'overdue', daysOverdue: 30, completedOn: null, learningRecordId: null, certificateExpiresOn: null, waivedReason: null, rowVersion: 1, ...extra,
+  dueDate: '2026-11-01', status: 'overdue', renewal: false, daysOverdue: 30, completedOn: null, learningRecordId: null, certificateExpiresOn: null, waivedReason: null, rowVersion: 1, ...extra,
 });
 const rule = (extra: Partial<TrainingRule> = {}): TrainingRule => ({
   id: 'r1', companyId: '00000000-0000-7000-8000-000000000001', courseId: 'co1', courseCode: 'SAFE-1', courseName: { en: 'Workplace safety', ur: 'حفاظت' }, appliesRule: { conditions: [] }, dueWithinDays: 30,

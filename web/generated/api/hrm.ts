@@ -2567,7 +2567,6 @@ export interface LearningRecord
     outcome: 'attended' | 'passed' | 'failed' | 'completed' | 'no_show' | null;
     score: number | null;
     attendancePct: number | null;
-    feedback: unknown | null;
     correctsRecordId: string | null;
     createdAt: string;
     createdBy: string;
@@ -5249,7 +5248,6 @@ export interface SessionEnrollment
     nominatedBy: string | null;
     attendancePct: number | null;
     assessmentScore: number | null;
-    feedback: unknown | null;
     workflowInstanceId: string | null;
     costAmount: number | null;
     currencyCode: string | null;

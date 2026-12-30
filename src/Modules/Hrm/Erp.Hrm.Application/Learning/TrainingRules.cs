@@ -49,6 +49,26 @@ public static class TrainingRules
 
     public static bool IsOpen(string status) => status is "due" or "overdue";
 
+    /// <summary>
+    /// The rounds of one person and rule, the newest first (G34, R-3875). A round begins with its anchor: a repeat period shorter than the days given to complete the first round gives the next one an earlier due
+    /// date, so the due date does not order them.
+    /// </summary>
+    public static IOrderedEnumerable<T> NewestFirst<T>(IEnumerable<T> rounds, Func<T, DateOnly?> anchor, Func<T, DateOnly> due) =>
+        rounds.OrderByDescending(r => anchor(r) ?? DateOnly.MinValue).ThenByDescending(due);
+
+    /// <summary>
+    /// Where a person stands with a rule today (G34, B165), from the statuses of the rounds, the newest first: the newest round counts, whatever came before it. Open and not yet due after a completed one is
+    /// <see cref="RenewalAhead"/>: still trained.
+    /// </summary>
+    public static string StandOf(IReadOnlyList<string> newestFirst)
+    {
+        ArgumentNullException.ThrowIfNull(newestFirst);
+        return newestFirst[0] == "due" && newestFirst.Skip(1).Contains("completed", StringComparer.Ordinal) ? RenewalAhead : newestFirst[0];
+    }
+
+    /// <summary>Trained today, with the next round begun and not due yet.</summary>
+    public const string RenewalAhead = "renewal_ahead";
+
     /// <summary>The reminder stage of a requirement on a day: before:N, due or overdue, or null while none has begun (the same stages as checklist items).</summary>
     public static string? StageOn(DateOnly due, DateOnly today, IEnumerable<int> leads) => ChecklistRules.StageOn(due, today, leads);
 

@@ -102,18 +102,18 @@ function ComplianceByUnit() {
           <table className="erp-table erp-lrn-table">
             <caption className="erp-visually-hidden">{title}</caption>
             <thead><tr>
-              <th scope="col">{t('trn.col.unit')}</th><th scope="col">{t('trn.rpt.employees')}</th><th scope="col">{t('trn.rpt.completed')}</th><th scope="col">{t('trn.rpt.due')}</th>
+              <th scope="col">{t('trn.col.unit')}</th><th scope="col">{t('trn.rpt.employees')}</th><th scope="col">{t('trn.rpt.completed')}</th><th scope="col">{t('trn.rpt.renewalAhead')}</th><th scope="col">{t('trn.rpt.due')}</th>
               <th scope="col">{t('trn.rpt.overdue')}</th><th scope="col">{t('trn.rpt.waived')}</th><th scope="col">{t('trn.rpt.pct')}</th>
             </tr></thead>
             <tbody>
               {data.data.rows.map((r) => (
                 <tr key={r.unitId ?? 'none'}>
                   <th scope="row">{r.unitName ? <bdi>{r.unitName}</bdi> : <span className="erp-muted">{t('trn.reports.noUnit')}</span>}</th>
-                  <td>{f.int(r.employees)}</td><td>{f.int(r.completed)}</td><td>{f.int(r.due)}</td><td>{f.int(r.overdue)}</td><td>{f.int(r.waived)}</td><td>{pct(r.compliancePct)}</td>
+                  <td>{f.int(r.employees)}</td><td>{f.int(r.completed)}</td><td>{f.int(r.renewalAhead)}</td><td>{f.int(r.due)}</td><td>{f.int(r.overdue)}</td><td>{f.int(r.waived)}</td><td>{pct(r.compliancePct)}</td>
                 </tr>))}
             </tbody>
             <tfoot><tr>
-              <th scope="row">{t('trn.reports.totals')}</th><td>{f.int(data.data.totals.employees)}</td><td>{f.int(data.data.totals.completed)}</td><td>{f.int(data.data.totals.due)}</td>
+              <th scope="row">{t('trn.reports.totals')}</th><td>{f.int(data.data.totals.employees)}</td><td>{f.int(data.data.totals.completed)}</td><td>{f.int(data.data.totals.renewalAhead)}</td><td>{f.int(data.data.totals.due)}</td>
               <td>{f.int(data.data.totals.overdue)}</td><td>{f.int(data.data.totals.waived)}</td><td>{pct(data.data.totals.compliancePct)}</td>
             </tr></tfoot>
           </table>

@@ -7,9 +7,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Button, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, Skeleton, useToast } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { learningApi, type LearningRecord, type MyLearning } from '../../api/learning';
+import { learningApi, type LearningRecord, type MyEnrolment, type MyLearning } from '../../api/learning';
 import { useShell } from '../../shell/context';
 import { END_REASONS, SOURCES, fractionToPct, isOneOf, nameIn } from './learning-model';
+import { FeedbackDialog, FeedbackText } from './learning-feedback';
 import { RecordDialog } from './learning-record-form';
 import { MyTraining } from './training-my';
 import { CertificateLink, EnrolmentChip, LEARNING, isForbidden, isMissing, useLearningRefusal, useNumber, useWhen } from './learning-parts';
@@ -51,6 +52,7 @@ function MyBody({ data, own }: { data: MyLearning; own: boolean }) {
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [correcting, setCorrecting] = useState<LearningRecord | null>(null);
+  const [telling, setTelling] = useState<MyEnrolment | null>(null);
   const withdraw = useMutation({
     mutationFn: (id: string) => learningApi.withdraw(id),
     onSuccess: async () => { toast.success(t('lrn.my.withdrawn')); await queryClient.invalidateQueries({ queryKey: ['hrm', 'learning'] }); await queryClient.invalidateQueries({ queryKey: ['wf'] }); },
@@ -81,10 +83,12 @@ function MyBody({ data, own }: { data: MyLearning; own: boolean }) {
                       {e.status === 'waitlisted' && <p className="erp-small erp-muted">{t('lrn.my.waitlistNote')}</p>}
                       {e.sessionStatus === 'cancelled' && <p className="erp-small erp-muted">{t('lrn.my.sessionCancelled')}</p>}
                       {e.endReason && <p className="erp-small erp-muted">{t('lrn.my.endedBecause', { reason: reason(e.endReason) })}</p>}
+                      {e.feedback && <p className="erp-small erp-muted"><FeedbackText value={e.feedback} /></p>}
                     </td>
                     <td>
                       {e.canWithdraw && <Button variant="quiet" isDisabled={!writable} isPending={withdraw.isPending && withdraw.variables === e.id} onPress={() => withdraw.mutate(e.id)}>{t('lrn.my.withdraw')}</Button>}
                       {e.status === 'nominated' && !e.canWithdraw && <Link href="/approvals">{t('lrn.my.toApprovals')}</Link>}
+                      {e.canGiveFeedback && <Button variant="secondary" isDisabled={!writable} aria-label={`${t('lrn.feedback.give')}: ${nameIn(e.courseName, locale)}`} onPress={() => setTelling(e)}>{t('lrn.feedback.give')}</Button>}
                       {e.url && <Link href={e.url} target="_blank" rel="noreferrer noopener">{t('lrn.link.open')}</Link>}
                     </td>
                   </tr>))}
@@ -124,6 +128,7 @@ function MyBody({ data, own }: { data: MyLearning; own: boolean }) {
           </ScrollRegion>)}
       </section>
       {own && <MyTraining />}
+      {telling && <FeedbackDialog enrolment={telling} course={nameIn(telling.courseName, locale)} onClose={() => setTelling(null)} />}
       {adding && <RecordDialog employmentId={data.employmentId} onClose={() => setAdding(false)} />}
       {correcting && <RecordDialog employmentId={data.employmentId} correcting={correcting} onClose={() => setCorrecting(null)} />}
     </div>

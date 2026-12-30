@@ -303,7 +303,7 @@
     {
       "code": "hrm.review_phase_reminders",
       "name": {"en": "Review phase reminders", "ur": "جائزے کے مرحلوں کی یاد دہانیاں"},
-      "description": {"en": "Reminds the people who still have something to do when the deadline of a phase of an open review cycle (goal setting, self review, manager review, calibration input, sign-off) has come. Each phase is reminded once.", "ur": "جب کھلے جائزے کے دور کے کسی مرحلے (ہدف مقرر کرنا، خود جائزہ، مینیجر کا جائزہ، کیلیبریشن کی معلومات، دستخط) کی آخری تاریخ آ جائے تو ان لوگوں کو یاد دلاتا ہے جن کا کام باقی ہے۔ ہر مرحلے کی ایک بار یاد دہانی ہوتی ہے۔"},
+      "description": {"en": "Reminds the people who still have something to do when the deadline of a phase of an open review cycle (goal setting, self review, manager review, calibration input, sign-off) has come. Each phase is reminded once. Also tells reviewers that a review waits for them and reminds them before its deadline.", "ur": "جب کھلے جائزے کے دور کے کسی مرحلے (ہدف مقرر کرنا، خود جائزہ، مینیجر کا جائزہ، کیلیبریشن کی معلومات، دستخط) کی آخری تاریخ آ جائے تو ان لوگوں کو یاد دلاتا ہے جن کا کام باقی ہے۔ ہر مرحلے کی ایک بار یاد دہانی ہوتی ہے۔ جائزہ دینے والوں کو یہ بھی بتاتا ہے کہ ایک جائزہ ان کا منتظر ہے اور آخری تاریخ سے پہلے یاد دلاتا ہے۔"},
       "schedule": {"daily": {"at": "06:50"}},
       "permissions": [],
       "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},

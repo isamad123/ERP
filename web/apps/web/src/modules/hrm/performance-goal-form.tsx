@@ -1,19 +1,20 @@
-// The goal form (slice S1.49a; FR-HRM-PRF-02, FR-XM-32): "Add goal" (for me, or for a team member chosen from the cycle's participants), "Edit" of a draft, and "New version" of an agreed goal. A new version
+// The goal form (slice S1.49a; FR-HRM-PRF-02, FR-XM-32): "Add goal" (for me, for a team member chosen from the cycle's participants, or for a unit or the company where the server says so, G34), "Edit" of a draft, and "New version" of an agreed goal. A new version
 // is sent as a change that needs the manager's approval again; the weight changes only for a goal without a parent or sub-goals. The server checks everything again and its words show beside the fields.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { Banner, Button, DateField, Dialog, SelectField, TextAreaField, TextField, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
-import { performanceApi, type Goal } from '../../api/performance';
+import { performanceApi, type Goal, type GoalLevel } from '../../api/performance';
 import {
   DIRECTIONS, FRAMEWORKS, checkGoal, emptyGoal, goalBody, goalDraftOf, goalFieldOf, versionBody, weightMayChange, type GoalDraft, type GoalErrors,
 } from './performance-model';
+import { UnitPicker } from './performance-pickers';
 import { usePerfRefusal, type Refused } from './performance-parts';
 import './performance.css';
 import './performance-messages';
 
-export type GoalFormMode = { kind: 'add'; cycleId: string; forOwner: boolean } | { kind: 'edit'; goal: Goal } | { kind: 'version'; goal: Goal };
+export type GoalFormMode = { kind: 'add'; cycleId: string; forOwner: boolean; companyId?: string; levels?: readonly GoalLevel[] } | { kind: 'edit'; goal: Goal } | { kind: 'version'; goal: Goal };
 
 export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose: () => void }) {
   const { t } = useText();
@@ -22,7 +23,10 @@ export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose:
   const queryClient = useQueryClient();
   const goal = mode.kind === 'add' ? null : mode.goal;
   const cycleId = mode.kind === 'add' ? mode.cycleId : mode.goal.cycleId;
-  const needsOwner = mode.kind === 'add' && mode.forOwner;
+  const [level, setLevel] = useState<GoalLevel>('person');
+  const [unit, setUnit] = useState('');
+  const needsOwner = mode.kind === 'add' && mode.forOwner && level === 'person';
+  const unitMissing = level === 'unit' && !unit;
   const [draft, setDraft] = useState<GoalDraft>(() => (goal ? goalDraftOf(goal) : emptyGoal()));
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<Refused | null>(null);
@@ -36,7 +40,7 @@ export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose:
   const changed = mode.kind === 'version' ? Object.keys(versionBody(draft, mode.goal)).length > 0 : true;
   const save = useMutation({
     mutationFn: () => {
-      if (mode.kind === 'add') return performanceApi.createGoal(goalBody(draft, { cycleId, owner: needsOwner }));
+      if (mode.kind === 'add') return performanceApi.createGoal({ ...goalBody(draft, { cycleId, owner: needsOwner }), ...(level === 'unit' ? { orgUnitId: unit } : level === 'company' ? { companyGoal: true } : {}) });
       if (mode.kind === 'edit') return performanceApi.updateGoal(mode.goal.id, goalBody(draft, { rowVersion: mode.goal.rowVersion, was: mode.goal }));
       return performanceApi.newVersion(mode.goal.id, versionBody(draft, mode.goal));
     },
@@ -50,7 +54,7 @@ export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose:
   });
   const submit = () => {
     setTried(true);
-    if (Object.keys(checkGoal(draft, { needsOwner, weightLocked, was: goal })).length > 0) { setProblem({ message: t('perf.fix'), fields: {} }); return; }
+    if (unitMissing || Object.keys(checkGoal(draft, { needsOwner, weightLocked, was: goal })).length > 0) { setProblem({ message: t('perf.fix'), fields: {} }); return; }
     if (!changed) { setProblem({ message: t('perf.err.noChange'), fields: {} }); return; }
     setProblem(null);
     save.mutate();
@@ -67,6 +71,9 @@ export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose:
       {mode.kind === 'version' && <Banner tone="info" title={t('perf.goal.versionHelp')}>{null}</Banner>}
       {problem && <Banner tone="danger" title={problem.message}>{null}</Banner>}
       <div className="erp-perf-fields">
+        {mode.kind === 'add' && !!mode.levels?.length && (
+          <SelectField label={t('perf.goal.for')} isRequired value={level} onChange={(v) => setLevel(v as GoalLevel)} options={(['person', ...mode.levels] as const).map((l) => ({ id: l, label: t(`perf.level.${l}` as MessageKey) }))} />)}
+        {mode.kind === 'add' && level === 'unit' && <UnitPicker companyId={mode.companyId ?? ''} label={t('perf.field.unit')} value={unit} onChange={setUnit} error={tried && unitMissing ? t('perf.err.owner') : (problem?.fields.orgUnitId ?? null)} />}
         {needsOwner && (
           <div className="erp-perf-wide">
             <SelectField label={t('perf.field.employee')} isRequired value={draft.ownerEmploymentId || null} onChange={(v) => patch({ ownerEmploymentId: v })} error={say('owner')}

@@ -76,10 +76,16 @@ describe('learning (FR-HRM-MOB-120, LND-10)', () => {
 describe('performance (FR-HRM-MOB-130, -131, PRF-11)', () => {
   it('turns a percent into the fraction the server takes and refuses nonsense before sending', () => {
     expect(progressBody('35', ' hello ')).toEqual({ progress: 0.35, comment: 'hello' });
-    expect(goalProgressGaps('', '')).toEqual([{ field: 'progress', code: 'required' }]);
-    expect(goalProgressGaps('101', '')).toEqual([{ field: 'progress', code: 'range' }]);
-    expect(goalProgressGaps('12.345', '')).toEqual([{ field: 'progress', code: 'range' }]);
-    expect(goalProgressGaps('', 'note')).toEqual([]);
+    expect(goalProgressGaps('')).toEqual([{ field: 'progress', code: 'required' }]);
+    expect(goalProgressGaps('101')).toEqual([{ field: 'progress', code: 'range' }]);
+    expect(goalProgressGaps('12.345')).toEqual([{ field: 'progress', code: 'range' }]);
+  });
+
+  it('G34 (B161): a goal with a target figure takes the figure reached, never a percentage', () => {
+    expect(progressBody(' 137.5 ', '', true)).toEqual({ actual: 137.5 });
+    expect(goalProgressGaps('137.5', true)).toEqual([]);
+    expect(goalProgressGaps('', true)).toEqual([{ field: 'progress', code: 'required' }]);
+    expect(goalProgressGaps('many', true)).toEqual([{ field: 'progress', code: 'range' }]);
   });
 
   it('reads the review tasks and the form, keeps mandatory answers apart and saves with the row version', async () => {

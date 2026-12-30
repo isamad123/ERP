@@ -161,7 +161,7 @@ internal sealed class TrainingEngine(HrmDbContext db, IOrgStructure org)
         foreach (var rule in rules)
         {
             var all = await db.Set<TrainingRequirement>().AsNoTracking().Where(r => r.RuleId == rule.Id).ToListAsync(ct).ConfigureAwait(false);
-            var latest = all.GroupBy(r => r.EmploymentId).Select(g => g.OrderByDescending(r => r.DueDate).First()).Where(r => r.Status == TrainingStatus.Completed && r.CompletedOn != null).ToList();
+            var latest = all.GroupBy(r => r.EmploymentId).Select(g => TrainingRules.NewestFirst(g, r => r.AnchorDate, r => r.DueDate).First()).Where(r => r.Status == TrainingStatus.Completed && r.CompletedOn != null).ToList();
             if (latest.Count == 0)
             {
                 continue;

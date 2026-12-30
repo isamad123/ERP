@@ -291,6 +291,11 @@ internal sealed partial class PerformanceService
                 return PeopleResult.Fields(errors);
             }
 
+            if (!draft)
+            {
+                await MoveReviewDatesAsync(cycle, phases!, cancellationToken).ConfigureAwait(false);
+            }
+
             cycle.Name = merged.Name!.Trim();
             cycle.Phases = JsonDocument.Parse(PerformanceRules.PhasesJson(phases!));
             if (draft)
@@ -310,6 +315,25 @@ internal sealed partial class PerformanceService
             Employments.EmploymentApplier.Bump(cycle, clock.UtcNow, actor.UserId);
             return new PeopleResult(PeopleOutcome.Done, Body: CycleView(cycle));
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A moved deadline of the round moves the date of the reviews that still wait and followed it (a date given to one review by hand stays), and their reminder starts again (G34, B156).
+    /// </summary>
+    private async Task MoveReviewDatesAsync(ReviewCycle cycle, IReadOnlyDictionary<string, DateOnly> phases, CancellationToken ct)
+    {
+        var before = PerformanceRules.ParsePhases(cycle.Phases.RootElement, DateOnly.MinValue).Phases;
+        var waiting = await db.Set<ReviewAssignment>().Where(a => (a.Status == "pending" || a.Status == "proposed") && a.DueDate != null && db.Set<ReviewParticipant>().Any(p => p.Id == a.ParticipantId && p.CycleId == cycle.Id)).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var a in waiting)
+        {
+            var phase = ReviewRules.PhaseOf(a.ReviewType);
+            if (before?[phase] == a.DueDate && phases[phase] != a.DueDate)
+            {
+                a.DueDate = phases[phase];
+                a.ReminderStage = null;
+                Employments.EmploymentApplier.Bump(a, clock.UtcNow, actor.UserId);
+            }
+        }
     }
 
     public Task<PeopleResult> OpenCycleAsync(Guid cycleId, long? rowVersion, CancellationToken cancellationToken) =>
@@ -334,8 +358,34 @@ internal sealed partial class PerformanceService
             cycle.Status = PerformanceStatus.GoalSetting;
             cycle.OpenedAt = clock.UtcNow;
             cycle.PhaseReminders = null;
+            await TellOpenedAsync(cycle, await db.Set<ReviewParticipant>().AsNoTracking().Where(p => p.CycleId == cycle.Id && p.Status != PerformanceStatus.Excluded).ToListAsync(cancellationToken).ConfigureAwait(false), true, cancellationToken).ConfigureAwait(false);
             return null;
         }, cancellationToken);
+
+    /// <summary>
+    /// Tells the people of a round that it has opened (G34, B156, R-3868): everybody who takes part and, when the round itself opens, their line managers; one notice each, with the day the goals are due.
+    /// </summary>
+    private async Task TellOpenedAsync(ReviewCycle cycle, List<ReviewParticipant> participants, bool withManagers, CancellationToken ct)
+    {
+        if (!PerformanceRules.IsOpen(cycle.Status) || participants.Count == 0)
+        {
+            return;
+        }
+
+        var own = participants.Select(p => p.EmploymentId).ToHashSet();
+        var managers = withManagers ? participants.Where(p => p.ManagerEmploymentId != null).Select(p => p.ManagerEmploymentId!.Value).ToHashSet() : [];
+        var ids = own.Union(managers).ToList();
+        var users = await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && CurrentStatuses.Contains(e.Status) && e.UserRef != null).Select(e => new { e.Id, User = e.UserRef!.Value }).ToListAsync(ct).ConfigureAwait(false);
+        var goalsBy = PerformanceRules.ParsePhases(cycle.Phases.RootElement, DateOnly.MinValue).Phases?["goal_setting"];
+        foreach (var person in users.GroupBy(u => u.User))
+        {
+            applier.RaiseFor(PerformanceEvents.RoundOpened, PerformanceEvents.CycleAggregateType, cycle.Id, clock.UtcNow, actor.UserId, new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["cycle_id"] = cycle.Id, ["cycle_name"] = cycle.Name, ["goals_by"] = goalsBy?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                ["recipient_user_id"] = person.Key, ["company_id"] = cycle.CompanyId, ["link"] = person.Any(u => own.Contains(u.Id)) ? "/performance/goals" : "/performance/team",
+            });
+        }
+    }
 
     public Task<PeopleResult> AdvanceCycleAsync(Guid cycleId, long? rowVersion, CancellationToken cancellationToken) =>
         MoveCycleAsync(cycleId, rowVersion, cycle =>
@@ -484,9 +534,10 @@ internal sealed partial class PerformanceService
             var people = await PeopleAsync(fresh.Select(e => e.Id).ToList(), cancellationToken).ConfigureAwait(false);
             if (!preview)
             {
+                var added = new List<ReviewParticipant>();
                 foreach (var e in fresh)
                 {
-                    db.Add(new ReviewParticipant
+                    added.Add(new ReviewParticipant
                     {
                         Id = Guid.CreateVersion7(now),
                         CompanyId = cycle.CompanyId,
@@ -502,6 +553,9 @@ internal sealed partial class PerformanceService
                         RowVersion = 1,
                     });
                 }
+
+                db.AddRange(added);
+                await TellOpenedAsync(cycle, added, false, cancellationToken).ConfigureAwait(false);
             }
 
             return new PeopleResult(preview ? PeopleOutcome.Done : PeopleOutcome.Created, Body: new
@@ -608,6 +662,7 @@ internal sealed partial class PerformanceService
                 db.Add(row);
             }
 
+            await TellOpenedAsync(cycle, [row], false, cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Created, Body: new { id = row.Id, cycleId, employmentId = row.EmploymentId, status = row.Status, source = row.Source, reason = row.Reason, rowVersion = row.RowVersion });
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -669,6 +724,11 @@ internal sealed partial class PerformanceService
             row.Status = exclude ? PerformanceStatus.Excluded : PerformanceStatus.NotStarted;
             row.Reason = reason;
             Employments.EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
+            if (!exclude)
+            {
+                await TellOpenedAsync(await db.Set<ReviewCycle>().AsNoTracking().FirstAsync(c => c.Id == row.CycleId, ct).ConfigureAwait(false), [row], false, ct).ConfigureAwait(false);
+            }
+
             return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, cycleId = row.CycleId, employmentId = row.EmploymentId, status = row.Status, reason = row.Reason, rowVersion = row.RowVersion });
         }, ct).ConfigureAwait(false);
     }

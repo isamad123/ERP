@@ -314,6 +314,9 @@ public static class HrmSettingKeys
     /// <summary>How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown.</summary>
     public const string HrmPrfMinRespondents = "hrm.prf.min_respondents";
 
+    /// <summary>How many days before its deadline somebody is reminded of a review they have not sent yet; an empty list reminds nobody.</summary>
+    public const string HrmPrfReminderDays = "hrm.prf.reminder_days";
+
     /// <summary>How many days before the due date of required training the employee and the line manager are reminded; they are also reminded on the day, and HR is told once when it is overdue.</summary>
     public const string HrmLndReminderDays = "hrm.lnd.reminder_days";
 
