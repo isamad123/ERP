@@ -219,13 +219,15 @@ public sealed class TrainingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, await OutboxAsync("hrm.training.due", item));
     }
 
-    [Fact]
-    public async Task S150b_FR_HRM_LND_04_HR_waives_an_item_with_a_reason_never_its_own_and_switching_a_rule_off_waives_what_is_open()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task S150b_FR_HRM_LND_04_HR_waives_an_item_with_a_reason_never_its_own_and_switching_a_rule_off_waives_what_is_open(bool elsewhere)
     {
         var o = await OrgAsync();
         var (employment, user) = await HireAsync(o);
         var (hrEmployment, _) = await HireAsync(o);
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, o.Hr, hrEmployment);
+        await _h.LinkAsync(hrEmployment, o.Hr, elsewhere, Ct);
         var course = await CourseAsync(o);
         var (rule, _) = await RuleAsync(o, course, EveryoneIn(o.Place.OrgUnit), 30);
         var items = await ItemsAsync(o.Hr, rule);

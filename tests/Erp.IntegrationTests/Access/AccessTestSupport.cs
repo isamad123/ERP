@@ -365,6 +365,27 @@ public sealed class AccessHarness
         }
     }
 
+    /// <summary>
+    /// Makes a user the person of an employment (X4, R-3892): by the employment's own sign-in, or (<paramref name="elsewhere"/>) by a second employment of the same person in another company while this
+    /// one has none. Answers the employment that carries the sign-in.
+    /// </summary>
+    public async Task<Guid> LinkAsync(Guid employment, Guid user, bool elsewhere, CancellationToken ct)
+    {
+        if (!elsewhere)
+        {
+            await ExecAsync("update hrm.employments set user_ref = $2, row_version = row_version + 1 where id = $1", ct, employment, user);
+            return employment;
+        }
+
+        await ExecAsync("update hrm.employments set user_ref = null, row_version = row_version + 1 where id = $1", ct, employment);
+        var person = await ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", ct, employment);
+        var row = await RowAsync("hrm.employments", await CompanyAsync(ct), new Dictionary<string, object?> { ["person_id"] = person, ["user_ref"] = user, ["status"] = "active", ["is_primary"] = false }, ct);
+        return (Guid)row["id"]!;
+    }
+
+    /// <summary>Takes the sign-in away again, so that the user is nobody of this person.</summary>
+    public Task UnlinkAsync(Guid employment, CancellationToken ct) => ExecAsync("update hrm.employments set user_ref = null, row_version = row_version + 1 where id = $1", ct, employment);
+
     /// <summary>A new company (its default branch is created by the database, rule SC-2).</summary>
     public async Task<Guid> CompanyAsync(CancellationToken ct)
     {

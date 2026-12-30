@@ -170,8 +170,10 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("TEST receipt covers 5,000", (await _h.GetAsync(employee, "/api/hrm/me/tax-declarations", Ct)).Body, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task FR_HRM_PAY_19_a_payroll_person_cannot_verify_their_own_declaration_and_a_rejection_rejects_the_pending_lines()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_HRM_PAY_19_a_payroll_person_cannot_verify_their_own_declaration_and_a_rejection_rejects_the_pending_lines(bool elsewhere)
     {
         var t = await TaxTestSupport.RigAsync(_h, fx);
         var rig = t.Rig;
@@ -188,6 +190,7 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         var line = (await _h.PutAsync(officer, path, new { lines = new[] { new { kind = "test_credit", declaredAmount = 1_000m, fileIds = new[] { proof } } } }, Ct)).Json.GetProperty("lines")[0].GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, path + "/submit", new { }, Ct)).Status);
 
+        await _h.LinkAsync(employment, officer, elsewhere, Ct); // sent; what decides is whose it is
         var own = await _h.PostAsync(officer, $"/api/hrm/tax-declarations/{declaration}/lines/{line}/decide", new { decision = "verify", verifiedAmount = 1_000m }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, own.Status);
         Assert.Equal(TaxDeclarationRules.OwnDeclaration, own.Json.GetProperty("title").GetString());

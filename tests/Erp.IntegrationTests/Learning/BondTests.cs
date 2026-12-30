@@ -164,6 +164,26 @@ public sealed class BondTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.Hr, Bonds, new { employmentId = e, amount = 1m, currencyCode = "PKR", obligationFrom = Iso(from), obligationUntil = Iso(until), recoveryRule = "full" }, Ct)).Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_HRM_LND_06_FR_XM_32_nobody_enters_or_waives_a_bond_of_their_own(bool elsewhere)
+    {
+        var (r, e, _, _, from, until) = await LeaverAsync();
+        var bond = await BondAsync(r, e, 3_000m, from, until, "full");
+        var own = await _h.UserAsync(Ct, null, "hr_admin");
+        await _h.LinkAsync(e, own, elsewhere, Ct);
+        var entered = await _h.PostAsync(own, Bonds, new { employmentId = e, amount = 1m, currencyCode = "PKR", obligationFrom = Iso(from), obligationUntil = Iso(until), recoveryRule = "full" }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, BondRules.OwnBond), (entered.Status, entered.Text("title")));
+        var asked = await _h.PostAsync(own, $"{Bonds}/{bond}/waiver-request", new { reason = "mine" }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, BondRules.OwnBond), (asked.Status, asked.Text("title")));
+
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(r.Hr, $"{Bonds}/{bond}/waiver-request", new { reason = "TEST goodwill" }, Ct)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await r.DecideAsync("hrm.bond_waiver", bond, own)).Status);
+        Assert.Equal("active", await StatusOfAsync(bond));
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync("hrm.bond_waiver", bond, await _h.UserAsync(Ct, null, "hr_admin"))).Status);
+    }
+
     [Fact]
     public async Task FR_HRM_LND_06_GHR_06_FR_XM_32_only_holders_of_the_right_enter_bonds_amounts_need_the_salary_class_nobody_binds_themselves_and_input_is_checked()
     {

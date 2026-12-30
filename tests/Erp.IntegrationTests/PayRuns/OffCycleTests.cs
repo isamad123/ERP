@@ -480,15 +480,17 @@ public sealed partial class OffCycleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(coverage.Json.GetProperty("covered").GetBoolean(), coverage.Body);
     }
 
-    [Fact]
-    public async Task FR_XM_32_nobody_holds_releases_reverses_or_defers_their_own_pay()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_XM_32_nobody_holds_releases_reverses_or_defers_their_own_pay(bool elsewhere)
     {
         var p = await PaymentRig.CreateAsync(_h, fx);
         var self = await p.EmployeeAsync(50_000m, p.Offline("cash"));
         await p.EmployeeAsync(30_000m, p.Offline("cash"));
         var me = await _h.UserAsync(Ct, null, "payroll_manager");
         var colleague = await _h.UserAsync(Ct, null, "payroll_manager");
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, me, self);
+        await _h.LinkAsync(self, me, elsewhere, Ct);
 
         var run = await p.Rig.RunAsync();
         await p.Rig.AskAsync(run);

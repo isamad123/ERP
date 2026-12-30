@@ -842,8 +842,10 @@ public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual(Guid.Empty, leaverUser);
     }
 
-    [Fact]
-    public async Task FR_XM_32_GHR_06_nobody_works_on_their_own_settlement_amounts_need_the_salary_class_and_the_rights_are_checked()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_XM_32_GHR_06_nobody_works_on_their_own_settlement_amounts_need_the_salary_class_and_the_rights_are_checked(bool elsewhere)
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
         await r.SettlementPolicyAsync();
@@ -853,10 +855,11 @@ public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
 
         // Rights: an employee neither opens nor reads another's settlement; a payroll officer of their own leaving is refused (FR-XM-32).
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, S, new { separationId = separation }, Ct)).Status);
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, r.Maker, e);
+        var another = await _h.LinkAsync(e, r.Maker, elsewhere, Ct);
         var own = await _h.PostAsync(r.Maker, S, new { separationId = separation }, Ct);
         Assert.True(own.Status == HttpStatusCode.Forbidden && own.Body.Contains("errors.hrm.settlement.own_settlement", StringComparison.Ordinal), own.Body);
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, user, e);
+        await _h.UnlinkAsync(another, Ct);
+        await _h.LinkAsync(e, user, elsewhere, Ct); // from here the leaver is the person, by whichever employment
         var id = await r.OpenAsync(separation);
         var (_, colleague) = await r.HireAsync(r.LastMonth.AddYears(-1), 30_000m);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(colleague, $"{S}/{id}", Ct)).Status); // an employee has no read of HR's settlements (review finding 7)

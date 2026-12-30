@@ -368,12 +368,16 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(120_000m, await BasicOfAsync(employment));
     }
 
-    [Fact]
-    public async Task FR_XM_32_nobody_recommends_reviews_or_approves_their_own_increment()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_XM_32_nobody_recommends_reviews_or_approves_their_own_increment(bool elsewhere)
     {
         var rig = await RigAsync(secondPersonOnPay: false);
-        var own = await HireAsync(rig, 100_000m, user: rig.Officer);
-        var hrOwn = await HireAsync(rig, 100_000m, user: rig.Hr);
+        var own = await HireAsync(rig, 100_000m);
+        var hrOwn = await HireAsync(rig, 100_000m);
+        await _h.LinkAsync(own, rig.Officer, elsewhere, Ct);
+        await _h.LinkAsync(hrOwn, rig.Hr, elsewhere, Ct);
         var cycle = await CycleAsync(rig, null);
         Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Officer, $"{Cycles}/{cycle}/generate", new { }, Ct)).Status);
         var mine = await ProposalOfAsync(cycle, own);

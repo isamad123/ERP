@@ -425,7 +425,7 @@ internal sealed partial class ReviewService
         var assignments = await db.Set<ReviewAssignment>().AsNoTracking().Where(a => ids.Contains(a.ParticipantId)).Select(a => new { a.ParticipantId, a.ReviewType, a.Status }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var people = await PeopleAsync([.. participants.Select(p => p.EmploymentId), .. participants.Where(p => p.ManagerEmploymentId != null).Select(p => p.ManagerEmploymentId!.Value)], cancellationToken).ConfigureAwait(false);
         var min = await MinRespondentsAsync(cycle.CompanyId, cancellationToken).ConfigureAwait(false);
-        var mineIds = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var mineIds = await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
         var items = participants.Select(p =>
         {
             var mine = assignments.Where(a => a.ParticipantId == p.Id).ToList();
