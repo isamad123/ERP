@@ -4,6 +4,7 @@ using System.Text.Json;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Tenancy;
 using Erp.IntegrationTests.Tenancy.Isolation;
+using Erp.Kernel.Infrastructure.Access;
 
 namespace Erp.IntegrationTests.Access;
 
@@ -34,6 +35,33 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         [.. (await _h.ScalarAsync<string>("select string_agg(p.code, ' ' order by p.code) from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = $1", Ct, await _h.RoleIdAsync(role, Ct)))!.Split(' ')];
 
     // ------------------------------------------------------------------ a check-in screen
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-ROL-03")]
+    [Trait("Requirement", "FR-HRM-ATT-01")]
+    public async Task X3_R_3269_FR_ADM_ROL_03_the_shared_screens_belong_to_their_own_role_and_an_upgrade_takes_them_from_an_untouched_hr_admin_and_names_an_edited_one()
+    {
+        string[] rights = ["hrm.attendance.kiosk", "hrm.attendance.qr_display"];
+        const string Held = "select count(*) from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = $1 and p.code = any($2)";
+        var code = await _h.ProvisionAsync("kio", Ct);
+        await using var owner = await _h.OwnerAsync(code, Ct);
+        var folders = fx.Migrations.AccessFolders(["hrm"]);
+        var role = await _h.RoleIdAsync("hr_admin", Ct, code);
+        Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, role, rights));
+        Assert.Equal(2L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, await _h.RoleIdAsync("attendance_screen", Ct, code), rights));
+
+        Task GiveAsync() => AccessHarness.ExecAsync(owner, "insert into iam.role_permissions (role_id, permission_id) select $1, id from iam.permissions where code = any($2) on conflict do nothing", Ct, role, rights);
+        await GiveAsync();
+        var upgrade = await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct);
+        Assert.Equal(2, upgrade.GrantsRevoked);
+        Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, role, rights));
+
+        await GiveAsync();
+        await AccessHarness.ExecAsync(owner, "update iam.roles set updated_by = $2 where id = $1", Ct, role, await _h.UserAsync(Ct, code, "tenant_admin"));
+        var edited = await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct);
+        Assert.Equal(0, edited.GrantsRevoked);
+        Assert.Contains("hr_admin holds " + string.Join(", ", rights), edited.RolesHoldingExcluded);
+    }
 
     /// <summary>What every signed-in account is answered, whatever its role: how the program itself starts.</summary>
     private static readonly string[] StartsTheProgram = ["/api/kernel/capabilities", "/api/kernel/labels", "/api/kernel/me", "/api/kernel/menu", "/api/kernel/texts"];

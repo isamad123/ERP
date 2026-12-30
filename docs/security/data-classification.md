@@ -72,6 +72,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.employee_bank_accounts.iban` | personal | encrypted | changed only | role rules | service |
 | `hrm.employee_letters.data` | personal | plain | per person | role rules | generated |
 | `hrm.employment_events.changes` | salary | plain | customer key | hidden | generated |
+| `hrm.employment_events.notes` | restricted | plain | per person | role rules | generated |
 | `hrm.employment_statutory_registrations.registration_no` | personal | encrypted | changed only | role rules | service |
 | `hrm.expense_claim_lines.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claim_lines.approved_amount` | salary | plain | customer key | hidden | generated |
@@ -188,7 +189,9 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.review_participants.final_score` | personal | plain | per person | role rules | generated |
 | `hrm.salary_structure_components.default_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.salary_structure_components.default_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.separations.exit_reason_code` | restricted | plain | per person | role rules | generated |
 | `hrm.separations.is_rehire_eligible` | restricted | plain | per person | role rules | generated |
+| `hrm.separations.reason_note` | restricted | plain | per person | role rules | generated |
 | `hrm.separations.rehire_note` | restricted | plain | per person | role rules | generated |
 | `hrm.statutory_returns.figures` | salary | plain | not audited | hidden | generated |
 | `hrm.statutory_returns.file_id` | personal | plain | not audited | role rules | generated |

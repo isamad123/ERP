@@ -106,8 +106,8 @@ public interface IRegisterService
 
     Task<PeopleResult> RunAsync(Guid templateId, RegisterQuery query, int? limit, int? offset, CancellationToken cancellationToken);
 
-    /// <summary>One page of a register kind with every catalogue column (the export engine picks its columns), as the person who asked; null when not allowed, unknown or (wage register) the run is not final.</summary>
-    Task<(IReadOnlyList<JsonObject> Rows, int? Next)?> ReadRowsAsync(string registerKind, RegisterQuery query, int offset, int limit, CancellationToken cancellationToken);
+    /// <summary>One page of a register kind with every catalogue column (the export engine picks its columns), as the person who asked, and the personal columns it showed unmasked; null when not allowed, unknown or (wage register) the run is not final.</summary>
+    Task<(IReadOnlyList<JsonObject> Rows, int? Next, IReadOnlyList<string> Shown)?> ReadRowsAsync(string registerKind, RegisterQuery query, int offset, int limit, CancellationToken cancellationToken);
 
     /// <summary>The column keys a register kind offers (the wage register adds one column per pay component of the company).</summary>
     Task<IReadOnlyList<string>> ColumnKeysAsync(string registerKind, Guid? companyId, CancellationToken cancellationToken);

@@ -28,7 +28,7 @@ public sealed partial class AccessUnitTests
     // ------------------------------------------------------------------ field security (FR-KRN-IAM-13, GHR-06, Q5)
 
     [Fact]
-    public void FR_KRN_IAM_13_Q5_masking_shows_only_the_last_four_characters()
+    public void FR_KRN_IAM_13_Q5_masking_shows_only_the_last_four_characters_of_a_long_number()
     {
         Assert.Equal("****7890", FieldShaping.Mask(JsonValue.Create("PK1234567890"))!.GetValue<string>());
         Assert.Equal("****", FieldShaping.Mask(JsonValue.Create("abc"))!.GetValue<string>());
@@ -48,11 +48,53 @@ public sealed partial class AccessUnitTests
     public void S193_R_2851_GHR_06_a_masked_number_amount_list_or_object_shows_nothing_of_the_value(string json) =>
         Assert.Equal("****", FieldShaping.Mask(JsonNode.Parse(json))!.GetValue<string>());
 
+    [Theory]
+    [InlineData("1990-05-12")]
+    [InlineData("12-05-1990")]
+    [InlineData("19900512")]
+    [InlineData("12051990")]
+    [InlineData("5-12-1990")]
+    [InlineData("1990-5-12")]
+    [InlineData("12 05 1990")]
+    [InlineData("12 - 5 - 1990")]
+    [InlineData("12-05-90")]
+    [InlineData("12/05/1990")]
+    [InlineData("12.5.1990")]
+    [InlineData("12-MAY-1990")]
+    [InlineData("1990-1995")]
+    [InlineData("05-1990 06-1995")]
+    [InlineData("1990-05-12T08:30:00Z")]
+    [InlineData("married")]
+    [InlineData("a_pos")]
+    [InlineData("Ayesha Khan")]
+    [InlineData("HOUSE 12345 LAHORE")]
+    [InlineData("house 12345, street 9")]
+    [InlineData("grade_2026")]
+    [InlineData("R-1234")]
+    [InlineData("1234567")]
+    [InlineData("ali.khan99123@example.test")]
+    [InlineData("")]
+    public void X3_FR_KRN_IAM_13_GHR_06_a_masked_date_choice_name_sentence_or_short_value_shows_nothing_of_itself(string value) =>
+        Assert.Equal("****", FieldShaping.Mask(JsonValue.Create(value))!.GetValue<string>());
+
+    [Theory]
+    [InlineData("35202-1234567-1")]
+    [InlineData("PK36SCBL0000001123456702")]
+    [InlineData("+92 300 1234567")]
+    [InlineData("0011223344556")]
+    [InlineData("AB1234567")]
+    [InlineData("0300-1112030")]
+    [InlineData("12345678")]
+    [InlineData("MAR-1234567")]
+    public void X3_FR_KRN_IAM_13_GHR_06_a_masked_identifier_account_or_telephone_is_found_again_by_its_end(string value) =>
+        Assert.Equal("****" + value[^4..], FieldShaping.Mask(JsonValue.Create(value))!.GetValue<string>());
+
     [Fact]
     public void S193_R_2851_a_date_or_an_id_made_in_code_is_masked_as_its_text()
     {
         var id = Guid.CreateVersion7();
-        Assert.Equal("****" + id.ToString()[^4..], FieldShaping.Mask(JsonValue.Create(id))!.GetValue<string>());
+        Assert.Equal("****", FieldShaping.Mask(JsonValue.Create(id))!.GetValue<string>());
+        Assert.Equal("****", FieldShaping.Mask(JsonValue.Create(new DateOnly(1990, 5, 12)))!.GetValue<string>());
     }
 
     [Fact]
@@ -70,7 +112,7 @@ public sealed partial class AccessUnitTests
         var answer = JsonNode.Parse("""{"id":"x","net":1000.5,"status":"approved","custom":{"secret":"s","code":"ABC12345","free":"f"}}""")!.AsObject();
         var shaped = FieldShaping.Shape(answer, Pay, map);
         Assert.False(shaped.ContainsKey("net"));
-        Assert.Equal("****oved", (string?)shaped["status"]);
+        Assert.Equal("****", (string?)shaped["status"]);
         var custom = shaped["custom"]!.AsObject();
         Assert.False(custom.ContainsKey("secret"));
         Assert.Equal("****2345", (string?)custom["code"]);

@@ -107,5 +107,9 @@
   "letters.type.salary.none": "نہیں",
   "letters.type.salary.optional": "جب بنانے والا اسے دیکھ سکتا ہو",
   "letters.type.salary.required": "ہمیشہ",
-  "letters.types.salary.help": "تنخواہ والا خط صرف وہی لوگ دیکھتے اور منظور کرتے ہیں جو وہ تنخواہ دیکھ سکتے ہیں۔ رقم وہاں چھپتی ہے جہاں دستاویزی سانچے میں تنخواہ کے خانے ہوں۔"
+  "letters.type.handledBy": "کون سنبھالتا ہے",
+  "letters.type.handledBy.for": "{type}: کون سنبھالتا ہے",
+  "letters.type.handledBy.hr": "صرف HR",
+  "letters.type.handledBy.hr_and_payroll": "HR، اور تنخواہ درج ہو تو پے رول",
+  "letters.types.salary.help": "تنخواہ والا خط صرف وہی لوگ دیکھتے اور منظور کرتے ہیں جو وہ تنخواہ دیکھ سکتے ہیں۔ رقم وہاں چھپتی ہے جہاں دستاویزی سانچے میں تنخواہ کے خانے ہوں۔ جو قسم صرف HR سنبھالتا ہے، جیسے تنبیہ، اس میں تنخواہ درج نہیں ہوتی: پے رول اسے نہ بناتا ہے نہ کھولتا ہے۔"
 }

@@ -417,6 +417,21 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
     }
 
     [Fact]
+    public async Task X3_R_3902_FR_KRN_INT_06_the_files_of_an_exchange_leave_the_names_of_people_out_also_of_one_made_before()
+    {
+        var owner = await PersonAsync(null, "itg.file_exchanges.manage", "itg.exports.run", "hrm.attendance_reports.read", "hrm.attendance_days.read", "hrm.employments.read", "hrm.persons.read");
+        Directory.CreateDirectory(Path.Combine(Own, "roll"));
+        var exchange = await CreateAsync(Outbound("roll", source: "hrm.rpt_att_muster_daily", columns: ["employeeNo", "firstName", "lastName"]), owner);
+        Assert.Equal("""["employeeNo"]""", await Rig.ScalarAsync<string>("select definition->>'columns' from itg.file_exchanges where id = $1", Ct, exchange));
+        await Rig.ExecAsync("update itg.file_exchanges set definition = jsonb_set(definition, '{columns}', '[\"firstName\", \"employeeNo\"]') where id = $1", Ct, exchange);
+        await RunAsync(exchange, by: owner);
+        var run = (await RunsAsync(exchange, owner))[0];
+        Assert.True(Text(run, "status") == "done", run.GetRawText());
+        var file = await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(Path.Combine(Own, "roll"))), Ct);
+        Assert.True(file.Contains("employeeNo", StringComparison.Ordinal) && !file.Contains("firstName", StringComparison.Ordinal), file);
+    }
+
+    [Fact]
     public async Task FR_ADM_INT_05_R_2573_what_the_product_keeps_in_is_refused_at_save_and_at_the_next_run()
     {
         var owner = await PersonAsync(null, "itg.file_exchanges.manage", "itg.exports.run", "org.branches.read", "ntf.outbound_messages.read", "wf.workflow_tasks.read", "itg.webhook_deliveries.read", "itg.webhook_endpoints.read", "org.company_bank_accounts.read");

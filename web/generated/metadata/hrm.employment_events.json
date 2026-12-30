@@ -172,7 +172,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.employment_events.notes"
+      "labelKey": "fields.hrm.employment_events.notes",
+      "fieldClass": "restricted"
     },
     {
       "column": "carry_over",

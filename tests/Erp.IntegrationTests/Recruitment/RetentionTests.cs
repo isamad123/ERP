@@ -53,6 +53,9 @@ public sealed partial class RetentionTests(TenancyFixture fx) : IAsyncLifetime
         var card = await _h.RowAsync("hrm.scorecards", rig.Company, new Dictionary<string, object?> { ["application_id"] = application }, Ct);
         await _h.ExecAsync("update hrm.scorecards set status = 'submitted', submitted_at = now(), overall = 3, recommendation = 'yes', comment = 'Seemed nervous but clever' where id = $1", Ct, card["id"]);
         await _h.RowAsync("hrm.assessments", rig.Company, new Dictionary<string, object?> { ["application_id"] = application, ["summary"] = "Typed test result", ["score"] = 70m, ["max_score"] = 100m }, Ct);
+        await _h.ExecAsync("""
+            insert into hrm.application_stage_history (id, application_id, kind, reason, at, created_at, created_by) select gen_random_uuid(), $1, 'reject', 'Coughed during the interview', now(), now(), $2
+            """, Ct, application, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
         var file = (Guid)(await _h.RowAsync("doc.files", rig.Company, new Dictionary<string, object?>
         {
             ["owner_type"] = "hrm.applications", ["owner_id"] = application, ["status"] = "clean", ["legal_hold"] = hold, ["storage_key"] = "t/" + Guid.NewGuid().ToString("N"),
@@ -98,12 +101,16 @@ public sealed partial class RetentionTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, await _h.ScalarAsync<int>("select count(*)::int from hrm.scorecards where application_id = $1 and status = 'submitted' and overall = 3 and recommendation = 'yes'", Ct, closed.Application)); // the score stays
         Assert.Equal(0, await _h.ScalarAsync<int>("select count(*)::int from hrm.assessments where application_id = $1 and summary is not null", Ct, closed.Application));
         Assert.Equal("deleted", await _h.ScalarAsync<string>("select status from doc.files where id = $1", Ct, closed.File)); // the file is destroyed
+        // What a recruiter wrote beside a stage goes, the stage itself stays (X3, R-3346; R-1186); outside an erasure the history takes no change.
+        Assert.Equal((0, 1), (await _h.ScalarAsync<int>("select count(*)::int from hrm.application_stage_history where application_id = $1 and reason is not null", Ct, closed.Application),
+            await _h.ScalarAsync<int>("select count(*)::int from hrm.application_stage_history where application_id = $1 and kind = 'reject'", Ct, closed.Application)));
+        await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.application_stage_history set reason = 'again' where application_id = $1", Ct, closed.Application));
         Assert.Equal(1, await _h.ScalarAsync<int>("select count(*)::int from hrm.candidate_consents where candidate_id = $1 and kind = 'process_application'", Ct, closed.Candidate)); // the consent record is the proof
 
         // The change log's values for the candidate read as erased: the subject's key is destroyed.
         Assert.Equal(1, await OwnerScalarAsync<int>(_h, "select count(*)::int from aud.subject_keys where person_id = $1 and destroyed_at is not null", closed.Candidate));
         // Review S1.66c H1: the erasure's own changes read no value of the cleared free text in the change log (it is classed, so only "changed" is kept).
-        foreach (var seeded in new[] { "Looked nervous", "meet.example.test/abc", "Room 4", "Candidate asked", "Seemed nervous but clever", "Typed test result", "\"parser\"" })
+        foreach (var seeded in new[] { "Looked nervous", "meet.example.test/abc", "Room 4", "Candidate asked", "Seemed nervous but clever", "Typed test result", "\"parser\"", "Coughed during the interview" })
         {
             Assert.Equal(0, await OwnerScalarAsync<int>(_h, "select count(*)::int from aud.change_log where changes::text like '%' || $1 || '%'", seeded));
         }

@@ -38,7 +38,13 @@ export interface ClaimView {
   companyPaidTotal?: string | null; advanceAppliedTotal?: string | null; travelRequestId?: string | null;
   /** The person's other trips with an advance still open; only for whoever decides the claim. */
   openAdvances?: { requestId: string; requestNo: string; currencyCode: string; open: string | null }[];
+  /** X3 (R-3355): whether the caller may give the claim another way of payment, and when and why that was done last (not for the claimant). */
+  canMovePayment?: boolean; paymentMovedAt?: string | null; paymentMoveReason?: string | null;
 }
+
+/** The other ways an approved claim that waits for a salary can be paid. */
+export const MOVE_WAYS = ['next_salary', 'payment_run'] as const;
+export type MoveWay = (typeof MOVE_WAYS)[number];
 
 export interface Submitted { id: string; claimNo: string; status: ClaimStatus; instanceId: string; needsFinance: boolean; flagged: number; rowVersion: number }
 export interface ClaimRow {
@@ -77,6 +83,7 @@ export const expensesApi = {
   cancel: (id: string, rowVersion: number) => post<ClaimView>('POST', `/api/hrm/expense-claims/${enc(id)}/cancel`, { rowVersion }),
   detail: (id: string, signal?: AbortSignal) => get<ClaimView>(`/api/hrm/expense-claims/${enc(id)}/detail`, signal),
   decide: (id: string, decisions: LineDecision[]) => post<ClaimView>('POST', `/api/hrm/expense-claims/${enc(id)}/line-decisions`, { decisions }),
+  move: (id: string, way: MoveWay, reason: string) => post<ClaimView>('POST', `/api/hrm/expense-claims/${enc(id)}/payment`, { way, reason }),
   /** A waiting claim is withdrawn through the shared approval endpoint. */
   withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${enc(instanceId)}/withdraw`, { body: { reason } }),
   categories: async (companyId: string, signal?: AbortSignal) =>

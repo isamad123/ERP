@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Generated;
 
-/// <summary>API view of hrm.expense_claims. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of hrm.expense_claims. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: payment_move_reason (CR-213).</summary>
 public sealed class ExpenseClaimResponse
 {
     public global::System.Guid Id { get; init; }
@@ -36,6 +36,8 @@ public sealed class ExpenseClaimResponse
     public global::System.Guid? TravelRequestId { get; init; }
     public decimal CompanyPaidTotal { get; init; }
     public decimal AdvanceAppliedTotal { get; init; }
+    public global::System.DateTimeOffset? PaymentMovedAt { get; init; }
+    public global::System.Guid? PaymentMovedBy { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -126,6 +128,8 @@ internal static class ExpenseClaimEndpoints
         TravelRequestId = row.TravelRequestId,
         CompanyPaidTotal = row.CompanyPaidTotal,
         AdvanceAppliedTotal = row.AdvanceAppliedTotal,
+        PaymentMovedAt = row.PaymentMovedAt,
+        PaymentMovedBy = row.PaymentMovedBy,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

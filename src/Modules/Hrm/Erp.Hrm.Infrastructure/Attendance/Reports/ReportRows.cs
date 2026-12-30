@@ -5,7 +5,7 @@ namespace Erp.Hrm.Infrastructure.Attendance.Reports;
 // The rows of the read-only reporting views of slice S1.30b (rules.yaml functions hrm.rpt_att_*). Each class mirrors the columns of one view, by name; none has a pay
 // or salary member (FR-HRM-GHR-06; a unit test reads the classes and the catalogue). The members mapped from "on_date" are the report's date column for the date filter.
 
-internal sealed class MusterRow
+internal sealed class MusterRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -28,7 +28,7 @@ internal sealed class MusterRow
     [Column("overtime_minutes")] public int OvertimeMinutes { get; set; }
 }
 
-internal sealed class MonthlyRow
+internal sealed class MonthlyRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -54,7 +54,7 @@ internal sealed class MonthlyRow
     [Column("overtime_minutes")] public long OvertimeMinutes { get; set; }
 }
 
-internal sealed class AbsenteeismRow
+internal sealed class AbsenteeismRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -72,7 +72,7 @@ internal sealed class AbsenteeismRow
     [Column("absence_percent")] public decimal? AbsencePercent { get; set; }
 }
 
-internal sealed class LateEarlyRow
+internal sealed class LateEarlyRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -92,7 +92,7 @@ internal sealed class LateEarlyRow
     [Column("early_minutes")] public int EarlyMinutes { get; set; }
 }
 
-internal sealed class PunchRow
+internal sealed class PunchRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -129,7 +129,7 @@ internal sealed class DeviceRow
     [Column("open_unmapped_punches")] public long OpenUnmappedPunches { get; set; }
 }
 
-internal sealed class ExceptionRow
+internal sealed class ExceptionRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -152,7 +152,7 @@ internal sealed class ExceptionRow
 }
 
 /// <summary>A row of <c>hrm.rpt_att_overtime</c> (G10, FR-HRM-ATT-19, R-3561): one overtime entry; minutes and state, no rate and no amount.</summary>
-internal sealed class OvertimeRow
+internal sealed class OvertimeRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }

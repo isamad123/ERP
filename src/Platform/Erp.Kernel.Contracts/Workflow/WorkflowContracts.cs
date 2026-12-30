@@ -382,6 +382,9 @@ public interface IWorkflowQueries
     /// hold; never their own request (additive, G10, FR-HRM-ATT-12, R-3559).
     /// </summary>
     Task<bool> AwaitsCallerAsync(string documentType, Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>Everybody who approved a step of the document's requests, in any round, and whoever they acted for (additive, X3, R-3349): who may not also do what the approval allows.</summary>
+    Task<IReadOnlySet<Guid>> ApproversOfAsync(string documentType, Guid documentId, CancellationToken cancellationToken);
 }
 
 /// <summary>

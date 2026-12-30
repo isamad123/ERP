@@ -241,7 +241,8 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         var file = await UploadAsync(h, admin, company);
         var userEmail = await h.ScalarAsync<string>("select email from iam.users where id = $1", Ct, hr);
         var unclassed = await SeedUnclassedAsync(h, person, company, hr);
-        var seeded = values.Concat(unclassed).Append(file.Name).Append(userEmail!).ToList();
+        var wording = await SeedWordingAsync(h, hr);
+        var seeded = values.Concat(unclassed).Append(file.Name).Append(userEmail!).Append(wording.Name).ToList();
 
         var service = Service(fx, h);
         var result = await service.CreateAsync(fx.Admin, new EnvironmentRequest(h.Code, "uat", [], "tester@qa.example.test", ["second@qa.example.test"], null), null, Ct);
@@ -282,6 +283,16 @@ public sealed class EnvironmentTests(TenancyFixture fx)
                 select count(*) from hrm.pay_runs where stage_log -> 0 = '{"stage": "created", "reason": "[masked]", "document": {"comment": "[masked]", "runNo": "R-1"}}'::jsonb
                 """, Ct));
             Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from hrm.outbox_messages", Ct));
+
+            // X3, R-3354: a document or message the customer reworded has the shipped text again; one of their own keeps its place with a neutral text. Versions and which one is active stay.
+            const string shipped = "select (select body from doc.template_versions where id = $1) = (select body from doc.template_versions where id = $2)";
+            Assert.True(await AccessHarness.ScalarAsync<bool>(copy, shipped, Ct, wording.Changed, wording.Shipped));
+            Assert.Equal(2L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from doc.template_versions where id = any($1)", Ct, new[] { wording.Changed, wording.Own }));
+            Assert.False(string.IsNullOrWhiteSpace(await AccessHarness.ScalarAsync<string>(copy, "select body from doc.template_versions where id = $1", Ct, wording.Own)));
+            Assert.True(await AccessHarness.ScalarAsync<bool>(copy, """
+                select t.body = p.body and t.subject is not distinct from p.subject from ntf.templates t
+                join ntf.templates p on p.source = 'product' and p.event_code = t.event_code and p.channel = t.channel and p.language = t.language where t.id = $1
+                """, Ct, wording.Message));
 
             using (var own = JsonDocument.Parse((await AccessHarness.ScalarAsync<string>(copy, "select custom::text from hrm.persons where id = $1", Ct, person))!))
             {
@@ -348,6 +359,27 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         {
             Assert.False(await AccessHarness.ScalarAsync<bool>(server, "select exists (select 1 from pg_database where datname = $1)", Ct, result.DatabaseName));
         }
+    }
+
+    /// <summary>A name typed into a new version of a shipped letter, into a letter of the customer's own and into a message.</summary>
+    private static async Task<(string Name, Guid Shipped, Guid Changed, Guid Own, Guid Message)> SeedWordingAsync(AccessHarness h, Guid user)
+    {
+        const string name = "TESTZULEKHA TEMPLATEPERSON";
+        var template = await h.ScalarAsync<Guid>("select t.id from doc.templates t where t.code = 'letter_experience' and t.language = 'en' and t.company_id is null", Ct);
+        var shipped = await h.ScalarAsync<Guid>("select id from doc.template_versions where template_id = $1 order by version desc limit 1", Ct, template);
+        const string version = """
+            insert into doc.template_versions (id, template_id, version, body, output_format, status, created_at, created_by, updated_at, updated_by)
+            select $1, $2, (select coalesce(max(version), 0) + 1 from doc.template_versions where template_id = $2), $3, output_format, 'draft', now(), $4, now(), $4 from doc.template_versions where id = $5
+            """;
+        var (changed, own, ownTemplate, message) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        await h.ExecAsync(version, Ct, changed, template, "<p>Signed by " + name + "</p>", user, shipped);
+        await h.ExecAsync("insert into doc.templates select (jsonb_populate_record(t, jsonb_build_object('id', $1::uuid, 'code', 'letter_own_wording', 'source', 'tenant', 'active_version_id', null, 'created_by', $2::uuid))).* from doc.templates t where t.id = $3", Ct, ownTemplate, user, template);
+        await h.ExecAsync(version, Ct, own, ownTemplate, "<p>Ask " + name + "</p>", user, shipped);
+        await h.ExecAsync("""
+            insert into ntf.templates select (jsonb_populate_record(t, jsonb_build_object('id', $1::uuid, 'source', 'tenant', 'version', t.version + 1, 'subject', $2::text, 'body', $2::text, 'created_by', $3::uuid))).*
+            from ntf.templates t where t.source = 'product' and t.channel = 'email' and t.language = 'en' order by t.event_code limit 1
+            """, Ct, message, "Regards, " + name, user);
+        return (name, shipped, changed, own, message);
     }
 
     [Fact]

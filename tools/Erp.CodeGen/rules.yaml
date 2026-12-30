@@ -10574,3 +10574,57 @@ functions:
           return new;
       end
       $fn$;
+
+  # X3 (CR-263, R-3346; FR-HRM-PRV-04, FR-KRN-WFL-05): the entries "started" and "resubmitted" repeat the values of the request. An approved erasure (transaction setting erp.person_erasure) takes the
+  # person's own values out of them: keys of "values" are removed and "erased" is set; every other member of the entry stays as it was. Refused with constraint ck_workflow_history_erasure.
+  - slice: S1.141
+    name: wf.tg_workflow_history_erasure
+    purpose: "A history entry of a request changes only when a person's data is erased: values are taken out, nothing is added or altered; refused with constraint ck_workflow_history_erasure."
+    triggers:
+      - [wf.workflow_history, tg_workflow_history_erasure]
+    sql: |
+      create or replace function wf.tg_workflow_history_erasure() returns trigger
+      language plpgsql as $fn$
+      begin
+          if new.details is not distinct from old.details then
+              return new;
+          end if;
+          if coalesce(current_setting('erp.person_erasure', true), '') <> 'on'
+             or jsonb_typeof(old.details) <> 'object' or jsonb_typeof(new.details) <> 'object'
+             or (new.details - 'values' - 'erased') is distinct from (old.details - 'values' - 'erased')
+             or new.details -> 'erased' is distinct from 'true'::jsonb
+             or not (coalesce(old.details -> 'values', '{}'::jsonb) @> coalesce(new.details -> 'values', '{}'::jsonb)) then
+              raise exception 'wf.workflow_history %: only an erasure takes values out of an entry', old.id
+                  using errcode = '23514', constraint = 'ck_workflow_history_erasure';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_workflow_history_erasure on wf.workflow_history;
+      create trigger tg_workflow_history_erasure before update on wf.workflow_history
+          for each row execute function wf.tg_workflow_history_erasure();
+
+  # X3 (CR-263, R-3346; FR-HRM-REC-12): the reason somebody typed about a candidate's move is emptied by the erasure of the candidate and by nothing else. Refused with constraint
+  # ck_application_stage_history_erasure.
+  - slice: S1.141
+    name: hrm.tg_application_stage_history_erasure
+    purpose: "The typed reason of a stage move is emptied only when the candidate is erased; the move itself never changes; refused with constraint ck_application_stage_history_erasure."
+    triggers:
+      - [hrm.application_stage_history, tg_application_stage_history_erasure]
+    sql: |
+      create or replace function hrm.tg_application_stage_history_erasure() returns trigger
+      language plpgsql as $fn$
+      begin
+          if new.reason is not distinct from old.reason then
+              return new;
+          end if;
+          if new.reason is not null or coalesce(current_setting('erp.candidate_erasure', true), '') <> 'on' then
+              raise exception 'hrm.application_stage_history %: only the erasure of the candidate empties the reason of a move', old.id
+                  using errcode = '23514', constraint = 'ck_application_stage_history_erasure';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_application_stage_history_erasure on hrm.application_stage_history;
+      create trigger tg_application_stage_history_erasure before update on hrm.application_stage_history
+          for each row execute function hrm.tg_application_stage_history_erasure();

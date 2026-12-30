@@ -61,7 +61,7 @@ public sealed record ExportSourceView(string Code, bool AlwaysHeld, bool Limited
 /// One column of such a list, as the person would get it: <paramref name="Field"/> is what an export names, <paramref name="Key"/> the column's key (its name is the label <c>fields.{code}.{key}</c>) and
 /// <paramref name="Names"/> the name of a custom field, which has no label. Hidden columns are not listed; <paramref name="Access"/> is <c>visible</c> or <c>masked</c>.
 /// </summary>
-public sealed record ExportSourceColumn(string Field, string Key, string? FieldClass, string Access, Erp.Kernel.Contracts.Metadata.Names? Names);
+public sealed record ExportSourceColumn(string Field, string Key, string? FieldClass, string Access, Erp.Kernel.Contracts.Metadata.Names? Names, bool PersonName = false);
 
 /// <summary>What can go out through a file exchange, for the form that sets one up (slice S1.74d4, FR-ADM-INT-05, R-2208): what <see cref="OutgoingListRules"/> keeps in is not listed (R-2573). It only reads.</summary>
 public interface IExportSources

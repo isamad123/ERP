@@ -66,10 +66,11 @@ internal sealed partial class EngagementService
         var rows = await db.Set<SurveyResponse>().AsNoTracking().Where(r => r.SurveyId == id).Select(r => new { r.Answers, r.Segment }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var sheets = rows.Select(r => new Sheet(r.Answers.RootElement, survey.BreakdownBy is { } key ? Seg(r.Segment.RootElement, key) : "none")).ToList();
         var asked = await db.Set<SurveyInvite>().AsNoTracking().CountAsync(i => i.SurveyId == id, cancellationToken).ConfigureAwait(false);
-        var min = await MinGroupAsync(cancellationToken).ConfigureAwait(false);
+        var (floor, split) = EngagementRules.Kept(survey.MinGroup, await MinGroupAsync(cancellationToken).ConfigureAwait(false)); // the number of the day it closed stays (R-3351)
+        var min = split ? floor : 0;
         await accessLog.RecordAsync("hrm.surveys", id, [by is null ? "results" : "results_by_" + by], "view", sheets.Count, cancellationToken).ConfigureAwait(false);
 
-        if (sheets.Count < EngagementRules.OverallFloor(min))
+        if (sheets.Count < floor)
         {
             return Done(new { surveyId = id, shown = false, reason = "below_minimum_group", asked, responses = (int?)null, responseRate = (string?)null });
         }
@@ -102,7 +103,7 @@ internal sealed partial class EngagementService
                 var cells = shaped.Shown.Select(c => new { key = c.Key, label = names.GetValueOrDefault(c.Key), responses = c.Count, results = questions.Where(q => q.Type != "text").Select(q => Aggregate(q, groups[c.Key], withText: false)) }).ToList<object>();
                 if (shaped.PoolShown)
                 {
-                    var pool = groups.Where(g => g.Value.Count < EngagementRules.OverallFloor(min)).SelectMany(g => g.Value).ToList();
+                    var pool = groups.Where(g => g.Value.Count < floor).SelectMany(g => g.Value).ToList();
                     cells.Add(new { key = "small_groups_combined", label = (object?)null, responses = pool.Count, results = questions.Where(q => q.Type != "text").Select(q => Aggregate(q, pool, withText: false)) });
                 }
 
@@ -118,7 +119,7 @@ internal sealed partial class EngagementService
             asked,
             responses = (int?)sheets.Count,
             responseRate = (string?)EngagementRules.Percent(sheets.Count, asked),
-            minimumGroup = EngagementRules.OverallFloor(min),
+            minimumGroup = floor,
             results = overall,
             by,
             breakdown,

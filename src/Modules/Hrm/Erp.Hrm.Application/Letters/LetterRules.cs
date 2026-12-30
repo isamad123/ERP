@@ -71,7 +71,9 @@ public static class LetterRules
             ? asked == LetterSalaryRules.Optional ? LetterSalaryRules.Optional : LetterSalaryRules.Required
             : asked is LetterSalaryRules.Optional or LetterSalaryRules.Required ? asked : LetterSalaryRules.None;
         return new LetterTypeView(code, label, needsApproval, selfService, fields, Strings(LetterTypeAttributes.EventKinds), salary != LetterSalaryRules.None, isActive, Flag("system"), itemId, rowVersion,
-            salary, Flag(LetterTypeAttributes.NeedsText), own);
+            salary, Flag(LetterTypeAttributes.NeedsText), own,
+            attributes.ValueKind == JsonValueKind.Object && attributes.TryGetProperty(LetterTypeAttributes.HandledBy, out var by) && by.ValueKind == JsonValueKind.String && by.GetString() == LetterHandlers.Hr
+                ? LetterHandlers.Hr : LetterHandlers.HrAndPayroll);
     }
 
     /// <summary>
@@ -166,13 +168,14 @@ public static class LetterRules
     }
 
     /// <summary>The attributes document a type is stored with (the inverse of <see cref="TypeOf"/>).</summary>
-    public static Dictionary<string, object?> AttributesOf(bool needsApproval, bool selfService, IReadOnlyList<string>? fields, IReadOnlyList<string>? eventKinds, string salary = LetterSalaryRules.None, bool needsText = false)
+    public static Dictionary<string, object?> AttributesOf(bool needsApproval, bool selfService, IReadOnlyList<string>? fields, IReadOnlyList<string>? eventKinds, string salary = LetterSalaryRules.None, bool needsText = false, string handledBy = LetterHandlers.HrAndPayroll)
     {
         var attributes = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             [LetterTypeAttributes.NeedsApproval] = needsApproval,
             [LetterTypeAttributes.SelfService] = selfService && !needsApproval,
             [LetterTypeAttributes.Salary] = salary, // always said, so that a release never takes it for missing (R-3308)
+            [LetterTypeAttributes.HandledBy] = handledBy, // the same
         };
         if (needsText)
         {
@@ -216,6 +219,11 @@ public static class LetterRules
         if (write.Salary is { } salary && !LetterSalaryRules.All.Contains(salary))
         {
             errors["salary"] = [LetterErrors.TypeUnknown];
+        }
+
+        if (write.HandledBy is { } handledBy && !LetterHandlers.All.Contains(handledBy))
+        {
+            errors["handledBy"] = [LetterErrors.TypeUnknown];
         }
 
         return errors;

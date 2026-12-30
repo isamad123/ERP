@@ -6,6 +6,7 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
@@ -92,11 +93,8 @@ internal sealed class SeparationReverseHandler(IServiceProvider services, IDataS
             && await scope.AllowsActionAsync(row, SeparationAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
-    private Task<bool> IsOwnAsync(HrmDbContext db, Separation row, CancellationToken cancellationToken)
-    {
-        var user = actor.UserId;
-        return db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.EmploymentId && e.UserRef == user, cancellationToken);
-    }
+    private Task<bool> IsOwnAsync(HrmDbContext db, Separation row, CancellationToken cancellationToken) =>
+        OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == row.EmploymentId, cancellationToken);
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {

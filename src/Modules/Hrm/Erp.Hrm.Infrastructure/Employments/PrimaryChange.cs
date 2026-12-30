@@ -140,7 +140,8 @@ internal sealed class EmploymentPrimaryService(
                 return PeopleResult.Conflict(refused);
             }
 
-            if (approval.ValueKind != JsonValueKind.False)
+            // One's own always waits for somebody else (X3, R-3348).
+            if (approval.ValueKind != JsonValueKind.False || await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
             {
                 var plan = new PrimaryPlan(employmentId, employment.CompanyId, employment.PersonId, current.FirstOrDefault(e => e.IsPrimary)?.Id);
                 var requestId = await held.SubmitAsync(new HeldChangeRequest(PrimaryChanger.Kind, EmploymentAccess.Scope.Resource, employmentId, JsonSerializer.Serialize(plan, JsonSerializerOptions.Web), string.IsNullOrEmpty(reason) ? null : reason),
@@ -211,7 +212,7 @@ internal sealed class PrimaryChangeHandler(IServiceProvider services, IDataScope
         }
 
         // Nobody approves a change of their own employments (FR-XM-32, as for pay accounts: the employee never approves).
-        if (current.Any(e => e.UserRef is { } user && user == actor.UserId))
+        if ((await Access.OwnRows.UsersOfAsync(db, plan.PersonId, cancellationToken).ConfigureAwait(false)).Contains(actor.UserId))
         {
             return new HeldChangeProblem(OwnEmployment, Forbidden: true);
         }
