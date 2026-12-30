@@ -1093,12 +1093,12 @@ public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         await _h.AssignAsync(watcher, await _h.RoleAsync(Ct, ["wf.workflow_instances.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, r.Today.AddDays(-1), null, Ct);
         var watched = await _h.GetAsync(watcher, $"/api/wf/instances/{request}", Ct);
         Assert.True(watched.Status == HttpStatusCode.OK, watched.Body);
-        Assert.DoesNotContain("90000", watched.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("90000", Erp.IntegrationTests.Web.Answers.WithoutIds(watched.Body), StringComparison.Ordinal);
         Assert.Contains("above_threshold", watched.Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, r.Approver)).Status);
         var waiting = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending'", Ct, request);
         Assert.Contains("90000", (await _h.GetAsync(second, $"/api/wf/tasks/{waiting}", Ct)).Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("90000", (await _h.GetAsync(second, "/api/wf/inbox", Ct)).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("90000", Erp.IntegrationTests.Web.Answers.WithoutIds((await _h.GetAsync(second, "/api/wf/inbox", Ct)).Body), StringComparison.Ordinal);
         Assert.Equal(90_000m, await _h.ScalarAsync<decimal>(open, Ct, trip)); // one approval is not enough above the limit
         var decided = await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, second);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);

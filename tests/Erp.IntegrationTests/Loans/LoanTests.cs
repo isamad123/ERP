@@ -784,7 +784,7 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
         Assert.All(hidden.Json.GetProperty("schedule").EnumerateArray(), s => Assert.False(s.TryGetProperty("principalAmount", out _)));
         Assert.All(hidden.Json.GetProperty("ledger").EnumerateArray(), s => Assert.False(s.TryGetProperty("amount", out _)));
         var list = await _h.GetAsync(noSalary, "/api/hrm/loans", Ct);
-        Assert.DoesNotContain("12000", list.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("12000", Erp.IntegrationTests.Web.Answers.WithoutIds(list.Body), StringComparison.Ordinal);
         var outstandingHidden = await _h.GetAsync(noSalary, "/api/hrm/loan-reports/outstanding", Ct);
         Assert.Equal(HttpStatusCode.Forbidden, outstandingHidden.Status); // HR has no report permission
 

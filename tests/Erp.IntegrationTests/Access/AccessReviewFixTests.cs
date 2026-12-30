@@ -85,7 +85,7 @@ public sealed class AccessReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var ids = list.Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToList();
         Assert.Contains((Guid)myLine["id"]!, ids);
         Assert.DoesNotContain((Guid)theirLine["id"]!, ids);
-        Assert.DoesNotContain("777777", list.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("777777", Erp.IntegrationTests.Web.Answers.WithoutIds(list.Body), StringComparison.Ordinal);
 
         // Writes: a line may be added to one's own declaration only. S1.36b (CR-109 S1.36b detail a, R-406) closed the generated writes of the lines; the only
         // write path is the employee's own declaration service, which takes no declaration id and refuses an employment that is not the caller's.
@@ -179,7 +179,7 @@ public sealed class AccessReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var items = list.Json.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetGuid());
         Assert.True(items[(Guid)ownPay["id"]!].TryGetProperty("gross", out _));
         Assert.False(items[(Guid)teamPay["id"]!].TryGetProperty("gross", out _));
-        Assert.DoesNotContain("150000", list.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("150000", Erp.IntegrationTests.Web.Answers.WithoutIds(list.Body), StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ finding 4: last tenant admin

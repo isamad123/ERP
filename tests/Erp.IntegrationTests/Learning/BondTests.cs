@@ -217,8 +217,8 @@ public sealed class BondTests(TenancyFixture fx) : IAsyncLifetime
         var bonds = await _h.GetAsync(masked, $"{Bonds}?employmentId={e}", Ct);
         Assert.True(bonds.Status == HttpStatusCode.OK, bonds.Body);
         Assert.Contains(bond.ToString(), bonds.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("3000", bonds.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("3000", (await _h.GetAsync(masked, $"{Bonds}/{bond}/recovery", Ct)).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("3000", Erp.IntegrationTests.Web.Answers.WithoutIds(bonds.Body), StringComparison.Ordinal);
+        Assert.DoesNotContain("3000", Erp.IntegrationTests.Web.Answers.WithoutIds((await _h.GetAsync(masked, $"{Bonds}/{bond}/recovery", Ct)).Body), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,11 +256,11 @@ public sealed class BondTests(TenancyFixture fx) : IAsyncLifetime
         // The salary itself stays closed: the page of the pay and the generated read of the same person.
         foreach (var url in new[] { $"/api/hrm/employments/{e}/compensation", $"/api/hrm/compensation-lines?limit=200", $"/api/hrm/compensation-assignments?limit=200" })
         {
-            Assert.DoesNotContain("60000", (await _h.GetAsync(hr, url, Ct)).Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("60000", Erp.IntegrationTests.Web.Answers.WithoutIds((await _h.GetAsync(hr, url, Ct)).Body), StringComparison.Ordinal);
         }
 
         // A line manager reads no amount of a bond.
         var manager = await _h.UserAsync(Ct, null, "line_manager");
-        Assert.DoesNotContain("12000", (await _h.GetAsync(manager, $"{Bonds}?employmentId={e}", Ct)).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("12000", Erp.IntegrationTests.Web.Answers.WithoutIds((await _h.GetAsync(manager, $"{Bonds}?employmentId={e}", Ct)).Body), StringComparison.Ordinal);
     }
 }

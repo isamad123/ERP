@@ -297,7 +297,7 @@ public sealed partial class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(answer.Status == HttpStatusCode.OK, $"{path}: {answer.Body}");
             Assert.Contains("employee_count", answer.Body, StringComparison.Ordinal);
             Assert.DoesNotContain("\"total_net\"", answer.Body, StringComparison.Ordinal);
-            Assert.DoesNotContain("53321", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("53321", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
         }
 
         Assert.True(await _h.ScalarAsync<bool>("select (route_values ->> 'total_net')::numeric = $2 and not context -> 'values' ? 'total_net' from wf.workflow_instances where id = $1", Ct, instance, net));

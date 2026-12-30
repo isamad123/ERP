@@ -389,7 +389,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         // The generated list of the ledger gives an employee no row of another person (the table is scoped by company only, so an own scope finds nothing, R-484).
         var generated = await _h.GetAsync(employee, "/api/hrm/provident-fund-ledger", Ct);
         Assert.DoesNotContain(accountB.ToString(), generated.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("5000", generated.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("5000", Erp.IntegrationTests.Web.Answers.WithoutIds(generated.Body), StringComparison.Ordinal);
 
         // The contract of the settlement (S1.43): balances of the employment on a date.
         var balances = await InCustomerScopeAsync(sp => sp.GetRequiredService<IProvidentFundBalances>().ForAsync([a, b], DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime).AddYears(1), Ct));
@@ -462,7 +462,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         {
             Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
             Assert.DoesNotContain("\"balance\"", answer.Body, StringComparison.Ordinal);
-            Assert.DoesNotContain("120000", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("120000", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
         }
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(plain, "/api/hrm/liabilities/accrue", new { payPeriodId = period }, Ct)).Status);

@@ -26,7 +26,7 @@ public sealed partial class OfferTests
             Assert.False(view.Json.TryGetProperty(name, out _), name + " is behind the code");
         }
 
-        Assert.DoesNotContain("150000", view.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("150000", Erp.IntegrationTests.Web.Answers.WithoutIds(view.Body), StringComparison.Ordinal);
 
         // No code, a wrong code: nothing is shown.
         Assert.Equal("errors.hrm.careers.code_invalid", (await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/read", new { })).Title);

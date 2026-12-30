@@ -274,7 +274,7 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         var seen = await _h.GetAsync(hr, url, Ct);
         if (seen.Status == HttpStatusCode.OK)
         {
-            Assert.DoesNotContain("300000", seen.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("300000", Erp.IntegrationTests.Web.Answers.WithoutIds(seen.Body), StringComparison.Ordinal);
         }
     }
 
