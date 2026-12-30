@@ -102,7 +102,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
         }
         else if (plan.Rule is { } json && PolicyRules.Parse(json, PolicyRules.Attributes).Rule is { } rule)
         {
-            var words = new FieldJourneyRuleWords(db, Org, services.GetRequiredService<ICustomFieldCatalog>());
+            var words = new FieldJourneyRuleWords(db, Org, services.GetRequiredService<ICustomFieldCatalog>(), services.GetRequiredService<Erp.Kernel.Contracts.Metadata.IOptionListReader>());
             details.AddRange((await words.LinesAsync(rule, cancellationToken).ConfigureAwait(false)).Select(l => new HeldChangeDetail(l.Label, "names", Names: l.Names)));
         }
         else if (plan.OrgUnitId is { } unit)

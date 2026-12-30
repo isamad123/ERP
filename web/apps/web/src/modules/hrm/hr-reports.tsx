@@ -7,7 +7,8 @@ import { Route, Routes, useParams, useSearchParams } from 'react-router';
 import { X } from 'lucide-react';
 import { EngineProvider, ExportButton, useDocumentTitle, type EngineApi } from '@erp/engine';
 import { Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, TextField } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { employeesApi } from '../../api/employees';
 import { hrReportsApi, HR_REPORT_CODES, type CatalogueEntry, type HrFilter, type ReportRow } from '../../api/hr-reports';
 import { ApiProblem, sendText } from '../../api/client';
 import { useShell } from '../../shell/context';
@@ -96,6 +97,7 @@ function ReportList() {
 function Runner() {
   const { code = '' } = useParams();
   const { t, server } = useText();
+  const { locale } = useLocaleSettings();
   const { can, me, activeCompany } = useShell();
   const text = useNumberText();
   const refusal = useRefusalText();
@@ -134,7 +136,9 @@ function Runner() {
   const date = (n: string, label: string) => (shows.has(n) ? <DateField key={n} label={label} value={dayOf(state[n])} onChange={(v) => set(n, v ? v.toString() : '')} /> : null);
   const unitOptions = [{ id: ALL, label: t('hrRep.all') }, ...names.units];
   const kindOptions = KINDS[code];
-  const valueText = (v: string) => (KNOWN_VALUES.has(v) ? t(`hrRep.value.${v}` as MessageKey) : v);
+  // A kind of employee the customer added has its own name in the catalogue (gap part G3, B17).
+  const ownKinds = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000, retry: false, enabled: allowed });
+  const valueText = (v: string) => (KNOWN_VALUES.has(v) ? t(`hrRep.value.${v}` as MessageKey) : ownKinds.data?.employeeTypes?.find((k) => k.code === v)?.name[locale === 'ur' ? 'ur' : 'en'] ?? v);
   const label = (c: string) => (KNOWN_COLUMNS.has(c) ? t(`hrRep.col.${c}` as MessageKey) : c);
   const columns = (entry?.columns ?? Object.keys(report.data?.items[0] ?? {})).filter((c) => !isIdColumn(c));
   const cell = (c: string, row: ReportRow): ReactNode => {

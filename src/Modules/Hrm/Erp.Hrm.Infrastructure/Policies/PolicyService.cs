@@ -46,6 +46,7 @@ internal sealed partial class PolicyService(
     ICustomFieldCatalog customFields,
     IPolicyResolver resolver,
     Erp.Kernel.Contracts.Packs.IPackManager packs,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists,
     Erp.Kernel.Contracts.Audit.IAuditEvents events) : IPolicyService
 {
     public const string VersionKind = "hrm.policy.version_activation";
@@ -55,7 +56,7 @@ internal sealed partial class PolicyService(
 
     private DbContextScopeSource Source => new(db);
 
-    private PolicyWriter Writer => new(db, types, org, customFields, events);
+    private PolicyWriter Writer => new(db, types, org, customFields, events, optionLists);
 
     // ================================================================== types and reads
 
@@ -71,7 +72,7 @@ internal sealed partial class PolicyService(
             code = t.Code, module = t.Module, name = t.Name, description = t.Description, cardinality = t.Cardinality, required = t.Required,
             attributes = t.Attributes, schema = t.Schema,
         });
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items, operators = PolicyRules.Operators, employeeTypes = EmploymentCatalogue.Default.EmployeeTypes });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items, operators = PolicyRules.Operators, employeeTypes = await EmploymentKinds.TypesAsync(optionLists, true, cancellationToken).ConfigureAwait(false) });
     }
 
     public async Task<PeopleResult> DetailAsync(Guid policyId, CancellationToken cancellationToken)

@@ -30,22 +30,13 @@
         {
           "name": "employee_type",
           "field": "employeeType",
-          "type": "option",
+          "type": "text",
           "required": true,
           "label": {
             "en": "Employee type",
             "ur": "ملازم کی قسم"
           },
-          "example": "permanent",
-          "options": [
-            "permanent",
-            "contract",
-            "probation",
-            "intern",
-            "daily_wage",
-            "consultant",
-            "part_time"
-          ]
+          "example": "permanent"
         },
         {
           "name": "joining_date",

@@ -150,6 +150,34 @@ public sealed class EmploymentRecordTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task G3_B17_FR_HRM_EMP_02_a_customer_adds_a_kind_of_employee_and_a_reason_and_the_shipped_ones_stay()
+    {
+        var (user, company, place) = await SetUpAsync();
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        async Task<Guid> ListAsync(string code) => await _h.ScalarAsync<Guid>("select id from cfg.option_lists where code = $1", Ct, code);
+        var trainee = "trainee_" + Guid.NewGuid().ToString("N")[..6];
+        var added = await _h.PostAsync(admin, $"/api/cfg/option-lists/{await ListAsync("hrm.employee_types")}/items", new { code = trainee, label = new { en = "Trainee", ur = "زیر تربیت" } }, Ct);
+        Assert.True(added.Status == HttpStatusCode.Created, added.Body);
+        var reason = "trainee_intake_" + Guid.NewGuid().ToString("N")[..6];
+        var hireReason = await _h.PostAsync(admin, $"/api/cfg/option-lists/{await ListAsync("hrm.reasons_hire")}/items", new { code = reason, label = new { en = "Trainee intake" } }, Ct);
+        Assert.True(hireReason.Status == HttpStatusCode.Created, hireReason.Body);
+
+        var catalogue = await _h.GetAsync(user, "/api/hrm/employment-catalogue", Ct);
+        Assert.True(catalogue.Status == HttpStatusCode.OK, catalogue.Body);
+        var types = catalogue.Json.GetProperty("employeeTypes").EnumerateArray().Select(t => t.GetProperty("code").GetString()).ToList();
+        Assert.Contains("permanent", types);
+        Assert.Contains(trainee, types);
+
+        var person = (Guid)(await _h.RowAsync("hrm.persons", Guid.Empty, null, Ct))["id"]!;
+        object Body(string type, string why) => new { personId = person, companyId = company, employeeType = type, reasonCode = why, joiningDate = Iso(Today.AddDays(-10)), assignment = new { orgUnitId = place.OrgUnit, branchId = place.Branch, title = "Officer" } };
+        var unknown = await _h.PostAsync(user, Employments, Body("contractor_nobody_added", "new_hire"), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.Status);
+        var hired = await _h.PostAsync(user, Employments, Body(trainee, reason), Ct);
+        Assert.True(hired.Status == HttpStatusCode.Created, hired.Body);
+        Assert.Equal(trainee, await _h.ScalarAsync<string>("select employee_type from hrm.employments where id = $1", Ct, hired.Json.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
     public async Task G3_A2_FR_XM_30_a_transfer_takes_an_expected_end_in_the_receiving_company()
     {
         var (user, company, place) = await SetUpAsync();

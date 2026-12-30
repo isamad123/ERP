@@ -57,7 +57,7 @@ internal sealed record UnmatchedEmployee(Guid EmploymentId, string EmployeeNo, s
 /// The checks and writes of policy activations, shared by the policy service and the approval of held activations (so a held change is
 /// checked again exactly as it would be now). Works on the given HR context and its transaction.
 /// </summary>
-internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOrgStructure org, ICustomFieldCatalog customFields, IAuditEvents events)
+internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOrgStructure org, ICustomFieldCatalog customFields, IAuditEvents events, Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists)
 {
     public const string EntityType = "hrm.employments";
     public const int MaxAssignments = 200;
@@ -260,8 +260,9 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
 
         // Every record a rule names exists in the company: grades of the HR module, units, branches and locations of the kernel (D-10).
         var unknown = await UnknownIdsAsync(companyId, rows.Select(r => r.Rule).ToList(), ct).ConfigureAwait(false);
+        var knownTypes = (await EmploymentKinds.TypesAsync(optionLists, false, ct).ConfigureAwait(false)).Select(t => t.Code).ToHashSet(StringComparer.Ordinal);
         foreach (var r in rows.Where(r => r.Rule.Conditions.SelectMany(c => c.Attribute is PolicyRules.EmployeeType or PolicyRules.Custom ? [] : c.Values.Select(v => v.GetGuid())).Any(unknown.Contains)
-                     || r.Rule.Conditions.Any(c => c.Attribute == PolicyRules.EmployeeType && c.Values.Any(v => !EmploymentCatalogue.Default.IsEmployeeType(v.GetString())))))
+                     || r.Rule.Conditions.Any(c => c.Attribute == PolicyRules.EmployeeType && c.Values.Any(v => v.GetString() is not { } code || !knownTypes.Contains(code)))))
         {
             errors[string.Create(CultureInfo.InvariantCulture, $"assignments[{r.Index}].rule")] = [PolicyErrors.UnknownValue];
         }
@@ -394,7 +395,7 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
         {
             records = names,
             customFields = fields.Select(f => new { key = f.FieldKey, dataType = f.DataType, status = f.Status, label = f.Label, options = f.Options }),
-            employeeTypes = EmploymentCatalogue.Default.EmployeeTypes,
+            employeeTypes = await EmploymentKinds.TypesAsync(optionLists, true, ct).ConfigureAwait(false),
         };
     }
 

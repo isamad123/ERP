@@ -161,7 +161,7 @@ internal sealed partial class EmploymentService : IEmploymentMoves
         }
 
         var type = r.EmployeeType ?? from.EmployeeType;
-        if (!Catalogue.IsEmployeeType(type))
+        if (!await EmploymentKinds.IsTypeAsync(optionLists, type, ct).ConfigureAwait(false))
         {
             errors.Add("employeeType", UnknownCode);
         }

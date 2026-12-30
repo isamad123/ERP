@@ -42,7 +42,8 @@ internal sealed class CompensationService(
     IHeldChanges held,
     IFieldEncryptorProvider keys,
     ISensitiveAccessLog accessLog,
-    EmploymentApplier applier) : ICompensationService
+    EmploymentApplier applier,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : ICompensationService
 {
     private static readonly string[] AmountFields = ["amount", "percent"];
 
@@ -239,7 +240,7 @@ internal sealed class CompensationService(
         {
             await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.employments where id = {employmentId} for update", cancellationToken).ConfigureAwait(false);
-            var (problems, problem) = await CompensationPlanner.CheckAsync(db, employment, plan, deciding: false, cancellationToken).ConfigureAwait(false);
+            var (problems, problem) = await CompensationPlanner.CheckAsync(db, optionLists, employment, plan, deciding: false, cancellationToken).ConfigureAwait(false);
             if (problem is not null)
             {
                 await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);

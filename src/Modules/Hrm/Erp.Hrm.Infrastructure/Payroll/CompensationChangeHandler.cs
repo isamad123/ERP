@@ -83,7 +83,7 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
             return new HeldChangeProblem(OwnPay, Forbidden: true);
         }
 
-        var (problems, problem) = await CompensationPlanner.CheckAsync(db, employment, plan, deciding: true, ct).ConfigureAwait(false);
+        var (problems, problem) = await CompensationPlanner.CheckAsync(db, services.GetRequiredService<Erp.Kernel.Contracts.Metadata.IOptionListReader>(), employment, plan, deciding: true, ct).ConfigureAwait(false);
         if (problem is not null)
         {
             return new HeldChangeProblem(problem);

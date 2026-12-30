@@ -40,7 +40,8 @@ internal sealed class RequisitionService(
     IWorkflowService workflow,
     IOrgStructure org,
     IUserDirectory users,
-    EmploymentApplier applier) : IRequisitionService
+    EmploymentApplier applier,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : IRequisitionService
 {
     private const int TitleLength = 200;
     private const int TextLength = 2000;
@@ -98,7 +99,7 @@ internal sealed class RequisitionService(
         var body = JsonSerializer.SerializeToNode(Body(row), JsonSerializerOptions.Web)!.AsObject();
         body["names"] = JsonSerializer.SerializeToNode(new
         {
-            unit = unit?.Name, location = location?.Name, grade = grade?.RootElement, position, employmentType = EmploymentCatalogue.Default.EmployeeTypes.FirstOrDefault(t => t.Code == row.EmploymentType)?.Name,
+            unit = unit?.Name, location = location?.Name, grade = grade?.RootElement, position, employmentType = (await EmploymentKinds.TypesAsync(optionLists, true, ct).ConfigureAwait(false)).FirstOrDefault(t => t.Code == row.EmploymentType)?.Name,
         }, JsonSerializerOptions.Web);
         return body;
     }

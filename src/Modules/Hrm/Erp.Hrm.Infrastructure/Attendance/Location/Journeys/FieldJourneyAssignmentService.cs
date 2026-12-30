@@ -36,6 +36,7 @@ internal sealed class FieldJourneyAssignmentService(
     IHeldChanges held,
     ICustomFieldCatalog customFields,
     EmploymentApplier applier,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists,
     AttendanceSettingReader settings) : IFieldJourneyAssignmentService
 {
     /// <summary>The most assignments one list answers, newest first.</summary>
@@ -43,7 +44,7 @@ internal sealed class FieldJourneyAssignmentService(
 
     private readonly FieldJourneyWriter _writer = new(db, org);
     private readonly FieldJourneyPeople _people = new(db, scope, fields, accessLog, org);
-    private readonly FieldJourneyRuleWords _words = new(db, org, customFields);
+    private readonly FieldJourneyRuleWords _words = new(db, org, customFields, optionLists);
 
     private DbContextScopeSource Source => new(db);
 
