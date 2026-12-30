@@ -47,7 +47,9 @@ public sealed partial class OwnBankAccountTests
         var (other, _) = await r.Org.HireAsync("employee");
         Assert.Equal(HttpStatusCode.OK, (await HrChangeAsync(r.Hr, other, Add(iban))).Status);
         Assert.Equal(alone, await MineCardAsync(r.User, request));
-        Assert.DoesNotContain("same_account", (await PendingAsync(r.User)).Body, StringComparison.Ordinal);
+        var pending = (await PendingAsync(r.User)).Json; // an HR administrator also decides the requests of others, whose cards may say it
+        Assert.DoesNotContain(pending.EnumerateObject().Where(p => p.Value.ValueKind == System.Text.Json.JsonValueKind.Array).SelectMany(p => p.Value.EnumerateArray()), c =>
+            c.ValueKind == System.Text.Json.JsonValueKind.Object && c.TryGetProperty("id", out var id) && id.GetGuid() == request && c.ToString().Contains("same_account", StringComparison.Ordinal));
         Assert.Contains("same_account", (await CardAsync(r.Hr, request)).ToString(), StringComparison.Ordinal); // whoever decides reads it
     }
 

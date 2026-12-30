@@ -98,7 +98,7 @@ public sealed partial class PaymentAgainTests(TenancyFixture fx) : IAsyncLifetim
         await BodyAsync(Before, Guid.CreateVersion7());
         await TemplateSeedSetup.EnsureAsync(owner, tx, folders, _h.Clock.UtcNow, Ct);
         Assert.Equal("2|active|false|1", await StateAsync());
-        await BodyAsync("own layout {{ batch.number }}", BaselineSeed.SystemUserId);
+        await BodyAsync("own layout {{ batch.number }}", Guid.CreateVersion7());
         await TemplateSeedSetup.EnsureAsync(owner, tx, folders, _h.Clock.UtcNow, Ct);
         Assert.Equal("2|active|false|1", await StateAsync());
         await tx.RollbackAsync(Ct);
