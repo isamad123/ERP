@@ -9,7 +9,7 @@ const enc = encodeURIComponent;
 export type ClaimStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
 export type PaymentStatus = 'none' | 'pending' | 'paid' | 'failed';
 export type ReimburseVia = 'payroll' | 'payment_batch';
-export type ExpenseFlag = 'over_limit' | 'duplicate' | 'missing_receipt' | 'out_of_policy';
+export type ExpenseFlag = 'over_limit' | 'duplicate' | 'missing_receipt' | 'out_of_policy' | 'receipt_reused' | 'receipt_split';
 export type CategoryKind = 'general' | 'per_diem' | 'mileage';
 
 export interface NewClaimContext { employmentId: string | null; employeeNo: string | null; companyId: string | null; currencyCode: string | null; onBehalf: boolean; today: string }
@@ -23,6 +23,8 @@ export interface ClaimLine {
   id: string; categoryId: string; categoryCode: string; categoryName: Record<string, string>; taxTreatment: string | null; expenseDate: string;
   originalCurrencyCode: string; originalAmount: string | null; exchangeRate: string | null; rateDate: string | null; amount: string | null; quantity: string | null;
   description: string | null; receiptFileId: string | null; project: string | null; costCentre: string | null; flags: ExpenseFlag[]; blocksSubmit: boolean;
+  /** G29: the other claims that hold the same receipt, by number; left out when the reader may not know them. */
+  receiptAlsoIn?: string[] | null;
   approvedAmount: string | null; decisionReason: string | null; decidedAt: string | null;
   /** The person may not see the days or kilometres of this line: nothing is sent for them and the stored figure stays. */
   quantityHidden?: boolean;
@@ -73,7 +75,12 @@ export function decimalJson(body: unknown): string {
 const get = async <T>(path: string, signal?: AbortSignal): Promise<T> => exactJson<T>(await sendText('GET', path, undefined, signal));
 const post = async <T>(method: string, path: string, body: unknown): Promise<T> => exactJson<T>((await sendText(method, path, decimalJson(body))) || '{}');
 
+/** Whose a claim, a trip or a loan is; the kind of a loan comes with it. */
+export interface RecordPerson { id: string; employeeNo: string | null; name: string | null; loanType: { code: string; name: Record<string, string> } | null }
+
 export const expensesApi = {
+  /** Whose the rows of a page are, a hundred at most (G29): the employee number, and the name where the reader may read it. */
+  people: (ids: string[]) => requestJson<{ items: RecordPerson[] }>('GET', `/api/hrm/expense-claims/people?ids=${ids.join('&ids=')}`),
   /** The pay parts a category can be paid through, as names (gap part G2). */
   categoryChoices: (companyId: string, signal?: AbortSignal) => requestJson<{ components: { id: string; code: string; name: Record<string, string> }[] }>('GET', `/api/hrm/expense-categories/choices?companyId=${enc(companyId)}`, { signal }),
   context: (employmentId?: string, signal?: AbortSignal) => requestJson<NewClaimContext>('GET', `/api/hrm/expense-claims/new-context${employmentId ? `?employmentId=${enc(employmentId)}` : ''}`, { signal }),

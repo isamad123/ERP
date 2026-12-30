@@ -7,8 +7,8 @@ import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { EngineProvider, ListPage, useDocumentTitle, type EngineApi, type Row, type TableMetadata } from '@erp/engine';
-import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
-import { formatDate, formatInteger, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
+import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import metadataJson from '@erp/generated/metadata/hrm.loans.json';
 import { loansApi, type LoanDetail, type LoanPreview, type LoanProblemItem } from '../../api/loans';
 import { ApiProblem, sendText } from '../../api/client';
@@ -16,15 +16,17 @@ import { useShell } from '../../shell/context';
 import { AdjustDialog, ChangeRequestDialog, type AdjustAction } from './loan-changes';
 import { LoanTransferPanel } from './loan-transfer';
 import { LoanAdjustments } from './loan-adjustments';
+import { peopleCells } from '../hrm/expense-people';
+import { Region, Schedule, useDay, useMoney } from './loan-parts';
 import './loans-messages';
 import './loans.css';
 
 const metadata = metadataJson as TableMetadata;
 const api: EngineApi = { send: sendText };
+const cells = peopleCells(loansApi.people, true);
 export const LOANS_PATH = '/payroll/loans';
 const MONEY = /^\d+(\.\d{1,4})?$/;
 const STATUS_CHIP: Record<string, Status> = { applied: 'pending', approved: 'approved', rejected: 'rejected', disbursed: 'active', active: 'active', settled: 'inactive', written_off: 'inactive', transferred: 'inactive', cancelled: 'inactive' };
-const INSTALLMENT_CHIP: Record<string, Status> = { scheduled: 'pending', deducted: 'approved', skipped: 'on_hold', settled_early: 'info', held: 'on_hold', superseded: 'inactive' };
 
 export default function LoansScreen() {
   return (
@@ -54,48 +56,12 @@ function LoanList() {
   useDocumentTitle(t('loan.title'));
   const options = me.companies.map((c) => ({ id: c.id, label: c.name.en ?? c.code, detail: c.code }));
   return (
-    <ListPage metadata={metadata} columns={['loanNo', 'loanTypeId', 'principal', 'installments', 'status', 'disbursedOn']}
+    <ListPage metadata={metadata} cells={cells} columns={['loanNo', 'employmentId', 'loanTypeId', 'principal', 'installments', 'status', 'disbursedOn']}
       companies={{ activeId: activeCompany?.id ?? null, options }}
       canCreate={writable && can('hrm.loans.create')} canShare={can('cfg.saved_views.share')} canExport={can('itg.exports.run')}
       description={t('loan.list.description')}
       onCreate={() => { void navigate(`${LOANS_PATH}/apply`); }} onOpen={(row: Row) => { void navigate(`${LOANS_PATH}/${String(row.id)}`); }}
       rowLabel={(row) => String(row.loanNo ?? '')} />
-  );
-}
-
-/** Money of a loan: the server's number as text, in the currency, with the person's digits. */
-function useMoney(currency: string | null | undefined) {
-  const { numbers, locale } = useLocaleSettings();
-  const lang = locale === 'ur' ? 'ur' : 'en';
-  return (value: number | string | undefined | null) => (value === undefined || value === null ? '' : formatMoney(String(value), currency ?? '', lang, numbers));
-}
-
-function useDay() {
-  const { numbers, locale, timeZone } = useLocaleSettings();
-  const lang = locale === 'ur' ? 'ur' : 'en';
-  return (iso: string | null | undefined) => (iso ? formatDate(`${iso}T12:00:00Z`, lang, timeZone, numbers) : '');
-}
-
-/** The sum of two exact, non-negative amounts of at most four decimals, worked in whole ten-thousandths so nothing passes through a float. */
-export function addDecimal(a: number | string, b: number | string): string {
-  const scaled = (v: number | string) => {
-    const [whole = '0', frac = ''] = String(v).split('.');
-    return BigInt(whole + frac.padEnd(4, '0').slice(0, 4));
-  };
-  const text = (scaled(a) + scaled(b)).toString().padStart(5, '0');
-  return `${text.slice(0, -4)}.${text.slice(-4)}`;
-}
-
-/** A table in the design system's scroll region: a keyboard can reach it and a screen reader can name it (R-318). */
-function Region({ label, head, children }: { label: string; head: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <ScrollRegion label={label}>
-      <table className="erp-table erp-loan-table">
-        <caption className="erp-visually-hidden">{label}</caption>
-        <thead><tr>{head}</tr></thead>
-        <tbody>{children}</tbody>
-      </table>
-    </ScrollRegion>
   );
 }
 
@@ -106,35 +72,6 @@ export function Problems({ items, title }: { items: LoanProblemItem[]; title: st
     <Banner tone={title.length > 0 ? 'warning' : 'info'} title={title}>
       <ul>{items.map((p) => <li key={p.key}>{server(p.key, { value: p.value ?? '' }) ?? p.key}</li>)}</ul>
     </Banner>
-  );
-}
-
-function Schedule({ lines, currency, hidden, actions }: { actions?: ((id: string, status: string) => React.ReactNode) | undefined; lines: { id?: string | undefined; seq: number; periodStart: string | null; periodEnd: string | null; principalAmount?: number | undefined; interestAmount?: number | undefined; total?: number | undefined; status?: string | undefined }[]; currency: string | null; hidden: boolean }) {
-  const { t } = useText();
-  const { numbers } = useLocaleSettings();
-  const money = useMoney(currency);
-  const day = useDay();
-  if (hidden) return <p className="erp-muted" role="status">{t('loan.amounts.hidden')}</p>;
-  const withStatus = lines.some((l) => l.status !== undefined);
-  return (
-    <Region label={t('loan.schedule')} head={<>
-      <th scope="col">{t('loan.col.seq')}</th><th scope="col">{t('loan.col.period')}</th>
-      <th scope="col" className="erp-loan-num">{t('loan.col.principal')}</th><th scope="col" className="erp-loan-num">{t('loan.col.interest')}</th><th scope="col" className="erp-loan-num">{t('loan.col.total')}</th>
-      {withStatus && <th scope="col">{t('loan.col.status')}</th>}
-      {actions && <th scope="col">{t('loan.col.actions')}</th>}
-    </>}>
-      {lines.map((l) => (
-        <tr key={l.seq}>
-          <td>{formatInteger(l.seq, numbers)}</td>
-          <td>{l.periodStart ? <bdi>{day(l.periodStart)}{l.periodEnd ? ` – ${day(l.periodEnd)}` : ''}</bdi> : ''}</td>
-          <td className="erp-loan-num">{money(l.principalAmount)}</td>
-          <td className="erp-loan-num">{money(l.interestAmount)}</td>
-          <td className="erp-loan-num">{l.total !== undefined ? money(l.total) : l.principalAmount !== undefined ? money(addDecimal(l.principalAmount, l.interestAmount ?? 0)) : ''}</td>
-          {withStatus && <td>{l.status ? <StatusChip status={INSTALLMENT_CHIP[l.status] ?? 'inactive'} label={t(`loan.inst.${l.status}` as MessageKey)} /> : ''}</td>}
-          {actions && <td>{l.id && l.status ? actions(l.id, l.status) : null}</td>}
-        </tr>
-      ))}
-    </Region>
   );
 }
 
@@ -286,7 +223,8 @@ function LoanPage({ d, dialog, setDialog, can, writable }: { d: LoanDetail; dial
         {hidden && <Banner tone="info">{t('loan.amounts.hidden')}</Banner>}
         <LoanTransferPanel d={d} />
         <h2>{t('loan.schedule')}</h2>
-        {d.schedule.length === 0 ? <p className="erp-muted" role="status">{t('loan.schedule.empty')}</p>
+        {d.plannedSchedule ? <><p className="erp-muted">{t('loan.schedule.planned')}</p><Schedule hidden={hidden} currency={d.currencyCode} lines={d.plannedSchedule} /></>
+          : d.schedule.length === 0 ? <p className="erp-muted" role="status">{t('loan.schedule.empty')}</p>
           : <Schedule hidden={hidden} currency={d.currencyCode} actions={adjustActions} lines={current.map((s) => ({ id: s.id, seq: s.seq, periodStart: s.periodStart, periodEnd: s.periodEnd, principalAmount: s.principalAmount, interestAmount: s.interestAmount, status: s.status }))} />}
         {replaced > 0 && <p className="erp-muted">{t('loan.schedule.replaced', { count: formatInteger(replaced, numbers) })}</p>}
         <LoanAdjustments d={d} />

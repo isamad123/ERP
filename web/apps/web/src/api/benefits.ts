@@ -42,7 +42,7 @@ export interface Claim {
   patient: string | null; patientRelationId: string | null; status: ClaimStatus; amountClaimed?: number | string; amountApproved?: number | string | null; rowVersion: number;
   claimNo?: string; paidVia?: PaidVia | null; paymentStatus?: 'none' | 'pending' | 'paid' | 'failed'; paidAt?: string | null; decisionReason?: string | null; movedReason?: string | null; limit?: YearLimit;
 }
-export interface AllowanceRow { employmentId: string; employeeNo: string; name: string; componentId: string; componentCode: string; componentName: string; kind: string; currencyCode: string; amount: number | null; percent: number | null }
+export interface AllowanceRow { employmentId: string; employeeNo: string; name: string; componentId: string; componentCode: string; componentName: string; kind: string; currencyCode: string; amount: number | null; percent: number | null; allowance: string | null; variable: boolean }
 export interface AllowanceTotal { componentId: string; componentCode: string; kind: string; currencyCode: string; people: number; total: number }
 /** A new plan, or what was changed of one: the server keeps what is not sent. */
 export interface PlanInput {
@@ -75,6 +75,6 @@ export const benefitsApi = {
   mine: (signal?: AbortSignal) => exact<{ enrollments: Enrollment[]; claims: Claim[] }>('GET', '/api/hrm/my/benefits', { signal }),
   submitClaim: (i: ClaimInput) => exact<{ id: string }>('POST', `${base}/benefit-claims`, { body: i }),
   allowances: (companyId: string, kind: string | null, componentId: string | null, signal?: AbortSignal) =>
-    requestJson<{ companyId: string; asOf: string; rows: AllowanceRow[]; totals: AllowanceTotal[] }>('GET',
+    requestJson<{ companyId: string; asOf: string; rows: AllowanceRow[]; totals: AllowanceTotal[]; undecided: { componentId: string; componentCode: string }[] }>('GET',
       `${base}/allowance-report?companyId=${enc(companyId)}${kind ? `&kind=${enc(kind)}` : ''}${componentId ? `&componentId=${enc(componentId)}` : ''}`, { signal }),
 };

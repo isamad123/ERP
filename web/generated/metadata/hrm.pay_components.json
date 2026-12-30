@@ -40,6 +40,7 @@
     "nameI18n"
   ],
   "constraints": {
+    "ck_pay_components_allowance": "allowance",
     "ck_pay_components_code_code": "code",
     "ck_pay_components_kind": "kind",
     "ck_pay_components_name_i18n_object": "nameI18n",
@@ -171,6 +172,26 @@
         {
           "value": "tenant",
           "labelKey": "options.hrm.pay_components.source.tenant"
+        }
+      ]
+    },
+    {
+      "column": "allowance",
+      "field": "allowance",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_components.allowance",
+      "options": [
+        {
+          "value": "yes",
+          "labelKey": "options.hrm.pay_components.allowance.yes"
+        },
+        {
+          "value": "no",
+          "labelKey": "options.hrm.pay_components.allowance.no"
         }
       ]
     },

@@ -3465,6 +3465,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/expense-claims/{id:guid}/payment" => ($"/api/hrm/expense-claims/{ProbeCard(m.WaitingClaim, "claim-moved")}/payment", Json(new { way = "payment_run", reason = "Probe" })),
             "GET /api/hrm/employments/{id:guid}/open-expense-claims" => ($"/api/hrm/employments/{m.LockedEmployment}/open-expense-claims", null),
             "GET /api/hrm/expense-claims/new-context" => ("/api/hrm/expense-claims/new-context", null),
+            // G29: names of the people of the rows on a page; a row of the other customer is simply not in the answer.
+            "GET /api/hrm/expense-claims/people" => ($"/api/hrm/expense-claims/people?ids={m.WaitingClaim}", null),
+            "GET /api/hrm/travel-requests/people" => ($"/api/hrm/travel-requests/people?ids={ProbeCard(m.WaitingClaim, "trip-paid")}", null),
+            "GET /api/hrm/loans/people" => ($"/api/hrm/loans/people?ids={m.LoanActive}", null),
+            "POST /api/hrm/travel-requests/{id:guid}/advance-write-off" => ($"/api/hrm/travel-requests/{ProbeCard(m.WaitingClaim, "trip-owed")}/advance-write-off", Json(new { reason = "Probe" })),
             // S1.49a: cycles (list, one, make, change, open, advance, close), participants (list, generate, add, leave out, put back), a person's cycles, goals (list, one, tree, make, change, cascade, submit, version, cancel) and progress (record, history).
             "GET /api/hrm/performance/cycles" => ("/api/hrm/performance/cycles", null),
             "GET /api/hrm/performance/cycles/{id:guid}" => ($"/api/hrm/performance/cycles/{m.Cycle}", null),
@@ -4529,7 +4534,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             }
 
             // Travel requests of the waiting claim's person, one in each state an action needs; made by somebody else, so the probe user is no party to them (FR-XM-32).
-            foreach (var (tag, status) in new[] { ("trip-draft", "draft"), ("trip-submit", "draft"), ("trip-cancel", "draft"), ("trip-waiting", "submitted"), ("trip-paid", "approved"), ("trip-close", "approved") })
+            foreach (var (tag, status) in new[] { ("trip-draft", "draft"), ("trip-submit", "draft"), ("trip-cancel", "draft"), ("trip-waiting", "submitted"), ("trip-paid", "approved"), ("trip-close", "approved"), ("trip-owed", "approved") })
             {
                 await Exec("""
                     insert into hrm.travel_requests (id, company_id, request_no, employment_id, purpose, start_date, end_date, currency_code, estimated_cost, advance_requested, advance_approved, status,
@@ -4538,6 +4543,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     from hrm.expense_claims c where c.id = $5
                     """, ProbeCard(waitingId, tag), tag + "-" + waitingId.ToString("N")[^8..], status, Guid.CreateVersion7(), waitingId);
             }
+
+            await Exec("""
+                insert into hrm.travel_advance_entries (id, company_id, request_id, kind, amount, entry_date, reference, created_at, created_by)
+                select $1, company_id, id, 'paid', 5, '2025-01-02', 'Probe', now(), $2 from hrm.travel_requests where id = $3
+                """, Guid.CreateVersion7(), Guid.CreateVersion7(), ProbeCard(waitingId, "trip-owed"));
 
             // X3: the trip that waits asks the probe user (its advance is set by whoever the running step asks).
             var tripInstance = Guid.CreateVersion7();

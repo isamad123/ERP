@@ -311,20 +311,17 @@ public sealed partial class PaymentRunTests
             await PayInCashAsync(p, run);
             Assert.Equal("paid|payroll|paid", await StateAsync(inRun));
 
-            // The month cannot close while they wait in it.
-            var closer = await _h.UserAsync(Ct, null, "payroll_officer");
-            var stuck = await _h.PostAsync(closer, $"{Runs}/{run}/close", null, Ct);
-            Assert.True(stuck.Status == HttpStatusCode.Conflict && stuck.Body.Contains("errors.hrm.pay.run.pending_inputs", StringComparison.Ordinal), stuck.Body);
-
-            // Moved with a reason, by whoever may pay claims: one to the next salary, one to a payment run. The old input is cancelled, never edited.
-            Assert.Equal(HttpStatusCode.Forbidden, (await MoveAsync(p.Officer, later, "next_salary")).Status);
-            Assert.Equal(HttpStatusCode.BadRequest, (await MoveAsync(payer, later, "next_salary", " ")).Status);
-            Assert.Equal(HttpStatusCode.BadRequest, (await MoveAsync(payer, later, "outside")).Status);
-            var moved = await MoveAsync(payer, later, "next_salary");
-            Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
+            // Part G29 (A33, R-3931): the lock took both along to the next month by itself. The old input is cancelled, never edited, and the claims wait for the next salary.
             var next = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, p.Rig.Group, p.Rig.Period.End.AddDays(1));
             Assert.Equal($"{p.Rig.Period.Id}|2500.00|cancelled,{next}|2500.00|pending", await InputsAsync(later));
+            Assert.Equal($"{p.Rig.Period.Id}|700.00|cancelled,{next}|700.00|pending", await InputsAsync(byRun));
             Assert.Equal("approved|payroll|pending", await StateAsync(later));
+
+            // By hand, with a reason, by whoever may pay claims: here to a payment run.
+            var closer = await _h.UserAsync(Ct, null, "payroll_officer");
+            Assert.Equal(HttpStatusCode.Forbidden, (await MoveAsync(p.Officer, byRun, "payment_run")).Status);
+            Assert.Equal(HttpStatusCode.BadRequest, (await MoveAsync(payer, byRun, "payment_run", " ")).Status);
+            Assert.Equal(HttpStatusCode.BadRequest, (await MoveAsync(payer, byRun, "outside")).Status);
 
             foreach (var login in Logins) // the database holds it for every login: never to a run while its input lives
             {
@@ -333,7 +330,7 @@ public sealed partial class PaymentRunTests
             }
 
             Assert.Equal(HttpStatusCode.OK, (await MoveAsync(payer, byRun, "payment_run")).Status);
-            Assert.Equal($"{p.Rig.Period.Id}|700.00|cancelled", await InputsAsync(byRun));
+            Assert.DoesNotContain("pending", await InputsAsync(byRun), StringComparison.Ordinal);
             Assert.Contains("errors.hrm.benefit.claim_not_with_salary", (await MoveAsync(payer, byRun, "next_salary")).Body, StringComparison.Ordinal); // once
             var closed = await _h.PostAsync(closer, $"{Runs}/{run}/close", null, Ct);
             Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);

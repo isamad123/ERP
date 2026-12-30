@@ -150,7 +150,7 @@ internal static partial class YearProofs
             y => [("update doc.files d set checksum = 'other' from hrm.statutory_returns s where d.id = s.file_id and s.employment_id = $1", [Id(y, "RAISE")])]),
     ];
 
-    public static Proof Find(string invariant, string name) => OfTwoMonths.Concat(OfTheYear).Concat(OfPartTwo).Concat(OfMedical).Single(p => p.Invariant == invariant && p.Name == name);
+    public static Proof Find(string invariant, string name) => OfTwoMonths.Concat(OfTheYear).Concat(OfPartTwo).Concat(OfMedical).Concat(OfLeftOut).Single(p => p.Invariant == invariant && p.Name == name);
 
     private static Guid Id(YearCompany y, string person) => y.People[person].Employment;
 

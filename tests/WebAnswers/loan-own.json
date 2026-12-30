@@ -1,0 +1,76 @@
+{
+  "id": "01a2c739-c248-7f84-8070-a4472332de35",
+  "loanNo": "LN-2026-00001",
+  "status": "active",
+  "employmentId": "01a2c739-c248-7d8a-81d1-71caaad34dfb",
+  "employeeNo": "EMP-00002",
+  "loanType": {
+    "id": "01a2c739-c248-730e-9213-3c76ee2db8d7",
+    "code": "LT39910CD4",
+    "kind": "loan",
+    "nameI18n": {
+      "en": "Loan type",
+      "ur": "قرض کی قسم"
+    }
+  },
+  "currencyCode": "SBQ",
+  "interestMethod": "none",
+  "interestRate": 0.000000,
+  "installments": 3,
+  "startPeriodId": "01a2c739-c248-7de8-a9f7-6e566513b768",
+  "guarantorEmploymentId": null,
+  "disbursedOn": "2026-12-30",
+  "workflowInstanceId": "01a2c739-c248-7e57-a199-a3f81366ee1c",
+  "transferredFromLoanId": null,
+  "borrowerMoved": false,
+  "reason": "Family need",
+  "rowVersion": 3,
+  "principal": 12000.0000,
+  "balance": 12000.0000,
+  "schedule": [
+    {
+      "id": "01a2c739-c248-7362-ba6f-9c676d28cc2c",
+      "seq": 1,
+      "payPeriodId": "01a2c739-c248-7de8-a9f7-6e566513b768",
+      "periodStart": "2026-10-01",
+      "periodEnd": "2026-10-31",
+      "status": "scheduled",
+      "recovered": false,
+      "principalAmount": 4000.0000,
+      "interestAmount": 0.0000
+    },
+    {
+      "id": "01a2c739-c248-784c-a17d-b7169b822eb4",
+      "seq": 2,
+      "payPeriodId": "01a2c739-c248-7452-a6a6-d92b60fa8959",
+      "periodStart": "2026-11-01",
+      "periodEnd": "2026-11-30",
+      "status": "scheduled",
+      "recovered": false,
+      "principalAmount": 4000.0000,
+      "interestAmount": 0.0000
+    },
+    {
+      "id": "01a2c739-c248-7c4d-a739-f1e73ef4a222",
+      "seq": 3,
+      "payPeriodId": "01a2c739-c248-79f1-81b6-12ae5becd662",
+      "periodStart": "2026-12-01",
+      "periodEnd": "2026-12-31",
+      "status": "scheduled",
+      "recovered": false,
+      "principalAmount": 4000.0000,
+      "interestAmount": 0.0000
+    }
+  ],
+  "ledger": [
+    {
+      "id": "01a2c739-c248-71aa-b823-e537d7c138ff",
+      "kind": "disbursement",
+      "txnDate": "2026-12-30",
+      "reference": "BANK-REF-1",
+      "sourceType": "hrm.loans",
+      "amount": 12000.0000
+    }
+  ],
+  "pendingReceipts": 0
+}

@@ -152,6 +152,7 @@ function Allocate({ companyId }: { companyId: string }) {
   const input = () => ({ companyId, schemeCode: scheme.trim(), ratePercent: Number(rate), date: date?.toString() ?? '', reason: reason.trim() === '' ? null : reason.trim() });
   const show = useMutation({ mutationFn: () => fundApi.preview(input()), onSuccess: (p) => { setProblem(null); setPreview(p); }, onError: (e) => { setPreview(null); setProblem(refusal(e)); } });
   const ask = useMutation({ mutationFn: () => fundApi.allocate(input()), onSuccess: () => toast.success(t('fnd.pending')), onError: (e) => setProblem(refusal(e)) });
+  const again = (preview?.earlier ?? []).length > 0;
   const ready = scheme.trim() !== '' && rate.trim() !== '' && !Number.isNaN(Number(rate)) && date !== null;
   return (
     <Dialog title={t('fnd.alloc.title')} trigger={<Button variant="secondary">{t('fnd.alloc.title')}</Button>}
@@ -159,16 +160,22 @@ function Allocate({ companyId }: { companyId: string }) {
         <>
           <Button variant="secondary" onPress={close}>{t('fnd.cancel')}</Button>
           <Button variant="secondary" isPending={show.isPending} isDisabled={!ready} onPress={() => show.mutate()}>{t('fnd.alloc.preview')}</Button>
-          <Button variant="primary" isPending={ask.isPending} isDisabled={!ready || !preview || preview.shares.length === 0} onPress={() => ask.mutate(undefined, { onSuccess: close })}>{t('fnd.alloc.ask')}</Button>
+          <Button variant="primary" isPending={ask.isPending} isDisabled={!ready || !preview || preview.shares.length === 0 || (again && reason.trim() === '')} onPress={() => ask.mutate(undefined, { onSuccess: close })}>{t('fnd.alloc.ask')}</Button>
         </>
       )}>
       <p className="erp-muted">{t('fnd.alloc.help')}</p>
       <TextField label={t('fnd.col.scheme')} value={scheme} onChange={(v) => { setScheme(v); setPreview(null); }} isRequired />
       <TextField label={t('fnd.alloc.rate')} inputMode="numeric" value={rate} onChange={(v) => { setRate(v); setPreview(null); }} isRequired />
       <DateField label={t('fnd.col.date')} isRequired value={date} onChange={(v) => { setDate(v ? parseDate(v.toString()) : null); setPreview(null); }} />
-      <TextField label={t('fnd.col.reason')} value={reason} onChange={setReason} />
+      <TextField label={t('fnd.col.reason')} value={reason} onChange={setReason} isRequired={again} maxLength={500} />
       {preview && (
         <div className="erp-stack">
+          {again && (
+            <Banner tone="warning">
+              <p>{t('fnd.alloc.again')}</p>
+              <ul>{preview.earlier?.map((x, i) => <li key={i}>{t('fnd.alloc.again.one', { day: shown.day(x.on), rate: x.rate, count: x.accounts })}</li>)}</ul>
+            </Banner>
+          )}
           <p>{t('fnd.alloc.total')}: <strong>{preview.total === null ? t('fnd.hiddenShort') : String(preview.total)}</strong> · {t('fnd.alloc.accounts')}: {preview.shares.length}</p>
           {preview.shares.length === 0 && <Banner tone="info">{t('fnd.alloc.none')}</Banner>}
           {(preview.leftOut ?? []).length > 0 && (

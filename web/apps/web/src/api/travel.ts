@@ -1,5 +1,5 @@
 // Client of travel requests and corporate card statements (slice S1.75d; FR-HRM-EXP-04, FR-HRM-EXP-08, FR-XM-32, GHR-06). Amounts are exact decimals, read and written as in api/expenses.
-import { decimalJson, exactJson } from './expenses';
+import { decimalJson, exactJson, type RecordPerson } from './expenses';
 import { requestJson, sendText } from './client';
 import { everyRow } from './every-page';
 
@@ -20,11 +20,15 @@ export interface TripView {
   returned: boolean; canEdit: boolean; canDecide: boolean; canSettle: boolean;
   /** Whether the caller may record the payout: not whoever approved the advance (R-3349). */
   canPayOut: boolean; rowVersion: number; legsHidden: boolean; legs: TripLeg[]; entries: TripEntry[]; claims: TripClaim[];
+  /** G29: a write-off of what is left waits for a second person. */
+  writeOffWaiting?: boolean;
 }
 export interface TripRow { id: string; requestNo: string; employmentId: string; purpose: string; startDate: string; endDate: string; currencyCode: string; status: TripStatus }
 
 const T = '/api/hrm/travel-requests';
 export const travelApi = {
+  /** Whose the rows of a page are, a hundred at most (G29): the employee number, and the name where the reader may read it. */
+  people: (ids: string[]) => requestJson<{ items: RecordPerson[] }>('GET', `/api/hrm/travel-requests/people?ids=${ids.join('&ids=')}`),
   detail: (id: string, signal?: AbortSignal) => get<TripView>(`${T}/${enc(id)}/details`, signal),
   create: (body: TripBody) => send<{ id: string; requestNo: string; status: TripStatus }>('POST', T, body),
   update: (id: string, body: TripBody) => send<{ id: string; requestNo: string; status: TripStatus }>('PUT', `${T}/${enc(id)}/draft`, body),
@@ -32,6 +36,7 @@ export const travelApi = {
   close: (id: string) => send<TripView>('POST', `${T}/${enc(id)}/close`, {}),
   allow: (id: string, amount: string) => send<TripView>('POST', `${T}/${enc(id)}/advance-decision`, { amount }),
   record: (id: string, body: { kind: 'paid' | 'returned'; amount: string; date: string; reference: string }) => send<TripView>('POST', `${T}/${enc(id)}/advance-entries`, body),
+  writeOff: (id: string, reason: string) => send<{ requestId: string }>('POST', `${T}/${enc(id)}/advance-write-off`, { reason }),
   /** The approved trips of one person that a claim can settle. */
   open: async (employmentId: string, signal?: AbortSignal) =>
     (await everyRow<TripRow>(`${T}?status=approved&employmentId=${enc(employmentId)}&sort=-requestNo`, signal, exactJson)).filter((r) => r.employmentId === employmentId),

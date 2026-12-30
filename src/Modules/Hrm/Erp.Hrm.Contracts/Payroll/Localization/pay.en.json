@@ -40,6 +40,7 @@
   "errors.hrm.pay.component_code": "The component code must start with a letter and use only letters, digits and underscores (so a formula can name it).",
   "errors.hrm.pay.component_code_taken": "Another pay component of this company already has this code.",
   "errors.hrm.pay.component_kind": "The kind must be earning, deduction, employer contribution, reimbursement or informational.",
+  "errors.hrm.pay.allowance": "Say yes or no: is this pay part an allowance?",
   "errors.hrm.pay.payslip_order": "The payslip order must be a number from 0 to 9999.",
   "errors.hrm.pay.valid_from_required": "Give the date from which this applies.",
   "errors.hrm.pay.version_not_later": "The date must be later than the start of the latest version already recorded.",

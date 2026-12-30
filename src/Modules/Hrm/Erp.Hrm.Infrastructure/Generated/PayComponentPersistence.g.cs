@@ -25,6 +25,7 @@ internal sealed class PayComponentConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.IsRecurring).HasColumnName("is_recurring").HasColumnType("boolean");
         builder.Property(e => e.IsOneTimeAllowed).HasColumnName("is_one_time_allowed").HasColumnType("boolean");
         builder.Property(e => e.Source).HasColumnName("source").HasColumnType("text").IsRequired();
+        builder.Property(e => e.Allowance).HasColumnName("allowance").HasColumnType("text");
         builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("boolean");
         builder.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasColumnType("boolean");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");

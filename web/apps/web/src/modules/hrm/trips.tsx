@@ -6,20 +6,23 @@ import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { EngineProvider, ListPage, useDocumentTitle, type EngineApi, type Row, type TableMetadata } from '@erp/engine';
-import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Status } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import metadataJson from '@erp/generated/metadata/hrm.travel_requests.json';
 import { ApiProblem, sendText } from '../../api/client';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { expensesApi, isPositive } from '../../api/expenses';
 import { MODES, travelApi, type TravelMode, type TripBody, type TripStatus, type TripView } from '../../api/travel';
 import { useShell } from '../../shell/context';
 import { trimZeros } from './expense-model';
 import { Money, useExpenseRefusal } from './expense-parts';
+import { peopleCells } from './expense-people';
 import { useCompanyOptions } from './expenses';
 import './expenses.css';
 import './trips-messages';
 
 const api: EngineApi = { send: sendText };
+const cells = peopleCells(travelApi.people);
 export const TRIPS_PATH = '/travel-requests';
 const CHIP: Record<TripStatus, Status> = { draft: 'draft', submitted: 'pending', approved: 'approved', rejected: 'rejected', cancelled: 'inactive', closed: 'inactive' };
 
@@ -36,7 +39,7 @@ function TripList() {
   const { can, writable, activeCompany } = useShell();
   const { t } = useText();
   return (
-    <ListPage metadata={metadataJson as TableMetadata} columns={['requestNo', 'purpose', 'startDate', 'endDate', 'status', 'currencyCode', 'estimatedCost', 'advanceApproved']}
+    <ListPage metadata={metadataJson as TableMetadata} cells={cells} columns={['requestNo', 'employmentId', 'purpose', 'startDate', 'endDate', 'status', 'currencyCode', 'estimatedCost', 'advanceApproved']}
       companies={{ activeId: activeCompany?.id ?? null, options: useCompanyOptions() }} canCreate={writable && can('hrm.travel_requests.create')} canShare={can('cfg.saved_views.share')}
       canExport={can('itg.exports.run')} description={t('trip.list.description')} onCreate={() => { void navigate(`${TRIPS_PATH}/new`); }}
       onOpen={(row: Row) => { void navigate(`${TRIPS_PATH}/${String(row.id)}`); }} rowLabel={(row) => String(row.requestNo ?? '')} />
@@ -203,13 +206,14 @@ function TripRead({ view }: { view: TripView }) {
   const { t } = useText();
   const f = useDay();
   const { writable, can } = useShell();
-  const [record, setRecord] = useState<'paid' | 'returned' | null>(null);
+  const [record, setRecord] = useState<'paid' | 'returned' | 'written_off' | null>(null);
   const settle = view.canSettle && writable;
   const money = (v: string | null) => <Money value={v} currency={view.currencyCode} />;
   return (
     <div className="erp-stack">
       {view.status === 'submitted' && <p className="erp-muted" role="status">{t('trip.waiting')} <Link href="/approvals">{t('trip.approvals')}</Link></p>}
       <TripFacts view={view} />
+      {view.writeOffWaiting && <Banner tone="info">{t('trip.writeOff.waiting')}</Banner>}
       {view.entries.length > 0 && (
         <ScrollRegion label={t('trip.ledger')}>
           <table className="erp-table erp-exp-table">
@@ -227,9 +231,10 @@ function TripRead({ view }: { view: TripView }) {
       <div className="erp-row erp-wrap">
         {settle && view.hasAdvance && view.canPayOut && <Button variant="primary" onPress={() => setRecord('paid')}>{t('trip.pay')}</Button>}
         {settle && view.entries.length > 0 && <Button variant="secondary" onPress={() => setRecord('returned')}>{t('trip.return')}</Button>}
+        {settle && !view.writeOffWaiting && isPositive(view.advanceOpen ?? '') && <Button variant="secondary" onPress={() => setRecord('written_off')}>{t('trip.writeOff')}</Button>}
         {(settle || view.status === 'approved') && <Ending view={view} />}
       </div>
-      {record && <RecordDialog view={view} kind={record} onClose={() => setRecord(null)} />}
+      {record === 'written_off' ? <WriteOffDialog view={view} onClose={() => setRecord(null)} /> : record && <RecordDialog view={view} kind={record} onClose={() => setRecord(null)} />}
     </div>
   );
 }
@@ -259,6 +264,31 @@ function Ending({ view }: { view: TripView }) {
           {end.isError && <Banner tone="danger">{refusal(end.error)}</Banner>}
         </Dialog>)}
     </>
+  );
+}
+
+/** What is left of an advance and does not come back (B133): asked for with a reason, decided by a second person; the trip can be closed after that. */
+function WriteOffDialog({ view, onClose }: { view: TripView; onClose: () => void }) {
+  const { t } = useText();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState('');
+  const change = useChange(useAnswerWords(t('trip.error')), () => queryClient.invalidateQueries({ queryKey: ['hrm', 'trips'] }));
+  const send = () => change.run(() => travelApi.writeOff(view.id, reason.trim()), async () => {
+    toast.success(t('trip.writeOff.sent'));
+    onClose();
+    await queryClient.invalidateQueries({ queryKey: ['hrm', 'trips'] });
+  });
+  return (
+    <Dialog title={t('trip.writeOff')} isOpen onOpenChange={(o) => { if (!o && !change.busy) onClose(); }} actions={(close) => <>
+      <Button variant="quiet" isDisabled={change.busy} onPress={close}>{t('trip.keep')}</Button>
+      <Button variant="primary" isDisabled={!reason.trim()} isPending={change.busy} onPress={() => { void send(); }}>{t('trip.writeOff.ask')}</Button></>}>
+      <div className="erp-stack">
+        <p>{t('trip.writeOff.body')} <strong><Money value={view.advanceOpen} currency={view.currencyCode} /></strong></p>
+        {change.problem && <Banner tone="danger">{change.problem}</Banner>}
+        <TextAreaField label={t('trip.writeOff.reason')} help={t('trip.writeOff.reason.help')} isRequired maxLength={500} value={reason} onChange={setReason} />
+      </div>
+    </Dialog>
   );
 }
 

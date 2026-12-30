@@ -20,7 +20,7 @@
   "softDelete": false,
   "appendOnly": true,
   "scope": {
-    "company": "companyId"
+    "via": "loanId"
   },
   "listFields": [
     "companyId",

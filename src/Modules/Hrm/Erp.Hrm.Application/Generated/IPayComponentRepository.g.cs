@@ -50,6 +50,7 @@ public static class PayComponentAccess
         new("is_recurring", "IsRecurring", null),
         new("is_one_time_allowed", "IsOneTimeAllowed", null),
         new("source", "Source", null),
+        new("allowance", "Allowance", null),
         new("is_active", "IsActive", null),
         new("is_deleted", "IsDeleted", null),
         new("deleted_at", "DeletedAt", null),

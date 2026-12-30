@@ -51859,6 +51859,19 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "allowance",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "yes",
+            "no"
+          ]
         }
       ],
       "uniques": [
@@ -51869,7 +51882,8 @@
         "ck_pay_components_code_code",
         "ck_pay_components_name_i18n_object",
         "ck_pay_components_kind",
-        "ck_pay_components_source"
+        "ck_pay_components_source",
+        "ck_pay_components_allowance"
       ],
       "exclusions": [],
       "foreign_keys": [

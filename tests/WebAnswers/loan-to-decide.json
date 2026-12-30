@@ -1,0 +1,65 @@
+{
+  "id": "01a2c739-7428-7359-a808-e9f56f56538a",
+  "loanNo": "LN-2026-00001",
+  "status": "applied",
+  "employmentId": "01a2c739-7428-7aef-80a4-3fec832be29d",
+  "employeeNo": "EMP-00002",
+  "loanType": {
+    "id": "01a2c739-7428-7fa2-b001-0dbc312dc086",
+    "code": "LTF2653B60",
+    "kind": "loan",
+    "nameI18n": {
+      "en": "Loan type",
+      "ur": "قرض کی قسم"
+    }
+  },
+  "currencyCode": "RYF",
+  "interestMethod": "none",
+  "interestRate": 0.000000,
+  "installments": 4,
+  "reason": "A roof before the rains",
+  "principal": 30000.0000,
+  "plannedSchedule": [
+    {
+      "seq": 1,
+      "payPeriodId": "01a2c739-7428-745a-b33d-bcb31c729394",
+      "periodStart": "2026-10-01",
+      "periodEnd": "2026-10-31",
+      "principalAmount": 7500.00,
+      "interestAmount": 0,
+      "total": 7500.00
+    },
+    {
+      "seq": 2,
+      "payPeriodId": "01a2c739-7428-7574-ae7b-3d49522c2066",
+      "periodStart": "2026-11-01",
+      "periodEnd": "2026-11-30",
+      "principalAmount": 7500.00,
+      "interestAmount": 0,
+      "total": 7500.00
+    },
+    {
+      "seq": 3,
+      "payPeriodId": "01a2c739-7428-76e8-a1e9-67f426774471",
+      "periodStart": "2026-12-01",
+      "periodEnd": "2026-12-31",
+      "principalAmount": 7500.00,
+      "interestAmount": 0,
+      "total": 7500.00
+    },
+    {
+      "seq": 4,
+      "payPeriodId": "01a2c739-7428-70bb-a71b-be7a98c883bf",
+      "periodStart": "2027-01-01",
+      "periodEnd": "2027-01-31",
+      "principalAmount": 7500.0000,
+      "interestAmount": 0,
+      "total": 7500.0000
+    }
+  ],
+  "schedule": [],
+  "ledger": [],
+  "pendingReceipts": 0,
+  "onlyToDecide": true,
+  "rowVersion": 1
+}

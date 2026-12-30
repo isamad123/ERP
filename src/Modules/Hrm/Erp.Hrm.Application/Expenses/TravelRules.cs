@@ -38,6 +38,16 @@ public interface ITravelRequestService
     Task<PeopleResult> CloseAsync(Guid id, CancellationToken cancellationToken);
 }
 
+/// <summary>Giving up what is left of a trip's advance (part G29, R-3936).</summary>
+public sealed record TravelWriteOffInput(string? Reason);
+
+/// <summary>The write-off of an open travel advance, held for a second person.</summary>
+public interface ITravelAdvanceWriteOffs
+{
+    /// <summary>Asks for the whole rest to be written off, with the reason; 202 while it waits.</summary>
+    Task<PeopleResult> AskAsync(Guid id, TravelWriteOffInput input, CancellationToken cancellationToken);
+}
+
 /// <summary>The checks of a travel request that need no database (slice S1.75d). Every answer is a localization key; no limit is built in.</summary>
 public static class TravelRules
 {
@@ -67,10 +77,15 @@ public static class TravelRules
     public const string DateInFuture = K + "date_in_future";
     public const string DateBeforeApproval = K + "date_before_approval";
     public const string NotUsable = K + "not_usable";
+    public const string NothingOpen = K + "nothing_open";
+    public const string WriteOffWaiting = K + "write_off_waiting";
+    public const string RestChanged = K + "rest_changed";
+    public const string ApproverCannotSee = K + "approver_cannot_see_amounts";
 
     public static IReadOnlyList<string> Keys { get; } =
         [DatesOrder, LegOutside, ModeInvalid, AmountInvalid, AdvanceAboveEstimate, AdvanceAboveAsked, NoAdvance, TooManyLegs, TextTooLong, NotDraft, NotWaiting, NotApproved, NotApprover,
-         OwnRequest, NotYourStep, ApproverPays, UseWithdraw, AdvanceOpen, ClaimsWaiting, AdvanceBalance, KindInvalid, DateInFuture, DateBeforeApproval, NotUsable];
+         OwnRequest, NotYourStep, ApproverPays, UseWithdraw, AdvanceOpen, ClaimsWaiting, AdvanceBalance, KindInvalid, DateInFuture, DateBeforeApproval, NotUsable,
+         NothingOpen, WriteOffWaiting, RestChanged, ApproverCannotSee];
 
     public static IReadOnlyList<string> Modes { get; } = ["air", "rail", "road", "sea", "other"];
 

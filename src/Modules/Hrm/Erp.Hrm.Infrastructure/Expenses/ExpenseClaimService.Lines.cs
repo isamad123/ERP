@@ -185,10 +185,14 @@ internal sealed partial class ExpenseClaimService
         return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? n : 0;
     }
 
+    /// <summary>The lines of other claims, not cancelled or rejected, that carry the same receipt file (G29, R-3937).</summary>
+    private IQueryable<ExpenseClaimLine> Elsewhere(Guid claimId, string hash) =>
+        db.Set<ExpenseClaimLine>().AsNoTracking().Where(l => l.ReceiptHash == hash && l.ClaimId != claimId && db.Set<ExpenseClaim>().Any(c => c.Id == l.ClaimId && c.Status != "cancelled" && c.Status != "rejected"));
+
     /// <summary>
     /// The policy flags of every line (FR-HRM-EXP-03): over the limit of the policy rule for the line's category and the employee's grade on the expense
     /// date, a receipt used before (the same file with the same amount and date in another claim not cancelled or rejected, or earlier in this one),
-    /// a missing receipt, and a date outside the claim window.
+    /// a missing receipt, a date outside the claim window, and the same file with another amount or day, in another claim or on several lines of this one (R-3937).
     /// </summary>
     private async Task ApplyFlagsAsync(ExpenseClaim claim, Employment employment, List<(ExpenseClaimLine Line, ExpenseCategory Category)> lines, DateOnly today, CancellationToken ct)
     {
@@ -197,15 +201,16 @@ internal sealed partial class ExpenseClaimService
         foreach (var (line, category) in lines)
         {
             var (rules, grade) = await policy.RulesAsync(employment.Id, line.ExpenseDate, ct).ConfigureAwait(false);
-            var duplicate = false;
+            var (duplicate, reused, split) = (false, false, false);
             if (line.ReceiptHash is { } hash)
             {
-                duplicate = !seen.Add((hash, line.Amount, line.ExpenseDate))
-                    || await db.Set<ExpenseClaimLine>().AsNoTracking().AnyAsync(l => l.ReceiptHash == hash && l.Amount == line.Amount && l.ExpenseDate == line.ExpenseDate && l.ClaimId != claim.Id
-                        && db.Set<ExpenseClaim>().Any(c => c.Id == l.ClaimId && c.Status != "cancelled" && c.Status != "rejected"), ct).ConfigureAwait(false);
+                var others = await Elsewhere(claim.Id, hash).Select(l => new { l.Amount, l.ExpenseDate }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+                duplicate = !seen.Add((hash, line.Amount, line.ExpenseDate)) || others.Exists(l => l.Amount == line.Amount && l.ExpenseDate == line.ExpenseDate);
+                reused = others.Count > 0;
+                split = lines.Exists(o => o.Line.Id != line.Id && o.Line.ReceiptHash == hash);
             }
 
-            var facts = new ExpenseLineFacts(category.RequiresReceipt, line.ReceiptFileId is not null, duplicate, line.ExpenseDate, line.Amount, line.Quantity, ExpenseRules.RuleFor(rules, category.Code, grade));
+            var facts = new ExpenseLineFacts(category.RequiresReceipt, line.ReceiptFileId is not null, duplicate, line.ExpenseDate, line.Amount, line.Quantity, ExpenseRules.RuleFor(rules, category.Code, grade), reused, split);
             line.PolicyFlags = [.. ExpenseRules.Flags(facts, today, window)];
         }
     }
@@ -223,7 +228,7 @@ internal sealed partial class ExpenseClaimService
         var categories = await db.Set<ExpenseCategory>().AsNoTracking().Where(c => categoryIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
         var pairs = lines.Select(l => (l, categories[l.CategoryId])).ToList();
         await ApplyFlagsAsync(claim, employment, pairs, today, ct).ConfigureAwait(false);
-        var blocked = pairs.Where(p => p.Item1.PolicyFlags.Length > 0 && p.Item2.FlagsBlockSubmit).ToList();
+        var blocked = pairs.Where(p => p.Item1.PolicyFlags.Any(ExpenseFlags.Blocks) && p.Item2.FlagsBlockSubmit).ToList();
         if (blocked.Count > 0)
         {
             return PeopleResult.Conflict(BlockedByFlags, new Dictionary<string, object?> { ["lines"] = blocked.Select(p => new { id = p.Item1.Id, flags = p.Item1.PolicyFlags }).ToList() });

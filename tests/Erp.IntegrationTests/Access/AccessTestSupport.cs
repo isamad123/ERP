@@ -378,6 +378,12 @@ public sealed class AccessHarness
         }
 
         await ExecAsync("update hrm.employments set user_ref = null, row_version = row_version + 1 where id = $1", ct, employment);
+        return await LinkSecondAsync(employment, user, ct);
+    }
+
+    /// <summary>Gives the person of an employment a second employment in another company with a sign-in of its own; the first keeps its sign-in.</summary>
+    public async Task<Guid> LinkSecondAsync(Guid employment, Guid user, CancellationToken ct)
+    {
         var person = await ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", ct, employment);
         var row = await RowAsync("hrm.employments", await CompanyAsync(ct), new Dictionary<string, object?> { ["person_id"] = person, ["user_ref"] = user, ["status"] = "active", ["is_primary"] = false }, ct);
         return (Guid)row["id"]!;

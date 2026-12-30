@@ -39,6 +39,9 @@ public sealed partial class PayComponent : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>source</summary>
     public string Source { get; set; } = null!;
 
+    /// <summary>allowance: whether the customer calls it an allowance; null: nobody said so yet (G29, R-3938)</summary>
+    public string? Allowance { get; set; }
+
     /// <summary>is_active</summary>
     public bool IsActive { get; set; } = true;
 

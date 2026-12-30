@@ -18,6 +18,7 @@ using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Setup;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Payroll.Stages;
 
@@ -113,6 +114,12 @@ internal sealed class PayRunFinalizeService(
         {
             // S1.82a (R-2176): another run took the same early payment off, or it was written off, between this lock's check and its ledger entry. Nothing of this lock was saved; asked again, it
             // reads the new balance and sends the run back in words.
+            db.ChangeTracker.Clear();
+            return await LockOnceAsync(runId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when ((e as Npgsql.PostgresException ?? e.InnerException as Npgsql.PostgresException) is { SqlState: Npgsql.PostgresErrorCodes.DeadlockDetected })
+        {
+            // Part G29 (R-3931): somebody moved a claim by hand in the very moment this lock moved it on. Nothing of this lock was saved; asked again, it finds the claim where that person put it.
             db.ChangeTracker.Clear();
             return await LockOnceAsync(runId, cancellationToken).ConfigureAwait(false);
         }
@@ -268,6 +275,15 @@ internal sealed class PayRunFinalizeService(
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await PayRunStageService.MirrorAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
 
+        // Part G29 (R-3931): a claim that waits for this month for somebody the run left out goes to the next one, before anybody has to look for it.
+        var today = await ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(run.CompanyId, now, cancellationToken).ConfigureAwait(false);
+        var claimsMoved = await Expenses.ClaimsMovingOn.AtLockAsync(db, services, run, today, now, user, cancellationToken).ConfigureAwait(false);
+        if (claimsMoved > 0)
+        {
+            run.StageLog = PayCalculator.Stage(run.StageLog, "claims_moved", now, user, new Dictionary<string, object?> { ["claims"] = claimsMoved });
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         // S1.62b: the holds a held-release run pays are paid by it (released_paid), in this transaction.
         var holdsPaid = await OffCycle.PaymentRunSources.LockedAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
 
@@ -332,6 +348,7 @@ internal sealed class PayRunFinalizeService(
             ["status"] = run.Status,
             ["employeeCount"] = run.EmployeeCount,
             ["loans"] = new Dictionary<string, object?> { ["recovered"] = posted.Recovered, ["skipped"] = posted.Skipped, ["settled"] = posted.Settled },
+            ["claimsMoved"] = claimsMoved,
             ["rowVersion"] = run.RowVersion,
         });
     }

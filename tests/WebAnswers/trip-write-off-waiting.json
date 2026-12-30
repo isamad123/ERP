@@ -1,0 +1,45 @@
+{
+  "id": "01a2c79a-83d0-7daa-acbd-0c0c1cf4af4f",
+  "requestNo": "TR-2026-00001",
+  "status": "approved",
+  "employmentId": "01a2c79a-83d0-7beb-83d9-c67628c867a0",
+  "employeeNo": "EMP-00001",
+  "purpose": "Client visit",
+  "startDate": "2026-12-21",
+  "endDate": "2026-12-28",
+  "currencyCode": "RYF",
+  "hasAdvance": true,
+  "amountsHidden": false,
+  "estimatedCost": 2000.0000,
+  "advanceRequested": 1000.0000,
+  "advanceApproved": 1000.0000,
+  "advanceOpen": 12.5000,
+  "submittedAt": "2026-12-30T15:38:42+00:00",
+  "instanceId": "01a2c79a-83d0-7e61-8b2e-c48e500d899e",
+  "returned": false,
+  "canEdit": false,
+  "canSettle": true,
+  "canDecide": false,
+  "canPayOut": true,
+  "rowVersion": 4,
+  "legsHidden": true,
+  "legs": [],
+  "entries": [
+    {
+      "kind": "paid",
+      "amount": 1000.0000,
+      "entryDate": "2026-12-30",
+      "reference": "BANK-1",
+      "claimId": null
+    },
+    {
+      "kind": "returned",
+      "amount": 987.5000,
+      "entryDate": "2026-12-30",
+      "reference": "BANK-1",
+      "claimId": null
+    }
+  ],
+  "writeOffWaiting": true,
+  "claims": []
+}

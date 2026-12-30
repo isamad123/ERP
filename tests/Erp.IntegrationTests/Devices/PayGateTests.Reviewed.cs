@@ -45,7 +45,7 @@ public sealed partial class PayGateTests
         ["Read line by line in S1.74d: the steps of payroll answer an id, a number, a state, flags or counts. The amounts are read through addresses that ask the gate."] =
         [
             "POST /api/hrm/journals/events/{id:guid}/reverse", "POST /api/hrm/liabilities/accrue", "POST /api/hrm/loans/{id:guid}/cancel",
-            "POST /api/hrm/loans/{id:guid}/disburse", "POST /api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust", "POST /api/hrm/loans/{id:guid}/receipts",
+            "POST /api/hrm/loans/{id:guid}/disburse", "POST /api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust", "POST /api/hrm/loans/{id:guid}/receipts", "POST /api/hrm/travel-requests/{id:guid}/advance-write-off",
             "GET /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings/import", "POST /api/hrm/parallel-mappings/{id:guid}/end",
             "POST /api/hrm/parallel-runs/{id:guid}/accept", "POST /api/hrm/parallel-runs/{id:guid}/assign", "POST /api/hrm/parallel-runs/{id:guid}/import",
             "POST /api/hrm/parallel-runs/{id:guid}/signoff-request", "GET /api/hrm/pay-calendar", "POST /api/hrm/pay-groups/{id:guid}/periods/generate", "POST /api/hrm/pay-groups/{id:guid}/periods/remove", "POST /api/hrm/pay-inputs",

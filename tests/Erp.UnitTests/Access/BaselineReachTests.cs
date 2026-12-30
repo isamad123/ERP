@@ -18,11 +18,7 @@ public sealed partial class BaselineReachTests
     {
         ["employee hrm.announcements.read"] = "the news page finds them by the audience they were sent to",
         ["employee hrm.assets.read_own"] = "found by who holds the asset, not by the asset's company",
-        ["employee hrm.benefit_claims.read"] = "open: one's own amounts are closed (line A31 of the gap list, part G29)",
         ["employee hrm.expense_claim_lines.read"] = "a claim's page brings its lines; the claim is the person's",
-        ["employee hrm.loan_installments.read"] = "open: one's own amounts are closed (line A31 of the gap list, part G29)",
-        ["employee hrm.loan_transactions.read"] = "open: one's own amounts are closed (line A31 of the gap list, part G29)",
-        ["employee hrm.provident_fund_ledger.read"] = "the statement and the total rewards ask for the account, which is the person's",
         ["employee hrm.travel_request_legs.read"] = "the traveller sees the journey as a party of the request",
         ["line_manager hrm.checklist_items.read"] = "tasks of a checklist are found by the link to the manager",
         ["line_manager hrm.field_journeys.read"] = "a journey is asked for a person, who is judged by the direct team",

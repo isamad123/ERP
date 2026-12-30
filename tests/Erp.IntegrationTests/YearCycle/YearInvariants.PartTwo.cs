@@ -25,12 +25,13 @@ internal sealed partial class YearInvariants
 
             var claims = book.ClaimsOf(c.Month).Where(x => x.Person == s.Key).ToList();
             var stored = f.PartTwo.Claims.Where(x => x.Person == s.Key && x.Month == c.Month).ToList();
+            var paid = book.ClaimsPaid(s.Key, c.Month);
             c.Same(s.Key, "claims of the month", claims.Count, stored.Count);
             c.Same(s.Key, "claims approved", claims.Sum(x => x.Approved), stored.Sum(x => x.Approved));
             c.Same(s.Key, "claims: paid by the company to the card issuer", claims.Sum(x => x.ByCompany), stored.Sum(x => x.ByCompany));
             c.Same(s.Key, "claims: covered by the travel advance", claims.Sum(x => x.ByAdvance), stored.Sum(x => x.ByAdvance));
-            c.Same(s.Key, "claims: paid to the person", claims.Sum(x => x.Left), f.Results.Where(r => r.Person == s.Key && r.Month == c.Month && !r.Reversed).SelectMany(r => r.Lines).Where(l => l.Part == Parts.Claim).Sum(l => l.Amount));
-            foreach (var claim in stored)
+            c.Same(s.Key, "claims: paid to the person", paid.Sum(x => x.Left), f.Results.Where(r => r.Person == s.Key && r.Month == c.Month && !r.Reversed).SelectMany(r => r.Lines).Where(l => l.Part == Parts.Claim).Sum(l => l.Amount));
+            foreach (var claim in f.PartTwo.Claims.Where(x => x.Person == s.Key && paid.Any(p => p.MadeIn == x.Month)))
             {
                 c.Same(s.Key, "claim finished", "reimbursed", claim.Status);
             }

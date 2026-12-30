@@ -51,6 +51,7 @@
       "project": null,
       "costCentre": null,
       "flags": [],
+      "receiptAlsoIn": null,
       "blocksSubmit": false,
       "approvedAmount": 100.0000,
       "decisionReason": null,

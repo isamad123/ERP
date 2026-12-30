@@ -1,0 +1,66 @@
+{
+  "id": "01a2c793-7720-75b9-9b12-e0d2dc070a14",
+  "claimNo": "EXP-2026-00002",
+  "status": "submitted",
+  "title": null,
+  "employmentId": "01a2c793-7720-7d71-95ee-9c7a2d2cffcf",
+  "employeeNo": "EMP-00001",
+  "currencyCode": "SGE",
+  "reimburseVia": "payroll",
+  "paymentStatus": "none",
+  "paymentReference": null,
+  "payrollInput": null,
+  "needsFinance": false,
+  "submittedAt": "2026-12-30T15:31:00+00:00",
+  "reimbursedAt": null,
+  "instanceId": "01a2c793-7720-79bb-9f37-f195042059a9",
+  "returned": false,
+  "totalAmount": 75.0000,
+  "approvedTotal": null,
+  "companyPaidTotal": 0.0000,
+  "advanceAppliedTotal": 0.0000,
+  "travelRequestId": null,
+  "openAdvances": [],
+  "amountsHidden": false,
+  "canEdit": false,
+  "canDecide": true,
+  "paymentMovedAt": null,
+  "paymentMoveReason": null,
+  "canMovePayment": false,
+  "rowVersion": 5,
+  "lines": [
+    {
+      "id": "01a2c793-7720-756a-adaf-9322618744be",
+      "categoryId": "01a2c793-7720-7ea9-bab4-5404a1e12e5b",
+      "categoryCode": "ST80681E45",
+      "categoryName": {
+        "en": "Category ST80681E45",
+        "ur": "زمرہ ST80681E45"
+      },
+      "taxTreatment": "label-ST80681E45",
+      "expenseDate": "2026-12-28",
+      "originalCurrencyCode": "SGE",
+      "originalAmount": 75.0000,
+      "exchangeRate": 1.0000000000,
+      "rateDate": null,
+      "amount": 75.0000,
+      "quantity": null,
+      "quantityHidden": false,
+      "description": "Expense",
+      "receiptFileId": "01a2c793-7720-7f4e-9a56-2497c3cdef37",
+      "project": null,
+      "costCentre": null,
+      "flags": [
+        "receipt_reused"
+      ],
+      "receiptAlsoIn": [
+        "EXP-2026-00001"
+      ],
+      "blocksSubmit": false,
+      "approvedAmount": null,
+      "decisionReason": null,
+      "decidedAt": null,
+      "companyPaid": false
+    }
+  ]
+}

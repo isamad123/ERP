@@ -4,6 +4,7 @@
 // into the request as the exact decimal the person typed, never through a float.
 import { requestJson } from './client';
 import { everyRow } from './every-page';
+import type { RecordPerson } from './expenses';
 
 const enc = encodeURIComponent;
 
@@ -32,7 +33,10 @@ export interface LoanDetail {
   loanType: { id: string; code: string; kind: string; nameI18n: Record<string, string> };
   currencyCode: string; interestMethod: string | null; interestRate: number; installments: number; startPeriodId: string | null; guarantorEmploymentId: string | null;
   disbursedOn: string | null; workflowInstanceId: string | null; reason: string | null; rowVersion: number;
-  principal?: number; balance?: number; schedule: LoanInstallmentView[]; ledger: LoanLedgerView[]; pendingReceipts: number;
+  principal?: number; balance?: number; schedule: LoanInstallmentView[];
+  /** G29: while the loan waits for its approval, the installments the approval would build; and whether the reader sees the loan only because they are asked to decide it. */
+  plannedSchedule?: LoanScheduleLine[]; onlyToDecide?: boolean;
+  ledger: LoanLedgerView[]; pendingReceipts: number;
   /** S1.75b: the borrower went to another company of the group; the loan carries on one of their earlier company. */
   borrowerMoved?: boolean; adjustmentNames?: { people: { userId: string; employeeNo: string }[]; periods: { id: string; start: string; end: string }[] }; transferredFromLoanId?: string | null;
 }
@@ -80,6 +84,8 @@ export interface LoanMove { fromEmploymentId: string; toEmploymentId: string; fi
 export interface Named { id: string; code: string; name: Record<string, string> }
 
 export const loansApi = {
+  /** Whose the rows of a page are, a hundred at most (G29): the employee number, and the name where the reader may read it. */
+  people: (ids: string[]) => requestJson<{ items: RecordPerson[] }>('GET', `/api/hrm/loans/people?ids=${ids.join('&ids=')}`),
   /** The pay parts and loan policies a type is made from, as names (gap part G2). */
   typeChoices: (companyId: string, signal?: AbortSignal) => requestJson<{ components: Named[]; policies: Named[] }>('GET', `/api/hrm/loan-types/choices?companyId=${enc(companyId)}`, { signal }),
   types: (companyId: string, signal?: AbortSignal) =>

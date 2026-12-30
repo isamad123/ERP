@@ -6,7 +6,7 @@ namespace Erp.IntegrationTests.YearCycle;
 internal sealed record StoredAdvance(string Person, DateOnly On, string Kind, decimal Amount);
 
 /// <summary>An expense claim as it stands: the month its expense is of, and what is approved, paid by the company, and covered by the advance.</summary>
-internal sealed record StoredClaim(string Person, DateOnly Month, decimal Approved, decimal ByCompany, decimal ByAdvance, string Status, string Payment);
+internal sealed record StoredClaim(string Person, DateOnly Month, decimal Approved, decimal ByCompany, decimal ByAdvance, string Status, string Payment, DateOnly PaidIn);
 
 /// <summary>A medical claim as it stands (G8): the day of the treatment, the bill, what is approved and how it is paid.</summary>
 internal sealed record StoredTreatment(Guid Id, string Person, DateOnly On, decimal Billed, decimal Approved, string Way, string Status, string Payment);
@@ -33,8 +33,11 @@ internal sealed record PartTwoFacts(IReadOnlyList<StoredAdvance> Advances, IRead
                 .Select(r => new StoredAdvance(who(r[0]!), Day(r[1]), (string)r[2]!, (decimal)r[3]!))],
             [.. (await YearFacts.RowsAsync(c, """
                 select k.employment_id, date_trunc('month', (select min(l.expense_date) from hrm.expense_claim_lines l where l.claim_id = k.id))::date, coalesce(k.approved_total, 0), k.company_paid_total, k.advance_applied_total,
-                       k.status, k.payment_status from hrm.expense_claims k where k.company_id = $1 order by k.claim_no
-                """, company)).Select(r => new StoredClaim(who(r[0]!), Day(r[1]), (decimal)r[2]!, (decimal)r[3]!, (decimal)r[4]!, (string)r[5]!, (string)r[6]!))],
+                       k.status, k.payment_status,
+                       coalesce((select p.start_date from hrm.pay_inputs i join hrm.pay_periods p on p.id = i.pay_period_id where i.source_type = 'expense_claim' and i.source_id = k.id and i.status <> 'cancelled'),
+                                date_trunc('month', (select min(l.expense_date) from hrm.expense_claim_lines l where l.claim_id = k.id))::date)
+                from hrm.expense_claims k where k.company_id = $1 order by k.claim_no
+                """, company)).Select(r => new StoredClaim(who(r[0]!), Day(r[1]), (decimal)r[2]!, (decimal)r[3]!, (decimal)r[4]!, (string)r[5]!, (string)r[6]!, Day(r[7])))],
             [.. (await YearFacts.RowsAsync(c, """
                 select coalesce(l.employment_id, '00000000-0000-0000-0000-000000000000'), l.txn_date, l.amount, s.paid_by, l.match_status, l.already_reimbursed from hrm.card_statement_lines l
                 join hrm.card_statements s on s.id = l.statement_id where l.company_id = $1 order by l.txn_date, l.id

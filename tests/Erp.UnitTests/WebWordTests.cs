@@ -9,6 +9,7 @@ using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Application.Tasks;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Checklists;
+using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Contracts.Forms;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Kernel.Contracts.Packs;
@@ -59,6 +60,8 @@ public sealed class WebWordTests
         ("Probation reviews", "separations", "sep.prob.outcome.", () => SeparationStatuses.Outcomes),
         ("My checklist tasks", "checklists", "ck.action.", () => ChecklistActionKinds.All),
         ("HR dashboard, leave", "hrReports", "hrDash.leave.unit.", () => Column("hrm-time.yaml", "hrm.leave_types", "unit")),
+        ("Expense claims", "expenses", "expc.flag.", () => ExpenseFlags.All),
+        ("Trips", "trips", "trip.entry.", () => Column("hrm-pay.yaml", "hrm.travel_advance_entries", "kind")),
         ("Failed payments", "payments", "payx.failed.account.", () => PaymentTargets.States),
         ("Comparison with the old system", "parallel", "par.class.", () => ParallelClasses.All),
         ("Comparison with the old system", "parallel", "par.status.", () => Column("hrm-pay.yaml", "hrm.parallel_runs", "status")),

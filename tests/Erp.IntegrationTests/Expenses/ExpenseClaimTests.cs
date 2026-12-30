@@ -446,13 +446,13 @@ public sealed partial class ExpenseClaimTests(TenancyFixture fx) : IAsyncLifetim
         Assert.True(reused.Status == HttpStatusCode.OK, reused.Body);
         Assert.Equal([ExpenseFlags.Duplicate], Flags(reused.Json.GetProperty("lines")[0]));
 
-        // The same file with another amount is not a duplicate; a file that belongs to no claim of the caller is refused.
+        // The same file with another amount is not a duplicate but the approver is told (G29, B134); a file that belongs to no claim of the caller is refused.
         var other = await _h.PutAsync(colleague.Value, $"{Claims}/{secondId}", new
         {
             reimburseVia = "payroll", rowVersion = reused.Json.GetProperty("rowVersion").GetInt64(),
             lines = new[] { Line(free, day, 11m, o.Currency, receipt: same, id: second.Json.GetProperty("lines")[0].GetProperty("id").GetGuid()) },
         }, Ct);
-        Assert.Empty(Flags(other.Json.GetProperty("lines")[0]));
+        Assert.Equal([ExpenseFlags.ReceiptReused], Flags(other.Json.GetProperty("lines")[0]));
         var foreignFile = await _h.PutAsync(colleague.Value, $"{Claims}/{secondId}", new { reimburseVia = "payroll", lines = new[] { Line(free, day, 11m, o.Currency, receipt: file) } }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, foreignFile.Status);
         Assert.Contains("errors.hrm.expense.receipt_unknown", foreignFile.Body, StringComparison.Ordinal);

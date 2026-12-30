@@ -20,7 +20,7 @@ using Npgsql;
 namespace Erp.Hrm.Infrastructure.Compensation;
 
 /// <summary>A sealed request for a fund entry or a profit allocation, kept for the second person (it holds amounts, so it is sealed with the customer's data key, never readable in the kernel's request table).</summary>
-internal sealed record FundEntryPlan(string Mode, Guid CompanyId, Guid? AccountId, string Kind, decimal Amount, DateOnly Date, string? Scheme, decimal? Rate, string? Reason);
+internal sealed record FundEntryPlan(string Mode, Guid CompanyId, Guid? AccountId, string Kind, decimal Amount, DateOnly Date, string? Scheme, decimal? Rate, string? Reason, int Earlier = 0);
 
 /// <summary>
 /// The provident fund (slice S1.44b Build item 5; FR-HRM-CMP-04, GHR-06, FR-XM-05, FR-XM-06, FR-XM-32, CR-100 S1.44b detail). HR opens and closes accounts (the contributions of a run arrive by themselves when it
@@ -57,6 +57,9 @@ internal sealed class FundService(
 
     private static readonly string[] AmountFields = ["amount"];
     private static readonly string[] EntryKinds = [FundRules.KindWithdrawal, "payout", FundRules.KindAdjustment];
+
+    /// <summary>Part G29 (R-3935): the profit of the scheme and day was shared before; the reason why it is shared again is missing.</summary>
+    public const string SharedBefore = "errors.hrm.fund.shared_before";
 
     private DbContextScopeSource Source => new(db);
 
@@ -391,16 +394,25 @@ internal sealed class FundService(
         }
 
         var left = leftOut.Count(x => x.balance is not null);
+        // Part G29 (B130, R-3935): the scheme's profit of this very day was shared before. That may be right (an addition), so it is said and needs its reason, never forbidden.
+        var earlier = await FundProfit.EarlierAsync(db, company, scheme!, request.Date.Value, cancellationToken).ConfigureAwait(false);
+        var zone = await applier.ZoneAsync(company, cancellationToken).ConfigureAwait(false);
+        var before = earlier.Select(x => new { on = x.On(zone), rate = x.Rate, accounts = x.Accounts }).ToList();
         if (request.Preview == true)
         {
             await LogAsync(list.Count(s => s.amount is not null) + left).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done,
-                Body: new { companyId = company, schemeCode = scheme, ratePercent = request.RatePercent, date = request.Date, accounts = accountsUsed.Count, shares = list, total = totalShown, leftOut });
+                Body: new { companyId = company, schemeCode = scheme, ratePercent = request.RatePercent, date = request.Date, accounts = accountsUsed.Count, shares = list, total = totalShown, leftOut, earlier = before });
         }
 
         if (shares.Shares.Count == 0)
         {
             return PeopleResult.Conflict(NoShares);
+        }
+
+        if (earlier.Count > 0 && string.IsNullOrWhiteSpace(request.Reason))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [SharedBefore] });
         }
 
         try
@@ -410,6 +422,7 @@ internal sealed class FundService(
             {
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await FundProfit.LockAsync(db, company, cancellationToken).ConfigureAwait(false);
                 if ((await held.PendingAsync(FundEvents.EntryKind, company, cancellationToken).ConfigureAwait(false)).Count > 0)
                 {
                     result = PeopleResult.Conflict(Waiting);
@@ -417,11 +430,11 @@ internal sealed class FundService(
                 }
 
                 var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
-                var plan = new FundEntryPlan("profit", company, null, FundRules.KindProfit, total, request.Date.Value, scheme, request.RatePercent, reason);
+                var plan = new FundEntryPlan("profit", company, null, FundRules.KindProfit, total, request.Date.Value, scheme, request.RatePercent, reason, earlier.Count);
                 var payload = PayHeldChanges.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), plan);
                 var requestId = await held.SubmitAsync(new HeldChangeRequest(FundEvents.EntryKind, "org.companies", company, payload, reason), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-                result = new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId, accounts = shares.Shares.Count, total = totalShown, leftOut });
+                result = new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId, accounts = shares.Shares.Count, total = totalShown, leftOut, earlier = before });
             }).ConfigureAwait(false);
             if (result!.Outcome == PeopleOutcome.Pending)
             {

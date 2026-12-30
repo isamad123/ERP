@@ -56,6 +56,9 @@ public static class TravelEvents
     public const string DocumentType = "hrm.travel_request";
 
     public const string NumberType = "hrm.travel_request_no";
+
+    /// <summary>The held-change kind of a write-off of what is left of an advance (part G29, R-3936).</summary>
+    public const string WriteOffKind = "hrm.travel_advance.write_off";
 }
 
 /// <summary>A trip whose advance is not settled (FR-XM-29): no amount is part of the answer (GHR-06).</summary>
@@ -108,7 +111,16 @@ public static class ExpenseFlags
     /// <summary>Outside the claim window (<c>hrm.exp.claim_window_days</c>) or dated in the future.</summary>
     public const string OutOfPolicy = "out_of_policy";
 
-    public static IReadOnlyList<string> All { get; } = [OverLimit, Duplicate, MissingReceipt, OutOfPolicy];
+    /// <summary>The same receipt file stands in another claim, with another amount or day (part G29, R-3937). A word for the approver; it never stops a claim.</summary>
+    public const string ReceiptReused = "receipt_reused";
+
+    /// <summary>One receipt file on several lines of this claim, with different amounts or days (R-3937). Said, never a reason to stop.</summary>
+    public const string ReceiptSplit = "receipt_split";
+
+    public static IReadOnlyList<string> All { get; } = [OverLimit, Duplicate, MissingReceipt, OutOfPolicy, ReceiptReused, ReceiptSplit];
+
+    /// <summary>Whether a flag stops a claim whose category refuses flagged lines.</summary>
+    public static bool Blocks(string flag) => flag is not (ReceiptReused or ReceiptSplit);
 }
 
 /// <summary>The way a claim is paid (<c>hrm.expense_claims.reimburse_via</c>).</summary>

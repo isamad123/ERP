@@ -474,13 +474,7 @@ internal sealed class PayCalculator(
         db.RemoveRange(await db.Set<PayTrace>().Where(t => resultIds.Contains(t.ResultId)).ToListAsync(ct).ConfigureAwait(false));
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         db.RemoveRange(results);
-        foreach (var input in await db.Set<PayInput>().Where(i => i.ConsumedByRunId == runId && ids.Contains(i.EmploymentId) && i.Status == "consumed").ToListAsync(ct).ConfigureAwait(false))
-        {
-            input.Status = "pending";
-            input.ConsumedByRunId = null;
-            EmploymentApplier.Bump(input, now, user);
-        }
-
+        await LetInputsGoAsync(db, runId, ids, now, user, ct).ConfigureAwait(false);
         foreach (var row in rows)
         {
             row.Status = "excluded";
@@ -490,6 +484,18 @@ internal sealed class PayCalculator(
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>What a run had taken waits for its period again: nothing a person is owed goes with a run that does not pay it. <paramref name="employmentIds"/> null: everybody in the run.</summary>
+    internal static async Task LetInputsGoAsync(HrmDbContext db, Guid runId, IReadOnlyCollection<Guid>? employmentIds, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        var taken = db.Set<PayInput>().Where(i => i.ConsumedByRunId == runId && i.Status == "consumed");
+        foreach (var input in await (employmentIds is null ? taken : taken.Where(i => employmentIds.Contains(i.EmploymentId))).ToListAsync(ct).ConfigureAwait(false))
+        {
+            input.Status = "pending";
+            input.ConsumedByRunId = null;
+            EmploymentApplier.Bump(input, now, user);
+        }
     }
 
     /// <summary>

@@ -472,6 +472,7 @@ internal sealed class PayComponentService(
             payslipOrder = c.PayslipOrder,
             isRecurring = c.IsRecurring,
             isOneTimeAllowed = c.IsOneTimeAllowed,
+            allowance = c.Allowance,
             source = c.Source,
             isActive = c.IsActive,
             rowVersion = c.RowVersion,
@@ -556,6 +557,12 @@ internal sealed class PayComponentService(
         row.IsRecurring = r.IsRecurring ?? (creating ? true : row.IsRecurring);
         row.IsOneTimeAllowed = r.IsOneTimeAllowed ?? row.IsOneTimeAllowed;
         row.IsActive = r.IsActive ?? row.IsActive;
+        if (r.Allowance is not null and not ("yes" or "no"))
+        {
+            Fail("allowance", ComponentRules.AllowanceInvalid);
+        }
+
+        row.Allowance = r.Allowance ?? row.Allowance;
     }
 
     internal static PeopleResult Refusal(PostgresException pg) => pg.ConstraintName switch

@@ -171,7 +171,7 @@ describe('FR-HRM-PAY-11 flags and their resolution', () => {
   it('R-3539 names the claims that wait for this month although the person is left out, says per kind what can be done, counts what the reader may not see, and shows nothing when there are none', async () => {
     const left = { source: 'benefit_claim', claimNo: 'BEN-1A2B3C4D', employeeNo: 'E-9' };
     const flags = (claimsLeftOut: unknown) => open('calculated', {}, HR, (method, url) => (url.includes('/flags') && method === 'GET' ? json({ ...FLAGS, claimsLeftOut }) : undefined));
-    const [move, noMove] = [/A benefit claim can be moved/, /An expense claim cannot be moved/];
+    const [move, noMove] = [/A benefit claim can be moved/, /An expense claim can be paid another way/];
     await flags({ total: 4, items: [left, { ...left, source: 'expense_claim', claimNo: 'EXP-7' }] });
     expect(await screen.findByText('Claims this run does not pay')).toBeTruthy();
     expect(screen.getByText('Benefit claim BEN-1A2B3C4D, employee E-9')).toBeTruthy();

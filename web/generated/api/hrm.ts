@@ -3435,6 +3435,7 @@ export interface PayComponent
     isRecurring: boolean;
     isOneTimeAllowed: boolean;
     source: 'pack' | 'tenant';
+    allowance: 'yes' | 'no' | null;
     isActive: boolean;
     isDeleted: boolean;
     deletedAt: string | null;

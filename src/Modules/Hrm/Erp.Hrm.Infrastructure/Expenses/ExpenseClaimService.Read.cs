@@ -77,6 +77,12 @@ internal sealed partial class ExpenseClaimService
                                                     where left > 0m
                                                     orderby r.RequestNo
                                                     select new { r.Id, r.RequestNo, r.CurrencyCode, Open = left }).ToListAsync(ct).ConfigureAwait(false);
+        var alsoIn = seat.Party ? [] : await AlsoInAsync(claim, lines, ct).ConfigureAwait(false); // G29, R-3937
+        if (amounts)
+        {
+            await accessLog.RecordAsync(ExpenseClaimAccess.Scope.Resource, claim.Id, ["total_amount", "approved_total"], "view", 1, ct).ConfigureAwait(false);
+        }
+
         var canDecide = claim.Status == "submitted" && seat.Approver && await permissions.HasPermissionAsync(ExpensePermissions.Decide, ct).ConfigureAwait(false)
             && await approvals.AwaitsCallerAsync(ExpenseEvents.DocumentType, claim.Id, ct).ConfigureAwait(false);
         return new
@@ -132,7 +138,8 @@ internal sealed partial class ExpenseClaimService
                 project = Coding(l.CostAllocation, "project"),
                 costCentre = Coding(l.CostAllocation, "costCentre"),
                 flags = l.PolicyFlags,
-                blocksSubmit = l.PolicyFlags.Length > 0 && categories.GetValueOrDefault(l.CategoryId)?.FlagsBlockSubmit == true,
+                receiptAlsoIn = l.ReceiptHash is { } hash ? alsoIn.GetValueOrDefault(hash) : null,
+                blocksSubmit = l.PolicyFlags.Any(ExpenseFlags.Blocks) && categories.GetValueOrDefault(l.CategoryId)?.FlagsBlockSubmit == true,
                 approvedAmount = amounts ? l.ApprovedAmount : null,
                 decisionReason = l.DecisionReason,
                 decidedAt = l.DecidedAt,
@@ -152,6 +159,23 @@ internal sealed partial class ExpenseClaimService
         var closed = await fields.ClosedAsync(ExpenseClaimLineAccess.Fields, ExpenseClaimLineAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
         var rates = await fields.ClosedAsync(ExchangeRateAccess.Fields, ExchangeRateAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
         return (!closed.Contains("exchange_rate") && !rates.Contains("rate"), !closed.Contains("quantity"));
+    }
+
+    /// <summary>The numbers of the other claims that carry a receipt of this one, by the receipt, as far as the reader may read those claims themselves; of the others the flag alone tells that there is one.</summary>
+    private async Task<Dictionary<string, List<string>>> AlsoInAsync(ExpenseClaim claim, List<ExpenseClaimLine> lines, CancellationToken ct)
+    {
+        var hashes = lines.Where(l => l.PolicyFlags.Contains(ExpenseFlags.ReceiptReused) || l.PolicyFlags.Contains(ExpenseFlags.Duplicate)).Select(l => l.ReceiptHash).OfType<string>().Distinct().ToList();
+        if (hashes.Count == 0 || !await permissions.HasPermissionAsync(ExpensePermissions.Read, ct).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        var readable = await scope.ApplyAsync(db.Set<ExpenseClaim>().AsNoTracking().Where(c => c.Id != claim.Id && c.Status != "cancelled" && c.Status != "rejected"), ExpenseClaimAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var found = await (from l in db.Set<ExpenseClaimLine>().AsNoTracking()
+                           join c in readable on l.ClaimId equals c.Id
+                           where l.ReceiptHash != null && hashes.Contains(l.ReceiptHash)
+                           select new { l.ReceiptHash, c.ClaimNo }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        return found.GroupBy(f => f.ReceiptHash!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(f => f.ClaimNo).Order(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
     }
 
     private static string? Coding(JsonDocument coding, string name) =>

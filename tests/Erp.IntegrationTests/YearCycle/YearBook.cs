@@ -278,6 +278,11 @@ internal sealed partial class YearBook
                 mine.Add(slip);
             }
 
+            if (s.LeftOutOf == month)
+            {
+                continue; // the month pays this person nothing
+            }
+
             PayEarly(s, month, paid, mine);
             var settles = s.Leaves is { ToSecondCompany: false } leaving && leaving.LastDay <= YearScript.MonthEnd(month);
             mine.Add(Full(s, month, settles ? Runs.Settlement : Runs.Regular, Known(s, YearScript.PayrollOn(month)), paid, mine));
@@ -355,7 +360,7 @@ internal sealed partial class YearBook
                 averaged += one.Component == Parts.Award ? one.Amount : 0m;
             }
 
-            foreach (var claim in s.Claims.Where(c => c.ThroughPayroll && MonthOf(c.MadeOn) == month))
+            foreach (var claim in s.Claims.Where(c => c.ThroughPayroll && MonthOfPaying(s, c) == month))
             {
                 slip.Add(Parts.Claim, StillPays(s, claim));
             }

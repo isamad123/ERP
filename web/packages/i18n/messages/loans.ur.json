@@ -32,6 +32,7 @@
   "loan.preview.amountsHidden": "رقوم پوشیدہ ہیں: انہیں دیکھنے کے لیے تنخواہ کے ڈیٹا تک رسائی چاہیے۔",
   "loan.schedule": "اقساط",
   "loan.schedule.empty": "قرض کی منظوری پر اقساط بنتی ہیں۔",
+  "loan.schedule.planned": "قرض اسی صورت میں منظور ہونے پر یہ اقساط بنیں گی۔",
   "loan.ledger": "کھاتہ",
   "loan.ledger.empty": "ابھی کچھ درج نہیں۔",
   "loan.col.seq": "نمبر",
