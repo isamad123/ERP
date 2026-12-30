@@ -7,6 +7,8 @@ Numbers R-3807 to R-3816. Measured against `docs/slices/G25-rosters-field-duty.m
 **VERDICT: DO NOT MERGE YET.** High 0, Medium 5 (one of them with the coordinator), Low 5.
 The rights hold: a line manager plans the direct team only, never themselves, and only HR publishes. A locked day is never touched. What has to change: two ways in which somebody who joins later gets a wrong plan or none, a version check that lets a month of planning be thrown away unseen, and a browser scenario that is now wrong and passes only by luck.
 
+**The latest verdict is in the re-check at the end of this page: DO NOT MERGE YET for `37e71eb63121cc20158af389bff5c2bf9c933e60`, one point left.**
+
 ## Findings
 
 | No | Severity | Where | What happens | Proposed repair |
@@ -78,4 +80,9 @@ Compared with the reviewed head `058369e5`: the repairs are in `5bbe0f59`, `cf87
 
 ## Run in this round
 
-The other suites are still running; their results follow here before the verdict is posted on the pull request.
+- Solution build: 0 errors. Unit 3,091 and architecture 102 passed.
+- Integration: `Rosters` 39, `Attendance` 107, `Location` with the location tests of tasks 72, lock and engine of payroll with the phone gate 23, all passed. The phone gate is green again.
+- Tenant isolation of the addresses touched: 28. Year simulation: 98. All passed.
+- Web tests of rosters, map, menu and page texts: 69. Phone tests of attendance and shell: 111. Browser file `attendance-days.spec.ts` passed in full, with the corrected scenario.
+- **Faults put in on purpose:** the nine that no test noticed in the first round are all noticed now, and so is a tenth, that the version does not follow the days.
+- Not run here: the other browser files and integration groups. The head carries `[skip ci]`: no check of GitHub has run on it.
