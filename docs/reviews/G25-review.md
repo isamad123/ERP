@@ -7,7 +7,7 @@ Numbers R-3807 to R-3816. Measured against `docs/slices/G25-rosters-field-duty.m
 **VERDICT: DO NOT MERGE YET.** High 0, Medium 5 (one of them with the coordinator), Low 5.
 The rights hold: a line manager plans the direct team only, never themselves, and only HR publishes. A locked day is never touched. What has to change: two ways in which somebody who joins later gets a wrong plan or none, a version check that lets a month of planning be thrown away unseen, and a browser scenario that is now wrong and passes only by luck.
 
-**The latest verdict is in the re-check at the end of this page: DO NOT MERGE YET for `37e71eb63121cc20158af389bff5c2bf9c933e60`, one point left.**
+**The latest verdict is in the second re-check at the end of this page: MERGE `24461121b2dfed6bababe0f496e93104050c0c12`.**
 
 ## Findings
 
@@ -86,3 +86,17 @@ Compared with the reviewed head `058369e5`: the repairs are in `5bbe0f59`, `cf87
 - Web tests of rosters, map, menu and page texts: 69. Phone tests of attendance and shell: 111. Browser file `attendance-days.spec.ts` passed in full, with the corrected scenario.
 - **Faults put in on purpose:** the nine that no test noticed in the first round are all noticed now, and so is a tenth, that the version does not follow the days.
 - Not run here: the other browser files and integration groups. The head carries `[skip ci]`: no check of GitHub has run on it.
+
+# Second re-check, of `24461121b2dfed6bababe0f496e93104050c0c12`
+
+**VERDICT: MERGE.** High 0, Medium 0. The one commit since `37e71eb6` was read in full.
+
+| No | State | How I know |
+|---|---|---|
+| **R-3810** | Repaired | Run on the real API with PostgreSQL. Details with the coordinator (R-2640). |
+
+The low point of the first re-check (a publisher who is also a line manager) is still open, for later.
+
+Run in this round, all passed: solution build with 0 warnings, unit 3,092, architecture 102, `Location` 61, `TaskLocationTests` 12, tenant isolation of the addresses of field duty and location 25.
+**Faults put in on purpose:** three in the changed rule, all noticed by the unit tests and by the integration tests.
+Not run again: the suites whose code this commit does not touch (rosters, payroll, year simulation, web, phone, browser). The head carries `[skip ci]`: no check of GitHub has run on it, so the required checks come before the merge.
