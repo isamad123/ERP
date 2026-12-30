@@ -175,7 +175,7 @@ internal sealed partial class YearCompany : IAsyncDisposable
         await y.PartTwoPayAsync();
         await y.RulesAsync();
         await y.PaymentsSetUpAsync();
-        var live = await y.PostAsync(y.Pay.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = y.Company }, Ct);
+        var live = await y.PostAsync(y.Pay.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = y.Company, overrideReason = "test company, not fully set up" }, Ct);
         Assert.True(live.Status == HttpStatusCode.OK, live.Body);
         foreach (var story in script.People.Where(s => s.Joined < YearScript.First))
         {

@@ -1093,6 +1093,8 @@
   scope: {user: user_id}
   audit: false
   audit_reason: "machinery: a draft is a transient copy of what the person is typing; the hire or change it leads to is audited (S1.21a, CR-077)"
+  # only the person who started a draft reads it, whatever the role.
+  own_only: user_id
   api_actions: [read]
   reqs: [ADM-UXA-05]
 
@@ -1700,14 +1702,14 @@
   # S1.11b1 (CR-048): items are written by the notification consumer; a person reads, marks and searches only their own.
   added_in: {S1.11b: [dedup_key, event_group]}
   uniques_added_in: {S1.11b: [[user_id, dedup_key, "where dedup_key is not null"]]}
+  # the notices of a person are the person's (X2, R-3341): the generated reads answer them to nobody else, whatever the role.
+  own_only: user_id
   api_actions: [read]
   # S1.11b1 (CR-048): the consumer writes items and a person marks their own read; the item itself is the record (delivery audit HRM-NTF-16).
   audit: false
   audit_reason: "a person's own notification item: created by the notification consumer, only its read state changes; delivery results of audited events go to the audit log (S1.11b1)"
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: user_id}
-  # a notice is its person's alone (X2, CR-249, R-3341).
-  own_only: true
   reqs: [HRM-NTF-09]
 
 # S1.61b (CR-137; slice S1.61 Build item 11; FR-KRN-NTF-08, FR-HRM-NTF-15): the push tokens of registered phones. The token is sealed with the customer's field key

@@ -1,0 +1,40 @@
+{
+  "cycle": {
+    "id": "01a2c53c-40b0-7a5a-afbd-fbd226771851",
+    "name": "FYAD599701",
+    "status": "in_progress",
+    "cycleType": "annual",
+    "periodStart": "2026-12-20",
+    "periodEnd": "2027-12-15",
+    "reviewTypes": [
+      "self",
+      "manager"
+    ]
+  },
+  "rulesSet": true,
+  "bands": [
+    {
+      "minScore": 1,
+      "maxScore": 2.99,
+      "suggestion": "none"
+    },
+    {
+      "minScore": 3,
+      "maxScore": 5,
+      "suggestion": "increment"
+    }
+  ],
+  "items": [
+    {
+      "participantId": "01a2c53c-40b0-70d7-8f49-560dc20aa14b",
+      "employmentId": "01a2c53c-40b0-7872-82c6-9c333d041f12",
+      "finalRating": "4",
+      "ratingInForce": "3",
+      "finalScore": 4.250000,
+      "suggestion": "increment",
+      "eligible": true,
+      "notEligibleReason": null,
+      "signedOffAt": "2026-12-30T04:36:30+00:00"
+    }
+  ]
+}

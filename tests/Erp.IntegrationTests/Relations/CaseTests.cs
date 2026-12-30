@@ -28,6 +28,31 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
     private Task<long> CountAsync(string sql, params object[] values) => _h.ScalarAsync<long>(sql, Ct, values);
 
     [Trait("Requirement", "FR-HRM-ERL-01")]
+    [Fact]
+    public async Task FR_HRM_ERL_01_G12_hr_is_told_at_most_once_a_week_when_nobody_is_left_to_take_in_a_kind_of_complaint()
+    {
+        var r = await CaseRig.CreateAsync(_h);
+        var type = await r.TypeAsync(employeeMayRaise: true, intake: [r.Investigator]);
+        Task<long> Told() => CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.case.no_intake' and aggregate_id = $1", type);
+        async Task CheckAsync()
+        {
+            await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+            await rig.QueueAsync("hrm.case_intake_check", ct: Ct);
+            await rig.RunUntilIdleAsync(rig.Worker(), Ct);
+        }
+
+        await CheckAsync();
+        Assert.Equal(0L, await Told()); // somebody takes it in
+        await _h.ExecAsync("update hrm.employments set status = 'separated' where user_ref = $1", Ct, r.Investigator);
+        await CheckAsync();
+        await CheckAsync();
+        Assert.Equal(1L, await Told());
+        var payload = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = 'hrm.case.no_intake' and aggregate_id = $1", Ct, type);
+        Assert.Contains("Grievance", payload, StringComparison.Ordinal); // the kind's name only, never a case or a person
+        Assert.DoesNotContain(r.Investigator.ToString(), payload, StringComparison.Ordinal);
+    }
+
+    [Trait("Requirement", "FR-HRM-ERL-01")]
     [Trait("Requirement", "BR-14")]
     [Fact]
     public async Task FR_HRM_ERL_01_BR_14_only_declared_members_see_a_case_everybody_else_gets_not_found()

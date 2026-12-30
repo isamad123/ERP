@@ -327,6 +327,14 @@ internal sealed class PlanningService(
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["lines"] = ["errors.data.not_found"] });
             }
 
+            // A newly linked vacancy request must be one of the plan's company (gap part G16, B14; R-3852); a link the plan already holds is kept.
+            var kept = await db.Set<HeadcountPlanLine>().AsNoTracking().Where(l => l.PlanId == id && l.RequisitionId != null).Select(l => l.RequisitionId!.Value).ToListAsync(cancellationToken).ConfigureAwait(false);
+            var linked = lines.Where(l => l.RequisitionId is { } r && !kept.Contains(r)).Select(l => l.RequisitionId!.Value).Distinct().ToList();
+            if (linked.Count != await db.Set<Requisition>().AsNoTracking().CountAsync(r => linked.Contains(r.Id) && r.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["lines"] = ["errors.data.not_found"] });
+            }
+
             var now = clock.UtcNow;
             db.RemoveRange(await db.Set<HeadcountPlanLine>().Where(l => l.PlanId == id).ToListAsync(cancellationToken).ConfigureAwait(false));
             for (var i = 0; i < lines.Count; i++)

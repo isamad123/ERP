@@ -3,7 +3,7 @@
 import { formatDateTime, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import type { HistoryEntry } from '../../api/workflow';
 
-const EVENTS = ['started', 'task_assigned', 'approved', 'rejected', 'returned', 'info_requested', 'info_answered', 'reassigned', 'claimed', 'released', 'escalated',
+const EVENTS = ['started', 'task_assigned', 'approved', 'rejected', 'returned', 'info_requested', 'info_answered', 'reassigned', 'claimed', 'released', 'reminded', 'escalated',
   'escalation_not_possible', 'step_skipped', 'cannot_assign', 'task_closed', 'resubmitted', 'withdrawn', 'cancelled', 'completed'] as const;
 
 export function HistoryRow({ entry }: { entry: HistoryEntry }) {

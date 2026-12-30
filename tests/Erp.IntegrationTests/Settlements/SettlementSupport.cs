@@ -368,7 +368,7 @@ internal sealed class SettlementRig
         Assert.True(reviewed.Status == HttpStatusCode.Accepted, reviewed.Body);
         var decided = await DecideAsync("hrm.pay_run", run, runApprover);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
-        var live = await _h.PostAsync(Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Company }, Ct);
+        var live = await _h.PostAsync(Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Company, overrideReason = "test company, not fully set up" }, Ct);
         Assert.True(live.Status == HttpStatusCode.OK || live.Body.Contains("errors.setup.already_live", StringComparison.Ordinal), live.Body); // live since the company's first lock
         return await _h.PostAsync(Hr, $"/api/hrm/pay-runs/{run}/lock", null, Ct);
     }

@@ -393,13 +393,10 @@ public static class CSharpEmitter
                 w.Line();
             }
 
-            if (t.OwnOnly)
+            if (t.OwnOnly is { } owner)
             {
-                w.Line("/// <summary>The caller's own rows only, whatever the scope of their roles (design key own_only).</summary>");
-                w.Open($"protected override global::System.Linq.IQueryable<{e}> Shown(global::System.Linq.IQueryable<{e}> rows)");
-                w.Line("var caller = Actor.UserId;");
-                w.Line($"return rows.Where(e => e.{N.Property(t, t.Column(t.ScopeLocators["user"]))} == caller);");
-                w.Close();
+                w.Line($"/// <summary>A row is its person's alone, whatever the reach of the caller's roles (design key own_only).</summary>");
+                w.Line($"protected override global::System.Linq.IQueryable<{e}> Shown(global::System.Linq.IQueryable<{e}> rows) => rows.Where(e => e.{N.Property(t, t.Column(owner))} == Actor.UserId);");
                 w.Line();
             }
 

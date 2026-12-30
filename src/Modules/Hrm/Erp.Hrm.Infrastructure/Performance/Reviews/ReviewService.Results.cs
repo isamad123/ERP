@@ -110,7 +110,8 @@ internal sealed partial class ReviewService
         {
             participantId = p.Id, released, status = p.Status, cycle = CycleHead(cycle), subject, subjectIsMe, minRespondents = min,
             form = forms.Schema is { } s && forms.Version is { } ver && forms.Form is { } form ? FormService.View(form, ver, s, FormRoles.All) : null,
-            final = released && canRating ? new { rating = p.FinalRating, score = p.FinalScore } : null,
+            // The review's own rating never changes; the rating in force stands beside it, also for the person, without a word of why (B162, R-3871).
+            final = released && canRating ? new { rating = p.FinalRating, score = p.FinalScore, inForce = (await RatingsInForce.OfAsync(db, db.Set<ReviewParticipant>().AsNoTracking().Where(x => x.Id == p.Id), cancellationToken).ConfigureAwait(false)).GetValueOrDefault(p.Id) } : null,
             managerScore = seesProgress ? managerScore : null,
             signoff = new { requestedAt = p.SignoffRequestedAt, waiting = p.SignoffInstanceId != null && p.SignedOffAt == null, signedOffAt = p.SignedOffAt, acknowledgedAt = p.AcknowledgedAt, comment = p.AcknowledgementComment, rowVersion = p.RowVersion },
             groups,

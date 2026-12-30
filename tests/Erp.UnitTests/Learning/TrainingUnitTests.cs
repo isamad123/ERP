@@ -149,6 +149,22 @@ public sealed class TrainingUnitTests
         Assert.DoesNotContain(LearningPermissions.Waive, Held("line_manager"));
     }
 
+    /// <summary>B165 (G34, R-3875): the newest round of a person and a rule decides; an open one that is not due yet after a completed one is a renewal ahead.</summary>
+    [Theory]
+    [InlineData("completed", "completed")]
+    [InlineData("renewal_ahead", "due", "completed")]
+    [InlineData("overdue", "overdue", "completed")]
+    [InlineData("due", "due")]
+    [InlineData("due", "due", "waived")]
+    [InlineData("waived", "waived", "completed")]
+    [InlineData("completed", "completed", "overdue")]
+    public void G34_FR_HRM_LND_04_where_a_person_stands_is_the_newest_round(string stand, params string[] newestFirst) => Assert.Equal(stand, TrainingRules.StandOf(newestFirst));
+
+    /// <summary>R-3881: rounds stand in the order they were made, whatever their dates and their state.</summary>
+    [Fact]
+    public void G34_FR_HRM_LND_04_rounds_stand_in_the_order_they_were_made() =>
+        Assert.Equal([3, 2, 1, null], TrainingRules.NewestFirst(new int?[] { 2, null, 1, 3 }, r => r));
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

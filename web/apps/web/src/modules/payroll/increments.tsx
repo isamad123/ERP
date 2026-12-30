@@ -245,7 +245,7 @@ function ProposalRow({ p, cycle, companyId }: { p: Proposal; cycle: Cycle; compa
   return (
     <tr>
       <th scope="row">{label}{p.name ? <span className="erp-muted"> · {p.name}</span> : null}</th>
-      <td>{p.rating ?? ''}</td>
+      <td>{p.rating ?? ''}{p.ratingInForce && <p className="erp-small erp-muted">{t('inc.rating.now', { rating: p.ratingInForce })}</p>}</td>
       <td>{amount(p.currentAmount)}</td>
       <td>{p.suggestedPercent ?? ''}</td>
       <td>{mayRecommend

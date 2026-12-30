@@ -2,6 +2,7 @@
   "_comment": "Addresses the 1.1 app calls that the frozen 1.1 contract does not hold, each with why (S1.76a, finding R-1798, owner S1.76d: record them before 1.1 is tagged). The unit test contract-replay.test.ts fails when the app calls an address that is neither frozen nor listed, or when a listed one has been recorded since.",
   "/api/hrm/attendance/location-exceptions/*/resubmit": "No contract scenario makes it yet: it needs a location review the reviewer returned.",
   "/api/hrm/executive/map": "No contract scenario makes it yet: it needs a company with the executive map switched on.",
+  "/api/hrm/learning/enrolments/*/feedback": "G34: newer than the frozen release; the released app never called it. LearningTests cover the answers.",
   "/api/hrm/leave-requests/*/change": "No contract scenario makes it yet: it needs an approved leave request.",
   "/api/hrm/letters/*/preview": "No contract scenario makes it yet: it needs an issued letter without a stored file.",
   "/api/hrm/me/change-requests/*": "Added by G14 (correct and send again), after the 1.1 recording; it joins the next frozen release.",

@@ -75,7 +75,7 @@ function Leave({ data, runtime }: { data: Data; runtime: ShellRuntime }) {
   );
 }
 
-function Basic({ code, data, now }: { code: string; data: Data; now: Date }) {
+function Basic({ code, data, now, open }: { code: string; data: Data; now: Date; open: (link: string) => void }) {
   const { t } = useLook();
   const d = data as unknown as { items?: { id: string; title: string }[]; unread?: number; available?: boolean; latest?: string | null; waiting?: number; at?: string | null };
   switch (code) {
@@ -84,7 +84,8 @@ function Basic({ code, data, now }: { code: string; data: Data; now: Date }) {
       return items.length === 0 ? <Body muted>{t('widget.notifications.empty')}</Body> : (
         <View style={styles.list}>
           <Body muted>{t('widget.notifications.unread', { count: Number(d.unread ?? 0) })}</Body>
-          {items.map((i) => <Body key={i.id}>{i.title}</Body>)}
+          {items.map((i) => <Button key={i.id} label={i.title} secondary onPress={() => open(`erpmobile://home.notices/${i.id}`)} />)}
+          <Button label={t('widget.notifications.title')} onPress={() => open('erpmobile://home.notices')} />
         </View>
       );
     }
@@ -118,7 +119,7 @@ export function Home({ runtime, state, now }: { runtime: ShellRuntime; state: Ru
     }
     if (widget.code === 'waiting') return <Waiting data={data} open={open} runtime={runtime} state={state} />;
     if (widget.code === 'leave_balance') return <Leave data={data} runtime={runtime} />;
-    return <Basic code={widget.code} data={data} now={now} />;
+    return <Basic code={widget.code} data={data} now={now} open={(link) => runtime.open(link)} />;
   };
   return (
     <Page title={state.name ? t('home.greeting', { name: state.name }) : t('home.title')}>

@@ -123,6 +123,7 @@
   "workflow.history.action_requested": "خودکار کارروائی",
   "workflow.history.completed": "درخواست بند ہو گئی",
   "workflow.history.escalated": "مقررہ مدت کے بعد اگلے درجے پر منتقل",
+  "workflow.history.reminded": "یاد دہانی بھیجی گئی",
   "workflow.history.escalation_not_possible": "مقررہ مدت گزر گئی؛ آگے بھیجنے کے لیے اوپر کوئی نہیں",
   "workflow.history.info_answered": "درخواست دہندہ نے جواب دیا",
   "workflow.history.info_requested": "درخواست دہندہ سے سوال",

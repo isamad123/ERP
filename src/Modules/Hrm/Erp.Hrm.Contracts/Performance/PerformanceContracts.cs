@@ -43,7 +43,21 @@ public static class PerformanceEvents
     /// <summary>A phase deadline of a cycle has come: one event per person who has something to do (once per phase).</summary>
     public const string PhaseDue = "hrm.review.phase_due";
 
-    /// <summary>The job that raises phase reminders.</summary>
+    /// <summary>A round has opened: one event per person who takes part and per line manager, also for somebody added to an open round (G34, R-3868).</summary>
+    public const string RoundOpened = "hrm.review.opened";
+
+    /// <summary>A review of a named kind (self, manager, skip level) can be answered: one event per person, round and run of the daily job (G34).</summary>
+    public const string ReviewWaiting = "hrm.review.waiting";
+
+    /// <summary>The deadline of such a review is near (setting <c>hrm.prf.reminder_days</c>) and it is not sent yet (G34).</summary>
+    public const string ReviewReminder = "hrm.review.reminder";
+
+    /// <summary>The same two for feedback about a colleague (peer, 360). Private notices: nobody but the person can tell that they were asked, or that they have not answered (G34, R-3867, R-3556).</summary>
+    public const string FeedbackWaiting = "hrm.review.feedback_waiting";
+
+    public const string FeedbackReminder = "hrm.review.feedback_reminder";
+
+    /// <summary>The job that raises phase reminders and the notices of reviews.</summary>
     public const string PhaseJob = "hrm.review_phase_reminders";
 }
 
@@ -102,6 +116,9 @@ public static class TalentEvents
 
     /// <summary>Raised when an adjustment is decided; carries ids only (no rating).</summary>
     public const string CalibrationDecided = "hrm.calibration.decided";
+
+    /// <summary>The consumer that gives the rating in force to raises nobody has recommended yet (G34, B162).</summary>
+    public const string IncrementRatingsConsumer = "hrm.increment_ratings";
 
     public const string PlanActivated = "hrm.improvement_plan.activated";
 }

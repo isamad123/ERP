@@ -46,6 +46,8 @@ public static class LearningEndpoints
             PersonEndpoints.Answer(await s.CheckEnrolmentAsync(id, employmentId, ct).ConfigureAwait(false))), "record_action", "hrm.course_sessions", LearningPermissions.Request);
         Tag(app.MapPost("/api/hrm/learning/enrolments", async (EnrolmentRequestInput body, ILearningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestEnrolmentAsync(body, ct).ConfigureAwait(false))), "create", "hrm.session_enrollments", LearningPermissions.Request);
+        Tag(app.MapPost("/api/hrm/learning/enrolments/{id:guid}/feedback", async (Guid id, SessionFeedbackInput body, ILearningService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.GiveFeedbackAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.session_enrollments", LearningPermissions.ReadEnrolments);
         Tag(app.MapPost("/api/hrm/learning/enrolments/{id:guid}/withdraw", async (Guid id, ILearningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.WithdrawEnrolmentAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.session_enrollments", LearningPermissions.Request);
         Tag(app.MapGet("/api/hrm/learning/my", async (Guid? employmentId, ILearningService s, CancellationToken ct) =>

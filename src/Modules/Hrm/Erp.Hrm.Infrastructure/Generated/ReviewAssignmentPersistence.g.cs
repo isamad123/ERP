@@ -27,6 +27,8 @@ internal sealed class ReviewAssignmentConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.Source).HasColumnName("source").HasColumnType("text");
         builder.Property(e => e.SubjectEmploymentId).HasColumnName("subject_employment_id").HasColumnType("uuid");
         builder.Property(e => e.DeclineReason).HasColumnName("decline_reason").HasColumnType("text");
+        builder.Property(e => e.AnnouncedAt).HasColumnName("announced_at").HasColumnType("timestamptz");
+        builder.Property(e => e.ReminderStage).HasColumnName("reminder_stage").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

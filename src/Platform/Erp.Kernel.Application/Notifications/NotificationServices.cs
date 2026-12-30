@@ -18,7 +18,10 @@ public sealed record NotificationPreference(string EventGroup, string Channel, b
 public sealed record QuietHours(bool Enabled, string From, string To);
 
 /// <summary>Everything a person has chosen: the groups of the catalogue (mandatory ones cannot be switched off) and the quiet hours.</summary>
-public sealed record PreferenceView(IReadOnlyList<NotificationPreference> Preferences, QuietHours QuietHours);
+public sealed record PreferenceView(IReadOnlyList<NotificationPreference> Preferences, QuietHours QuietHours, IReadOnlyDictionary<string, NotificationGroupName> GroupNames);
+
+/// <summary>The name of a preference group in both languages (part G12).</summary>
+public sealed record NotificationGroupName(string En, string Ur);
 
 public sealed record PreferenceUpdate(IReadOnlyList<PreferenceChange>? Preferences, QuietHours? QuietHours);
 

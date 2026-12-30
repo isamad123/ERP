@@ -61,5 +61,6 @@
   "req.q.answer": "Your answer",
   "req.q.send": "Send answer",
   "req.q.sent": "Your answer was sent.",
-  "req.q.unknown": "It is not known whether this was sent. Check before you send it again."
+  "req.q.unknown": "It is not known whether this was sent. Check before you send it again.",
+  "notifications.push.request": "There is news on a request"
 }

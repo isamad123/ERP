@@ -8,6 +8,9 @@ namespace Erp.Hrm.Application.Learning;
 public static class LearningRules
 {
     public const string Required = "errors.hrm.learning.required";
+    public const string FeedbackRating = "errors.hrm.learning.feedback_rating";
+    public const string FeedbackNotOpen = "errors.hrm.learning.feedback_not_open";
+    public const string OwnRecord = "errors.hrm.learning.own_record";
     public const string TextTooLong = "errors.hrm.learning.text_too_long";
     public const string CapacityInvalid = "errors.hrm.learning.capacity_invalid";
     public const string PeriodInvalid = "errors.hrm.learning.period_invalid";
@@ -57,6 +60,27 @@ public static class LearningRules
 
     /// <summary>Seats left, or null for no limit.</summary>
     public static int? SeatsLeft(int? capacity, int taken) => capacity is null ? null : Math.Max(0, capacity.Value - taken);
+
+    /// <summary>Whether a participant may say what they thought of a session: they had a seat, did not miss it, and it is over (its end has passed or its results are recorded; G34, B164).</summary>
+    public static bool FeedbackOpen(string enrolmentStatus, string sessionStatus, DateTimeOffset endAt, DateTimeOffset now) =>
+        enrolmentStatus is "attended" or "completed" or "failed" || (enrolmentStatus == "enrolled" && (sessionStatus == "completed" || (sessionStatus is "open" or "in_progress" && endAt <= now)));
+
+    /// <summary>The field errors of a feedback (empty when it is valid).</summary>
+    public static Dictionary<string, string[]> CheckFeedback(int? rating, string? comment)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (rating is not (>= 1 and <= 5))
+        {
+            errors["rating"] = [rating is null ? Required : FeedbackRating];
+        }
+
+        if ((comment?.Trim().Length ?? 0) > 2000)
+        {
+            errors["comment"] = [TextTooLong];
+        }
+
+        return errors;
+    }
 
     /// <summary>The waitlist in promotion order: the earliest to join first (the id breaks a tie, so the order is the same in every run).</summary>
     public static IReadOnlyList<WaitingPerson> PromotionOrder(IEnumerable<WaitingPerson> waiting) =>

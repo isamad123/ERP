@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
@@ -443,11 +444,16 @@ internal sealed class LeaveRequestService(
         }
 
         var changes = await db.Set<LeaveRequest>().AsNoTracking().Where(r => r.ModifiesRequestId == row.Id).OrderBy(r => r.CreatedAt).Select(r => new { id = r.Id, requestNo = r.RequestNo, status = r.Status }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // The request's own fields as this reader may see them (gap part G16, B84): the roles that cover this row decide.
+        var customPlan = await fields.PlanAsync(LeaveRequestAccess.Fields, LeaveRequestAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var custom = JsonNode.Parse(row.Custom.RootElement.GetRawText()) as JsonObject ?? [];
+        FieldShaping.ShapeCustom(custom, (await customPlan.ResolveAsync([row], Source, cancellationToken).ConfigureAwait(false))[0]);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             id = row.Id,
             requestNo = row.RequestNo,
             companyId = row.CompanyId,
+            custom,
             employmentId = row.EmploymentId,
             employeeNo = e.EmployeeNo,
             employeeName = await db.Set<Person>().AsNoTracking().Where(p => p.Id == e.PersonId).Select(p => p.FirstName + (p.LastName == null ? "" : " " + p.LastName)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false),

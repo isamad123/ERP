@@ -52,6 +52,7 @@ public static class CaseServices
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseDeadlineJob>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseRetentionJob>()); // S1.72b
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseAnonymousNoticeJob>()); // S1.72b review R-1309 (M4): anonymous reports are announced daily
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseIntakeCheckJob>()); // part G12 (B46): HR is told of a kind of complaint nobody can take in
         return services;
     }
 }

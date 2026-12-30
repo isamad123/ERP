@@ -36,7 +36,8 @@ export interface CycleBody {
 }
 
 export interface MyCycle {
-  cycleId: string; name: string; cycleType: CycleType; periodStart: string; periodEnd: string; status: CycleStatus; phases: Phases; participantId: string | null; employmentId: string | null;
+  cycleId: string; companyId: string; /** For whom beyond single persons the caller may make goals. */ goalLevels: ('company' | 'unit')[];
+  name: string; cycleType: CycleType; periodStart: string; periodEnd: string; status: CycleStatus; phases: Phases; participantId: string | null; employmentId: string | null;
   participantStatus: ParticipantStatus | null; goalsByStatus: Partial<Record<GoalStatus, number>>; teamSize: number;
 }
 export interface MyPerformance { employments: { id: string; employeeNo: string | null }[]; cycles: MyCycle[] }
@@ -50,7 +51,7 @@ export interface GenerateAnswer { preview: boolean; eligible: number; added: num
 
 export interface GoalTarget { value: number | null; unit: string | null; direction: Direction; start?: number | null }
 export interface Goal {
-  id: string; cycleId: string; ownerEmploymentId: string | null; ownerNo: string | null; ownerName: string | null; orgUnitId: string | null; level: GoalLevel; parentGoalId: string | null;
+  id: string; cycleId: string; ownerEmploymentId: string | null; ownerNo: string | null; ownerName: string | null; orgUnitId: string | null; orgUnitName: Record<string, string> | null; level: GoalLevel; parentGoalId: string | null;
   framework: Framework; title: string; description: string | null; weight: number; target: GoalTarget; actual: { value: number | null } | null; dueDate: string | null; perspective: string | null;
   versionNo: number; previousGoalId: string | null; progress: number | null; status: GoalStatus; waiting: boolean; approvedAt: string | null; pendingVersionId: string | null; children: number; rowVersion: number;
 }

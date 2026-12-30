@@ -582,9 +582,9 @@ public static partial class DesignLoader
 
         if (map.GetValueOrDefault("own_only") is { } ownOnly)
         {
-            table.OwnOnly = ownOnly is true || (ownOnly is string word2 && bool.TryParse(word2, out var only) && only)
-                ? true
-                : throw new DesignException(table.FullName, "own_only must be true, or be left out");
+            table.OwnOnly = ownOnly is string owner && table.Columns.Find(c => c.Name == owner) is { Kind: ColumnKind.Uuid, Required: true }
+                ? owner
+                : throw new DesignException(table.FullName, "own_only must name the required uuid column that holds the user the row belongs to");
         }
 
         if (map.GetValueOrDefault("never_deleted") is { } never)

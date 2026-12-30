@@ -321,10 +321,10 @@ public sealed class Table
     public bool NotOwn { get; set; }
 
     /// <summary>
-    /// True when the generated reads answer the caller's own rows only (design key <c>own_only</c>, slice X2, R-3341): list, record and export alike, whatever the scope of the caller's roles.
-    /// Whose a row is says the user column of <c>scope</c>.
+    /// The column that holds the user a row belongs to, when the generated reads answer a row to that user only (design key <c>own_only</c>): list, record and export alike, whatever the
+    /// caller's roles and their reach.
     /// </summary>
-    public bool OwnOnly { get; set; }
+    public string? OwnOnly { get; set; }
 
     /// <summary>True when a database rule refuses every delete of the table (design key <c>never_deleted</c>); the table stays change-logged.</summary>
     public bool NeverDeleted { get; set; }

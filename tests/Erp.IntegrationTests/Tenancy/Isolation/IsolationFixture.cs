@@ -50,7 +50,7 @@ public sealed class IsolationFixture : IAsyncLifetime
                 insert into iam.user_roles (id, user_id, role_id, reason, valid_from, created_at, created_by, updated_at, updated_by)
                 select gen_random_uuid(), person.id, r.id, 'isolation suite', current_date - 1, now(), $1, now(), $1 from person, iam.roles r where r.code = 'tenant_admin' and not r.is_deleted
                 """, connection);
-            second.Parameters.Add(new NpgsqlParameter { Value = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId });
+            second.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
             await second.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
@@ -91,6 +91,13 @@ public sealed class IsolationFixture : IAsyncLifetime
         return row;
     }
 
+    /// <summary>Tables whose generated reads answer a row to its person only (design key <c>own_only</c>, G34): the seeded row is the caller's of the probe, so the positive control finds it.</summary>
+    private static readonly Dictionary<string, IReadOnlyDictionary<string, object?>> OfTheCaller = new(StringComparer.Ordinal)
+    {
+        ["ntf.in_app_items"] = new Dictionary<string, object?> { ["user_id"] = BaselineSeed.SystemUserId },
+        ["cfg.form_drafts"] = new Dictionary<string, object?> { ["user_id"] = BaselineSeed.SystemUserId },
+    };
+
     public void Forget(string code, ExpectedTable table) => _seeded.Remove(code + ":" + table.FullName);
 
     /// <summary>
@@ -113,9 +120,7 @@ public sealed class IsolationFixture : IAsyncLifetime
                 var factory = new RowFactory(connection, transaction, MigratedDatabases.Catalog, next, company, enumChoice: attempt - 1);
                 try
                 {
-                    // A notice is read by its own person only (design key own_only, R-3341): the probe's row belongs to the person of its token.
-                    var values = table.FullName == "ntf.in_app_items" ? new Dictionary<string, object?> { ["user_id"] = BaselineSeed.SystemUserId } : null;
-                    var row = await factory.InsertAsync(table, values, cancellationToken);
+                    var row = await factory.InsertAsync(table, OfTheCaller.GetValueOrDefault(table.FullName), cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
                     _seedState[code] = (factory.LastValue + 1, factory.CompanyId);
                     return row;

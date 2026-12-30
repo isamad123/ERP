@@ -172,6 +172,7 @@
   "lv.q.answer": "Answer: {text}",
   "lv.q.asked": "Your question was sent.",
   "lv.q.need": "Write your question in the box first.",
+  "notifications.push.approval": "Something waits for your approval",
   "lv.balance.ahead": "{value} approved and still to come, {after} left after that",
   "lv.preview.notice": "Days of notice needed: {value}.",
   "lv.preview.because": "Reason given: {reason}",

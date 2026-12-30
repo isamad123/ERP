@@ -144,12 +144,12 @@ public static class Validator
             yield return $"{table}: holds_pay is for a table without a salary-class field; a table with one holds pay in any case";
         }
 
-        // A withheld column is shown by nothing generated, so a class, a name mark or a filter on it would promise a rule that nobody applies (CR-213). With field_view a hand-written view applies the class (S1.93).
-        if (table.OwnOnly && (table.NotOwn || !table.ScopeLocators.ContainsKey("user")))
+        if (table.OwnOnly is not null && table.NotOwn)
         {
-            yield return $"{table}: own_only needs the user column of scope and excludes not_own";
+            yield return $"{table}: own_only and not_own exclude each other";
         }
 
+        // A withheld column is shown by nothing generated, so a class, a name mark or a filter on it would promise a rule that nobody applies (CR-213). With field_view a hand-written view applies the class (S1.93).
         foreach (var column in table.Columns.Where(c => c.ApiWithheld && ((c.FieldClass is not null && !c.InFieldCatalogue) || c.IsName || c.IsSensitive || c.Name is "id" or "status" or "company_id" or "is_active"
             || table.ForeignKeys.Exists(f => f.Columns.Contains(c.Name)))))
         {

@@ -55,6 +55,8 @@ public static class ReviewAssignmentAccess
         new("source", "Source", null),
         new("subject_employment_id", "SubjectEmploymentId", null),
         new("decline_reason", "DeclineReason", null),
+        new("announced_at", "AnnouncedAt", null),
+        new("reminder_stage", "ReminderStage", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

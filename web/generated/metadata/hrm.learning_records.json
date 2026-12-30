@@ -239,16 +239,6 @@
       "labelKey": "fields.hrm.learning_records.attendance_pct"
     },
     {
-      "column": "feedback",
-      "field": "feedback",
-      "kind": "Json",
-      "required": false,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.hrm.learning_records.feedback"
-    },
-    {
       "column": "corrects_record_id",
       "field": "correctsRecordId",
       "kind": "Uuid",

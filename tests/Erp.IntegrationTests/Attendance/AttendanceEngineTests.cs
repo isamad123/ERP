@@ -310,6 +310,8 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_exceptions where employment_id = $1 and work_date = $2 and kind = 'outside_tolerance' and status = 'open'", e, d[11]));
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_exceptions where employment_id = $1 and work_date = $2 and kind = 'unscheduled' and status = 'open'", e, d[12]));
         Assert.Equal(3, await CountAsync("select count(*) from hrm.attendance_exceptions where employment_id = $1", e));
+        // FR-HRM-NTF-02, part G12 (B78): the event names the screen and, only for a recent day, who is told.
+        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.exception_raised' and payload->>'employmentId' = $1 and payload->>'kind' = 'missing_out' and payload->>'link' = '/time/attendance' and payload ? 'userId'", e.ToString()));
         Assert.Equal(3, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.exception_raised' and payload->>'employmentId' = $1", e.ToString()));
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_periods where pay_group_id = $1 and status = 'open' and $2 between period_start and period_end", o.PayGroup, d[0]));
 
@@ -533,6 +535,76 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
         var future = await _h.PostAsync(o.Hr, $"{Employments}/{e}/attendance-days/process", new { from = Iso(Today), to = Iso(Today.AddDays(1)) }, Ct);
         Assert.Equal("errors.hrm.attendance.process_future", future.Json.GetProperty("errors").GetProperty("to")[0].GetString());
     }
+
+    // ------------------------------------------------------------------ part G12 (R-3649): same-day check-in and check-out reminders
+
+    [Fact]
+    public async Task FR_HRM_NTF_02_a_missing_check_in_or_out_is_reminded_once_at_the_company_times_and_only_to_a_rostered_person_at_work()
+    {
+        var o = await OrgAsync();
+        var day = Today.AddDays(-1);
+        var (none, inOnly, both, off, away) = (await HireAsync(o), await HireAsync(o), await HireAsync(o), await HireAsync(o), await HireAsync(o));
+        var unrostered = await HireAsync(o);
+        foreach (var e in new[] { none, inOnly, both, off, away, unrostered })
+        {
+            var user = await _h.UserAsync(Ct);
+            await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, e, user);
+        }
+
+        await RosterAsync(o, (none, day, "working", o.Day), (inOnly, day, "working", o.Day), (both, day, "working", o.Day), (off, day, "weekly_off", null), (away, day, "working", o.Day));
+        var leaveRequest = (Guid)(await _h.RowAsync("hrm.leave_requests", o.Company, new Dictionary<string, object?> { ["employment_id"] = away, ["status"] = "approved" }, Ct))["id"]!;
+        Leave[away] = [new ApprovedLeaveDay(day, leaveRequest, 1m, "full")];
+        await PunchAsync(o, inOnly, (At(day, "09:05"), "in"));
+        await PunchAsync(o, both, (At(day, "09:00"), "in"), (At(day, "18:05"), "out"));
+
+        // Not switched on: nothing is sent.
+        MoveTo(At(day, "09:45"));
+        await RunRemindersAsync();
+        Assert.Equal(0, await RemindersAsync(o.Company));
+
+        _h.Clock.Reset();
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        foreach (var (key, minutes) in new[] { ("hrm.att.checkin_reminder_minutes", 30), ("hrm.att.checkout_reminder_minutes", 60) })
+        {
+            var set = await _h.PutAsync(admin, $"/api/cfg/settings/{key}", new { layer = "company", scopeId = o.Company, value = minutes, reason = "reminders" }, Ct);
+            Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        }
+
+        // Before the company's time: nothing.
+        MoveTo(At(day, "09:20"));
+        await RunRemindersAsync();
+        Assert.Equal(0, await RemindersAsync(o.Company));
+
+        // 45 minutes after the start: only the person with no punch, once however often the job runs.
+        MoveTo(At(day, "09:45"));
+        await RunRemindersAsync();
+        await RunRemindersAsync();
+        Assert.Equal(1, await RemindersAsync(o.Company));
+        Assert.Equal(1, await RemindersAsync(o.Company, "checkin", none));
+
+        // 90 minutes after the end: only the person who checked in and not out; whoever never came is not asked to check out.
+        MoveTo(At(day, "19:30"));
+        await RunRemindersAsync();
+        await RunRemindersAsync();
+        Assert.Equal(2, await RemindersAsync(o.Company));
+        Assert.Equal(1, await RemindersAsync(o.Company, "checkout", inOnly));
+        _h.Clock.Reset();
+    }
+
+    private void MoveTo(DateTimeOffset at) => _h.Clock.Advance(at - _h.Clock.UtcNow);
+
+    private async Task RunRemindersAsync()
+    {
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        var worker = rig.Worker(extra: s => Doubles(s, false));
+        var run = await rig.QueueAsync("hrm.attendance_punch_reminders", ct: Ct);
+        await rig.RunUntilIdleAsync(worker, Ct);
+        Assert.True(await rig.StatusAsync(run, Ct) == "succeeded", string.Join("\n", await rig.LogsAsync(run, Ct)));
+    }
+
+    private Task<long> RemindersAsync(Guid company, string? kind = null, Guid? employment = null) =>
+        CountAsync("select count(*) from hrm.outbox_messages where event_type like 'hrm.attendance.' || coalesce($2, '%') || '_reminder' and payload->>'companyId' = $1 and ($3 = '' or aggregate_id::text = $3)",
+            company.ToString("D"), kind, employment?.ToString("D") ?? string.Empty);
 
     // ------------------------------------------------------------------ FR-HRM-ATT-16: the shift row the roster names decides
 
