@@ -78,7 +78,7 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         });
 
         Assert.True(asked.Count > 400, $"only {asked.Count} addresses were asked");
-        string[] expected = [.. StartsTheProgram, .. OwnAndEmpty, .. WordsOfThePortal, "/api/hrm/attendance/qr-locations"];
+        string[] expected = [.. StartsTheProgram, .. OwnAndEmpty, .. WordsOfThePortal, "/api/hrm/attendance/qr-locations", "/api/hrm/attendance/kiosk"];
         Assert.True(answered.ToHashSet(StringComparer.Ordinal).SetEquals(expected), "answers now: " + string.Join(' ', answered.Except(expected).Order(StringComparer.Ordinal)) + "; no longer: " + string.Join(' ', expected.Except(answered).Order(StringComparer.Ordinal)));
         foreach (var path in OwnAndEmpty)
         {
