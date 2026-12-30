@@ -102,6 +102,7 @@ public sealed partial class PayGateTests
         ["Claim numbers and states, and what a new claim may choose from; the amounts of a claim ask the gate."] =
         [
             "/api/hrm/employments/{id:guid}/open-expense-claims", "/api/hrm/expense-claims/new-context",
+            "/api/hrm/expense-claims/people", "/api/hrm/travel-requests/people", "/api/hrm/loans/people", // names and numbers of the rows on a page (G29)
         ],
         ["Announcements, polls, surveys, forms, policies, helpdesk and grievances: texts."] =
         [

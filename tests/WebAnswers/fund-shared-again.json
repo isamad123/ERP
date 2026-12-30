@@ -1,0 +1,30 @@
+{
+  "companyId": "01a2c736-31ea-71a1-8e50-f85187895160",
+  "schemeCode": "test_pf",
+  "ratePercent": 5,
+  "date": "2026-11-30",
+  "accounts": 2,
+  "shares": [
+    {
+      "accountId": "01a2c736-3038-7a71-b785-ce1bc338865d",
+      "employmentId": "01a2c736-3038-7bf9-8870-6a6b956733a9",
+      "balance": 1050.0000,
+      "amount": 52.5000
+    },
+    {
+      "accountId": "01a2c736-3038-7f3c-9a8c-ef7bfde54372",
+      "employmentId": "01a2c736-3038-73f1-9774-d79b6b40d89b",
+      "balance": 2100.0000,
+      "amount": 105.0000
+    }
+  ],
+  "total": 157.5000,
+  "leftOut": [],
+  "earlier": [
+    {
+      "on": "2026-12-30",
+      "rate": "5%",
+      "accounts": 2
+    }
+  ]
+}

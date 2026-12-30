@@ -1,0 +1,63 @@
+{
+  "id": "01a2c739-c248-7b21-b570-c6831ee07fee",
+  "claimNo": "EXP-2026-00002",
+  "status": "submitted",
+  "title": null,
+  "employmentId": "01a2c739-c248-7961-be03-73c13d7b6967",
+  "employeeNo": "EMP-00001",
+  "currencyCode": "SDF",
+  "reimburseVia": "payroll",
+  "paymentStatus": "none",
+  "paymentReference": null,
+  "payrollInput": null,
+  "needsFinance": false,
+  "submittedAt": "2026-12-30T13:53:01+00:00",
+  "reimbursedAt": null,
+  "instanceId": "01a2c739-c248-7d08-9b1f-6790b9aa5b7a",
+  "returned": false,
+  "totalAmount": 75.0000,
+  "approvedTotal": null,
+  "companyPaidTotal": 0.0000,
+  "advanceAppliedTotal": 0.0000,
+  "travelRequestId": null,
+  "openAdvances": [],
+  "amountsHidden": false,
+  "canEdit": false,
+  "canDecide": true,
+  "rowVersion": 5,
+  "lines": [
+    {
+      "id": "01a2c739-c248-7f3d-874f-114e1eac6d4f",
+      "categoryId": "01a2c739-c248-7d89-8b14-4f8edd748564",
+      "categoryCode": "ST444DCBF5",
+      "categoryName": {
+        "en": "Category ST444DCBF5",
+        "ur": "زمرہ ST444DCBF5"
+      },
+      "taxTreatment": "label-ST444DCBF5",
+      "expenseDate": "2026-12-28",
+      "originalCurrencyCode": "SDF",
+      "originalAmount": 75.0000,
+      "exchangeRate": 1.0000000000,
+      "rateDate": null,
+      "amount": 75.0000,
+      "quantity": null,
+      "quantityHidden": false,
+      "description": "Expense",
+      "receiptFileId": "01a2c739-c248-764d-8043-99c021ebece2",
+      "project": null,
+      "costCentre": null,
+      "flags": [
+        "receipt_reused"
+      ],
+      "receiptAlsoIn": [
+        "EXP-2026-00001"
+      ],
+      "blocksSubmit": false,
+      "approvedAmount": null,
+      "decisionReason": null,
+      "decidedAt": null,
+      "companyPaid": false
+    }
+  ]
+}

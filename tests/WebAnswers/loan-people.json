@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "id": "01a2c739-d5d0-77ce-9b06-25fd06c0dfcf",
+      "employeeNo": "EMP-00002",
+      "name": "t100234",
+      "loanType": {
+        "code": "LTC476CB83",
+        "name": {
+          "en": "Loan type",
+          "ur": "قرض کی قسم"
+        }
+      }
+    },
+    {
+      "id": "01a2c739-d5d0-7fc5-8dbe-07e7164873bb",
+      "employeeNo": "EMP-00004",
+      "name": "t100258",
+      "loanType": {
+        "code": "LTC476CB83",
+        "name": {
+          "en": "Loan type",
+          "ur": "قرض کی قسم"
+        }
+      }
+    }
+  ]
+}

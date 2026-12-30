@@ -122,6 +122,10 @@ internal sealed class PeriodReopenHandler(IServiceProvider services, IClock cloc
             {
                 throw new WorkflowException(AttendancePeriodLocks.RunFinal);
             }
+
+            var people = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == period.LockedByRunId!.Value).Select(e => e.EmploymentId).ToListAsync(cancellationToken).ConfigureAwait(false);
+            var today = await services.GetRequiredService<EmploymentApplier>().TodayAsync(outcome.CompanyId, now, cancellationToken).ConfigureAwait(false);
+            await Expenses.ExpenseSettlement.RetryLateAsync(db, people, today, now, outcome.DecidedBy, cancellationToken).ConfigureAwait(false); // R-2133: the run let its claims go
         }
 
         var reopened = await services.GetRequiredService<IAttendancePeriodLock>().ReopenAsync(payPeriodId, reason, approval, transaction, cancellationToken).ConfigureAwait(false);

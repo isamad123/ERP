@@ -104,6 +104,9 @@ internal sealed class PayRunTableStates : IPayRunStates
         run.StageLog = JsonDocument.Parse(log.ToJsonString());
         run.Status = "cancelled";
         EmploymentApplier.Bump(run, now, actor);
+
+        // Claims and one-time amounts the run had taken wait for the period's next run (R-3931): a cancelled run pays nobody.
+        await Payroll.Engine.PayCalculator.LetInputsGoAsync(db, run.Id, null, now, actor, cancellationToken).ConfigureAwait(false);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // The employees' copy of the status follows (S1.38a review finding 3), so the exclusion constraint lets the period's next run take them.
