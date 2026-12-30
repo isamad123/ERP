@@ -109,8 +109,8 @@ test('G34 FR-HRM-LND-02 FR-HRM-LND-03 (B163) the manager nominates somebody who 
   await page.goto('/learning/team');
   const choose = async (title: string): Promise<string> => {
     const dialog = page.getByRole('dialog', { name: title });
-    await dialog.getByRole('combobox', { name: /Employee/ }).click();
-    const option = page.getByRole('option').nth(1);
+    await dialog.getByRole('button', { name: /Show options/ }).click();
+    const option = page.getByRole('option').nth(2); // the first is the manager, the second has a seat already
     const name = (await option.innerText()).split('\n')[0] ?? '';
     await option.click();
     await accessible(page, `choosing a person: ${title}`);
@@ -132,8 +132,10 @@ test('G34 FR-HRM-LND-02 FR-HRM-LND-03 (B163) the manager nominates somebody who 
   const form = page.getByRole('dialog');
   await form.getByRole('textbox', { name: /Title/ }).fill('First aid');
   await typeDate(page, /Completed on/, await daysAhead(page, -5));
+  await form.getByRole('button', { name: /Outcome/ }).click();
+  await page.getByRole('option', { name: 'Passed', exact: true }).click();
   await shot(page, 'learning-outside-certificate-en-1280');
-  await form.getByRole('button', { name: /^(Save|Add)/ }).last().click();
+  await form.getByRole('button', { name: 'Add record' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   const records = page.getByRole('table', { name: 'Recent learning records' });
   await expect(records.getByRole('row').filter({ hasText: person }).getByText('First aid')).toBeVisible();
