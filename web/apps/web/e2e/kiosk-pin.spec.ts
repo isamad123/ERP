@@ -1,6 +1,7 @@
 // The PIN at the shared check-in screen end to end (slice G21, CR-241; FR-HRM-ATT-01, FR-KRN-LOC-01, NFR-11, NFR-12): real API host, real access engine, real PostgreSQL, every step on its page.
 // HR gives a colleague a kiosk number and a start code; the colleague chooses a PIN with it at the shared screen and checks in; without the PIN, with a wrong one and with a number that does not exist the
 // screen says the same. A person chooses their own PIN on My attendance. In English and Urdu at 360 and 1280 pixels: no sideways scroll, right to left in Urdu, no serious axe finding.
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { accessible, display, fitsWidth, noProblems, openPage, PASSWORD, person, server, shot } from './support';
 
@@ -10,6 +11,7 @@ const SWITCH = 'hrm.att.kiosk_pin_enabled';
 const PIN = '730518';
 const REFUSED = /^This number and PIN do not fit together\./;
 const HR = ['hrm.attendance_devices.read', 'hrm.device_user_maps.read', 'hrm.device_user_maps.create', 'hrm.unmapped_punches.read', 'hrm.kiosk_pins.manage', 'hrm.employments.read', 'org.companies.read'];
+const ANSWER = JSON.parse(readFileSync(new URL('../../../../tests/WebAnswers/kiosk-start-codes.json', import.meta.url), 'utf8')) as { codes: Record<string, unknown>[]; refused: unknown[] };
 const number = () => String(Math.floor(100000 + Math.random() * 800000));
 
 test.afterEach(async () => { await server.clearSetting(SWITCH); });
@@ -179,13 +181,9 @@ test('FR-HRM-ATT-01 R-3831 fifty start codes are all on paper, each with its num
   const mine = number();
   await mapNumber(page, mine, seed.punchedNo);
   await server.setting(SWITCH, 'true');
-  // The server's own answer for one person, repeated for fifty: only the paper is looked at here.
+  // The server's recorded answer (tests/WebAnswers) with fifty people in it: only the paper is looked at here.
   const made = Array.from({ length: 50 }, (_, i) => ({ employeeNo: `EMP-${1000 + i}`, number: String(700000 + i), code: String(31000000 + i * 7919) }));
-  await page.route('**/kiosk-pins/start-codes', async (route) => {
-    const response = await route.fetch();
-    const answer = await response.json() as { codes: Record<string, unknown>[]; refused: unknown[] };
-    await route.fulfill({ response, json: { ...answer, codes: made.map((m, i) => ({ ...answer.codes[0], ...m, employmentId: `00000000-0000-7000-8000-${String(i).padStart(12, '0')}` })) } });
-  });
+  await page.route('**/kiosk-pins/start-codes', (route) => route.fulfill({ json: { ...ANSWER, codes: made.map((m, i) => ({ ...ANSWER.codes[0], ...m, employmentId: `00000000-0000-7000-8000-${String(i).padStart(12, '0')}` })) } }));
   for (const language of ['en', 'ur'] as const) {
     if (language === 'ur') await display(hr.context, { language });
     await page.goto('/time/devices');
@@ -195,11 +193,12 @@ test('FR-HRM-ATT-01 R-3831 fifty start codes are all on paper, each with its num
     await page.locator('main button[data-variant="primary"]').last().click();
     await page.getByRole('dialog').locator('.erp-dialog-actions button').last().click();
     await expect(page.locator('.erp-pin-codes')).toBeVisible();
-    const { pages } = await server.pdfText(await page.pdf({ format: 'A4' }));
+    const { pages } = await server.pdfText(await page.pdf({ format: 'A4', path: test.info().outputPath(`codes-${language}.pdf`) }));
     const paper = pages.join(' ');
     for (const m of made) for (const shown of Object.values(m)) expect(paper.split(shown).length - 1, `${shown} (${language})`).toBe(1);
     expect(paper).not.toContain('Hina Printer');
-    expect(pages.length).toBeLessThan(6);
+    expect(pages.length).toBeLessThan(4); // a table, not one card for each person as in a narrow window
+    for (const sheet of pages) if (language === 'en') expect(sheet).toContain('Good until'); // its headings on every sheet
     await page.locator('.erp-dialog-actions button').last().click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }

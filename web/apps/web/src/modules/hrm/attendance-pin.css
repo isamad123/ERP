@@ -31,7 +31,27 @@
     padding: 0;
   }
 
-  .erp-dialog:has(.erp-pin-codes) tr {
+  /* A sheet is narrow enough for one card per row; on paper it stays a table, its headings on every sheet. */
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack thead {
+    position: static;
+    display: table-header-group;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack tr {
+    display: table-row;
     break-inside: avoid;
+  }
+
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack th,
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack td {
+    display: table-cell;
+  }
+
+  .erp-dialog:has(.erp-pin-codes) .erp-table-stack td::before {
+    content: none;
   }
 }
