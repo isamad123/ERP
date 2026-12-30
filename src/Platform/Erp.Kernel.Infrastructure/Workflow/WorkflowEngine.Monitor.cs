@@ -303,7 +303,7 @@ public sealed partial class WorkflowEngine
             throw new WorkflowException("errors.workflow.request_not_open");
         }
 
-        if (instance.Excludes(work.Actor))
+        if ((await WidenAsync(work, instance, cancellationToken).ConfigureAwait(false)).Excludes(work.Actor))
         {
             throw new WorkflowException("errors.workflow.own_request");
         }

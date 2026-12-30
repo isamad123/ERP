@@ -146,8 +146,7 @@ internal sealed partial class TrainingService
         }
 
         // FR-XM-32: nobody decides about themselves.
-        var subjectUser = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == peek.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        if (subjectUser == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, peek.EmploymentId, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(TrainingRules.OwnRequirement);
         }

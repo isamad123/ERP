@@ -52,7 +52,10 @@ public sealed partial class WorkflowEngine
         var subjects = new HashSet<Guid>(request.SubjectUserIds ?? []);
         var values = PrepareValues(type, fields, request.Values ?? new Dictionary<string, JsonElement>(), request.CompanyId, subjects, fixedSubjects: false);
         var route = ParseRoute(json!, fields, type);
-        var instance = new InstanceRow(Guid.Empty, request.CompanyId, versionId, type.Code, Guid.Empty, requester, [.. subjects.Order()], work.Now, null, Context(values), "running", 1);
+        var instance = new InstanceRow(Guid.Empty, request.CompanyId, versionId, type.Code, Guid.Empty, requester, [.. subjects.Order()], work.Now, null, Context(values), "running", 1)
+        {
+            SamePeople = await AccountsAsync(work, null, null, [requester, .. subjects], cancellationToken).ConfigureAwait(false),
+        };
         var sample = new Request(instance, type, route, fields, values);
 
         var steps = new List<SimulatedStep>(route.Steps.Count);

@@ -656,7 +656,7 @@ internal sealed class LoanService(
                 }
 
                 var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == loan.EmploymentId, cancellationToken).ConfigureAwait(false);
-                if (employment.UserRef == actor.UserId)
+                if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.Conflict(OwnLoan); // nobody pays out their own loan (FR-XM-32)
                     return;
@@ -759,7 +759,7 @@ internal sealed class LoanService(
                 }
 
                 var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == loan.EmploymentId, cancellationToken).ConfigureAwait(false);
-                if (employment.UserRef == actor.UserId)
+                if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.Conflict(OwnLoan);
                     return;

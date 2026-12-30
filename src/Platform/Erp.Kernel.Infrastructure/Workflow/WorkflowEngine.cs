@@ -4,11 +4,13 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Workflow;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Kernel.Domain.Workflow;
 using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Workflow;
@@ -107,8 +109,10 @@ public sealed partial class WorkflowEngine(
         var subjects = new HashSet<Guid>(request.SubjectUserIds);
         var (values, routeOnly) = Split(PrepareValues(type, fields, request.Values, request.CompanyId, subjects, fixedSubjects: false), request.RouteOnly);
         var route = ParseRoute(json, fields, type);
-        var instance = new InstanceRow(work.NewId(), request.CompanyId, versionId, type.Code, request.DocumentId, work.Actor, [.. subjects.Order()],
-            work.Now, null, Context(values), "running", 1, routeOnly);
+        // The people it is about by every account of theirs (R-3890): those the module named first, so that the first subject stays the person whose manager is meant.
+        Guid[] about = [.. subjects.Order(), .. (await AccountsAsync(work, type.Code, request.DocumentId, subjects, cancellationToken).ConfigureAwait(false)).Where(p => !subjects.Contains(p)).Order()];
+        var instance = new InstanceRow(work.NewId(), request.CompanyId, versionId, type.Code, request.DocumentId, work.Actor, about,
+            work.Now, null, Context(values), "running", 1, routeOnly) { SamePeople = await AccountsAsync(work, null, null, [work.Actor], cancellationToken).ConfigureAwait(false) };
         await work.ExecuteAsync("""
             insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids,
                 started_at, context, status, created_at, created_by, updated_at, updated_by, row_version, route_values)
@@ -173,7 +177,7 @@ public sealed partial class WorkflowEngine(
 
         var earlier = (await work.TasksOfAsync(instance.Id, cancellationToken).ConfigureAwait(false)).Select(t => t.Id).ToList();
         await work.HistoryAsync(instance.Id, null, "resubmitted", work.Actor, null, new { values = prepared, previous_tasks = earlier }, cancellationToken).ConfigureAwait(false);
-        var running = instance with { Status = "running", ContextJson = context, RouteValuesJson = hidden };
+        var running = await WidenAsync(work, instance with { Status = "running", ContextJson = context, RouteValuesJson = hidden }, cancellationToken).ConfigureAwait(false);
         var opened = await AdvanceAsync(work, new Request(running, type, route, fields, prepared), 0, cancellationToken).ConfigureAwait(false);
         if (opened.Count == 0)
         {
@@ -853,7 +857,7 @@ public sealed partial class WorkflowEngine(
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
         var instanceId = await work.ScalarAsync<Guid?>("select instance_id from wf.workflow_tasks where id = $1", ct, taskId).ConfigureAwait(false)
             ?? throw new KeyNotFoundException(TaskNotFound);
-        var instance = await work.InstanceAsync(instanceId, lockRow: true, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
+        var instance = await WidenAsync(work, await work.InstanceAsync(instanceId, lockRow: true, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound), ct).ConfigureAwait(false);
         var task = await work.TaskAsync(taskId, lockRow: true, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
         var request = await LoadAsync(work, instance, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
         DecisionResult result;
@@ -1197,6 +1201,30 @@ public sealed partial class WorkflowEngine(
         [.. (await work.TasksOfAsync(instanceId, ct).ConfigureAwait(false)).Where(t => t.Status == "pending").Select(t => t.Id)];
 
     // ================================================================== helpers
+
+    /// <summary>
+    /// The request with the other accounts of its people as they stand now (R-3890): asked at every start, decision, claim, reassignment, cancellation and escalation, since a sign-in can be given
+    /// to an employment while a request runs.
+    /// </summary>
+    private async Task<InstanceRow> WidenAsync(WorkflowWork work, InstanceRow instance, CancellationToken ct) =>
+        instance with { SamePeople = await AccountsAsync(work, instance.DocumentType, instance.DocumentId, [instance.RequesterUserId, .. instance.SubjectUserIds], ct).ConfigureAwait(false) };
+
+    /// <summary>Every account of the people behind the users and, when a document is named, of those it is about.</summary>
+    private async Task<HashSet<Guid>> AccountsAsync(WorkflowWork work, string? documentType, Guid? documentId, HashSet<Guid> users, CancellationToken ct)
+    {
+        if (services?.GetService<IPersonAccounts>() is not { } people)
+        {
+            return [];
+        }
+
+        var found = new HashSet<Guid>(users.Count == 0 ? [] : await people.OfUsersAsync(users, work.Transaction, ct).ConfigureAwait(false));
+        if (documentType is not null && documentId is { } document)
+        {
+            found.UnionWith(await people.OfDocumentAsync(documentType, document, work.Transaction, ct).ConfigureAwait(false));
+        }
+
+        return found;
+    }
 
     /// <summary>The request with its document type and route; null when the type is not registered or not licensed (hidden, ruling Q11).</summary>
     private async Task<Request?> LoadAsync(WorkflowWork work, InstanceRow instance, CancellationToken ct)

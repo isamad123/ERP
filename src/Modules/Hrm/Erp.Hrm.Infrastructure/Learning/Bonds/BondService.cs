@@ -137,7 +137,7 @@ internal sealed class BondService(
         }
 
         // FR-XM-32: nobody binds themselves to a bond of their own making.
-        if (employment.UserRef == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(BondRules.OwnBond);
         }
@@ -271,7 +271,7 @@ internal sealed class BondService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == peek.EmploymentId, ct).ConfigureAwait(false);
-        if (employment.UserRef == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(BondRules.OwnBond); // FR-XM-32
         }

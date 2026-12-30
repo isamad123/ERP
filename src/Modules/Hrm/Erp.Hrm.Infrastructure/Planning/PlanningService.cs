@@ -355,7 +355,7 @@ internal sealed class PlanningService(
             }
 
             // Nobody approves a plan they drafted or last changed (FR-XM-32); the database also refuses the drafter.
-            if (plan.CreatedBy == actor.UserId || plan.UpdatedBy == actor.UserId)
+            if (await OwnEmployment.SameAsync(db, plan.CreatedBy, actor.UserId, cancellationToken).ConfigureAwait(false) || await OwnEmployment.SameAsync(db, plan.UpdatedBy, actor.UserId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(TalentRules.PlanSelfApproval);
             }

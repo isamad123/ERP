@@ -83,8 +83,10 @@ internal sealed partial class TaskService
 
             if (task.ReviewerEmploymentId is { } reviewer)
             {
-                var reviewerUser = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == reviewer).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-                if (people.People.Any(p => p.EmploymentId == reviewer) || reviewerUser == actor.UserId || reviewerUser == task.CreatedBy)
+                // The reviewer as a person: none of their employments works on the task, and none of their sign-ins made or assigned it (R-3892).
+                var reviewers = await OwnEmployment.UsersAsync(db, [reviewer], ct).ConfigureAwait(false);
+                var person = await db.Set<Employment>().AsNoTracking().Where(e => db.Set<Employment>().Any(r => r.Id == reviewer && r.PersonId == e.PersonId)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+                if (people.People.Any(p => person.Contains(p.EmploymentId)) || reviewers.Contains(actor.UserId) || reviewers.Contains(task.CreatedBy))
                 {
                     return PeopleResult.Invalid(ReviewerIsAssignee); // BR-TFA-B, FR-XM-32: nobody reviews a task they assigned, made or work on
                 }
@@ -307,7 +309,7 @@ internal sealed partial class TaskService
         if (await db.Set<TaskType>().AnyAsync(x => x.Id == task.TypeId && x.FieldDuty, ct).ConfigureAwait(false))
         {
             var ids = people.Keys.ToList();
-            if (await db.Set<Employment>().AnyAsync(e => ids.Contains(e.Id) && e.UserRef == actor.UserId, ct).ConfigureAwait(false))
+            if (await OwnEmployment.AnyAsync(db, ids, actor.UserId, ct).ConfigureAwait(false))
             {
                 return new(PeopleResult.Forbidden(FieldDutyOwnRefused), [], false);
             }

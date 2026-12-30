@@ -2,6 +2,7 @@ using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Infrastructure.Policies;
 using Erp.Hrm.Infrastructure.Forms;
 using Erp.Hrm.Infrastructure.Payroll;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Entitlements;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
@@ -37,6 +38,7 @@ public static class EmploymentServices
         services.AddScoped<EmploymentChangeCheck>();
         services.AddScoped<IWorkflowOutcomeHandler, EmploymentEventHandler>();
         services.AddScoped<IApproverDirectory, HrmApproverDirectory>();
+        services.AddScoped<IPersonAccounts, HrmPersonAccounts>(); // X4: one person, whatever the account or employment (R-3890)
         Letters.LetterServices.AddHrmLettersOutcome(services); // S1.24b letter approval end
         SelfService.SelfServiceServices.AddHrmSelfServiceOutcome(services); // S1.26a change request approval end
         Separations.SeparationServices.AddHrmSeparationsOutcome(services); // S1.25b separation and probation sign-off ends

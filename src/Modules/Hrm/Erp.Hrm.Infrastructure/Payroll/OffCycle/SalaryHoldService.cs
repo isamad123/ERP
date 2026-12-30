@@ -328,7 +328,7 @@ internal sealed class SalaryHoldService(
     /// </summary>
     /// <summary>Whether the employment is the user's own (review S1.39b finding 6: the subject of a pay change is neither its maker nor its checker, FR-XM-32).</summary>
     internal static Task<bool> OwnPayAsync(HrmDbContext db, Guid employmentId, Guid user, CancellationToken ct) =>
-        db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == user, ct);
+        OwnEmployment.IsAsync(db, employmentId, user, ct);
 
     internal static async Task<HeldChangeProblem?> ApplyReleaseAsync(HrmDbContext db, HoldReleasePlan plan, HeldChange change, Guid approver, DateTimeOffset now, bool apply, bool separateOffered, CancellationToken ct)
     {
@@ -348,7 +348,7 @@ internal sealed class SalaryHoldService(
             return new HeldChangeProblem(NotActive);
         }
 
-        if (hold.CreatedBy == approver)
+        if (await OwnEmployment.SameAsync(db, hold.CreatedBy, approver, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(ReleaseByHolder, Forbidden: true);
         }

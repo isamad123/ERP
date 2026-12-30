@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Application.Trails;
@@ -181,11 +182,13 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
         var policy = await TrailRows.PolicyAsync(db, person.CompanyId, ct).ConfigureAwait(false);
         var isProtected = policy is not null && await db.Set<TrailProtectedMember>().AsNoTracking().AnyAsync(m => m.PolicyId == policy.Id && m.EmploymentId == person.Id, ct).ConfigureAwait(false);
         var subtrees = await SubtreesAsync(versions, day, ct).ConfigureAwait(false);
+        var made = await OwnEmployment.OfUsersAsync(db, versions.SelectMany(v => new Guid?[] { v.Maker, v.Approver }), ct).ConfigureAwait(false);
         var found = new List<(TrailVersion, TrailSpan)>();
         foreach (var version in versions)
         {
+            var signer = Signer(made, person.Id, person.UserRef, version);
             var admitted = opened?.AssignmentId == version.Id;
-            if (admitted ? !TrailRules.MayCover(version, person.UserRef, isProtected) : !TrailRules.Covers(version, who, person.UserRef, isProtected, subtrees))
+            if (admitted ? !TrailRules.MayCover(version, signer, isProtected) : !TrailRules.Covers(version, who, signer, isProtected, subtrees))
             {
                 continue;
             }
@@ -396,8 +399,14 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
             ? await ReadPeopleAsync(companyId, [.. versions.SelectMany(v => v.Members).Distinct()], [], ct).ConfigureAwait(false)
             : await CompanyAsync(companyId, day, ct).ConfigureAwait(false);
         var subtrees = await SubtreesAsync(versions, day, ct).ConfigureAwait(false);
-        return [.. people.Where(p => p.Joined <= day && counted(p) && versions.Exists(v => matches(v, p.Details, p.User, subtrees))).Select(p => (p.Id, p.User))];
+        var made = await OwnEmployment.OfUsersAsync(db, versions.SelectMany(v => new Guid?[] { v.Maker, v.Approver }), ct).ConfigureAwait(false);
+        return [.. people.Where(p => p.Joined <= day && counted(p) && versions.Exists(v => matches(v, p.Details, Signer(made, p.Id, p.User, v), subtrees)))
+            .Select(p => (p.Id, versions.Select(v => Signer(made, p.Id, null, v)).FirstOrDefault(u => u is not null) ?? p.User))];
     }
+
+    /// <summary>The sign-in by which the person of an employment made or approved the version, whatever employment of theirs carries it; else the employment's own (X4, R-3892).</summary>
+    private static Guid? Signer(ILookup<Guid, Guid> made, Guid employmentId, Guid? user, TrailVersion version) =>
+        made[employmentId].Where(u => u == version.Maker || u == version.Approver).Select(u => (Guid?)u).FirstOrDefault() ?? user;
 
     /// <summary>Everybody of a company with their details of a day, read once.</summary>
     private async Task<List<Person>> CompanyAsync(Guid companyId, DateOnly day, CancellationToken ct)

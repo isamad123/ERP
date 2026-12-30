@@ -242,6 +242,7 @@ public sealed partial class WorkflowEngine
             return false;
         }
 
+        request = request with { Instance = await WidenAsync(work, request.Instance, ct).ConfigureAwait(false) };
         if (!await action(work, request, task, ct).ConfigureAwait(false))
         {
             return false;

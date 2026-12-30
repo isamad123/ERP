@@ -36,7 +36,7 @@ internal sealed partial class ReviewService
             }
 
             // Nobody signs off their own review (FR-XM-32): the person reviewed never asks for it, and the kernel never lets them decide it.
-            if (await IsMineAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false))
+            if (await IsAboutMeAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden();
             }

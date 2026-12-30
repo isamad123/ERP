@@ -32,7 +32,7 @@ internal sealed partial class ReviewService
         }
 
         var cycle = await db.Set<ReviewCycle>().AsNoTracking().FirstAsync(c => c.Id == p.CycleId, cancellationToken).ConfigureAwait(false);
-        var subjectIsMe = await IsMineAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false);
+        var subjectIsMe = await IsAboutMeAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false);
         var released = p.SignedOffAt is not null;
         var people = await PeopleAsync([p.EmploymentId], cancellationToken).ConfigureAwait(false);
         var subject = new { employmentId = p.EmploymentId, employeeNo = people.GetValueOrDefault(p.EmploymentId)?.No, name = people.GetValueOrDefault(p.EmploymentId)?.Name };

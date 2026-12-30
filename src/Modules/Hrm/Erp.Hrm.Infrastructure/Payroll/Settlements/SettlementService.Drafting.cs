@@ -31,7 +31,7 @@ internal sealed partial class SettlementService
     private async Task<string?> HandoverRefusalAsync(Guid settlementId, Guid toUserId, CancellationToken ct)
     {
         var settlement = await db.Set<FinalSettlement>().AsNoTracking().FirstAsync(s => s.Id == settlementId, ct).ConfigureAwait(false);
-        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == settlement.EmploymentId && e.UserRef == toUserId, ct).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, settlement.EmploymentId, toUserId, ct).ConfigureAwait(false))
         {
             return HandoverToLeaver;
         }
@@ -552,10 +552,7 @@ internal sealed partial class SettlementService
         subjects.UnionWith(await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == row.Id && i.ResolvedBy != null).Select(i => i.ResolvedBy!.Value).ToListAsync(ct).ConfigureAwait(false));
         subjects.UnionWith(await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == row.Id && i.Manual).Select(i => i.CreatedBy).ToListAsync(ct).ConfigureAwait(false));
         subjects.UnionWith(await db.Set<FinalSettlementLine>().AsNoTracking().Where(l => l.SettlementId == row.Id).Select(l => l.CreatedBy).ToListAsync(ct).ConfigureAwait(false));
-        if (await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } leaver)
-        {
-            subjects.Add(leaver);
-        }
+        subjects.UnionWith(await OwnEmployment.UsersAsync(db, [row.EmploymentId], ct).ConfigureAwait(false));
 
         return subjects;
     }

@@ -88,8 +88,7 @@ internal sealed partial class TalentService(
     private async Task<Guid[]> MyEmploymentsAsync(CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && CurrentStatuses.Contains(e.Status)).Select(e => e.Id).ToArrayAsync(ct).ConfigureAwait(false);
 
-    private async Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) =>
-        await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+    private Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) => OwnEmployment.IsAsync(db, employmentId, actor.UserId, ct);
 
     private sealed record Person(string No, string Name);
 

@@ -175,7 +175,7 @@ internal sealed partial class OfferService
             }
 
             offer = locked!;
-            if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+            if (await IsCandidateAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(OwnCandidate);
             }
@@ -289,7 +289,7 @@ internal sealed partial class OfferService
                 return PeopleResult.Conflict(NotInternal);
             }
 
-            if (own?.UserRef is { } self && self == actor.UserId)
+            if (own is not null && await OwnEmployment.IsAsync(db, own, actor.UserId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(OwnCandidate); // also for an application that did not say whose it is (R-3576, FR-XM-32)
             }
@@ -442,7 +442,7 @@ internal sealed partial class OfferService
             return PeopleResult.NotFound;
         }
 
-        if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+        if (await IsCandidateAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnCandidate);
         }

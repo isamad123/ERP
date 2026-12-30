@@ -283,7 +283,7 @@ internal sealed class FundService(
                     return;
                 }
 
-                if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == account.EmploymentId && e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false))
+                if (await OwnEmployment.IsAsync(db, account.EmploymentId, actor.UserId, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.Conflict(OwnAccount); // nobody moves money of their own fund account (FR-XM-32)
                     return;

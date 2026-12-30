@@ -73,7 +73,7 @@ internal sealed class AttendanceConsequenceService(
         }
 
         // Nobody decides their own overtime (FR-XM-32); everybody else only while the request waits for them.
-        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == entry.EmploymentId && e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, entry.EmploymentId, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AllowOwn);
         }

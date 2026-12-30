@@ -601,12 +601,13 @@ internal sealed partial class OfferService(
 
             // FR-XM-32: whoever made, approved or sent the offer, or is the application's recruiter, never countersigns it.
             var application = await db.Set<JobApplication>().AsNoTracking().FirstAsync(a => a.Id == offer.ApplicationId, cancellationToken).ConfigureAwait(false);
-            if (actor.UserId == offer.CreatedBy || actor.UserId == offer.SubmittedBy || actor.UserId == offer.SentBy || actor.UserId == offer.DecidedBy || actor.UserId == application.RecruiterUserId)
+            var accounts = await Access.OwnRows.SignInsOfAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+            if (new[] { offer.CreatedBy, offer.SubmittedBy, offer.SentBy, offer.DecidedBy, application.RecruiterUserId }.OfType<Guid>().Any(accounts.Contains))
             {
                 return PeopleResult.Forbidden("errors.hrm.offer.own_offer");
             }
 
-            if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+            if (await IsCandidateAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(OwnCandidate);
             }
@@ -801,6 +802,11 @@ internal sealed partial class OfferService(
         var employment = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == candidateId).Select(c => c.EmploymentId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return employment is null ? null : await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employment).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }
+
+    /// <summary>Whether the offer is made to the person who is signed in, whatever employment of theirs the application named (FR-XM-32).</summary>
+    private async Task<bool> IsCandidateAsync(Guid candidateId, CancellationToken ct) =>
+        await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == candidateId).Select(c => c.EmploymentId).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } employment
+        && await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false);
 
     private async Task<Dictionary<Guid, string?>> ShapedNamesAsync(IEnumerable<Guid> candidateIds, CancellationToken ct)
     {
