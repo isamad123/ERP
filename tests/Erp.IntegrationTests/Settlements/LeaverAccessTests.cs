@@ -322,6 +322,9 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         Task<LeaverAccessOutcome> LimitAsync(Guid user) => leavers.LimitAsync(user, h.Today.AddDays(20), "TEST", Ct);
         Assert.Equal(LeaverAccessOutcome.Limited, await LimitAsync(two));
         Assert.Equal(LeaverAccessOutcome.NotAllowed, await LimitAsync(one));
+        await h.ExecAsync("update iam.users set access_valid_to = $2 where id = $1", Ct, one, h.Today.AddDays(40)); // nor one who has a last day, when the only other one left
+        Assert.Equal(LeaverAccessOutcome.NotAllowed, await LimitAsync(one));
+        await h.ExecAsync("update iam.users set access_valid_to = null where id = $1", Ct, one);
         Assert.Equal("active|-", await h.ScalarAsync<string>("select status || '|' || coalesce(access_limit, '-') from iam.users where id = $1", Ct, one));
         var off = await h.PostAsync(one, $"/api/iam/users/{one}/status", new { status = "disabled", reason = "TEST" }, Ct);
         Assert.Equal((HttpStatusCode.BadRequest, "errors.tenant_admin.last_admin"), (off.Status, off.Text("title")));
