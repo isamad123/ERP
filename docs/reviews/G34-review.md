@@ -4,7 +4,9 @@ Fresh review, class B, high effort. Reviewed head `437a6004fcf4357855d9ad6e562a8
 Measured against `docs/slices/G34-performance-learning.md`, R-3556, R-3557, R-3867 to R-3876, FR-HRM-PRF-01, -02, -04, -05, -09, -11, FR-HRM-LND-02, -03, -04, -06, FR-HRM-CMP-02, FR-XM-32.
 **Run** means reproduced with throwaway tests on the real API host, the real worker and PostgreSQL 16. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**VERDICT: DO NOT MERGE YET.** High 1, Medium 3, Low 3. R-3880 to R-3883 are to be repaired first; the lows may wait.
+**The latest verdict is at the end of this page: MERGE `81655768b359a42b53bbf9e47822f39bcaae77f6`.**
+
+**Verdict of the first round (`437a6004`): DO NOT MERGE YET.** High 1, Medium 3, Low 3. R-3880 to R-3883 are to be repaired first; the lows may wait.
 
 ## Findings
 
@@ -18,7 +20,7 @@ Measured against `docs/slices/G34-performance-learning.md`, R-3556, R-3557, R-38
 | **R-3885** | Low, read | `PerformanceService.Cycles.TellOpenedAsync`, `PhaseReminderJob.ReviewsAsync` | **Three small points of the notices.** (a) Somebody added late reads "has opened. Goals are due by ..." with a day that has passed. (b) Reviewers are told of and reminded about the review of somebody who has left, until HR takes that person out of the round. (c) Whoever gets a new review on the day an older one is reminded gets two notices; R-3868 says one a day. | (a) Another text, or no date, once the day has passed. (b) Leave out participants who no longer work here. (c) Accept, or say it in the ruling. |
 | **R-3886** | Low, run | tests | **Three rules can be broken without a test noticing** (second round below): a customer's rule in the database never reaches a private notice, reviewers are not told before the round can be answered, and the *newest* of two approved calibrations counts. The code is right today. | One case each. The third matters most: raises follow it. |
 
-R-3887 to R-3889 are not used.
+R-3887 and R-3888 are in the re-check below.
 
 ## What was tried and holds
 
@@ -48,3 +50,42 @@ R-3887 to R-3889 are not used.
 - Phone: types and 774 tests passed. Web: 2,468 tests; 13 ran into their 5-second limit while the server suites used the whole machine, and their ten files passed when run again by themselves (108).
 
 Not run here: browser scenarios, the size budgets, the full server and isolation suites, CI.
+
+# Re-check of `81655768b359a42b53bbf9e47822f39bcaae77f6`
+
+**VERDICT: MERGE `81655768b359a42b53bbf9e47822f39bcaae77f6`.** All seven findings are repaired. Two new low points may wait (R-3887, R-3888).
+
+Reviewed: the repair `ed0137ef` line by line and the wording commit `81655768`. The merge of `main` between them (`7b9771e6`, #532) is not judged here.
+
+| No | Now |
+|---|---|
+| R-3880 | Repaired. Details with the coordinator (R-2640). |
+| R-3881 | Repaired. Rounds have a number, and nothing else orders them. Both cases run three times without a failure, and somebody else's reminder goes out. |
+| R-3882 | Repaired. A proposal made without a rating shows none and gets none from a calibration. It takes one only when somebody who may read outcomes adds people again. |
+| R-3883 | Repaired. Only people who are active or on notice count, in the rows and in the total, and the page says so. |
+| R-3884 | Repaired. The participant's own words stay when results bring others. |
+| R-3885 | Repaired: no date once it has passed, no notice about somebody who has left; the ruling now says one notice for each piece of news. |
+| R-3886 | Repaired. All three rules now have a case that fails when the rule is broken. |
+
+## The numbering of existing rounds
+
+**Run** on a small PostgreSQL database with the old key and thirteen rounds of six people, both migration files twice. The order is right for ordinary rounds, for two rounds made in one run, for a person trained on the first day, and for a waived renewal. The second run changes nothing. A row without a number gets the next one, two rounds may be due on one day, and the same number twice is refused.
+One order comes out the other way round: two rounds made in the same run and both met on the same day by two records, with less time to finish than the repeat. It has no effect: both rounds are completed on that day, so the next one starts and is due as it should be.
+
+## New, both low
+
+| No | Severity | What happens | Proposed repair |
+|---|---|---|---|
+| **R-3887** | Low, read | **The page does not say that ratings were taken.** Adding people again may give ratings to proposals that had none; the server answers how many (`rated`), but the message still reads "Proposals made: 0", and the preview says nobody would be added. | Say the number in both messages. |
+| **R-3888** | Low, read | **An old host on an upgraded database can make a round too many.** Databases are upgraded first and hosts after. Where the time to finish is longer than the repeat, the old program makes the renewal again; until now the old key refused it and the job failed, now it is saved, once for each run until the host is upgraded. The extra round stays open in the list; the report counts the person once. | Upgrade the hosts before the next nightly run, as a line in the release notes. |
+
+R-3889 is not used.
+
+## Run here
+
+- Build of the whole solution: 0 warnings. Generator: nothing to write. Merged migrations unchanged. Texts: 0 failures. Architecture 103: passed.
+- Server, all passed: notices of reviews, raises, talent, anonymity, training and learning 51; notifications and export centre 47; change-log coverage, test copies, privacy and the phone gate 302; tenant isolation of the addresses touched 15.
+- Web: training, learning, raises and the check of page texts, 114 passed.
+- **Would the tests notice?** Nine repaired rules were broken in a copy, and every one was noticed.
+
+Not run here: browser scenarios, the upgrade rehearsal, the full suites, CI.
