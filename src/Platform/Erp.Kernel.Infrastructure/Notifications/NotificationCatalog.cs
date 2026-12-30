@@ -71,6 +71,9 @@ public sealed record NotificationManifestSource(string Json);
 /// </summary>
 public sealed partial class NotificationCatalog
 {
+    /// <summary>The payload property that names the people an event is about who may not know of it yet (R-1752).</summary>
+    public const string WithheldFrom = "withheld_from";
+
     public const string FileName = "notification-events.json";
 
     public static IReadOnlyList<string> Groups { get; } = ["approvals", "my_requests", "documents", "system"];

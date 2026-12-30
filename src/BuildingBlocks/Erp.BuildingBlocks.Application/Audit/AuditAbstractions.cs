@@ -121,4 +121,7 @@ public interface IRecordValueGate
 
     /// <summary>Those of <paramref name="ids"/> whose values the caller may not see.</summary>
     Task<IReadOnlySet<Guid>> RefusedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>Those of <paramref name="ids"/> the caller is not told exist (additive; X3, R-3352): a search leaves their entries out instead of showing them with hidden values. None unless the gate says so.</summary>
+    Task<IReadOnlySet<Guid>> UntoldAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
 }

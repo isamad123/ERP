@@ -9,6 +9,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Letters;
 using Erp.Hrm.Application.Separations;
+using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Letters;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -643,7 +644,8 @@ internal sealed partial class HrmPersonalData(
                     """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray(), employments).ConfigureAwait(false),
                     // G14: a paper attached to a helpdesk ticket names its person; it goes with the identity (the ticket's sealed text is kept, R-1451).
                     .. (await files.ListAsync(
-                        await ReadAsync("select id from hrm.helpdesk_tickets where requester_employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), [], ct).ConfigureAwait(false)).Select(f => f.Id)],
+                        await ReadAsync("select id from hrm.helpdesk_tickets where requester_employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), [], ct).ConfigureAwait(false)).Select(f => f.Id),
+                    .. await PersonsOwnFilesAsync(subject, ct).ConfigureAwait(false)],
                 _ => [],
             };
             var destroyed = fileIds.Count == 0 ? [] : await files.DestroyAsync(fileIds, reason, subject.ActorId, ct).ConfigureAwait(false);
@@ -653,6 +655,25 @@ internal sealed partial class HrmPersonalData(
 
         return done;
     }
+
+    /// <summary>
+    /// The files that go with the identity although the record they belong to is kept (X3, R-3346): every photo the person ever added, not only the one in use, and the papers handed in with requests about their
+    /// time. The receipts of expense claims stay with the claim (<c>privacy.keep.payroll</c> says so, checklist D2).
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> PersonsOwnFilesAsync(PersonalDataSubject subject, CancellationToken ct)
+    {
+        var requests = await ReadAsync("""
+            select id from hrm.duty_requests where employment_id = any($1)
+            union all select id from hrm.regularization_requests where employment_id = any($1)
+            union all select id from hrm.leave_requests where employment_id = any($1)
+            """, r => r.GetGuid(0), ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false);
+        return [.. (await files.ListAsync([.. subject.PersonIds, .. requests], [], ct).ConfigureAwait(false)).Where(f => FilesOfTheIdentity.Contains(f.OwnerType)).Select(f => f.Id)];
+    }
+
+    private static readonly HashSet<string> FilesOfTheIdentity = new(StringComparer.Ordinal)
+    {
+        Application.SelfService.PersonPhotoNames.OwnerType, AttendanceRequestEvents.DutyOwnerType, AttendanceRequestEvents.RegularizationOwnerType, Leave.LeaveWorkflowValues.OwnerType,
+    };
 
     private async Task<(int Deleted, int Anonymised)> EraseRowsAsync(string code, PersonalDataSubject subject, IFieldEncryptor encryptor, CancellationToken ct)
     {

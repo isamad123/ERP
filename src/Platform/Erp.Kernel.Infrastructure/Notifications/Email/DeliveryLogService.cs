@@ -34,7 +34,7 @@ public sealed class DeliveryLogService(
         await RequireAsync(NotificationPermissions.DeliveriesRead, cancellationToken).ConfigureAwait(false);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var (all, companies) = await CoverageAsync(c, NotificationPermissions.DeliveriesRead, cancellationToken).ConfigureAwait(false);
-        return await NotificationConsumer.ReadAsync(c, null, DeliveryLog.Select + """
+        var rows = await NotificationConsumer.ReadAsync(c, null, DeliveryLog.Select + """
             where ($1::text is null or m.status = $1) and ($2::uuid is null or m.user_id = $2) and ($3::text is null or m.event_code = $3)
               and ($4::uuid is null or m.company_id = $4) and ($5::text is null or lower(m.recipient) = lower($5))
               and ($6::timestamptz is null or m.created_at >= $6) and ($7::timestamptz is null or m.created_at < $7)
@@ -42,6 +42,7 @@ public sealed class DeliveryLogService(
             order by m.created_at desc, m.id desc limit $10 offset $11
             """, DeliveryLog.Read, cancellationToken, query.Status, query.UserId, query.EventCode, query.CompanyId, query.Recipient, query.From, query.To, all, companies,
             Math.Clamp(query.Limit ?? 50, 1, MaxLimit), Math.Max(0, query.Offset ?? 0)).ConfigureAwait(false);
+        return [.. rows.Select(Shaped)];
     }
 
     public async Task<DeliveryDetail?> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -57,8 +58,8 @@ public sealed class DeliveryLogService(
 
         var payload = JsonSerializer.Deserialize<EmailPayload>(row.Payload, EmailOutbox.Json)!;
         // GHR-06: the text of identity e-mails (links, codes) and of salary messages is never shown in the log.
-        return DeliveryLog.IsBodyWithheld(row.View.EventCode)
-            ? new DeliveryDetail(row.View, string.Empty, null, payload.Language, payload.ResendOf, BodyWithheld: true)
+        return DeliveryLog.IsBodyWithheld(row.View.EventCode) || AboutSomebodyNotTold(row.View.EventCode)
+            ? new DeliveryDetail(Shaped(row.View), string.Empty, null, payload.Language, payload.ResendOf, BodyWithheld: true)
             : new DeliveryDetail(row.View, payload.Body, payload.Link, payload.Language, payload.ResendOf);
     }
 
@@ -73,8 +74,16 @@ public sealed class DeliveryLogService(
         }
 
         var copy = await DeliveryLog.ResendAsync(c, id, actor.UserId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        return (await NotificationConsumer.ReadAsync(c, null, DeliveryLog.Select + "where m.id = $1", DeliveryLog.Read, cancellationToken, copy!.Value).ConfigureAwait(false)).Single();
+        return (await NotificationConsumer.ReadAsync(c, null, DeliveryLog.Select + "where m.id = $1", DeliveryLog.Read, cancellationToken, copy!.Value).ConfigureAwait(false)).Select(Shaped).Single();
     }
+
+    /// <summary>
+    /// Notices about a person who is not told of the matter yet (their catalogue entry keeps them out, <see cref="NotificationCatalog.WithheldFrom"/>, R-1752): the log says that one went out, never its subject or
+    /// its text, to anybody, because whoever reads the log may be that person (X3, R-3352).
+    /// </summary>
+    private bool AboutSomebodyNotTold(string? eventCode) => eventCode is not null && catalog.Find(eventCode)?.Audience.Except?.Contains(NotificationCatalog.WithheldFrom, StringComparer.Ordinal) == true;
+
+    private DeliveryView Shaped(DeliveryView view) => AboutSomebodyNotTold(view.EventCode) ? view with { Subject = string.Empty } : view;
 
     public async Task<DeliverySummary> SummaryAsync(CancellationToken cancellationToken)
     {

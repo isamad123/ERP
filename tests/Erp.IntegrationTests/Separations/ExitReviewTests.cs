@@ -380,6 +380,90 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(admin, $"/api/wf/instances/{instance}", Ct)).Status);
     }
 
+    [Theory]
+    [InlineData("system_admin")]
+    [InlineData("tenant_admin")]
+    [InlineData("auditor")]
+    public async Task X3_R_1748_FR_HRM_ONB_03_no_list_record_history_or_log_tells_a_person_of_a_matter_they_are_not_told_of_yet(string role)
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        await _h.ProbationAsync(o.Hr, o.Company, Ct);
+        var (managerEmployment, manager) = await o.HireAsync("line_manager");
+        async Task<(Guid Employment, Guid User)> WithRoleAsync(Guid? above = null)
+        {
+            var hired = await o.HireAsync("employee", above);
+            await _h.AssignAsync(hired.User, await _h.RoleIdAsync(role, Ct), null, _h.Today.AddDays(-1), null, Ct);
+            return hired;
+        }
+
+        var (employment, user) = await WithRoleAsync();
+        var (onTrial, second) = await WithRoleAsync(managerEmployment);
+        var (_, colleague) = await WithRoleAsync();
+        var numbers = new Dictionary<Guid, string>();
+        foreach (var e in new[] { employment, onTrial })
+        {
+            numbers[e] = "X" + e.ToString("N")[^12..].ToUpperInvariant();
+            await _h.ExecAsync("update hrm.employments set employee_no = $2 where id = $1", Ct, e, numbers[e]);
+        }
+
+        var separation = await RecordAsync(o, employment);
+        var record = await _h.ScalarAsync<Guid>("select id from hrm.probation_records where employment_id = $1", Ct, onTrial);
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome = "confirm" }, Ct)).Status);
+        await ToldAsync(user);
+        var exit = await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.separations where id = $1", Ct, separation);
+        var review = await _h.ScalarAsync<Guid>("select id from wf.workflow_instances where document_type = 'hrm.probation_review' and document_id = $1", Ct, record);
+
+        // The log of sent messages: that a notice went out, never what it says, whoever reads it.
+        var may = new Dictionary<Guid, bool>();
+        foreach (var (who, number, code) in new[] { (user, numbers[employment], "hrm.separation.submitted"), (second, numbers[onTrial], "hrm.probation.proposed") })
+        {
+            var sent = await _h.GetAsync(who, $"/api/ntf/deliveries?eventCode={code}&limit=200", Ct);
+            may[who] = sent.Status == HttpStatusCode.OK;
+            if (!may[who])
+            {
+                continue;
+            }
+
+            Assert.DoesNotContain(number, sent.Body, StringComparison.Ordinal);
+            var message = await _h.ScalarAsync<Guid>("select id from ntf.outbound_messages where event_code = $1 and payload::text like '%' || $2 || '%' limit 1", Ct, code, number); // the message itself names them
+            Assert.NotEqual(Guid.Empty, message);
+            var one = await _h.GetAsync(who, $"/api/ntf/deliveries/{message}", Ct);
+            Assert.Equal(HttpStatusCode.OK, one.Status);
+            Assert.True(one.Json.GetProperty("bodyWithheld").GetBoolean());
+            Assert.DoesNotContain(number, one.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(separation.ToString(), one.Body, StringComparison.Ordinal);
+        }
+
+        Assert.True(may[user] || role == "auditor", role);
+
+        // The plain lists, records and histories of the engine and the change log: a colleague with the same role finds the request, its person does not.
+        string[] Lists(Guid request, Guid about) =>
+        [
+            $"/api/wf/workflow-instances?companyId={o.Company}&limit=200", $"/api/wf/workflow-tasks?instanceId={request}&limit=200", $"/api/wf/workflow-history?instanceId={request}&limit=200",
+            $"/api/wf/workflow-instances/{request}", $"/api/aud/history/wf.workflow_instances/{request}", $"/api/aud/changes?entityType=wf.workflow_instances&entityId={request}",
+            $"/api/aud/changes?entityId={about}", $"/api/aud/export?entityId={about}", $"/api/wf/instances?limit=200",
+        ];
+        foreach (var (who, request, about) in new[] { (user, exit, separation), (second, review, record) })
+        {
+            var found = 0;
+            foreach (var address in Lists(request, about))
+            {
+                var theirs = await _h.GetAsync(colleague, address, Ct);
+                var own = await _h.GetAsync(who, address, Ct);
+                found += theirs.Status == HttpStatusCode.OK && Names(theirs.Body, request, about) ? 1 : 0;
+                Assert.False(own.Status == HttpStatusCode.OK && Names(own.Body, request, about), $"{role} {address}: {own.Body}");
+            }
+
+            Assert.True(found >= (role == "system_admin" ? 0 : 5), $"{role}: a colleague found it in {found} places");
+        }
+
+        // Once it is accepted the person knows of it, and the lists follow.
+        await DecideAsync(o, separation, "approve");
+        Assert.Equal(role == "system_admin", !(await _h.GetAsync(user, $"/api/aud/changes?entityId={separation}", Ct)).Body.Contains(separation.ToString(), StringComparison.Ordinal));
+
+        static bool Names(string body, Guid request, Guid about) => body.Contains(request.ToString(), StringComparison.OrdinalIgnoreCase) || body.Contains(about.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task S171c_review_L4_nobody_writes_the_exit_data_letters_or_withdrawal_of_their_own_exit()
     {
