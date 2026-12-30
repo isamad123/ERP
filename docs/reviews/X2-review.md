@@ -5,7 +5,7 @@ Measured against `docs/slices/X2-administration-rules.md`, R-3340 to R-3345, R-3
 **Run** means reproduced with throwaway tests on the real API host with PostgreSQL 16 and the shipped roles, or on an installation made by the install and upgrade tests. **Read** means from the code alone. No product code was changed; the
 throwaway tests are not in the repository. What also stands in `main` is not described here (R-2640): the coordinator has the details.
 
-**The latest verdict is at the end of this page: DO NOT MERGE YET at `9a0fb36e0fa2fc12220c2c796deda95f1968b0ba`, for one red test; all ten findings of the first round are repaired.**
+**The latest verdict is at the end of this page: MERGE at `7027811da1e3efcb04a280fcb1915ffdd93f2ac9`.**
 
 **Verdict of the first round: DO NOT MERGE YET.** High 2, Medium 5, Low 3. R-3770, R-3771, R-3772 and R-3776 are to be repaired first; R-3773, R-3774 and R-3775 are repaired or ruled on.
 
@@ -112,3 +112,42 @@ another one than the one checked here. To look at when joining:
 - Every new place of `main` that opens a database server follows R-3771; `CustomerDatabaseLoginTests` finds the ones in `src`, the scripts are named in it one by one.
 - `EncryptedFileSecretStore`: owner, group and rights of the store (R-3778) stay with what `main` changed.
 - The install, upgrade and two-installation tests run once on the joined head.
+
+# Second re-check: `7027811da1e3efcb04a280fcb1915ffdd93f2ac9`
+
+**Verdict: MERGE.** High 0, Medium 0, one new Low about two tests of #538 (point D). This head holds the join with #538 (at `cec6606d`). Read: the commit for the last points, what each join commit does beyond keeping both sides, and the two commits after them.
+
+| No | State | How it was checked |
+|---|---|---|
+| A | Repaired | Run: the suite of the separations is green; the disabled account is answered 401, the active employee beside it 403. |
+| B | Repaired | Run and read: the ordinary message carries neither the number nor the link the older cases look for, so their order no longer matters. |
+| C | Repaired | Run and read: each of the four parts has a case of its own, on the real API; the automatic lock is made by wrong passwords, the member leaves the group through the page and the second person's approval. |
+| Note on masking | Repaired | Run: a login goes together with a right a masking left to it, whichever program gave it and whichever removes the login; the console's login gives and ends that right for both. |
+
+## What the join changed
+- **`ClusterCredentials`, `ClusterConsoleLogin`:** the console's login of a server gets every login a customer has there: also of one who moved away and left a database, and of a server registered under two names. The names are made from the codes of the customers, so no login of the control
+  plane or of the administrator can be among them (read).
+- **`TenantDestroyer`:** opens the server and the customer's database with the two doors of R-3771. It looks at the rights first and stops, before anything is touched, when the console may not remove what is there; the page and the runbook name `cluster credentials` as the way out.
+- **`TenantMoves`, `EnvironmentService`, `TenantBackup`:** the rules of G19 and G31 (whose copy it is, the claim on a copy, the backup under a name of its own until it is complete) stand on the logins of X2. Nothing of either side is lost.
+- **`EncryptedFileSecretStore`, `ClusterSecrets`:** counting and removing a folder goes through the same one writer, so owner, group and rights stay (R-3778); the credentials of the servers are refused as a folder in every view.
+- **`instances.sh`, `backup.sh`, `restore.sh`:** the login of the run is kept in the continuous copy, in the restore to a moment and in bringing one customer back, where each of the two servers has its own; an emptied environment still hands the login's password on, and never on a command line.
+- **`snapshot.py`:** stays strict. Every permitted change is named by the key of its row, and three new damages prove that the row beside it is found.
+
+## Planted faults
+Six faults in the join, then three of them again without the others. Eight and five cases noticed them. The stop for a missing right, the choice between two names of one server and the giving of logins at a move were only tried together: that each of them alone is noticed is not proved.
+
+## New in this round
+
+| No | Severity | Where | What happens | Proposed repair |
+|---|---|---|---|---|
+| **D** | Low, run; from #538, not from X2 | `AccessControlTests` (registry and baseline roles) and `ShippedRoleWorkTests` (`FR_KRN_NTF_01_HRM_ROL_01_…`) | **Two tests in one shared customer again.** The first takes `ntf.in_app_items.update` away from `business_user` and does not give it back; the second then finds that this role cannot mark its own notice and fails. Alone it passes, and in the folder of CI the order is harmless (the shards of #538 passed there). | The first case edits a customer of its own, or gives the permission back. |
+
+## The later head
+While this ran, #538 was merged into `main` and #528 moved on to `f6184d2cc5fa06ff7d0f957444aec5b8e1edd213` (join with `fe929665`, and one size allowance). The coordinator looks at that join. Because it had conflicts in the notifications, that part was **read** here too, not run: both sides are kept; a
+phone alert that waits for the end of the quiet hours still carries the confidential mark; the private notices of G34 send no e-mail and are read by their own person only; the design key `own_only` now names its column and works as before. Nothing against it was found.
+
+## Run here on `7027811d`
+Unit 3,311, architecture 108, generator without drift, texts 0 failures, shard list and scope ledger. Integration, in small batches: the cases named `X2_…` 56, the throwaway cases of the earlier rounds, Separations with restore drill and moves 28, Offboarding 21, Environments and Fleet 23,
+provisioning, worker login, domains and operator command line 35, Relations and Audit 415, Access and Settings 327 (one red: point D), Identity 101 with the first cases of Notifications,
+Notifications 34, Workflow 84, and the phones with the pay gate 69. The sweeps of the first round (names of another company; notices and confidential messages; a grievance about somebody of HR) ran again and found nothing.
+The release workflow (run 52722042703 on `458ce241`, one line of test set-up away) is green in all jobs, **the two installations on one machine included**, for the first time with X2. Not run here: tenant isolation, browser tests, the year simulation. CI was not started.
