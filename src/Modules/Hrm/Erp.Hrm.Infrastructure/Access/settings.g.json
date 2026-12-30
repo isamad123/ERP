@@ -3665,6 +3665,40 @@
       }
     },
     {
+      "key": "hrm.prf.reminder_days",
+      "module": "hrm",
+      "type": "list",
+      "default": [
+        "7"
+      ],
+      "validation": {
+        "max_items": 6
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.performance",
+      "unit": null,
+      "name": {
+        "en": "Review reminders (days before the deadline)",
+        "ur": "جائزے کی یاد دہانیاں (آخری تاریخ سے دن پہلے)"
+      },
+      "description": {
+        "en": "How many days before its deadline somebody is reminded of a review they have not sent yet; an empty list reminds nobody",
+        "ur": "جس جائزے کو کسی نے ابھی نہیں بھیجا، اس کی آخری تاریخ سے کتنے دن پہلے یاد دلایا جائے؛ خالی فہرست کسی کو یاد نہیں دلاتی"
+      },
+      "help": {
+        "en": "For example 14 and 3. Each reminder goes once. Reminders about feedback for a colleague go only to the person's own notices, never by e-mail, so that nobody else can tell who was asked.",
+        "ur": "مثلاً 14 اور 3۔ ہر یاد دہانی ایک بار جاتی ہے۔ ساتھی کے بارے میں رائے کی یاد دہانی صرف اس شخص کی اپنی اطلاعات میں آتی ہے، ای میل سے کبھی نہیں، تاکہ کوئی اور نہ جان سکے کہ کس سے پوچھا گیا۔"
+      }
+    },
+    {
       "key": "hrm.lnd.reminder_days",
       "module": "hrm",
       "type": "list",

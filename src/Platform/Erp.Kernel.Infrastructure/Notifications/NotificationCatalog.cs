@@ -26,6 +26,8 @@ public sealed record NotificationAudienceSpec(IReadOnlyList<string> UserProperti
 /// One notifiable event of a module's catalogue (slice S1.11 Build item 8, HRM-NTF-02). <see cref="Code"/> is the code
 /// customers see in templates, rules and items; <see cref="Source"/> is the outbox event type it comes from, and
 /// <see cref="When"/> narrows a source event to one payload value (for example an alert of kind <c>job_failed</c>).
+/// <see cref="Private"/> (R-3867; additive): only the item in the own list of the people the event names. No e-mail, no push and no rule of the customer, so neither the log of
+/// sent messages nor another reader can tell who was told.
 /// </summary>
 public sealed record NotificationEventSpec(
     string Code,
@@ -46,7 +48,8 @@ public sealed record NotificationEventSpec(
     IReadOnlyDictionary<string, NotificationTextSpec> Texts,
     bool Direct = false,
     bool Push = false,
-    bool Webhook = false)
+    bool Webhook = false,
+    bool Private = false)
 {
     /// <summary>
     /// A direct entry (the identity e-mails of slice S1.11b2) comes from no outbox event: the identity services queue its
@@ -186,7 +189,8 @@ public sealed partial class NotificationCatalog
                 texts,
                 e.TryGetProperty("direct", out var direct) && direct.GetBoolean(),
                 e.TryGetProperty("push", out var push) && push.GetBoolean(), // S1.61b: the people the event names are also told by push
-                e.TryGetProperty("webhook", out var webhook) && webhook.GetBoolean())); // S1.74b: customers may subscribe a webhook endpoint to it
+                e.TryGetProperty("webhook", out var webhook) && webhook.GetBoolean(), // S1.74b: customers may subscribe a webhook endpoint to it
+                e.TryGetProperty("private", out var secret) && secret.GetBoolean())); // G34: nobody but the person can tell that they were told
         }
 
         return specs;
@@ -229,6 +233,11 @@ public sealed partial class NotificationCatalog
         if (spec.Webhook && (spec.Direct || spec.Fields.Any(f => !string.Equals(f.FieldClass, "general", StringComparison.Ordinal))))
         {
             problems.Add("a webhook event is not direct and declares only fields of class general");
+        }
+
+        if (spec.Private && (spec.Direct || spec.Push || spec.Webhook || spec.Audited || spec.Mandatory || spec.MandatoryWhen.Count > 0 || spec.Audience.Roles.Count > 0 || spec.Audience.RoleProperty is not null))
+        {
+            problems.Add("a private event names its people itself and is not direct, pushed, sent to a webhook, audited or mandatory");
         }
 
         var map = spec.FieldMap;

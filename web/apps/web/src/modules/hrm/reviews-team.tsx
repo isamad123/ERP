@@ -155,7 +155,8 @@ export function OutcomesTab() {
                         return (
                           <tr key={o.participantId}>
                             <th scope="row">{person ? <Link href={`${REVIEWS}/${o.participantId}`}><Who person={person} /></Link> : <span className="erp-muted">{t('rev.out.unknownPerson')}</span>}</th>
-                            <td>{o.finalRating ? <bdi>{o.finalRating}</bdi> : <span className="erp-muted">{t('perf.none')}</span>}</td>
+                            <td>{o.finalRating ? <bdi>{o.finalRating}</bdi> : <span className="erp-muted">{t('perf.none')}</span>}
+                              {o.ratingInForce && o.ratingInForce !== o.finalRating && <p className="erp-small">{t('rev.results.inForce', { rating: o.ratingInForce })}</p>}</td>
                             <td>{o.finalScore === null ? <span className="erp-muted">{t('perf.none')}</span> : figure(o.finalScore)}</td>
                             <td>{o.suggestion ? t(`rev.suggestion.${o.suggestion}` as MessageKey) : <span className="erp-muted">{t('rev.suggestion.none')}</span>}</td>
                             <td>{o.eligible ? t('rev.out.yes') : <><span>{t('rev.out.no')}</span> <ReasonText reason={o.notEligibleReason} /></>}

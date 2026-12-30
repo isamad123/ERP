@@ -5,8 +5,9 @@ import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Button, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { performanceApi, type Goal, type GoalTarget, type MyCycle } from '../../api/performance';
+import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { pickCycle } from './performance-model';
 import { GoalActions } from './performance-goal-actions';
@@ -123,6 +124,7 @@ function MyGoals() {
 function GoalDetailScreen() {
   const { id } = useParams();
   const { t } = useText();
+  const { locale } = useLocaleSettings();
   const { can } = useShell();
   const navigate = useNavigate();
   const message = usePerfMessage();
@@ -157,6 +159,7 @@ function GoalDetailScreen() {
             <dt>{t('perf.field.framework')}</dt><dd>{t(`perf.framework.${goal.framework}` as MessageKey)}</dd>
             <dt>{t('perf.field.level')}</dt><dd>{t(`perf.level.${goal.level}` as MessageKey)}</dd>
             {(goal.ownerNo || goal.ownerName) && <><dt>{t('perf.field.employee')}</dt><dd><bdi>{`${goal.ownerNo ?? ''} ${goal.ownerName ?? ''}`.trim()}</bdi></dd></>}
+            {goal.orgUnitName && <><dt>{t('perf.field.unit')}</dt><dd><bdi>{nameOf(goal.orgUnitName, locale)}</bdi></dd></>}
             <dt>{t('perf.field.weight')}</dt><dd>{percent(goal.weight)}</dd>
             <dt>{t('perf.field.target')}</dt><dd>{target(goal.target)}</dd>
             {goal.target.start !== null && goal.target.start !== undefined && <><dt>{t('perf.field.start')}</dt><dd>{figure(goal.target.start)}</dd></>}

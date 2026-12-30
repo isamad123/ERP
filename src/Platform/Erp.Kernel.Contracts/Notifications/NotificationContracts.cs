@@ -87,6 +87,9 @@ public static class NotificationErrors
     public const string AudienceEmpty = "errors.notification.audience_empty";
     public const string NotResendable = "errors.notification.delivery_not_resendable";
     public const string NoEmailAddress = "errors.notification.no_email_address";
+    /// <summary>A rule for an event only the person it is for hears of (R-3867).</summary>
+    public const string EventPrivate = "errors.notification.event_private";
+
     public const string AudienceUnknown = "errors.notification.audience_unknown";
     public const string MandatoryPreference = "errors.notification.mandatory_preference";
     public const string QuietHoursInvalid = "errors.notification.quiet_hours_invalid";

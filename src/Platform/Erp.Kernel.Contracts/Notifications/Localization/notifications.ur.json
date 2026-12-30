@@ -11,6 +11,7 @@
   "errors.notification.condition_invalid": "یہ شرط اس واقعے کے لیے درست نہیں ہے۔",
   "errors.notification.audience_empty": "کم از کم ایک شخص، کردار، گروپ یا تعلق کا نام دیں۔",
   "errors.notification.audience_unknown": "مخاطبین میں کوئی شخص، کردار، گروپ یا تعلق موجود نہیں ہے۔",
+  "errors.notification.event_private": "یہ اطلاع صرف اسی شخص کو جاتی ہے جس کے لیے یہ ہے۔ کوئی قاعدہ اسے کسی اور کو نہیں بھیج سکتا۔",
   "errors.notification.mandatory_preference": "ایپ کے اندر کی اطلاعات بند نہیں کی جا سکتیں۔",
   "errors.notification.quiet_hours_invalid": "خاموش اوقات کے لیے آغاز اور اختتام کا وقت درکار ہے، مثلاً 22:00 اور 07:00۔",
   "errors.notification.changed": "کسی اور نے اسے بدل دیا ہے۔ دوبارہ لوڈ کر کے کوشش کریں۔",

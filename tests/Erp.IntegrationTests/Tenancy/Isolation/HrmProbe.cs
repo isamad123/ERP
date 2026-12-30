@@ -31,6 +31,9 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
 {
     private static readonly string[] CloneColumns = ["employeeNo"];
+    /// <summary>G34: the probe user's own seat in a session that is over (feedback is the participant's alone), an id worked out from their employment.</summary>
+    private static Guid ProbeOwnSeat(Guid employment) => ProbeCard(employment, "own-seat");
+
     /// <summary>S1.75c: the id of the first installment of a probe loan, derived from the loan's id so a route can name it (the isolation suite reads no ids back).</summary>
     /// <summary>S1.75c: the id of an active loan of the probe token's own employment (a change request is made by the borrower), derived from that employment's id.</summary>
     private static Guid ProbeOwnLoan(Guid employment) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("probe-own-loan:" + employment.ToString("N"))).AsSpan(0, 16));
@@ -3521,6 +3524,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/learning/sessions/{id:guid}/enrolment-check" => ($"/api/hrm/learning/sessions/{m.Session}/enrolment-check?employmentId={m.LockedEmployment}", null),
             "POST /api/hrm/learning/enrolments" => ("/api/hrm/learning/enrolments", Json(new { sessionId = m.Session, employmentId = m.Employment })),
             "POST /api/hrm/learning/enrolments/{id:guid}/withdraw" => ($"/api/hrm/learning/enrolments/{m.Enrolment}/withdraw", null),
+            "POST /api/hrm/learning/enrolments/{id:guid}/feedback" => ($"/api/hrm/learning/enrolments/{ProbeOwnSeat(m.Punching)}/feedback", Json(new { rating = 4 })),
             "GET /api/hrm/learning/my" => ($"/api/hrm/learning/my?employmentId={m.LockedEmployment}", null),
             "GET /api/hrm/learning/team" => ("/api/hrm/learning/team", null),
             "POST /api/hrm/learning/records" => ("/api/hrm/learning/records", Json(new { employmentId = m.LockedEmployment, title = "Probe learning", completedOn = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1)) })),
@@ -4389,6 +4393,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             seat.Parameters.Add(new NpgsqlParameter { Value = lockedEmployment });
             seat.Parameters.Add(new NpgsqlParameter { Value = freeUser });
             await seat.ExecuteNonQueryAsync(ct);
+            await Recruitment.CareersSupport.ExecAsync(c, "insert into hrm.session_enrollments (id, company_id, session_id, employment_id, status, over_budget, created_at, created_by, updated_at, updated_by, row_version) values ($1, $2, $3, $4, 'completed', false, now(), $5, now(), $5, 1)",
+                ct, ProbeOwnSeat(punching.GetProperty("id").GetGuid()), org.Company, heldSession, punching.GetProperty("id").GetGuid(), freeUser);
         }
 
         var learningRecord = (await PostAsync(host, token, "/api/hrm/learning/records", new { employmentId = lockedEmployment, title = "Probe record", completedOn = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-3)) }, ct)).GetProperty("id").GetGuid();

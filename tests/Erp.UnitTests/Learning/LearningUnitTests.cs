@@ -154,6 +154,33 @@ public sealed class LearningUnitTests
         Assert.Contains("default: 0", yaml.AsSpan(at, 120), StringComparison.Ordinal);
     }
 
+    /// <summary>B164 (G34, R-3874): a participant speaks once the session is over, whether or not HR has recorded the results.</summary>
+    [Theory]
+    [InlineData("enrolled", "open", -1, true)]
+    [InlineData("enrolled", "open", 1, false)]
+    [InlineData("enrolled", "completed", 1, true)]
+    [InlineData("enrolled", "cancelled", -1, false)]
+    [InlineData("completed", "completed", -1, true)]
+    [InlineData("failed", "completed", -1, true)]
+    [InlineData("no_show", "completed", -1, false)]
+    [InlineData("withdrawn", "completed", -1, false)]
+    [InlineData("waitlisted", "open", -1, false)]
+    public void G34_FR_HRM_LND_03_feedback_is_open_to_whoever_took_part_once_the_session_is_over(string seat, string session, int endsInHours, bool open)
+    {
+        var now = new DateTimeOffset(2032, 5, 4, 10, 0, 0, TimeSpan.Zero);
+        Assert.Equal(open, LearningRules.FeedbackOpen(seat, session, now.AddHours(endsInHours), now));
+    }
+
+    [Fact]
+    public void G34_FR_HRM_LND_03_feedback_needs_a_rating_of_one_to_five_and_a_text_of_limited_length()
+    {
+        Assert.Empty(LearningRules.CheckFeedback(1, null));
+        Assert.Empty(LearningRules.CheckFeedback(5, new string('x', 2000)));
+        Assert.Equal(["rating"], LearningRules.CheckFeedback(null, "good").Keys);
+        Assert.Equal(["rating"], LearningRules.CheckFeedback(0, null).Keys);
+        Assert.Equal(["comment"], LearningRules.CheckFeedback(3, new string('x', 2001)).Keys);
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

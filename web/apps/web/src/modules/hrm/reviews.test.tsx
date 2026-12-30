@@ -9,6 +9,8 @@ import ur from '@erp/i18n/messages/reviews.ur.json';
 import BEFORE from '../../../../../../tests/WebAnswers/review-before-signoff.json';
 import COLLEAGUE from '../../../../../../tests/WebAnswers/directory-colleague.json';
 import OWN_BEFORE from '../../../../../../tests/WebAnswers/review-own-before-signoff.json';
+import CALIBRATED from '../../../../../../tests/WebAnswers/review-calibrated.json';
+import OUTCOMES from '../../../../../../tests/WebAnswers/review-outcomes.json';
 import WAITING_GROUP from '../../../../../../tests/WebAnswers/review-waiting.json';
 import WAITING_REVIEWERS from '../../../../../../tests/WebAnswers/review-waiting-reviewers.json';
 import { approvalCardFor } from '../kernel/approval-cards';
@@ -408,6 +410,16 @@ describe('FR-HRM-PRF-09 a person\'s review page', () => {
     expect(posts()[0]).toMatchObject({ body: { reviewType: 'skip_level', reviewerEmploymentId: 'e6' } });
   });
 
+  it('G34 FR-HRM-PRF-05 (B162) the person sees the rating in force after a calibration beside the rating of the review', async () => {
+    at({ res: CALIBRATED, perms: ['hrm.review_participants.read'] });
+    expect(await screen.findByText('Final rating: 4')).toBeTruthy();
+    expect(screen.getByText('Rating in force after calibration: 3')).toBeTruthy();
+    cleanup();
+    at({ res: { ...CALIBRATED, final: { ...CALIBRATED.final, inForce: '4' } }, perms: ['hrm.review_participants.read'] });
+    expect(await screen.findByText('Final rating: 4')).toBeTruthy();
+    expect(screen.queryByText(/after calibration/)).toBeNull();
+  });
+
   it('tells the person reviewed that the review is not released yet', async () => {
     at({ rev: reviewers({ subjectIsMe: true, canManage: false, proposals: [] }), res: { participantId: 'p2', released: false, status: 'manager_review', cycle: { id: 'cy1', name: 'Annual review 2026' }, subject: { employmentId: 'e1', employeeNo: 'E-1', name: 'Mona Me' }, subjectIsMe: true }, perms: ['hrm.review_participants.read', 'hrm.review_participants.acknowledge'] });
     expect(await screen.findByText('Your review is not released yet')).toBeTruthy();
@@ -467,6 +479,13 @@ describe('FR-HRM-PRF-09 outcomes', () => {
       { participantId: 'p2', employmentId: 'e2', employeeNo: 'E-2', name: 'Sana Colleague' }, { participantId: 'p3', employmentId: 'e3', employeeNo: 'E-3', name: 'Zain Team' }] }) : undefined));
     open('/performance/reviews/outcomes', permissions);
   };
+
+  it('G34 FR-HRM-PRF-09 (B162) shows the rating the suggestion is read at beside the rating of the review', async () => {
+    at(OUT, (_m, u) => (u === `${BASE}/cycles/cy1/outcomes` ? json(OUTCOMES) : undefined));
+    const table = await screen.findByRole('table', { name: 'Outcome suggestions' });
+    const row = within(table).getByText('Rating in force after calibration: 3').closest('tr') as HTMLElement;
+    expect(within(row).getByText('4')).toBeTruthy();
+  });
 
   it('lists the suggestions with the person\'s name, says they are suggestions only and edits the bands', async () => {
     at([...OUT, 'hrm.review_cycles.manage'], (m, u) => (m === 'PUT' && u === `${BASE}/cycles/cy1/outcome-rules` ? json({}) : undefined));

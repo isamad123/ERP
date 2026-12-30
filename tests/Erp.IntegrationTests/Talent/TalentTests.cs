@@ -82,6 +82,17 @@ public sealed class TalentTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, after.Json.GetProperty("adjusted").GetInt32());
         Assert.Equal(1, after.Json.GetProperty("breaches").GetArrayLength()); // 100 percent hold 5, the limit is 0: shown, not enforced
         Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.calibration.decided' and aggregate_id = $1", Ct, adjustment));
+
+        // Calibrated once more (G34, R-3886): the newest approved one is in force, for the person and for what follows the review.
+        _h.Clock.Advance(TimeSpan.FromMinutes(5));
+        var second = await _h.PostAsync(rig.Hr, cal + "/adjustments", new { participantId = participant, newRating = "3", reason = "Compared once more" }, Ct);
+        Assert.True(second.Status == HttpStatusCode.Accepted, second.Body);
+        async Task<string?> InForceAsync() => (await _h.GetAsync(rig.Subject.User, $"{P}/participants/{participant}/results", Ct)).Json.GetProperty("final").GetProperty("inForce").GetString();
+        Assert.Equal("5", await InForceAsync());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Approver, $"/api/wf/tasks/{await PendingTaskAsync(second.Json.GetProperty("adjustmentId").GetGuid())}/approve", new { comment = "ok" }, Ct)).Status);
+        Assert.Equal("3", await InForceAsync());
+        Assert.Equal("3", (await _h.GetAsync(rig.Hr, $"{P}/cycles/{rig.Cycle}/outcomes", Ct)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("participantId").GetGuid() == participant).GetProperty("ratingInForce").GetString());
+        Assert.Equal(1, (await _h.GetAsync(rig.Hr, cal, Ct)).Json.GetProperty("counts").GetProperty("3").GetInt32());
     }
 
     [Fact]

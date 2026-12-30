@@ -6,7 +6,9 @@ import { Route, Routes } from 'react-router';
 import CoursesScreen from './learning-courses';
 import SessionsScreen from './learning-sessions';
 import TeamScreen from './learning-team';
-import { check, COMPANY, course, courseRow, json, posts, problem, serve, session, sessionView, shell, show } from './learning-test-kit';
+import ROSTER from '../../../../../../tests/WebAnswers/session-roster-feedback.json';
+import type { SessionView } from '../../api/learning';
+import { check, COMPANY, course, courseRow, json, posts, problem, sent, serve, session, sessionView, shell, show } from './learning-test-kit';
 
 const READ = ['hrm.course_sessions.read', 'hrm.courses.read'];
 const MANAGE = [...READ, 'hrm.course_sessions.manage'];
@@ -19,6 +21,9 @@ const sessionsAt = (path: string, permissions: string[], handler: (method: strin
   show(<Routes><Route path="/learning/sessions/*" element={<SessionsScreen />} /></Routes>, shell(permissions), path);
 };
 const row = (extra: object = {}) => ({ session: session(), courseCode: 'SAFE-1', courseName: { en: 'Workplace safety', ur: 'حفاظت' }, ...extra });
+
+/** Somebody of the team without a seat or a record, as the employee list answers. */
+const FOUND = { id: 'e7', companyId: COMPANY, personId: 'p7', employeeNo: 'E-7', employeeType: 'permanent', joiningDate: '2024-01-01', separationDate: null, status: 'active', isPrimary: true, rowVersion: 1, asOf: '2026-12-01', person: { firstName: 'Nadia', lastName: 'New' } };
 
 describe('FR-HRM-LND-02 the sessions list', () => {
   it('shows loading, then each session with seats taken, left and waitlisted, and its status', async () => {
@@ -192,6 +197,16 @@ describe('FR-HRM-LND-03 the roster and the results form', () => {
     expect(screen.getByText('Results can be recorded once the session has begun.')).toBeTruthy();
   });
 
+  it('G34 FR-HRM-LND-03 (B164) shows who runs the courses what a participant said, and a reader no such column', async () => {
+    rosterAt(ROSTER as unknown as SessionView);
+    const table = await screen.findByRole('table', { name: 'Roster' });
+    expect(within(table).getByRole('columnheader', { name: 'Feedback' })).toBeTruthy();
+    expect(within(table).getByText(ROSTER.roster[0]!.feedback!.comment)).toBeTruthy();
+    cleanup();
+    rosterAt(sessionView({ canManage: false }));
+    expect(within(await screen.findByRole('table', { name: 'Roster' })).queryByRole('columnheader', { name: 'Feedback' })).toBeNull();
+  });
+
   it('records a result for every person who holds a seat, in one request, once the session has begun', async () => {
     rosterAt(pastView(), MANAGE, (m, u) => (m === 'POST' && u.endsWith('/results') ? json({}) : undefined));
     const user = userEvent.setup();
@@ -297,6 +312,34 @@ describe('FR-HRM-LND-02 the manager team view', () => {
     expect(await within(dialog).findByText('Request sent')).toBeTruthy();
     expect(within(dialog).getByText(/The nomination is waiting for approval/)).toBeTruthy();
     expect(posts()[0]).toMatchObject({ url: '/api/hrm/learning/enrolments', body: { sessionId: 's1', employmentId: 'e2' } });
+  });
+
+  it('G34 FR-HRM-LND-02 (B163) nominates anybody the server finds for the caller, also with an empty team page', async () => {
+    at(TEAM, (_m, u) => (u.startsWith('/api/hrm/learning/team') ? json({ enrolments: [], recentRecords: [] }) : u.includes('/employee-list') ? json({ items: [FOUND], next: null, asOf: '2026-12-01' }) : undefined));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Nominate for a course' }));
+    const pick = await screen.findByRole('dialog', { name: 'Nominate for a course' });
+    await user.type(within(pick).getByRole('combobox', { name: /Employee/ }), 'Nadia');
+    await user.click(await screen.findByRole('option', { name: /Nadia New/ }));
+    await user.click(within(pick).getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('dialog', { name: /E-7 Nadia New/ })).toBeTruthy();
+    expect(sent.some((c) => c.url.includes('employee-list') && c.url.includes('search=Nadia'))).toBe(true);
+  });
+
+  it('G34 FR-HRM-LND-03 (B163) enters an outside certificate for somebody without any seat; nothing is offered without the right', async () => {
+    at([...TEAM, 'hrm.learning_records.record'], (_m, u) => (u.includes('/employee-list') ? json({ items: [FOUND], next: null, asOf: '2026-12-01' }) : undefined));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add external learning' }));
+    const pick = await screen.findByRole('dialog', { name: 'Add external learning' });
+    await user.type(within(pick).getByRole('combobox', { name: /Employee/ }), 'Nadia');
+    await user.click(await screen.findByRole('option', { name: /Nadia New/ }));
+    await user.click(within(pick).getByRole('button', { name: 'Continue' }));
+    const form = await screen.findByRole('dialog');
+    expect(within(form).getByText(/E-7 Nadia New/)).toBeTruthy();
+    expect(within(form).getByRole('textbox', { name: /Title/ })).toBeTruthy();
+    cleanup(); at();
+    await screen.findByRole('table', { name: 'Enrolments' });
+    expect(screen.queryByRole('button', { name: 'Add external learning' })).toBeNull();
   });
 
   it('offers no nominate button without the request permission', async () => {

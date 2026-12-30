@@ -11,6 +11,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Hrm.Infrastructure.Performance.Reviews;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -102,24 +103,8 @@ internal sealed partial class TalentService(
         return rows.ToDictionary(r => r.Id, r => new Person(r.EmployeeNo, string.Join(' ', new[] { r.FirstName, r.LastName }.Where(x => !string.IsNullOrWhiteSpace(x)))));
     }
 
-    /// <summary>The effective rating of each participant of a cycle: the latest approved calibration, else the review's own final rating.</summary>
-    private async Task<Dictionary<Guid, string>> EffectiveRatingsAsync(Guid cycleId, CancellationToken ct)
-    {
-        var participants = await db.Set<ReviewParticipant>().AsNoTracking().Where(p => p.CycleId == cycleId && p.SignedOffAt != null && p.FinalRating != null)
-            .Select(p => new { p.Id, p.FinalRating }).ToListAsync(ct).ConfigureAwait(false);
-        var approved = await db.Set<CalibrationAdjustment>().AsNoTracking().Where(a => a.CycleId == cycleId && a.Status == "approved").OrderBy(a => a.DecidedAt).ThenBy(a => a.Id)
-            .Select(a => new { a.ParticipantId, a.NewRating }).ToListAsync(ct).ConfigureAwait(false);
-        var result = participants.ToDictionary(p => p.Id, p => p.FinalRating!);
-        foreach (var a in approved)
-        {
-            if (result.ContainsKey(a.ParticipantId))
-            {
-                result[a.ParticipantId] = a.NewRating;
-            }
-        }
-
-        return result;
-    }
+    /// <summary>The rating in force of each participant of a cycle (the one reader, G34).</summary>
+    private Task<Dictionary<Guid, string>> EffectiveRatingsAsync(Guid cycleId, CancellationToken ct) => RatingsInForce.OfCycleAsync(db, cycleId, ct);
 
     private async Task<FormScale?> ScaleOfAsync(Guid participantId, CancellationToken ct)
     {

@@ -30,7 +30,7 @@ export interface Cycle {
   eligibilityRule?: { conditions?: RuleConditions['conditions'] }; guidelines?: Guidelines; exceptionApproved: boolean; exceptionReason: string | null; proposalCounts: Record<string, number>; budget?: Budget; rowVersion: number;
 }
 export interface Proposal {
-  id: string; cycleId: string; employmentId: string; employeeNo: string | null; name: string | null; status: ProposalStatus; rating: string | null; notes: string | null;
+  id: string; cycleId: string; employmentId: string; employeeNo: string | null; name: string | null; status: ProposalStatus; rating: string | null; /** The rating in force, when it is another one than the proposal was made with. */ ratingInForce?: string | null; notes: string | null;
   currentAmount?: number; proposedAmount?: number; proposedPercent?: number | null; raise?: number; compaRatio?: number | null; suggestedPercent?: number | null; rowVersion: number;
 }
 export interface ApplyResult { proposalId: string; employmentId: string; outcome: 'applied' | 'pending' | 'failed'; error: string | null; requestId: string | null }

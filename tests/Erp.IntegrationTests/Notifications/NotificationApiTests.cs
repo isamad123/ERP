@@ -50,6 +50,66 @@ public sealed class NotificationApiTests(TenancyFixture fx) : IAsyncLifetime
         return id;
     }
 
+    /// <summary>Notices of a person are the person's: whatever the role and its reach, the generated reads (list, one record, export) answer a row of <c>ntf.in_app_items</c> and <c>cfg.form_drafts</c> to its person only.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_NTF_09_the_generated_reads_answer_a_persons_notices_and_drafts_to_that_person_only()
+    {
+        const string Items = "/api/ntf/in-app-items";
+        const string Drafts = "/api/cfg/form-drafts";
+        var person = await _h.UserAsync(Ct, _code);
+        var theirs = await ItemAsync(person, "Meant for one person");
+        var draft = await DraftAsync(person);
+
+        var readers = new List<(string Name, Guid User, bool Items, bool Drafts)>();
+        foreach (var role in await ScalarAsync<string[]>("select array_agg(code order by code) from iam.roles where source <> 'tenant' and not is_deleted"))
+        {
+            readers.Add((role, await _h.UserAsync(Ct, _code, role), await HoldsAsync(role, "ntf.in_app_items.read"), await HoldsAsync(role, "cfg.form_drafts.read")));
+        }
+
+        Assert.Contains(readers, r => r is { Name: "tenant_admin", Items: true, Drafts: true });
+        Assert.Contains(readers, r => r is { Name: "auditor", Items: true });
+        foreach (var reach in new[] { "all", "own" }) // a role of the customer's own
+        {
+            var user = await _h.UserAsync(Ct, _code);
+            var role = await _h.RoleAsync(Ct, ["ntf.in_app_items.read", "cfg.form_drafts.read", "itg.exports.run"], [("*", reach)], code: _code);
+            await _h.AssignAsync(user, role, null, _h.Today.AddDays(-1), null, Ct, _code);
+            readers.Add(("own role, " + reach, user, true, true));
+        }
+
+        foreach (var (name, user, items, drafts) in readers)
+        {
+            foreach (var (path, holds, foreign, own) in new[] { (Items, items, theirs, await ItemAsync(user, "My own")), (Drafts, drafts, draft, await DraftAsync(user)) })
+            {
+                var list = await _h.GetAsync(user, path + "?limit=200", Ct, _code);
+                if (!holds)
+                {
+                    Assert.True(list.Status == HttpStatusCode.Forbidden, name + ": " + list.Body);
+                    continue;
+                }
+
+                Assert.True(list.Status == HttpStatusCode.OK, name + ": " + list.Body);
+                Assert.Equal([own], list.Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()));
+                Assert.Empty((await _h.GetAsync(user, $"{path}?userId={person}", Ct, _code)).Json.GetProperty("items").EnumerateArray());
+                Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, $"{path}/{foreign}", Ct, _code)).Status);
+                Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user, $"{path}/{own}", Ct, _code)).Status);
+            }
+        }
+    }
+
+    private Task<bool> HoldsAsync(string role, string permission) =>
+        ScalarAsync<bool>("select exists (select 1 from iam.role_permissions rp join iam.roles r on r.id = rp.role_id join iam.permissions p on p.id = rp.permission_id where r.code = $1 and p.code = $2)", role, permission);
+
+    private async Task<Guid> DraftAsync(Guid user)
+    {
+        var id = Guid.CreateVersion7();
+        await using var c = await _h.OwnerAsync(_code, Ct);
+        await AccessHarness.ExecAsync(c, """
+            insert into cfg.form_drafts (id, user_id, form_key, data, expires_at, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, 'hrm.hire', '\x00'::bytea, now() + interval '9 days', now(), $2, now(), $2)
+            """, Ct, id, user);
+        return id;
+    }
+
     [Fact]
     public async Task S111b1_HRM_NTF_09_a_person_lists_searches_reads_and_marks_only_their_own_items()
     {

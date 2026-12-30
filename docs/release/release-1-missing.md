@@ -8,11 +8,11 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 479 |
+| Built, and an automated test names it | 484 |
 | Built, and checked by a test that does not name it (looked up by hand) | 80 |
 | Built, but no test checks it | 8 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 245 |
+| Partly built: something it asks for is missing or untested | 240 |
 | The program can do it, but it waits for data or a check from outside | 19 |
 | In an open pull request | 0 |
 | Not built | 2 |
@@ -49,7 +49,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (245)
+## Partly built (240)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -139,11 +139,8 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-EXP-04 (must) | What is left of a travel advance cannot be written off, only given back or settled when the person leaves. A trip with a small rest stays open. Buttons that lead nowhere: HR sees "Ask for a change" on other people's loans, and a manager sees "Claim expenses" on other people's trips. | build session | R-3461; line B133; R-3461; line C205 |
 | FR-HRM-EXP-05 (must) | An employee whose one claim was paid separately and whose other claim goes with the salary of the same month is reported as "Duplicate account or payment". Payroll cannot accept it and must leave the person out of the whole month, without salary. A claim that goes with the salary stays bound to one month. When the person was left out of that month, no later run takes the claim and it cannot be paid separately either: "Payment pending" for ever. "Expense payments" shows the approved total, not what is still to be paid after a company card and an advance. | build session | R-3256; read 2026-12-28; R-3461; line A32; R-3461; line A33; R-3461; line C206; docs/handoff/2026-12-28-G2.md |
 | FR-HRM-EXP-06 (must) | A claim that goes with the salary stays bound to one month. When the person was left out of that month, no later run takes the claim and it cannot be paid separately either: "Payment pending" for ever. Payroll is not told that a loan, an advance or a claim waits to be paid, and the employee is not told that the money was paid. | build session | R-3461; line A33; R-3461; line B136 |
-| FR-HRM-LND-02 (must) | Only people who already have a seat or a training record can be nominated or given an outside certificate. A new employee cannot. The window for enrolling reads "Training budget: No charge" when no budget is set, "My certifications" shows the name of the course instead of the certificate, and the budget of a line in a headcount plan is saved but not shown when the plan has none. Every employee sees "Team goals", "Team learning" and "Team reviews", all empty. | build session | R-3472; line B163; R-3472; line B175; R-3472; line C225 |
-| FR-HRM-LND-03 (must) | Only people who already have a seat or a training record can be nominated or given an outside certificate. A new employee cannot. What a participant thought of a course can be recorded on no page, neither on the web nor on the phone. | build session | R-3472; line B163; R-3472; line B164 |
-| FR-HRM-LND-04 (must) | The report of required training counts a later renewal as "Due". With everybody trained it would show about half as compliant. | build session | R-3472; line B165 |
+| FR-HRM-LND-02 (must) | The window for enrolling reads "Training budget: No charge" when no budget is set, "My certifications" shows the name of the course instead of the certificate, and the budget of a line in a headcount plan is saved but not shown when the plan has none. Every employee sees "Team goals", "Team learning" and "Team reviews", all empty. | build session | R-3472; line B175; R-3472; line C225; 2026-12-30-G34.md |
 | FR-HRM-LND-05 (must) | The window for enrolling reads "Training budget: No charge" when no budget is set, "My certifications" shows the name of the course instead of the certificate, and the budget of a line in a headcount plan is saved but not shown when the plan has none. | build session | R-3472; line B175 |
-| FR-HRM-LND-06 (must) | No ready-made role can read the amount of a training bond or what leaving would cost. | build session | R-3472; line B166 |
 | FR-HRM-LON-02 (must) | The manager and the guarantor decide on a loan without its reason and its instalments: the page says "The loan details could not be shown". The lists of claims and trips show no name and none can be added, so a manager with ten people cannot tell whose claim it is. The list of loans shows an internal code instead of the kind of loan. | build session | R-3461; line B129; R-3461; line B135 |
 | FR-HRM-LON-03 (must) | An employee does not see the amounts of the instalments, the entries and the balance of the own loan. | build session | R-3461; line A31 |
 | FR-HRM-LON-04 (must) | Buttons that lead nowhere: HR sees "Ask for a change" on other people's loans, and a manager sees "Claim expenses" on other people's trips. | build session | R-3461; line C205 |
@@ -191,14 +188,13 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-POS-02 (must) | A position's cost centre cannot be entered or seen on its page. | build session | read again 2026-12-28 |
 | FR-HRM-POS-05 (must) | The reorganisation page holds only one step: a second replaces the first. Splitting a post or moving people must be typed as program text, and the effect is shown as program text. "Show impact" of a reorganisation says that it can be published although its target position is frozen; publishing is refused after the approval. | build session | 2026-12-15-S1.73a-2.md; FR-HRM-POS-05; R-2595; R-959; read again 2026-12-28; R-3467; line C208 |
 | FR-HRM-POS-06 (must) | The page of grades promises "named defaults for leave and policy" but has no field for them, and the list of headcount budgets shows a long internal number instead of the unit. | build session | R-3467; line B148 |
-| FR-HRM-PRF-01 (must) | Nobody is told that a review round has opened or that a review or a peer's answer waits for them. The only message comes when a deadline has been reached. The reminder of a review prints internal words such as "goal_setting". "Close the cycle" does not say how many reviews are unfinished, and it cannot be undone. | build session | R-3472; line B156; R-3472; line B174; R-3472; line C220 |
-| FR-HRM-PRF-02 (must) | No page can make a goal of the company or of a unit, so goals cannot be handed down from the top. The review page does not show the person's goals, and goals do not count in the score. The approval of a goal shows neither weight nor target, and that of a calibration neither old rating, new rating nor reason. Every employee sees "Team goals", "Team learning" and "Team reviews", all empty. | build session | R-3472; line B159; R-3472; line C221; R-3472; line C224; R-3472; line C225 |
+| FR-HRM-PRF-01 (must) | The reminder of a review prints internal words such as "goal_setting". "Close the cycle" does not say how many reviews are unfinished, and it cannot be undone. | build session | R-3472; line B174; R-3472; line C220; 2026-12-30-G34.md |
+| FR-HRM-PRF-02 (must) | The review page does not show the person's goals, and goals do not count in the score. The approval of a goal shows neither weight nor target, and that of a calibration neither old rating, new rating nor reason. Every employee sees "Team goals", "Team learning" and "Team reviews", all empty. | build session | R-3472; line C221; R-3472; line C224; R-3472; line C225; 2026-12-30-G34.md |
 | FR-HRM-PRF-03 (must) | The review page does not show the person's goals, and goals do not count in the score. Forms of the kinds "Goal review" and "Custom" can be published but sent to nobody. | build session | R-3472; line C221; R-3472; line C223 |
-| FR-HRM-PRF-04 (must) | Nobody is told that a review round has opened or that a review or a peer's answer waits for them. The only message comes when a deadline has been reached. Leaving the review page on the web loses answers that were not saved, without a warning. | build session | R-3472; line B156; R-3472; line C222 |
-| FR-HRM-PRF-05 (must) | An approved calibration changes only the calibration page. The person, the list of outcomes and a round of raises keep the old rating. The approval of a goal shows neither weight nor target, and that of a calibration neither old rating, new rating nor reason. | build session | R-3472; line B162; R-3472; line C224 |
+| FR-HRM-PRF-04 (must) | Leaving the review page on the web loses answers that were not saved, without a warning. | build session | R-3472; line C222; 2026-12-30-G34.md |
+| FR-HRM-PRF-05 (must) | The approval of a goal shows neither weight nor target, and that of a calibration neither old rating, new rating nor reason. | build session | R-3472; line C224; 2026-12-30-G34.md |
 | FR-HRM-PRF-07 (must) | Nobody is told of new feedback, a planned one-on-one or an improvement plan that was started. | build session | R-3472; line C219 |
 | FR-HRM-PRF-08 (must) | Nobody is told of new feedback, a planned one-on-one or an improvement plan that was started. | build session | R-3472; line C219 |
-| FR-HRM-PRF-09 (must) | An approved calibration changes only the calibration page. The person, the list of outcomes and a round of raises keep the old rating. | build session | R-3472; line B162 |
 | FR-HRM-PRV-05 (must) | One kind of security alert it asks for is not built yet; details with the coordinator (R-2640). | build session | R-2640 |
 | FR-HRM-PRV-06 (must) | One step after a change depends on HR remembering it; details with the coordinator (R-2640). | build session | R-2640 |
 | FR-HRM-PRV-08 (must) | The register covers location data only, does not name the events at which data is taken, and HR cannot add a line of their own. | build session | R-977; read again 2026-12-28 |
@@ -289,14 +285,13 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-EMP-14 (should) | On the web nobody can add or see an employee's photo, so an ID card has a photo only when the employee sent one from the phone app. The QR code on the card opens a bare answer, not a page. | build session; QR page Release 1.3 | R-2308; read again 2026-12-28 |
 | FR-HRM-MOB-110 (should) | An employee cannot recommend somebody from outside for an open job. | build session | R-1326; read again 2026-12-28; G15 |
 | FR-HRM-MOB-120 (should) | On the phone a person cannot open the file of a certificate, and there are no learning files, only a link to the course. | build session | R-1492; 2026-12-16-S1.71b.md; read again 2026-12-28 |
-| FR-HRM-MOB-130 (should) | On the phone nobody can give or read feedback or see their improvement plan; both have pages on the web. For a goal with a figure the phone sends a percentage. The server takes it, and the figure recorded before disappears. | build session | R-1495; 2026-12-16-S1.71b.md; read again 2026-12-28; R-3472; line B161 |
+| FR-HRM-MOB-130 (should) | On the phone nobody can give or read feedback or see their improvement plan; both have pages on the web. | build session | R-1495; 2026-12-16-S1.71b.md; read again 2026-12-28; 2026-12-30-G34.md |
 | FR-HRM-MOB-32 (should) | A person cannot put the cards of their own home screen in another order. An administrator now can, per role. | build session | R-2232; 2026-12-27-S1.91.md; read again 2026-12-28 |
 | FR-HRM-NTF-10 (should) | Reminders to check in or out and reminders of waiting approvals do not exist, so they cannot be scheduled. Of the reminders that exist only those for field tasks wait while a person is on leave. | build session | read again 2026-12-28 |
 | FR-HRM-NTF-12 (should) | People cannot get one summary message instead of many single ones. | Release 1.3 | R-2503; FR-KRN-NTF-06; read again 2026-12-28 |
 | FR-HRM-NTF-13 (should) | "Who has confirmed" shows employee numbers without names and counts people who have no sign-in, so the list can never be finished. The page promises that a critical announcement is reminded while the number of days for it is not set, and the help desk report shows "0.0000%" when there was no request. | build session | R-3670; line B192 |
 | FR-HRM-OFF-15 (should) | How much the phone keeps can be set per company only for attendance months and a few others, not for tasks and not per role. | build session | R-726; 2026-12-13-S1.61b.md; read again 2026-12-28 |
 | FR-HRM-POL-01 (should) | A customer cannot invent a new kind of policy. Rules for benefits and performance are set on the benefit plan and the review cycle instead of in the policy pages. | build session | R-952; read again 2026-12-28 |
-| FR-HRM-PRF-11 (should) | For a goal with a figure the phone sends a percentage. The server takes it, and the figure recorded before disappears. | build session | R-3472; line B161 |
 | FR-HRM-REC-08 (should) | Some refusals do not name the field: a capital letter in a code, "Excel test" as a kind of test, the amount "60,000", and the request of a line manager without a hiring manager. The file with a test result cannot be added; only the kind, the score and the highest score. | build session | R-3461; line C191; R-3461; line C197 |
 
 ## Works on the server; the web page comes with Release 1.3 (11)

@@ -50,6 +50,7 @@ export interface Goal {
   description: string | null;
   /** A fraction from 0 to 1. */
   weight: number;
+  /** The figure to reach; null for a goal without one, whose progress is a percentage. */
   targetValue: number | null;
   targetUnit: string | null;
   actual: number | null;
@@ -77,8 +78,10 @@ export async function fetchMyGoals(api: ApiClient, cycleId: string): Promise<Goa
 }
 
 export interface GoalProgressInput {
-  /** A fraction from 0 to 1 (the screen takes a percent and divides by 100). */
+  /** A fraction from 0 to 1 (the screen takes a percent and divides by 100), for a goal without a figure. */
   progress?: number;
+  /** The figure reached, for a goal with a target figure: the server works the progress out and refuses a percentage (B161, R-3870). */
+  actual?: number;
   comment?: string;
 }
 
@@ -87,21 +90,17 @@ export interface ProgressGap {
   code: 'required' | 'range';
 }
 
-/** What is missing before sending (the server checks again): a progress between 0 and 100 percent, or at least a comment. */
-export function progressGaps(percent: string, comment: string): ProgressGap[] {
-  const gaps: ProgressGap[] = [];
-  const t = percent.trim();
-  if (t === '' && comment.trim() === '') gaps.push({ field: 'progress', code: 'required' });
-  if (t !== '') {
-    const n = Number(t);
-    if (!/^\d{1,3}(\.\d{1,2})?$/.test(t) || n < 0 || n > 100) gaps.push({ field: 'progress', code: 'range' });
-  }
-  return gaps;
+/** What is missing before sending (the server checks again): a percent from 0 to 100, or the figure reached for a goal with a target figure. */
+export function progressGaps(text: string, figure = false): ProgressGap[] {
+  const t = text.trim();
+  if (t === '') return [{ field: 'progress', code: 'required' }];
+  const good = figure ? /^-?\d{1,13}(\.\d{1,4})?$/.test(t) : /^\d{1,3}(\.\d{1,2})?$/.test(t) && Number(t) <= 100;
+  return good ? [] : [{ field: 'progress', code: 'range' }];
 }
 
-export function progressBody(percent: string, comment: string): GoalProgressInput {
-  const t = percent.trim();
-  return { ...(t === '' ? {} : { progress: Math.round(Number(t) * 100) / 10000 }), ...(comment.trim() === '' ? {} : { comment: comment.trim() }) };
+export function progressBody(text: string, comment: string, figure = false): GoalProgressInput {
+  const n = Number(text.trim());
+  return { ...(figure ? { actual: n } : { progress: Math.round(n * 100) / 10000 }), ...(comment.trim() === '' ? {} : { comment: comment.trim() }) };
 }
 
 export async function recordProgress(api: ApiClient, goalId: string, body: GoalProgressInput): Promise<void> {
@@ -217,6 +216,8 @@ export interface MyResult {
   participantId: string;
   released: boolean;
   finalRating: string | null;
+  /** The rating to work with after a calibration, when it is another one than the review's own (B162). */
+  ratingInForce: string | null;
   finalScore: number | null;
   signedOffAt: string | null;
   acknowledgedAt: string | null;
@@ -232,7 +233,7 @@ export function readMyResult(raw: unknown): MyResult {
   const signedOffAt = str(signoff.signedOffAt);
   const acknowledgedAt = str(signoff.acknowledgedAt);
   return {
-    participantId: str(p.participantId) ?? '', released, finalRating: str(fin.rating), finalScore: num(fin.score), signedOffAt, acknowledgedAt, canAcknowledge: released && p.subjectIsMe === true && signedOffAt !== null && acknowledgedAt === null,
+    participantId: str(p.participantId) ?? '', released, finalRating: str(fin.rating), ratingInForce: fin.inForce === fin.rating ? null : str(fin.inForce), finalScore: num(fin.score), signedOffAt, acknowledgedAt, canAcknowledge: released && p.subjectIsMe === true && signedOffAt !== null && acknowledgedAt === null,
   };
 }
 

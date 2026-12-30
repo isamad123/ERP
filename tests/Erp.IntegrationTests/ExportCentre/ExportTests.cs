@@ -109,6 +109,30 @@ public sealed class ExportTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task G34_FR_HRM_NTF_09_an_export_of_notices_holds_only_those_of_the_person_who_asks()
+    {
+        var reader = await PersonAsync(["itg.exports.run", "ntf.in_app_items.read"]); // for every record
+        var other = await PersonAsync([]);
+        var mark = Guid.NewGuid().ToString("N")[..8];
+        foreach (var (user, title) in new[] { (reader, "Mine " + mark), (other, "Theirs " + mark) })
+        {
+            await _rig.ExecAsync("""
+                insert into ntf.in_app_items (id, user_id, event_code, title, body, event_group, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'workflow.task_assigned', $3, 'Body', 'approvals', now(), $2, now(), $2)
+                """, Ct, Guid.CreateVersion7(), user, title);
+        }
+
+        foreach (var query in new object[] { new { }, new { userId = other } })
+        {
+            var (id, view) = await ExportAsync(new { source = "ntf.in_app_items", query, format = "csv", reason = "test", companyId = Company, language = "en", columns = new[] { new { field = "title", label = "Title" } } }, reader);
+            Assert.Equal("done", view.GetProperty("status").GetString());
+            var text = await DownloadTextAsync(id, reader);
+            Assert.DoesNotContain("Theirs " + mark, text, StringComparison.Ordinal);
+            Assert.Equal(query.GetType().GetProperties().Length == 0, text.Contains("Mine " + mark, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task FR_ADM_INT_05_the_lists_and_columns_offered_are_those_the_person_may_read()
     {
         // S1.74d4 (R-2208): what a form of an outgoing exchange offers. The export itself checks everything again.
