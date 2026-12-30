@@ -104,7 +104,11 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
 
         var waiting = await RecordAsync(o, employment);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, History(waiting), Ct)).Status);
-        Assert.Contains("TEST-HR-NOTE", (await _h.GetAsync(o.Approver, History(waiting), Ct)).Body, StringComparison.Ordinal); // HR keeps the history
+        var history = await _h.GetAsync(o.Approver, History(waiting), Ct); // HR keeps the history; the note and the reason stand on the separation itself, for whoever may read them there (R-3352)
+        Assert.Equal(HttpStatusCode.OK, history.Status);
+        Assert.NotEqual(0, history.Json.GetArrayLength());
+        Assert.DoesNotContain("TEST-HR-NOTE", history.Body, StringComparison.Ordinal);
+        Assert.Contains("TEST-HR-NOTE", (await _h.GetAsync(o.Approver, $"{Separations}/{waiting}", Ct)).Body, StringComparison.Ordinal);
         Assert.Null(await CopyAsync(o, employment, user));
         await DecideAsync(o, waiting, "reject");
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, History(waiting), Ct)).Status);
@@ -280,6 +284,9 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         var (elsewhere, second) = await o.HireAsync("hr_admin"); // the same person, with a second employment and a user of its own
         await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, employment, elsewhere);
 
+        // Whatever other tests of this customer raised is delivered first: employee numbers repeat from company to company.
+        await ToldAsync(user);
+        await _h.ExecAsync("delete from ntf.in_app_items where user_id = any($1)", Ct, new[] { o.Approver, user, second });
         // Numbers of their own: an ordinary one exists in several companies of this customer, whose notices name it too.
         await _h.ExecAsync("update hrm.employments set employee_no = 'X' || upper(right(replace(id::text, '-', ''), 12)) where id = any($1)", Ct, new[] { employment, elsewhere });
 
@@ -291,6 +298,10 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
             async Task<bool> HasAsync(Guid who) => await _h.ScalarAsync<bool>("select exists (select 1 from ntf.in_app_items where user_id = $1 and event_code = $2 and (title || ' ' || body) like '%' || $3 || '%')", Ct, who, code, number);
             return (await HasAsync(o.Approver), await HasAsync(user), await HasAsync(second));
         }
+
+        // Every company counts its people from one, and what the other tests of this class raised may arrive only now: it is delivered and forgotten first.
+        await ToldAsync(user);
+        await _h.ExecAsync("delete from ntf.in_app_items where user_id = any($1)", Ct, new[] { user, second, o.Approver });
 
         var record = await _h.ScalarAsync<Guid>("select id from hrm.probation_records where employment_id = $1", Ct, employment);
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome = "confirm" }, Ct)).Status);
@@ -308,7 +319,7 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ProbationAsync(o.Hr, o.Company, Ct, months: 3, extra: new { months = 3, extensionMonthsMax = 3 });
         var (managerEmployment, manager) = await o.HireAsync("line_manager");
 
-        // A recorded exit that the daily job completed: its note went to the employment event.
+        // A recorded exit that the daily job completed: its note stays on the separation (R-3352). The copy withholds the notes of an event, whoever wrote them.
         var (left, leaver) = await o.HireAsync("employee", managerEmployment);
         var made = await _h.PostAsync(o.Hr, Separations, new { employmentId = left, kind = "termination", lastWorkingDay = Iso(o.Today.AddDays(-1)), note = HrNote }, Ct);
         await DecideAsync(o, made.Json.GetProperty("id").GetGuid(), "approve");
@@ -318,7 +329,15 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
             await rig.RunUntilIdleAsync(rig.Worker(), Ct);
         }
 
-        Assert.Equal(HrNote, await _h.ScalarAsync<string>("select notes from hrm.employment_events where employment_id = $1 and kind = 'separation'", Ct, left));
+        Assert.Equal("none", await _h.ScalarAsync<string>("select coalesce(notes, 'none') from hrm.employment_events where employment_id = $1 and kind = 'separation'", Ct, left));
+        await using (var c = await _h.OwnerAsync(null, Ct))
+        {
+            // Written directly: an event in force takes no change.
+            await AccessHarness.ExecAsync(c, "alter table hrm.employment_events disable trigger tg_employment_events_fixed", Ct);
+            await AccessHarness.ExecAsync(c, "update hrm.employment_events set notes = $2 where employment_id = $1 and kind = 'separation'", Ct, left, HrNote);
+            await AccessHarness.ExecAsync(c, "alter table hrm.employment_events enable trigger tg_employment_events_fixed", Ct);
+        }
+
         var events = (await SectionAsync(o, left, leaver)).Tables.Single(t => t.Table == "hrm.employment_events");
         Assert.Contains(events.Rows, r => r["kind"]!.GetValue<string>() == "separation" && !r.ContainsKey("notes"));
         Assert.True(events.Withheld.ContainsKey("notes"));
@@ -334,6 +353,7 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
             return (row["status"]?.GetValue<string>() ?? "withheld") + " " + string.Join(',', table.Withheld.Keys.Order(StringComparer.Ordinal));
         }
 
+        var second = await _h.UserAsync(Ct, null, "hr_admin"); // the one who signed the probation off asked for the termination, so another HR administrator accepts it
         var running = await ProbationAsync();
         Assert.StartsWith("withheld ", running, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome = "not_confirm", comments = HrNote }, Ct)).Status);
@@ -342,7 +362,6 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
         var termination = await _h.ScalarAsync<Guid>("select id from hrm.separations where source_probation_id = $1", Ct, record);
         Assert.Equal(running, await ProbationAsync());
-        var second = await _h.UserAsync(Ct, null, "hr_admin"); // the one who signed the probation off asked for the termination, so another HR administrator accepts it
         var waiting = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join hrm.separations s on s.workflow_instance_id = t.instance_id where s.id = $1 and t.status = 'pending'", Ct, termination);
         var accepted = await _h.PostAsync(second, $"/api/wf/tasks/{waiting}/approve", new { comment = "agreed" }, Ct);
         Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
@@ -363,6 +382,90 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, own.Status);
         Assert.DoesNotContain(instance.ToString(), own.Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(admin, $"/api/wf/instances/{instance}", Ct)).Status);
+    }
+
+    [Theory]
+    [InlineData("system_admin")]
+    [InlineData("tenant_admin")]
+    [InlineData("auditor")]
+    public async Task X3_R_1748_FR_HRM_ONB_03_no_list_record_history_or_log_tells_a_person_of_a_matter_they_are_not_told_of_yet(string role)
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        await _h.ProbationAsync(o.Hr, o.Company, Ct);
+        var (managerEmployment, manager) = await o.HireAsync("line_manager");
+        async Task<(Guid Employment, Guid User)> WithRoleAsync(Guid? above = null)
+        {
+            var hired = await o.HireAsync("employee", above);
+            await _h.AssignAsync(hired.User, await _h.RoleIdAsync(role, Ct), null, _h.Today.AddDays(-1), null, Ct);
+            return hired;
+        }
+
+        var (employment, user) = await WithRoleAsync();
+        var (onTrial, second) = await WithRoleAsync(managerEmployment);
+        var (_, colleague) = await WithRoleAsync();
+        var numbers = new Dictionary<Guid, string>();
+        foreach (var e in new[] { employment, onTrial })
+        {
+            numbers[e] = "X" + e.ToString("N")[^12..].ToUpperInvariant();
+            await _h.ExecAsync("update hrm.employments set employee_no = $2 where id = $1", Ct, e, numbers[e]);
+        }
+
+        var separation = await RecordAsync(o, employment);
+        var record = await _h.ScalarAsync<Guid>("select id from hrm.probation_records where employment_id = $1", Ct, onTrial);
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome = "confirm" }, Ct)).Status);
+        await ToldAsync(user);
+        var exit = await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.separations where id = $1", Ct, separation);
+        var review = await _h.ScalarAsync<Guid>("select id from wf.workflow_instances where document_type = 'hrm.probation_review' and document_id = $1", Ct, record);
+
+        // The log of sent messages: that a notice went out, never what it says, whoever reads it.
+        var may = new Dictionary<Guid, bool>();
+        foreach (var (who, number, code) in new[] { (user, numbers[employment], "hrm.separation.submitted"), (second, numbers[onTrial], "hrm.probation.proposed") })
+        {
+            var sent = await _h.GetAsync(who, $"/api/ntf/deliveries?eventCode={code}&limit=200", Ct);
+            may[who] = sent.Status == HttpStatusCode.OK;
+            if (!may[who])
+            {
+                continue;
+            }
+
+            Assert.DoesNotContain(number, sent.Body, StringComparison.Ordinal);
+            var message = await _h.ScalarAsync<Guid>("select id from ntf.outbound_messages where event_code = $1 and payload::text like '%' || $2 || '%' limit 1", Ct, code, number); // the message itself names them
+            Assert.NotEqual(Guid.Empty, message);
+            var one = await _h.GetAsync(who, $"/api/ntf/deliveries/{message}", Ct);
+            Assert.Equal(HttpStatusCode.OK, one.Status);
+            Assert.True(one.Json.GetProperty("bodyWithheld").GetBoolean());
+            Assert.DoesNotContain(number, one.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(separation.ToString(), one.Body, StringComparison.Ordinal);
+        }
+
+        Assert.True(may[user] || role == "auditor", role);
+
+        // The plain lists, records and histories of the engine and the change log: a colleague with the same role finds the request, its person does not.
+        string[] Lists(Guid request, Guid about) =>
+        [
+            $"/api/wf/workflow-instances?companyId={o.Company}&limit=200", $"/api/wf/workflow-tasks?instanceId={request}&limit=200", $"/api/wf/workflow-history?instanceId={request}&limit=200",
+            $"/api/wf/workflow-instances/{request}", $"/api/aud/history/wf.workflow_instances/{request}", $"/api/aud/changes?entityType=wf.workflow_instances&entityId={request}",
+            $"/api/aud/changes?entityId={about}", $"/api/aud/export?entityId={about}", $"/api/wf/instances?limit=200",
+        ];
+        foreach (var (who, request, about) in new[] { (user, exit, separation), (second, review, record) })
+        {
+            var found = 0;
+            foreach (var address in Lists(request, about))
+            {
+                var theirs = await _h.GetAsync(colleague, address, Ct);
+                var own = await _h.GetAsync(who, address, Ct);
+                found += theirs.Status == HttpStatusCode.OK && Names(theirs.Body, request, about) ? 1 : 0;
+                Assert.False(own.Status == HttpStatusCode.OK && Names(own.Body, request, about), $"{role} {address}: {own.Body}");
+            }
+
+            Assert.True(found >= (role == "system_admin" ? 0 : 5), $"{role}: a colleague found it in {found} places");
+        }
+
+        // Once it is accepted the person knows of it, and the lists follow.
+        await DecideAsync(o, separation, "approve");
+        Assert.Equal(role == "system_admin", !(await _h.GetAsync(user, $"/api/aud/changes?entityId={separation}", Ct)).Body.Contains(separation.ToString(), StringComparison.Ordinal));
+
+        static bool Names(string body, Guid request, Guid about) => body.Contains(request.ToString(), StringComparison.OrdinalIgnoreCase) || body.Contains(about.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -23,11 +23,16 @@
     - [mfa_required, bool, opt, "G28: the box 'needs an authenticator app': true = ticked by an administrator, false = unticked with a second person's approval, empty = the start value (roles and settings decide)"]
     - [mfa_decided_at, ts, opt, "G28: when the box was last ticked or unticked by hand; the time to set the app up counts from here"]
     - [mfa_waived_for, "text[]", opt, "G28: the reasons the box was unticked against (everybody, role:<id>); a reason that is not here ticks it again"]
-  unique: [[lower(username)], [lower(email)]]
+    - [access_limit, "enum(leaver)", opt, "G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one"]
   # G28 (CR-243, R-3451; generator name S1.05-r2: a follow-up of the slice that made sign-in): the authenticator app as a tick box of each user.
-  added_in: {S1.05-r2: [mfa_required, mfa_decided_at, mfa_waived_for]}
+  added_in: {S1.124: [access_limit], S1.05-r2: [mfa_required, mfa_decided_at, mfa_waived_for]}
+  checks_added_in:
+    S1.124:
+      - "a limited sign-in has a last day"
+  unique: [[lower(username)], [lower(email)]]
   # CR-012 (S1.05): status changes only through the user status service (transitions, user limit, session revocation).
-  api_read_only: [status, is_system, last_login_at, mfa_decided_at, mfa_waived_for]
+  # G24 (R-3861): the limit of a leaver is set and ended by the kernel only.
+  api_read_only: [status, is_system, last_login_at, access_limit, mfa_decided_at, mfa_waived_for]
   # S1.11b2 review finding 2 (CR-062): the address receives reset links and e-mail codes, so after create it changes only
   # through the guarded e-mail change (POST /api/iam/users/{id}/email, permission iam.users.change_email).
   # G28: after create the box changes only through POST /api/iam/users/{id}/authenticator (unticking waits for a second person).
@@ -1325,6 +1330,10 @@
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  updatable_added_in:
+    S1.141:
+      columns: [details]
+      note: "From S1.141 an approved erasure takes the person's own values out of the entries that repeat a request's values (rule wf.tg_workflow_history_erasure); nothing else ever changes (R-3346)."
   # S1.10a (CR-041 item 4, Q14): written only by the engine.
   api_actions: [read]
   # S1.84a (R-2281, R-2283): the entries "started" and "resubmitted" repeat the request's values.

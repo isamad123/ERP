@@ -245,6 +245,7 @@
   "run.open.days": "Employee days not processed: {count}",
   "run.open.exceptions": "Open attendance exceptions: {count}",
   "run.open.explain": "The calculation locks the attendance and leave of the period. Finish them first, or say why you calculate all the same.",
+  "run.open.explain.leaver": "The calculation closes the attendance and leave of the person who left, up to {day} and for this person only. Finish these days first, or say why you calculate all the same.",
   "run.open.link": "Attendance periods",
   "run.open.reason.help": "Kept with the attendance lock. Do not write an amount here.",
   "run.open.reason.missing": "Give the reason.",

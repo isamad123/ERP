@@ -9,6 +9,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Letters;
 using Erp.Hrm.Application.Separations;
+using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Letters;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -41,7 +42,8 @@ internal sealed partial class HrmPersonalData(
     IFieldEncryptorProvider keys,
     IPersonalFiles files,
     IEnumerable<IAttachmentOwner> owners,
-    Letters.LetterTypes letterTypes) : IPersonalDataSource
+    Letters.LetterTypes letterTypes,
+    IRequestErasure copies) : IPersonalDataSource
 {
     public const string Contact = "contact";
     public const string Family = "family";
@@ -111,9 +113,9 @@ internal sealed partial class HrmPersonalData(
 
     /// <summary>
     /// Restricted columns that are the person's own and go into their copy decrypted (review S1.64b L3, R-980): the position of their own phone punches (ATT-79 shows it to them
-    /// already). Every other restricted column stays withheld.
+    /// already), and what they wrote with a resignation they sent themselves (R-3352; HR's own words of an exit stay withheld, <see cref="WithholdHrWords"/>). Every other restricted column stays withheld.
     /// </summary>
-    private static readonly HashSet<string> OwnRestricted = new(StringComparer.Ordinal) { "hrm.location_evidence.position", "hrm.trail_points.position" };
+    private static readonly HashSet<string> OwnRestricted = new(StringComparer.Ordinal) { "hrm.location_evidence.position", "hrm.trail_points.position", "hrm.separations.reason_note", "hrm.separations.exit_reason_code" };
 
     /// <summary>Tables whose classed values describe another person (the relatives).</summary>
     private static readonly HashSet<string> OtherPersonTables = new(StringComparer.Ordinal) { "hrm.person_relations" };
@@ -642,7 +644,8 @@ internal sealed partial class HrmPersonalData(
                     """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray(), employments).ConfigureAwait(false),
                     // G14: a paper attached to a helpdesk ticket names its person; it goes with the identity (the ticket's sealed text is kept, R-1451).
                     .. (await files.ListAsync(
-                        await ReadAsync("select id from hrm.helpdesk_tickets where requester_employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), [], ct).ConfigureAwait(false)).Select(f => f.Id)],
+                        await ReadAsync("select id from hrm.helpdesk_tickets where requester_employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), [], ct).ConfigureAwait(false)).Select(f => f.Id),
+                    .. await PersonsOwnFilesAsync(subject, ct).ConfigureAwait(false)],
                 _ => [],
             };
             var destroyed = fileIds.Count == 0 ? [] : await files.DestroyAsync(fileIds, reason, subject.ActorId, ct).ConfigureAwait(false);
@@ -652,6 +655,25 @@ internal sealed partial class HrmPersonalData(
 
         return done;
     }
+
+    /// <summary>
+    /// The files that go with the identity although the record they belong to is kept (X3, R-3346): every photo the person ever added, not only the one in use, and the papers handed in with requests about their
+    /// time. The receipts of expense claims stay with the claim (<c>privacy.keep.payroll</c> says so, checklist D2).
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> PersonsOwnFilesAsync(PersonalDataSubject subject, CancellationToken ct)
+    {
+        var requests = await ReadAsync("""
+            select id from hrm.duty_requests where employment_id = any($1)
+            union all select id from hrm.regularization_requests where employment_id = any($1)
+            union all select id from hrm.leave_requests where employment_id = any($1)
+            """, r => r.GetGuid(0), ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false);
+        return [.. (await files.ListAsync([.. subject.PersonIds, .. requests], [], ct).ConfigureAwait(false)).Where(f => FilesOfTheIdentity.Contains(f.OwnerType)).Select(f => f.Id)];
+    }
+
+    private static readonly HashSet<string> FilesOfTheIdentity = new(StringComparer.Ordinal)
+    {
+        Application.SelfService.PersonPhotoNames.OwnerType, AttendanceRequestEvents.DutyOwnerType, AttendanceRequestEvents.RegularizationOwnerType, Leave.LeaveWorkflowValues.OwnerType,
+    };
 
     private async Task<(int Deleted, int Anonymised)> EraseRowsAsync(string code, PersonalDataSubject subject, IFieldEncryptor encryptor, CancellationToken ct)
     {
@@ -775,10 +797,43 @@ internal sealed partial class HrmPersonalData(
             }
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            anonymised += await EraseCopiesAsync(code, employments, persons, actor, tx, ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }).ConfigureAwait(false);
         db.ChangeTracker.Clear();
         return (deleted, anonymised);
+    }
+
+    /// <summary>
+    /// The approval types whose requests repeat a person's own values, and the category they are erased with (X3, R-3346). A type of HR that gets a field of the class personal or restricted is added
+    /// here (test <c>ErasureCopyTests</c>).
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> RequestCopies { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [Application.SelfService.SelfServiceNames.ChangeDocumentType] = Requests,
+        [Erp.Hrm.Contracts.Attendance.LocationNames.ExceptionDocumentType] = Application.Privacy.PrivacyRules.Identity,
+    };
+
+    /// <summary>What approval requests and held changes repeat of the erased records goes with them, in the same transaction (R-3346).</summary>
+    private async Task<int> EraseCopiesAsync(string code, List<Guid> employments, List<Guid> persons, Guid actor, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, CancellationToken ct)
+    {
+        List<Guid> documents;
+        List<Guid> held;
+        switch (code)
+        {
+            case Requests:
+                documents = await db.Set<ChangeRequest>().AsNoTracking().Where(r => employments.Contains(r.EmploymentId)).Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
+                held = [];
+                break;
+            case Application.Privacy.PrivacyRules.Identity:
+                documents = await db.Set<AttendanceException>().AsNoTracking().Where(x => employments.Contains(x.EmploymentId) && x.WorkflowInstanceId != null).Select(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+                held = [.. employments, .. persons]; // a waiting or decided change of bank accounts carries the title of the account
+                break;
+            default:
+                return 0;
+        }
+
+        return await copies.EraseAsync(documents, held, actor, tx.GetDbTransaction(), ct).ConfigureAwait(false);
     }
 
     private async Task<int> AnonymiseIdentityAsync(PersonalDataSubject subject, IFieldEncryptor encryptor, DateTimeOffset now, CancellationToken ct)

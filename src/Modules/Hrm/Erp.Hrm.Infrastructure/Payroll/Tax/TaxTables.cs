@@ -35,6 +35,18 @@ internal static partial class TaxTableWriter
     public const string Overlap = "errors.hrm.tax.table_overlap";
     public const string Fixed = "errors.hrm.tax.table_fixed";
 
+    /// <summary>G24 (R-3857): two lines cover the same amounts.</summary>
+    public const string RowsOverlap = "errors.hrm.tax.table_rows_overlap";
+
+    /// <summary>R-3913: the table's lines are in two currencies.</summary>
+    public const string Currencies = "errors.hrm.tax.table_currencies";
+
+    /// <summary>G24 (R-3857): the table has warnings nobody has accepted yet; the answer names them.</summary>
+    public const string HasWarnings = "errors.hrm.tax.table_warnings";
+
+    /// <summary>G24 (R-3858): a run has calculated a month the new version would reach.</summary>
+    public const string Calculated = "errors.hrm.tax.table_month_calculated";
+
     private const string EmptyObject = "{}";
 
     public static readonly string[] Kinds = ["slab", "rate", "ceiling", "lookup"];
@@ -109,15 +121,62 @@ internal static partial class TaxTableWriter
             }
         }
 
+        if (errors.Count == 0 && StatutoryTableChecks.Overlap(Lines(rows)) is { } twice)
+        {
+            errors[$"rows[{rows.ToList().FindIndex(r => r.Seq == twice.Seq)}].lowerBound"] = [RowsOverlap];
+        }
+
+        if (errors.Count == 0 && StatutoryTableChecks.SecondCurrency(Lines(rows)) is { } other)
+        {
+            errors[$"rows[{rows.ToList().FindIndex(r => r.Seq == other.Seq)}].currencyCode"] = [Currencies];
+        }
+
         return errors;
     }
 
+    private static List<TableLine> Lines(IReadOnlyList<TaxTableRowInput> rows) => [.. rows.OrderBy(r => r.Seq).Select(r => new TableLine(r.Seq!.Value, r.LowerBound, r.UpperBound, r.Rate, r.Key, r.CurrencyCode))];
 
-    /// <summary>The refusal writing the plan would give now (a version of the same code and scope starting on or after it), or null.</summary>
-    public static async Task<string?> ConflictAsync(HrmDbContext db, TaxTablePlan plan, CancellationToken ct) =>
-        await db.Set<StatutoryTable>().AsNoTracking().AnyAsync(t => t.Code == plan.Code && t.CompanyId == plan.CompanyId && t.ValidFrom >= plan.ValidFrom, ct).ConfigureAwait(false)
-            ? Overlap
+    /// <summary>The refusal that names the warnings of checked rows, or null when there are none or they are accepted (G24, R-3857).</summary>
+    public static PeopleResult? Warned(string kind, IReadOnlyList<TaxTableRowInput> rows, bool? accepted) =>
+        accepted != true && StatutoryTableChecks.Warnings(kind, Lines(rows)) is { Count: > 0 } found
+            ? PeopleResult.Conflict(HasWarnings, new Dictionary<string, object?> { ["warnings"] = found.Select(w => new { code = w.Code, textKey = w.TextKey, value = w.Value, seq = w.Seq }).ToList() })
             : null;
+
+    /// <summary>What the second person reads of the rows: each warning first (accepted by whoever asked, R-3857), then every line.</summary>
+    public static IEnumerable<HeldChangeDetail> Details(string kind, IReadOnlyList<TaxTableRowInput> rows) =>
+    [
+        .. StatutoryTableChecks.Warnings(kind, Lines(rows)).Select(w => new HeldChangeDetail(w.TextKey, "text", Text: w.Value)),
+        new HeldChangeDetail("hrm.tax.change.detail.rows", "items", Items: [.. rows.OrderBy(r => r.Seq).Select(StatutoryTableChecks.Line)]),
+    ];
+
+    /// <summary>
+    /// The refusal writing the plan would give now, or null: a version of the same code and scope starting on or after it, or a month from its first day on that a run has calculated (G24, R-3858; the
+    /// database asks the same, <c>ck_statutory_table_fixed</c>), then with the first day that is possible.
+    /// </summary>
+    public static async Task<(string Key, DateOnly? FirstPossible)?> ConflictAsync(HrmDbContext db, TaxTablePlan plan, CancellationToken ct)
+    {
+        var versions = db.Set<StatutoryTable>().AsNoTracking().Where(t => t.Code == plan.Code && t.CompanyId == plan.CompanyId);
+        if (await versions.AnyAsync(t => t.ValidFrom >= plan.ValidFrom, ct).ConfigureAwait(false))
+        {
+            return (Overlap, null);
+        }
+
+        var reached = from r in db.Set<PayRun>().AsNoTracking()
+                      join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                      where r.Status != "cancelled" && (plan.CompanyId == null || r.CompanyId == plan.CompanyId) && p.EndDate >= plan.ValidFrom
+                      select new { r.Status, p.StartDate, p.EndDate };
+        var last = await reached.Where(x => x.Status != "created" && x.Status != "inputs_imported").MaxAsync(x => (DateOnly?)x.EndDate, ct).ConfigureAwait(false);
+
+        // A fixed version before it does not end inside a month a run holds, calculated or not.
+        var before = await versions.Where(t => t.ValidTo == null || t.ValidTo > plan.ValidFrom).OrderByDescending(t => t.ValidFrom).Select(t => new { t.Id, t.ValidFrom, t.ValidTo }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (before is not null && (await db.Database.SqlQuery<string?>($"select hrm.statutory_table_fixed_reason({before.Id}) as \"Value\"").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault() is not null)
+        {
+            var held = await reached.Where(x => x.EndDate >= before.ValidFrom && (before.ValidTo == null || x.StartDate < before.ValidTo)).MaxAsync(x => (DateOnly?)x.EndDate, ct).ConfigureAwait(false);
+            last = held > last || last is null ? held : last;
+        }
+
+        return last is { } day ? (Calculated, day.AddDays(1)) : null;
+    }
 
     /// <summary>
     /// Whether the new version changes a value of the version before it that the person was not shown (R-3198): the lines are compared in their order, in the closed columns.
@@ -257,6 +316,11 @@ internal sealed partial class TaxPreviewService
             return PeopleResult.Fields(errors);
         }
 
+        if (TaxTableWriter.Warned(input.Kind!, input.Rows!, input.AcceptWarnings) is { } warned)
+        {
+            return warned;
+        }
+
         // A company's own version needs the company in the scope of the create grant; a tenant-wide one needs a grant for all companies (company scope of every
         // company is not enough to decide it; review S1.36b finding 6).
         if (input.CompanyId is { } company)
@@ -283,7 +347,7 @@ internal sealed partial class TaxPreviewService
                 await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
                 if (await TaxTableWriter.ConflictAsync(db, plan, ct).ConfigureAwait(false) is { } conflict)
                 {
-                    result = PeopleResult.Conflict(conflict);
+                    result = PeopleResult.Conflict(conflict.Key, conflict.FirstPossible is { } day ? new Dictionary<string, object?> { ["firstPossible"] = day } : null);
                     await tx.RollbackAsync(ct).ConfigureAwait(false);
                     return;
                 }
@@ -313,12 +377,12 @@ internal sealed partial class TaxPreviewService
         catch (PostgresException pg) when (pg.SqlState is "23514" or "23P01" or "23505")
         {
             db.ChangeTracker.Clear();
-            return PeopleResult.Conflict(pg.ConstraintName == "ck_statutory_table_fixed" ? TaxTableWriter.Fixed : TaxTableWriter.Overlap);
+            return PeopleResult.Conflict(pg.ConstraintName == "ck_statutory_table_fixed" ? TaxTableWriter.Calculated : TaxTableWriter.Overlap);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {
             db.ChangeTracker.Clear();
-            return PersonService.Refusal(pg);
+            return pg.ConstraintName == "ck_statutory_table_fixed" ? PeopleResult.Conflict(TaxTableWriter.Calculated) : PersonService.Refusal(pg);
         }
     }
 }
@@ -368,12 +432,19 @@ internal sealed class TaxTableVersionHandler(IServiceProvider services, IDataSco
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
         if (await TaxTableWriter.ConflictAsync(db, plan, ct).ConfigureAwait(false) is { } conflict)
         {
-            return new HeldChangeProblem(conflict);
+            return new HeldChangeProblem(conflict.Key);
         }
 
         if (apply)
         {
-            await TaxTableWriter.WriteAsync(db, plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
+            try
+            {
+                await TaxTableWriter.WriteAsync(db, plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "ck_statutory_table_fixed" })
+            {
+                return new HeldChangeProblem(TaxTableWriter.Calculated); // a run was calculated in this very moment (R-3858)
+            }
         }
 
         return null;
@@ -391,7 +462,7 @@ internal sealed class TaxTableVersionHandler(IServiceProvider services, IDataSco
         return new HeldChangeDescription(subject,
         [
             new HeldChangeDetail("hrm.tax.change.detail.valid_from", "date", Date: plan.ValidFrom),
-            new HeldChangeDetail("hrm.tax.change.detail.rows", "list", Items: [.. plan.Rows.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Seq}: [{r.LowerBound}, {r.UpperBound}) {r.FixedAmount} {r.Rate} {r.Key}"))]),
+            .. TaxTableWriter.Details(plan.Kind, plan.Rows),
         ]);
     }
 

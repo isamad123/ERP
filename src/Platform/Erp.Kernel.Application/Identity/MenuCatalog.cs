@@ -18,7 +18,11 @@ public sealed record MenuScreen(
     IReadOnlyList<string>? OrPermissions = null,
     string? Feature = null,
     bool? AllowedWhenLocked = null,
-    string? Setting = null);
+    string? Setting = null)
+{
+    /// <summary>G24 (R-3861): <c>also</c>: a person who left and has the limited sign-in gets the screen too; <c>only</c>: nobody else does. Without it a leaver never sees it, and its addresses refuse them.</summary>
+    public string? Leavers { get; init; }
+}
 
 /// <summary>
 /// The screens of every module, in the order the modules are registered and, within one, the order of its manifest (which is the menu order).
@@ -52,21 +56,21 @@ public sealed class MenuCatalog
 
     public IReadOnlyList<MenuScreen> Screens { get; }
 
-    /// <summary>The screens of licensed modules: an unlicensed one is left out, so its address is "not found" like any other (FR-KRN-ENT-03).</summary>
-    public IReadOnlyList<MenuScreen> For(IEnumerable<string> features)
+    /// <summary>The screens of licensed modules: an unlicensed one is left out, so its address is "not found" like any other (FR-KRN-ENT-03). <paramref name="leaver"/>: for a person who left (G24).</summary>
+    public IReadOnlyList<MenuScreen> For(IEnumerable<string> features, bool leaver = false)
     {
         var licensed = features.ToHashSet(StringComparer.Ordinal);
-        return Screens.Where(s => s.Feature is null || licensed.Contains(s.Feature)).ToList();
+        return Screens.Where(s => (s.Feature is null || licensed.Contains(s.Feature)) && (leaver ? s.Leavers is "also" or "only" : s.Leavers is not "only")).ToList();
     }
 
     /// <summary>
     /// The licensed screens, less those whose setting is off (S1.90, R-2736). <paramref name="isOn"/> is asked once per setting, and only when a licensed screen names one, so a customer
     /// without such a screen pays nothing for it.
     /// </summary>
-    public async Task<IReadOnlyList<MenuScreen>> ForAsync(IEnumerable<string> features, Func<string, Task<bool>> isOn)
+    public async Task<IReadOnlyList<MenuScreen>> ForAsync(IEnumerable<string> features, Func<string, Task<bool>> isOn, bool leaver = false)
     {
         ArgumentNullException.ThrowIfNull(isOn);
-        var screens = For(features);
+        var screens = For(features, leaver);
         var off = new HashSet<string>(StringComparer.Ordinal);
         foreach (var setting in screens.Where(s => s.Setting is not null).Select(s => s.Setting!).Distinct(StringComparer.Ordinal))
         {

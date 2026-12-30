@@ -48,6 +48,10 @@ public static class SeparationEndpoints
         Tag(app.MapPost("/api/hrm/separations/{id:guid}/letters/{letterType}", async (Guid id, string letterType, ISeparationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DraftLetterAsync(id, letterType, ct).ConfigureAwait(false))), "record_action", Separations, SeparationPermissions.Read);
 
+        // G24 (R-3864): HR ends the limited sign-in of somebody who left at once.
+        Tag(app.MapPost("/api/hrm/separations/{id:guid}/end-sign-in", async (Guid id, ISeparationService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.EndSignInAsync(id, ct).ConfigureAwait(false))), "record_action", Separations, SeparationPermissions.Record);
+
         Tag(app.MapGet("/api/hrm/probations", async ([AsParameters] ProbationParameters q, IProbationReviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(new ProbationQuery(q.Status, q.Waiting ?? false, q.Page ?? 1, q.PageSize ?? 50), ct).ConfigureAwait(false))), "catalog", Probations, SeparationPermissions.ProbationRead);
         Tag(app.MapPost("/api/hrm/probations/{id:guid}/proposal", async (Guid id, ProbationProposal body, IProbationReviewService s, CancellationToken ct) =>

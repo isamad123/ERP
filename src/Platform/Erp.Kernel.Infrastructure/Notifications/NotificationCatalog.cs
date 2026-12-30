@@ -53,7 +53,8 @@ public sealed record NotificationEventSpec(
     bool Confidential = false,
     bool Private = false,
     string? PushTitle = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, NotificationGroupName>>? Labels = null)
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, NotificationGroupName>>? Labels = null,
+    bool Leavers = false)
 {
     /// <summary>
     /// A direct entry (the identity e-mails of slice S1.11b2) comes from no outbox event: the identity services queue its
@@ -79,6 +80,9 @@ public sealed record NotificationManifestSource(string Json);
 /// </summary>
 public sealed partial class NotificationCatalog
 {
+    /// <summary>The payload property that names the people an event is about who may not know of it yet (R-1752).</summary>
+    public const string WithheldFrom = "withheld_from";
+
     public const string FileName = "notification-events.json";
 
     public static string KernelJson { get; } = LoadKernel();
@@ -224,7 +228,8 @@ public sealed partial class NotificationCatalog
                 e.TryGetProperty("confidential", out var confidential) && confidential.GetBoolean(), // X2: the message log answers no recipient, text or link
                 e.TryGetProperty("private", out var secret) && secret.GetBoolean(), // G34: nobody but the person can tell that they were told
                 e.TryGetProperty("push_title", out var pushTitle) ? pushTitle.GetString() : null, // part G12 (R-3642): a general phone title
-                labels));
+                labels,
+                e.TryGetProperty("leavers", out var leavers) && leavers.GetBoolean())); // G24 (R-3861): also sent to a person who left and has the limited sign-in
         }
 
         return specs;

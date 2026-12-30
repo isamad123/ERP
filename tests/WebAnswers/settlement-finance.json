@@ -1,0 +1,127 @@
+{
+  "id": "01a2fe65-9580-745d-8de7-b4641b37f922",
+  "companyId": "01a2c54c-6f18-7811-aa2a-1d98afc04807",
+  "employmentId": "01a2fe65-9580-7d83-8f70-b5ce6cc7d0cb",
+  "employeeNo": "EMP-00001",
+  "employeeName": "t100044",
+  "separationId": "01a2c54c-c76f-7b02-babc-6f0108e10257",
+  "separationKind": "resignation",
+  "lastWorkingDay": "2027-01-09",
+  "status": "calculated",
+  "clearanceStatus": "pending",
+  "currencyCode": "RYF",
+  "amountsShown": true,
+  "netAmount": null,
+  "mine": false,
+  "payRun": {
+    "id": "01a2fe65-9580-772c-94b6-ec7fdfc05038",
+    "runNo": "PR-202701-01",
+    "status": "calculated",
+    "periodStart": "2027-01-01",
+    "periodEnd": "2027-01-31"
+  },
+  "result": {
+    "id": "01a2fe65-9580-7e79-a6f9-95d7d3dd1111",
+    "gross": 17419.3548,
+    "deductions": 0.0000,
+    "net": 17419.3548,
+    "lines": [
+      {
+        "componentId": "01a2fe65-9580-71fc-a792-ec4513851819",
+        "code": "C768E4963",
+        "name": {
+          "en": "Component C768E4963",
+          "ur": "جزو C768E4963"
+        },
+        "kind": "earning",
+        "amount": 17419.3548,
+        "periodStart": null,
+        "settlementLineId": null
+      }
+    ]
+  },
+  "lines": [
+    {
+      "id": "01a2fe65-9580-7a37-b120-6d769a207c33",
+      "kind": "gratuity",
+      "source": "calculator",
+      "status": "not_applicable",
+      "reasonKey": "errors.hrm.pay.gratuity.no_scheme",
+      "componentId": null,
+      "componentCode": null,
+      "amount": 0.0000,
+      "note": null,
+      "itemId": null,
+      "steps": [
+        "policy test_grat_e29ba72d (version 01a2fe65-9580-736f-87d7-b15fecd6faaa) on 2027-01-09",
+        "errors.hrm.pay.gratuity.no_scheme: the policy grants no gratuity: 0"
+      ],
+      "inRun": false
+    },
+    {
+      "id": "01a2fe65-9580-7bbe-9518-26806ea0b189",
+      "kind": "leave_encashment",
+      "source": "calculator",
+      "status": "not_applicable",
+      "reasonKey": "errors.hrm.settlement.nothing_to_encash",
+      "componentId": null,
+      "componentCode": null,
+      "amount": 0.0000,
+      "note": null,
+      "itemId": null,
+      "steps": [],
+      "inRun": false
+    },
+    {
+      "id": "01a2fe65-9580-7204-8795-9f33f7ee173a",
+      "kind": "notice_pay",
+      "source": "calculator",
+      "status": "not_applicable",
+      "reasonKey": "errors.hrm.settlement.no_notice_shortfall",
+      "componentId": null,
+      "componentCode": null,
+      "amount": 0.0000,
+      "note": null,
+      "itemId": null,
+      "steps": [
+        "notice 30 days from 2026-11-02: full notice to 2026-12-02, last working day 2027-01-09, 0 days not given"
+      ],
+      "inRun": false
+    },
+    {
+      "id": "01a2fe65-9580-72a2-a65e-8be7cb52c354",
+      "kind": "notice_recovery",
+      "source": "calculator",
+      "status": "not_applicable",
+      "reasonKey": "errors.hrm.settlement.no_notice_shortfall",
+      "componentId": null,
+      "componentCode": null,
+      "amount": 0.0000,
+      "note": null,
+      "itemId": null,
+      "steps": [
+        "notice 30 days from 2026-11-02: full notice to 2026-12-02, last working day 2027-01-09, 0 days not given"
+      ],
+      "inRun": false
+    }
+  ],
+  "items": [],
+  "problems": [],
+  "fundsNotPaidOut": [],
+  "documents": {
+    "statementLetterId": null,
+    "finalLetterId": null,
+    "statementDocumentId": null,
+    "acknowledgedAt": null
+  },
+  "attendanceClosedThrough": "2027-01-09",
+  "canOpenAttendance": false,
+  "workflowInstanceId": null,
+  "calculatedAt": "2027-01-10T07:00:00+00:00",
+  "submittedAt": null,
+  "approvedAt": null,
+  "paidAt": null,
+  "cancelledAt": null,
+  "cancelReason": null,
+  "rowVersion": 2
+}

@@ -389,6 +389,12 @@ internal sealed class StatutoryRegistrationService(
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
 
+        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Contains(row.EmploymentId))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Forbidden(OwnEmployment.Refused); // X3, R-3348
+        }
+
         if (row.RowVersion != expected)
         {
             db.ChangeTracker.Clear();
@@ -477,7 +483,10 @@ internal sealed class StatutoryRegistrationService(
             return (null, PeopleResult.NotFound);
         }
 
-        return CurrentStatuses.Contains(employment.Status) ? (employment, null) : (null, PeopleResult.Conflict(EmploymentService.NotCurrent));
+        // Somebody else enters the contract, the probation and the registrations of a person (X3, R-3348).
+        return await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false) ? (null, PeopleResult.Forbidden(OwnEmployment.Refused))
+            : CurrentStatuses.Contains(employment.Status) ? (employment, null)
+            : (null, PeopleResult.Conflict(EmploymentService.NotCurrent));
     }
 
     /// <summary>A scheme code in lower case: letters, digits and underscores, starting with a letter (typed until the pack catalogue, S1.23).</summary>

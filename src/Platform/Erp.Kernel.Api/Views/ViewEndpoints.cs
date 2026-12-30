@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Views;
 using Microsoft.AspNetCore.Builder;
@@ -40,7 +41,7 @@ public static class ViewEndpoints
         Self(app.MapGet("/api/kernel/labels", async ([FromQuery] Guid? companyId, ILabelOverrideService s, IPermissionChecker p, CancellationToken ct) =>
             await Identity.SessionContextEndpoints.StartsAsync(p, ct).ConfigureAwait(false) ? Results.Ok(await s.OverridesAsync(companyId, ct).ConfigureAwait(false))
                 : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden")).WithTags("kernel.labels"))
-            .WithMetadata(new AllowedWhenLockedMetadata());
+            .WithMetadata(new AllowedWhenLockedMetadata()).OpenToLeavers();
         return app;
     }
 

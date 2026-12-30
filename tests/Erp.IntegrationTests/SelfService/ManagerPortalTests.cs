@@ -154,10 +154,12 @@ public sealed class ManagerPortalTests(TenancyFixture fx) : IAsyncLifetime
         var answer = await _h.GetAsync(r.Hr, "/api/hrm/workspaces/hr", Ct);
         Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
         var items = answer.Json.GetProperty("items").EnumerateArray().ToList();
-        var service = items.Single(i => i.GetProperty("source").GetString() == "service_requests" && i.GetProperty("id").GetString() == asked.Json.GetProperty("id").GetGuid().ToString());
+        // The first page of everything belongs to whatever is due first among the companies of all tests; a source asked for by itself shows its own.
+        async Task<JsonElement> OfAsync(string source, string id) => (await _h.GetAsync(r.Hr, $"/api/hrm/workspaces/hr?source={source}&pageSize=50", Ct)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("source").GetString() == source && i.GetProperty("id").GetString() == id);
+        var service = await OfAsync("service_requests", asked.Json.GetProperty("id").GetGuid().ToString());
         Assert.Equal("start", service.GetProperty("action").GetString());
         Assert.Equal("role:hr", service.GetProperty("owner").GetString());
-        var contract = items.Single(i => i.GetProperty("source").GetString() == "contract_ends" && i.GetProperty("id").GetString() == r.Report.ToString());
+        var contract = await OfAsync("contract_ends", r.Report.ToString());
         Assert.Equal(r.Org.Today.AddDays(20).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), contract.GetProperty("due").GetString());
         Assert.Contains(answer.Json.GetProperty("sources").EnumerateArray(), s => s.GetProperty("code").GetString() == "contract_ends" && s.GetProperty("total").GetInt32() >= 1);
 

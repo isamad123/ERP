@@ -7,6 +7,7 @@ using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
@@ -156,7 +157,7 @@ internal sealed class TravelRequestService(
         }
 
         var seat = await SeatAsync(request, cancellationToken).ConfigureAwait(false);
-        return !seat.Party && !seat.Approver && !seat.Reader ? PeopleResult.NotFound : new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(request, cancellationToken, seat).ConfigureAwait(false));
+        return !seat.Theirs && !seat.Approver && !seat.Reader ? PeopleResult.NotFound : new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(request, cancellationToken, seat).ConfigureAwait(false));
     }
 
     public async Task<PeopleResult> DecideAdvanceAsync(Guid id, TravelAdvanceDecision input, CancellationToken cancellationToken)
@@ -184,6 +185,11 @@ internal sealed class TravelRequestService(
             return PeopleResult.NotFound;
         }
 
+        if (peek.Status == "submitted" && !await approvals.AwaitsCallerAsync(TravelEvents.DocumentType, id, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(TravelRules.NotYourStep); // R-3349, as for the amounts of a claim
+        }
+
         return await InTransactionAsync(async () =>
         {
             var request = await HoldAsync(id, cancellationToken).ConfigureAwait(false);
@@ -203,6 +209,7 @@ internal sealed class TravelRequestService(
             }
 
             request.AdvanceApproved = input.Amount;
+            request.AdvanceDecidedBy = actor.UserId;
             EmploymentApplier.Bump(request, clock.UtcNow, actor.UserId);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(request, cancellationToken, seat).ConfigureAwait(false));
@@ -217,6 +224,11 @@ internal sealed class TravelRequestService(
             if (await IsPartyAsync(request, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(TravelRules.OwnRequest);
+            }
+
+            if (input.Kind == "paid" && await ApprovedByCallerAsync(request, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden(TravelRules.ApproverPays); // R-3349: who allows the money is not who says it was paid
             }
 
             var now = clock.UtcNow;
@@ -312,6 +324,7 @@ internal sealed class TravelRequestService(
         request.EstimatedCost = input.EstimatedCost!.Value;
         request.AdvanceRequested = input.AdvanceRequested;
         request.AdvanceApproved = null;
+        request.AdvanceDecidedBy = null;
     }
 
     private void AddLegs(TravelRequest request, IReadOnlyList<TravelLegInput> legs, DateTimeOffset now)
@@ -370,29 +383,37 @@ internal sealed class TravelRequestService(
         return found.Count == 1 && await scope.AllowsAsync(new TravelRequest { CompanyId = found[0].CompanyId, EmploymentId = found[0].Id }, TravelRequestAccess.Scope, "create", Source, ct).ConfigureAwait(false) ? found[0] : null;
     }
 
-    private sealed record Seat(bool Party, bool Approver, bool Reader, bool AmountsOpen, bool LegsOpen);
+    /// <summary><c>Party</c>: the person or who made it, who never decide it. <c>Theirs</c>: the person, or who made it for them while it waits and they could still make one, as for a claim (R-3354).</summary>
+    private sealed record Seat(bool Party, bool Approver, bool Reader, bool AmountsOpen, bool LegsOpen, bool Theirs);
 
     private async Task<bool> IsPartyAsync(TravelRequest request, CancellationToken ct) =>
-        request.CreatedBy == actor.UserId || await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == request.EmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+        request.CreatedBy == actor.UserId || (await OwnEmployment.IdsAsync(db, actor.UserId, ct).ConfigureAwait(false)).Contains(request.EmploymentId);
+
+    private async Task<bool> ApprovedByCallerAsync(TravelRequest request, CancellationToken ct) =>
+        request.AdvanceDecidedBy == actor.UserId || (await approvals.ApproversOfAsync(TravelEvents.DocumentType, request.Id, ct).ConfigureAwait(false)).Contains(actor.UserId);
 
     private async Task<Seat> SeatAsync(TravelRequest request, CancellationToken ct)
     {
         var party = await IsPartyAsync(request, ct).ConfigureAwait(false);
+        var theirs = party && (await RequestFiles.IsPersonAsync(db, actor.UserId, request.EmploymentId, ct).ConfigureAwait(false)
+            || RequestFiles.IsMaker(actor.UserId, request.CreatedBy, request.Status is "draft" or "submitted",
+                await permissions.HasPermissionAsync(TravelPermissions.Create, ct).ConfigureAwait(false)
+                    && await scope.AllowsAsync(request, TravelRequestAccess.Scope, "create", Source, ct).ConfigureAwait(false)));
         var reader = await permissions.HasPermissionAsync(TravelPermissions.Read, ct).ConfigureAwait(false)
             && await scope.AllowsAsync(request, TravelRequestAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var approver = !party && request.Status == "submitted"
             && ((await approvals.OpenApprovalsOfAsync(actor.UserId, null, ct).ConfigureAwait(false)).TasksToDecide.Any(t => t.DocumentId == request.Id && t.DocumentType == TravelEvents.DocumentType)
                 || (reader && await scope.AllowsActionAsync(request, TravelRequestAccess.Scope, TravelPermissions.Decide, Source, ct).ConfigureAwait(false)));
-        var open = party || approver;
+        var open = theirs || approver;
         if (!open && reader)
         {
             var plan = await fields.PlanAsync(TravelRequestAccess.Fields, TravelRequestAccess.Scope, "read", Source, ct).ConfigureAwait(false);
             open = (await plan.ResolveAsync([request], Source, ct).ConfigureAwait(false))[0].Of("estimated_cost") >= FieldAccessLevel.ReadOnly;
         }
 
-        var legs = party || approver || (reader && await permissions.HasPermissionAsync("hrm.travel_request_legs.read", ct).ConfigureAwait(false)
+        var legs = theirs || approver || (reader && await permissions.HasPermissionAsync("hrm.travel_request_legs.read", ct).ConfigureAwait(false)
             && await scope.AllowsAsync(new TravelRequestLeg { CompanyId = request.CompanyId, RequestId = request.Id, FromPlace = string.Empty, ToPlace = string.Empty, Mode = string.Empty }, TravelRequestLegAccess.Scope, "read", Source, ct).ConfigureAwait(false));
-        return new Seat(party, approver, reader, open, legs);
+        return new Seat(party, approver, reader, open, legs, theirs);
     }
 
     private async Task<object> ViewAsync(TravelRequest request, CancellationToken ct, Seat? known = null)
@@ -420,7 +441,9 @@ internal sealed class TravelRequestService(
             advanceApproved = show ? request.AdvanceApproved : null,
             advanceOpen = show ? entries.Sum(e => e.Kind == "paid" ? e.Amount : -e.Amount) : (decimal?)null,
             submittedAt = request.SubmittedAt, instanceId = request.WorkflowInstanceId, returned = request.Status == "draft" && request.WorkflowInstanceId is not null,
-            canEdit = request.Status == "draft" && seat.Party, canDecide = seat.Approver && request.AdvanceRequested is not null, canSettle = settle, rowVersion = request.RowVersion,
+            canEdit = request.Status == "draft" && seat.Theirs, canSettle = settle,
+            canDecide = seat.Approver && request.AdvanceRequested is not null && await approvals.AwaitsCallerAsync(TravelEvents.DocumentType, request.Id, ct).ConfigureAwait(false),
+            canPayOut = settle && !await ApprovedByCallerAsync(request, ct).ConfigureAwait(false), rowVersion = request.RowVersion,
             legsHidden = !seat.LegsOpen, legs = legs.Select(l => new { l.Seq, l.FromPlace, l.ToPlace, l.TravelOn, l.Mode, l.Notes }),
             entries = entries.Select(e => new { e.Kind, amount = show ? e.Amount : (decimal?)null, e.EntryDate, e.Reference, e.ClaimId }),
             claims = claims.Select(c => new { c.Id, c.ClaimNo, c.Status, approvedTotal = show ? c.ApprovedTotal : null, advanceApplied = show ? c.AdvanceAppliedTotal : (decimal?)null }),
@@ -514,6 +537,7 @@ internal sealed class TravelRequestHandler(IServiceProvider services, IClock clo
             case WorkflowOutcomes.Returned:
                 request.Status = "draft";
                 request.AdvanceApproved = null;
+                request.AdvanceDecidedBy = null;
                 break;
             case WorkflowOutcomes.Rejected:
                 request.Status = "rejected";

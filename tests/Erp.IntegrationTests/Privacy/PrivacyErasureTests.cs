@@ -199,6 +199,153 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    /// <summary>An approval type of HR whose requests repeat a personal value says with which category its copies are erased (R-3346); a new one fails here until somebody decides.</summary>
+    [Fact]
+    public void X3_GHR_05_every_approval_type_of_HR_with_a_personal_field_has_its_place_in_the_erasure()
+    {
+        using var file = typeof(Erp.Hrm.Infrastructure.Privacy.HrmPersonalData).Assembly.GetManifestResourceStream(
+            typeof(Erp.Hrm.Infrastructure.Privacy.HrmPersonalData).Assembly.GetManifestResourceNames().Single(n => n.EndsWith("workflow.json", StringComparison.Ordinal)))!;
+        using var manifest = JsonDocument.Parse(file);
+        var types = manifest.RootElement.GetProperty("document_types").EnumerateArray()
+            .Where(t => t.GetProperty("fields").EnumerateArray().Any(f => f.TryGetProperty("class", out var c) && c.GetString() is "personal" or "restricted"))
+            .Select(t => t.GetProperty("code").GetString()!).Order(StringComparer.Ordinal);
+        Assert.Equal(types, Erp.Hrm.Infrastructure.Privacy.HrmPersonalData.RequestCopies.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task X3_GHR_05_FR_HRM_PRV_04_an_erasure_takes_the_values_out_of_approval_requests_and_waiting_changes_and_leaves_the_decisions()
+    {
+        const string street = "TEST 77 Lane of the erased";
+        const string holder = "TEST Holder of the account";
+        const string why = "TEST the account of the spouse";
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var (employment, user) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        var (neighbour, neighbourUser) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, employment);
+
+        // A decided change of the address of each, and a change of a bank account that still waits for a second person.
+        foreach (var (who, line) in new[] { (user, street), (neighbourUser, "TEST 78 Lane of the neighbour") })
+        {
+            var asked = await _h.PostAsync(who, "/api/hrm/me/change-requests", new { kind = "address", proposed = new { kind = "current", address = new { line1 = line, city = "Lahore" } } }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var request = await _h.ScalarAsync<Guid>("select r.id from hrm.change_requests r join hrm.employments e on e.id = r.employment_id where e.user_ref = $1", Ct, who);
+            var decided = await r.DecideAsync("hrm.change_request", request, r.O.Approver, "reject");
+            Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+        }
+
+        await r.SettingAsync("hrm.bank_accounts.requires_approval", true);
+        foreach (var (id, title) in new[] { (employment, holder), (neighbour, "TEST Neighbour's account") })
+        {
+            var held = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{id}/bank-accounts", new
+            {
+                reason = why,
+                changes = new[] { new { action = "add", paymentMode = "cash", accountTitle = title, splitKind = "percent", splitValue = 10, priority = 2, validFrom = SettlementRig.Iso(r.Today) } },
+            }, Ct);
+            Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        }
+
+        Task<long> FoundAsync(string text) => _h.ScalarAsync<long>("""
+            select (select count(*) from wf.workflow_instances where context::text like '%' || $1 || '%' or route_values::text like '%' || $1 || '%')
+                + (select count(*) from wf.workflow_history where details::text like '%' || $1 || '%')
+                + (select count(*) from iam.maker_checker_requests where payload::text like '%' || $1 || '%' or reason like '%' || $1 || '%')
+            """, Ct, text);
+        Assert.True(await FoundAsync(street) >= 1);
+        Assert.True(await FoundAsync(holder) >= 1);
+        Assert.Equal(2L, await FoundAsync(why));
+
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $1 where id = $2", Ct, r.Today.AddDays(-400), employment);
+        await _h.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, user);
+        foreach (var category in new[] { "requests", "contact", "family", "qualifications", "documents", "identity", "payroll", "employment", "time", "tasks", "cases", "helpdesk", "assets", "engagement" })
+        {
+            await r.SettingAsync("hrm.privacy.retention." + category, 6);
+        }
+
+        foreach (var categories in new[] { new[] { "requests" }, ["identity", "account", "audit_values"] })
+        {
+            var asked = await _h.PostAsync(r.Hr, Requests, new { kind = "erasure", personId = person, reason = "TEST asked to be forgotten", categories }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Created, asked.Body);
+            var request = asked.Json.GetProperty("id").GetGuid();
+            Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync("hrm.erasure_approval", request, r.O.Approver)).Status);
+            var done = await _h.PostAsync(r.Hr, $"{Requests}/{request}/complete", new { }, Ct);
+            Assert.True(done.Status == HttpStatusCode.OK, done.Body);
+        }
+
+        Assert.Equal("Erased", await _h.ScalarAsync<string>("select first_name from hrm.persons where id = $1", Ct, person));
+        Assert.Equal((0L, 0L, 1L), (await FoundAsync(street), await FoundAsync(holder), await FoundAsync(why))); // the reason somebody typed goes too; the neighbour's stays
+        Assert.Equal("expired", await _h.ScalarAsync<string>("select status from iam.maker_checker_requests where subject_id = $1", Ct, employment)); // nobody approves an emptied change
+
+        // The decision itself stays: who, when, with what result. A neighbour's requests are untouched.
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from wf.workflow_history h join wf.workflow_instances i on i.id = h.instance_id join hrm.change_requests c on c.id = i.document_id where c.employment_id = $1 and h.actor_id = $2 and h.event like 'reject%'", Ct, employment, r.O.Approver));
+        Assert.True(await FoundAsync("TEST 78 Lane of the neighbour") >= 1);
+        Assert.Equal("pending", await _h.ScalarAsync<string>("select status from iam.maker_checker_requests where subject_id = $1", Ct, neighbour));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type in ('wf.workflow_instances', 'iam.maker_checker_requests') and (changes::text like '%' || $1 || '%' or changes::text like '%' || $2 || '%')", Ct, street, holder));
+
+        // Outside an erasure the history of a request takes no change, and inside one only the taking out of values.
+        var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update wf.workflow_history set details = '{}'::jsonb where instance_id = (select id from wf.workflow_instances limit 1)", Ct));
+        Assert.Contains("history", refused.Message + refused.ConstraintName, StringComparison.OrdinalIgnoreCase);
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("""
+            select set_config('erp.person_erasure', 'on', false);
+            update wf.workflow_history set event = 'approved' where instance_id = (select id from wf.workflow_instances limit 1)
+            """, Ct));
+    }
+
+    private static readonly string[] TheIdentity = ["identity", "account", "audit_values"];
+
+    [Fact]
+    public async Task X3_GHR_05_FR_HRM_PRV_04_an_erasure_takes_every_photo_and_the_papers_of_requests_about_time_and_leaves_receipts()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var (employment, user) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        var (neighbour, neighbourUser) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        Task<Guid> PersonAsync(Guid of) => _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, of);
+        var person = await PersonAsync(employment);
+        async Task<Guid> FileAsync(Guid by, Guid of)
+        {
+            using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(by));
+            using var form = new MultipartFormDataContent { { new StringContent("hrm.person_photos"), "OwnerType" }, { new StringContent(of.ToString()), "OwnerId" } };
+            var file = new ByteArrayContent([.. SelfService.MyProfileTests.Png(), .. Guid.NewGuid().ToByteArray()]);
+            file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            form.Add(file, "File", "one.png");
+            using var response = await client.PostAsync(new Uri("/api/doc/attachments", UriKind.Relative), form, Ct);
+            var text = await response.Content.ReadAsStringAsync(Ct);
+            Assert.True(response.StatusCode == HttpStatusCode.Created, text);
+            return System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("id").GetGuid();
+        }
+
+        // Two photos nobody took into the record, a paper of a request of each kind, and the receipt of a claim.
+        var gone = new List<Guid> { await FileAsync(user, person), await FileAsync(user, person) };
+        async Task<Guid> PaperAsync(string table)
+        {
+            var record = (Guid)(await _h.RowAsync(table, r.O.Company, new Dictionary<string, object?> { ["employment_id"] = employment }, Ct))["id"]!;
+            var file = await FileAsync(user, person);
+            await _h.ExecAsync("update doc.files set owner_type = $2, owner_id = $3 where id = $1", Ct, file, table, record);
+            return file;
+        }
+
+        foreach (var table in new[] { "hrm.duty_requests", "hrm.regularization_requests", "hrm.leave_requests" })
+        {
+            gone.Add(await PaperAsync(table));
+        }
+
+        Guid[] kept = [await PaperAsync("hrm.expense_claims"), await FileAsync(neighbourUser, await PersonAsync(neighbour))];
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $1 where id = $2", Ct, r.Today.AddDays(-400), employment);
+        await _h.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, user);
+        foreach (var category in new[] { "requests", "contact", "family", "qualifications", "documents", "identity", "payroll", "employment", "time", "tasks", "cases", "helpdesk", "assets", "engagement" })
+        {
+            await r.SettingAsync("hrm.privacy.retention." + category, 6);
+        }
+
+        var asked = await _h.PostAsync(r.Hr, Requests, new { kind = "erasure", personId = person, reason = "TEST asked to be forgotten", categories = TheIdentity }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Created, asked.Body);
+        var request = asked.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync("hrm.erasure_approval", request, r.O.Approver)).Status);
+        var done = await _h.PostAsync(r.Hr, $"{Requests}/{request}/complete", new { }, Ct);
+        Assert.True(done.Status == HttpStatusCode.OK, done.Body);
+
+        Task<long> StoredAsync(IEnumerable<Guid> files) => _h.ScalarAsync<long>("select count(*) from doc.files where id = any($1) and status <> 'deleted' and storage_key <> $2", Ct, files.ToArray(), Kernel.Contracts.Documents.FileStatuses.PurgedKey);
+        Assert.Equal((0L, 2L), (await StoredAsync(gone), await StoredAsync(kept)));
+    }
+
     private Task<long> LoggedAsync(Guid request, string action) =>
         _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.privacy_requests' and entity_id = $1 and action = $2", Ct, request, action);
 }

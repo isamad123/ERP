@@ -85,7 +85,11 @@ public sealed record PackItemsView(string PackId, string Version, int Total, boo
 /// <c>add</c> (a new object), <c>update</c> (the pack's value replaces the unchanged one), <c>keep</c> (the customer changed the object: theirs stays and the pack's value is offered),
 /// <c>unchanged</c>, <c>retire</c> (the pack no longer holds it) or <c>keep_retired</c> (the customer changed an object the pack no longer holds).
 /// </summary>
-public sealed record PackImpactItem(string Type, string Key, Guid? CompanyId, string? CompanyCode, string Effect, JsonObject? CustomerValue, JsonObject? PackValue);
+public sealed record PackImpactItem(string Type, string Key, Guid? CompanyId, string? CompanyCode, string Effect, JsonObject? CustomerValue, JsonObject? PackValue)
+{
+    /// <summary>G24 (R-3857): what to look at in the pack's value, only where the pack would add or change the object.</summary>
+    public IReadOnlyList<PackObjectWarning> Warnings { get; init; } = [];
+}
 
 /// <summary>The preview of a staged release: what an upgrade (or first install) would do, object by object, with nothing written.</summary>
 public sealed record PackImpactView(string PackId, string? FromVersion, string ToVersion, IReadOnlyDictionary<string, int> Counts, int Total, bool Truncated, IReadOnlyList<PackImpactItem> Items)

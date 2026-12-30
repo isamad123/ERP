@@ -126,6 +126,9 @@ public static class LetterErrors
     /// <summary>Whoever approves a letter that states the salary must be able to read it (R-3303).</summary>
     public const string ApproverSalaryRight = "errors.hrm.letters.approver_salary_right";
 
+    /// <summary>A type HR alone handles states no salary (R-3353).</summary>
+    public const string HrOnlyNoSalary = "errors.hrm.letters.hr_only_no_salary";
+
     public const string TextRequired = "errors.hrm.letters.text_required";
     public const string TextTooLong = "errors.hrm.letters.text_too_long";
     public const string TextNotPrinted = "errors.hrm.letters.text_not_printed";
@@ -152,6 +155,21 @@ public static class LetterTypeAttributes
 
     /// <summary>True: a letter of the type says nothing without the maker's own words (a warning), so it is not sent or issued without them (R-3306).</summary>
     public const string NeedsText = "needsText";
+
+    /// <summary>Who makes and reads letters of the type (<see cref="LetterHandlers"/>, X3, R-3353); absent: HR, and payroll where it states a salary.</summary>
+    public const string HandledBy = "handledBy";
+}
+
+/// <summary>Who handles a letter type (X3, CR-263, R-3353).</summary>
+public static class LetterHandlers
+{
+    /// <summary>HR alone, whatever the letter says: letters about discipline. Such a type states no salary, so payroll neither makes, reads nor approves it.</summary>
+    public const string Hr = "hr";
+
+    /// <summary>HR; and whoever makes salary letters, where the letter states a salary.</summary>
+    public const string HrAndPayroll = "hr_and_payroll";
+
+    public static IReadOnlyList<string> All { get; } = [Hr, HrAndPayroll];
 }
 
 /// <summary>How a letter type states the salary (G9, CR-235, R-3301).</summary>
@@ -183,10 +201,11 @@ public sealed record LetterTypeView(
     long RowVersion,
     string Salary = LetterSalaryRules.None,
     bool NeedsText = false,
-    bool OwnSalaryFields = false);
+    bool OwnSalaryFields = false,
+    string HandledBy = LetterHandlers.HrAndPayroll);
 
 /// <summary>Adds a letter type (no code in the route) or changes one.</summary>
-public sealed record LetterTypeWrite(string? Code, IReadOnlyDictionary<string, string>? Label, bool? NeedsApproval, bool? SelfService, IReadOnlyList<string>? Fields, IReadOnlyList<string>? EventKinds, bool? IsActive, long? RowVersion, string? Salary = null, bool? NeedsText = null);
+public sealed record LetterTypeWrite(string? Code, IReadOnlyDictionary<string, string>? Label, bool? NeedsApproval, bool? SelfService, IReadOnlyList<string>? Fields, IReadOnlyList<string>? EventKinds, bool? IsActive, long? RowVersion, string? Salary = null, bool? NeedsText = null, string? HandledBy = null);
 
 /// <summary>One letter as the list and the screens show it. <c>Data</c> is the frozen merge values (omitted from lists). <c>CancelOnly</c>: a draft that states a salary the reader may not see; it does not open, and only cancelling it is possible (R-3521).</summary>
 public sealed record LetterEntry(

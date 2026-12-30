@@ -25,6 +25,7 @@ public sealed class UserResponse
     public bool IsSystem { get; init; }
     public global::System.DateOnly? AccessValidTo { get; init; }
     public bool? MfaRequired { get; init; }
+    public string? AccessLimit { get; init; }
     public string Status { get; init; } = null!;
     public bool IsDeleted { get; init; }
     public global::System.DateTimeOffset? DeletedAt { get; init; }
@@ -159,6 +160,7 @@ internal static class UserEndpoints
         IsSystem = row.IsSystem,
         AccessValidTo = row.AccessValidTo,
         MfaRequired = row.MfaRequired,
+        AccessLimit = row.AccessLimit,
         Status = row.Status,
         IsDeleted = row.IsDeleted,
         DeletedAt = row.DeletedAt,

@@ -33,6 +33,8 @@ export interface Me {
   environment?: EnvironmentInfo;
   /** A vendor person reading under a support grant (S1.63b): when it ends. Absent for the customer's own people. */
   support?: SupportSession | null;
+  /** The last day of the limited sign-in of a person who left (G24). */
+  leaverUntil?: string | null;
 }
 
 export interface EnvironmentInfo {

@@ -45,7 +45,7 @@ public sealed class MyProfileTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>A small valid PNG (the signature and a header are what the file checks read).</summary>
-    private static byte[] Png() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+    internal static byte[] Png() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
 
     private async Task<(HttpStatusCode Status, JsonElement Body)> UploadAsync(Guid user, Guid owner, byte[] bytes, string contentType, string name)
     {

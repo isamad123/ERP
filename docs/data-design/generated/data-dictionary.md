@@ -1410,7 +1410,7 @@ Indexes:
 
 ### hrm.application_stage_history
 
-Who moved which application between which stages, and why: moves, rejections, withdrawals, reopenings and automatic rejections with the rule that fired (REC-05); append-only. Requirements: REC-05. Source: hrm-talent.yaml.
+Who moved which application between which stages, and why: moves, rejections, withdrawals, reopenings and automatic rejections with the rule that fired (REC-05); append-only. Requirements: REC-05. From S1.141 the erasure of a candidate empties the reason somebody typed (rule hrm.tg_application_stage_history_erasure); the move, its kind and its reason code stay (R-3346). Source: hrm-talent.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -1443,7 +1443,8 @@ Indexes:
 
 Triggers:
 
-- `tg_application_stage_history_append_only` CREATE TRIGGER tg_application_stage_history_append_only BEFORE DELETE OR UPDATE ON hrm.application_stage_history FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_application_stage_history_append_only` CREATE TRIGGER tg_application_stage_history_append_only BEFORE DELETE OR UPDATE ON hrm.application_stage_history FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change('reason')
+- `tg_application_stage_history_erasure` CREATE TRIGGER tg_application_stage_history_erasure BEFORE UPDATE ON hrm.application_stage_history FOR EACH ROW EXECUTE FUNCTION hrm.tg_application_stage_history_erasure()
 - `tg_application_stage_history_no_truncate` CREATE TRIGGER tg_application_stage_history_no_truncate BEFORE TRUNCATE ON hrm.application_stage_history FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.applications
@@ -4626,6 +4627,9 @@ Requirements: EXP-02, EXP-05, EXP-06. Source: hrm-pay.yaml.
 | payment_reference | text | yes |  | reference of the payment line, set by the payment return (S1.40a) |
 | payment_line_id | uuid | yes |  | reserved for the payment batch line of S1.40a (no foreign key until that table exists) |
 | payment_run_id | uuid | yes |  | fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review) |
+| payment_moved_at | timestamp with time zone | yes |  | when an approved claim was last given another way of payment because the one it had did not pay it (R-3355) |
+| payment_moved_by | uuid | yes |  |  |
+| payment_move_reason | text | yes |  |  |
 | travel_request_id | uuid | yes |  | fk hrm.travel_requests; the approved trip this claim settles (S1.75d, FR-HRM-EXP-04) |
 | company_paid_total | numeric(19,4) | no | 0 | default 0; approved amounts of lines the company paid to the card issuer, not reimbursed (S1.75d, R-2051) |
 | advance_applied_total | numeric(19,4) | no | 0 | default 0; the travel advance set against this claim (S1.75d, R-2052) |
@@ -8222,6 +8226,9 @@ Who is in a run, the frozen input snapshot, status and validation flags. Require
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| attendance_closed_through | date | yes |  | G24 (R-3859): a final-settlement run closed this person's attendance and leave from period_start up to and with this day (the last working day); set with the calculation, only ever later, and ends with the cancellation of the run (FR-XM-26) |
+| attendance_closed_at | timestamp with time zone | yes |  | G24 (R-3859): when it was closed (the first time) |
+| attendance_closed_by | uuid | yes |  | G24 (R-3860): who closed it, accepting what was open; that person never opens it again |
 
 Constraints:
 
@@ -8240,9 +8247,11 @@ Indexes:
 - `ix_pay_run_employees_company_id_employment_id` CREATE INDEX ix_pay_run_employees_company_id_employment_id ON hrm.pay_run_employees USING btree (company_id, employment_id)
 - `ix_pay_run_employees_company_id_hold_id` CREATE INDEX ix_pay_run_employees_company_id_hold_id ON hrm.pay_run_employees USING btree (company_id, hold_id)
 - `ix_pay_run_employees_company_id_pay_run_id` CREATE INDEX ix_pay_run_employees_company_id_pay_run_id ON hrm.pay_run_employees USING btree (company_id, pay_run_id)
+- `ix_pay_run_employees_employment_id_attendance_closed_through` CREATE INDEX ix_pay_run_employees_employment_id_attendance_closed_through ON hrm.pay_run_employees USING btree (employment_id, attendance_closed_through)
 
 Triggers:
 
+- `tg_pay_run_employees_attendance_closed` CREATE TRIGGER tg_pay_run_employees_attendance_closed BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_run_employees FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_run_employees_attendance_closed()
 - `tg_pay_run_employees_lock` CREATE TRIGGER tg_pay_run_employees_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_run_employees FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_run_results_lock()
 - `tg_pay_run_employees_lock_truncate` CREATE TRIGGER tg_pay_run_employees_lock_truncate BEFORE TRUNCATE ON hrm.pay_run_employees FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
 
@@ -9256,6 +9265,7 @@ A question to a group of employees with choices, one or several answers, named o
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| min_group | integer | yes |  | the smallest group in force when it closed (0: none was set); its results are never shown for smaller groups than that, whatever is set later (R-3351) |
 
 Constraints:
 
@@ -10518,6 +10528,7 @@ Requirements: ONB-03, ONB-06, ONB-13, ONB-14. Source: hrm-people.yaml.
 | event_id | uuid | yes |  | fk hrm.employment_events |
 | user_disabled_at | timestamp with time zone | yes |  | when the user linked to the employment was disabled after completion; empty while open approval tasks are still to be handed over, or when the company keeps the user (S1.25b, FR-HRM-EMP-17) |
 | source_probation_id | uuid | yes |  | the probation record whose not-confirm started this termination (S1.25b); no foreign key: the record's own key would change a frozen migration |
+| access_limited_at | timestamp with time zone | yes |  | G24 (R-3863): when the sign-in of the user linked to the employment was limited to the pages of somebody who left (setting hrm.sep.leaver_access_days); empty when it was disabled at once or is kept |
 
 Constraints:
 
@@ -11104,6 +11115,7 @@ A pulse, engagement or exit survey: its questions, who is asked, when it is open
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| min_group | integer | yes |  | the smallest group in force when it closed (0: none was set); its results are never shown for smaller groups than that, whatever is set later (R-3351) |
 
 Constraints:
 
@@ -12818,6 +12830,7 @@ An employee's request to travel: purpose, dates, estimate and the advance asked 
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| advance_decided_by | uuid | yes |  | who set the advance while deciding their step; somebody else records its payout (R-3349) |
 
 Constraints:
 
@@ -13374,7 +13387,6 @@ Registered from module manifests at start-up. Requirements: KRN-IAM-10, ADM-ROL-
 | row_version | bigint | no | 1 |  |
 | retired_at | timestamp with time zone | yes |  | set when no module declares the code any more; never deleted, grants nothing (CR-021) |
 | is_api_client | boolean | no | false | S1.27c: the manifest flag api_client: an API client may be given this permission as a scope |
-| everyday_scope | text | yes |  | G28 (R-3450): the reach with which the shipped role Employee gives this right (own or all); a role that gives no more is not a powerful one. Empty: a sensitive right that always makes a role powerful |
 
 Constraints:
 
@@ -13855,12 +13867,12 @@ People who sign in (employees, HR, admins). Requirements: KRN-IAM-01, ADM-USR-01
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
-| mfa_required | boolean | yes |  | G28: the box 'needs an authenticator app': true = ticked by an administrator, false = unticked with a second person's approval, empty = the start value (roles and settings decide) |
-| mfa_decided_at | timestamp with time zone | yes |  | G28: when the box was last ticked or unticked by hand; the time to set the app up counts from here |
-| mfa_waived_for | text[] | yes |  | G28: the reasons the box was unticked against (everybody, role:<id>); a reason that is not here ticks it again |
+| access_limit | text | yes |  | G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one |
 
 Constraints:
 
+- `ck_users_access_limit` CHECK ((access_limit = 'leaver'::text))
+- `ck_users_limited_last_day` CHECK (((access_limit IS NULL) OR (access_valid_to IS NOT NULL)))
 - `ck_users_status` CHECK ((status = ANY (ARRAY['invited'::text, 'active'::text, 'locked'::text, 'disabled'::text, 'archived'::text])))
 - `fk_users_default_company_id` FOREIGN KEY (default_company_id) REFERENCES org.companies(id)
 - `pk_users` PRIMARY KEY (id)
@@ -13873,7 +13885,6 @@ Indexes:
 
 Triggers:
 
-- `tg_users_mfa_box` CREATE TRIGGER tg_users_mfa_box BEFORE INSERT OR UPDATE OF mfa_required, mfa_waived_for ON iam.users FOR EACH ROW EXECUTE FUNCTION iam.tg_users_mfa_box()
 - `tg_users_username_email_clash` CREATE TRIGGER tg_users_username_email_clash BEFORE INSERT OR UPDATE OF username, email ON iam.users FOR EACH ROW EXECUTE FUNCTION iam.tg_users_username_email_clash()
 
 ### itg.account_mappings
@@ -15988,7 +15999,7 @@ Indexes:
 
 ### wf.workflow_history
 
-Requirements: KRN-WFL-05, KRN-WFL-07. Source: kernel.yaml.
+Requirements: KRN-WFL-05, KRN-WFL-07. From S1.141 an approved erasure takes the person's own values out of the entries that repeat a request's values (rule wf.tg_workflow_history_erasure); nothing else ever changes (R-3346). Source: kernel.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -16016,7 +16027,8 @@ Indexes:
 
 Triggers:
 
-- `tg_workflow_history_append_only` CREATE TRIGGER tg_workflow_history_append_only BEFORE DELETE OR UPDATE ON wf.workflow_history FOR EACH ROW EXECUTE FUNCTION wf.tg_refuse_change()
+- `tg_workflow_history_append_only` CREATE TRIGGER tg_workflow_history_append_only BEFORE DELETE OR UPDATE ON wf.workflow_history FOR EACH ROW EXECUTE FUNCTION wf.tg_refuse_change('details')
+- `tg_workflow_history_erasure` CREATE TRIGGER tg_workflow_history_erasure BEFORE UPDATE ON wf.workflow_history FOR EACH ROW EXECUTE FUNCTION wf.tg_workflow_history_erasure()
 - `tg_workflow_history_no_truncate` CREATE TRIGGER tg_workflow_history_no_truncate BEFORE TRUNCATE ON wf.workflow_history FOR EACH STATEMENT EXECUTE FUNCTION wf.tg_refuse_change()
 
 ### wf.workflow_instances
@@ -16164,6 +16176,7 @@ Constraints:
 - `cfg.tg_refuse_change` 
 - `cfg.tg_text_overrides_rules` 
 - `doc.tg_refuse_change` 
+- `hrm.attendance_closed_for` 
 - `hrm.attendance_explanation` 
 - `hrm.case_note_canonical` 
 - `hrm.case_note_part` 
@@ -16177,6 +16190,7 @@ Constraints:
 - `hrm.rpt_att_muster_monthly_between` 
 - `hrm.statutory_table_correction_refusal` 
 - `hrm.statutory_table_fixed_reason` 
+- `hrm.tg_application_stage_history_erasure` 
 - `hrm.tg_applications_rules` 
 - `hrm.tg_attendance_adjustments_rules` 
 - `hrm.tg_attendance_days_lock` 
@@ -16257,6 +16271,7 @@ Constraints:
 - `hrm.tg_pay_periods_fixed` 
 - `hrm.tg_pay_result_reversals_before_payment` 
 - `hrm.tg_pay_result_reversals_released` 
+- `hrm.tg_pay_run_employees_attendance_closed` 
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_early_salary_final` 
@@ -16313,7 +16328,6 @@ Constraints:
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `iam.tg_refuse_change` 
-- `iam.tg_users_mfa_box` 
 - `iam.tg_users_username_email_clash` 
 - `itg.tg_client_actions_rules` 
 - `itg.tg_refuse_change` 
@@ -16329,6 +16343,7 @@ Constraints:
 - `org.tg_org_unit_links_checks` 
 - `ref.tg_exchange_rates_append` 
 - `wf.tg_refuse_change` 
+- `wf.tg_workflow_history_erasure` 
 - `wf.tg_workflow_instances_parties_fixed` 
 - `wf.tg_workflow_tasks_no_self_approval` 
 

@@ -52,6 +52,7 @@ public static class UserAccess
         new("is_system", "IsSystem", null),
         new("access_valid_to", "AccessValidTo", null),
         new("mfa_required", "MfaRequired", null),
+        new("access_limit", "AccessLimit", null),
         new("status", "Status", null),
         new("is_deleted", "IsDeleted", null),
         new("deleted_at", "DeletedAt", null),

@@ -168,6 +168,36 @@
       "references": "hrm.salary_holds"
     },
     {
+      "column": "attendance_closed_through",
+      "field": "attendanceClosedThrough",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_run_employees.attendance_closed_through"
+    },
+    {
+      "column": "attendance_closed_at",
+      "field": "attendanceClosedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_run_employees.attendance_closed_at"
+    },
+    {
+      "column": "attendance_closed_by",
+      "field": "attendanceClosedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_run_employees.attendance_closed_by"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

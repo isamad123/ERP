@@ -75,6 +75,7 @@ function Record({ user, writable, can, mobile }: { user: UserRecord; writable: b
       <PageHeader title={user.displayName} breadcrumbs={[{ label: t('users.title'), href: USERS_PATH }, { label: user.displayName }]}
         description={<span className="erp-row"><UserStatusChip status={user.status} ended={access.data?.accessEnded} /><bdi className="erp-code">{user.username}</bdi></span>}
         actions={writable && !user.isSystem ? <AccountActions user={user} can={can} /> : undefined} />
+      {access.data?.leaver && <Banner tone="info">{t('chg.user.leaver')}</Banner>}
       <Tabs label={t('users.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={tabs} />
     </div>
   );

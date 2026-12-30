@@ -51,9 +51,15 @@ public static class SettlementEndpoints
 
         // Build item 6 (FR-HRM-ONB-17): the employee's own settlement and the acknowledgement of its documents (FR-HRM-PAY-27).
         Tag(app.MapGet("/api/hrm/me/settlement", async (ISettlementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", R, SettlementPermissions.Read); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
+            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView).OpenToLeavers(), "catalog", R, SettlementPermissions.Read); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPost("/api/hrm/me/settlement/{id:guid}/acknowledge", async (Guid id, SettlementAction body, ISettlementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.AcknowledgeAsync(id, body, ct).ConfigureAwait(false))), "record_action", R, SettlementPermissions.Acknowledge);
+            PersonEndpoints.Answer(await s.AcknowledgeAsync(id, body, ct).ConfigureAwait(false))).OpenToLeavers(), "record_action", R, SettlementPermissions.Acknowledge);
+        // G24 (R-3861): the statement and the letter themselves, for the employee and for the limited sign-in of a leaver, whose page of letters is closed.
+        Tag(app.MapGet("/api/hrm/me/settlement/{id:guid}/documents/{letterId:guid}", async (Guid id, Guid letterId, ISettlementService s, CancellationToken ct) =>
+        {
+            var result = await s.OwnDocumentAsync(id, letterId, ct).ConfigureAwait(false);
+            return result.Body is PayslipFile file ? Results.File(file.Content, "application/pdf", file.FileName) : PersonEndpoints.Answer(result);
+        }).RequireDeviceGate(DeviceGate.PayslipView).OpenToLeavers(), "record_action", R, SettlementPermissions.Acknowledge);
         return app;
     }
 

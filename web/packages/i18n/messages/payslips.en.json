@@ -1,4 +1,8 @@
 {
+  "psl.left.title": "Your documents after leaving",
+  "psl.left.description": "Your own final settlement and tax certificates. Your payslips are in the menu.",
+  "psl.left.until": "You can sign in here up to and including {day}. Save what you want to keep before then.",
+  "psl.left.settlement": "My final settlement",
   "psl.title": "My payslips",
   "psl.heading": "My payslips",
   "psl.loading": "Loading your payslips",

@@ -347,18 +347,18 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
 
   it('R-534 a value masked for the reader (an auditor) is shown as the server sent it, never read as a date', async () => {
     profileServer(undefined, false, (url) => {
-      if (url === '/api/hrm/persons/p1') return json({ ...PERSON, dateOfBirth: '****4-02' });
+      if (url === '/api/hrm/persons/p1') return json({ ...PERSON, dateOfBirth: '****' });
       if (url.startsWith('/api/hrm/person-contacts')) return json({ items: [{ id: 'c1', personId: 'p1', kind: 'mobile', value: '****4567', isPrimary: true, rowVersion: 1 }], next: null });
-      if (url.startsWith('/api/hrm/person-addresses')) return json({ items: [{ id: 'a1', personId: 'p1', kind: 'current', address: '****re"}', validFrom: '2025-01-01', rowVersion: 1 }], next: null });
+      if (url.startsWith('/api/hrm/person-addresses')) return json({ items: [{ id: 'a1', personId: 'p1', kind: 'current', address: '****', validFrom: '2025-01-01', rowVersion: 1 }], next: null });
       return undefined;
     });
     open([...READ, 'hrm.persons.read', 'hrm.person_contacts.read', 'hrm.person_addresses.read']);
     const personal = await screen.findByRole('table', { name: 'Personal' });
-    expect(await within(personal).findByText('****4-02')).toBeTruthy();
+    expect(await within(personal).findByText('****')).toBeTruthy();
     expect(within(personal).queryByText(/Invalid/)).toBeNull();
     await userEvent.click(screen.getByRole('tab', { name: 'Contacts and addresses' }));
     expect(await screen.findByText('****4567')).toBeTruthy();
-    expect((await screen.findAllByText('****re"}')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('****')).length).toBeGreaterThan(0);
   });
 
   it('S1.95 R-3007 a link to a tab that is not open to the person says so instead of opening another one without a word', async () => {

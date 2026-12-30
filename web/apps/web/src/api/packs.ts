@@ -87,7 +87,7 @@ export const packsApi = {
   resolve: (itemId: string, resolution: Resolution, fields: Record<string, 'tenant' | 'pack'> | null, reason: string) =>
     requestJson<PackActionAnswer>('POST', `/api/cfg/packs/items/${enc(itemId)}/resolve`, { body: { resolution, fields, reason: reason.trim() || null } }),
   /** What a version would add, change, keep and retire; nothing is written. */
-  impact: (packId: string, version: string) => requestJson<{ counts: Record<string, number>; needsSecondApprover: boolean }>('GET', `/api/cfg/packs/${enc(packId)}/impact?version=${enc(version)}`),
+  impact: (packId: string, version: string) => requestJson<{ counts: Record<string, number>; needsSecondApprover: boolean; items?: { key: string; warnings?: { textKey: string; value: string }[] }[] }>('GET', `/api/cfg/packs/${enc(packId)}/impact?version=${enc(version)}`),
 };
 
 /** A name in the person's language, else English, else the first one given. */

@@ -132,6 +132,11 @@ internal static class MobileDevices
         var signals = DeviceRules.NormalizeSignals(info.RiskSignals);
         var risk = DeviceRules.DecideRisk(signals, settings.CompromisedAction, settings.MockLocationAction);
         var existing = await FindAsync(c, tx, "user_id = $1 and install_id_hash = $2", ct, userId, hash).ConfigureAwait(false);
+        if (existing?.TrustState is not (DeviceTrustStates.Revoked or DeviceTrustStates.Blocked) && await LeaverAccess.LimitedAsync(c, tx, userId, ct).ConfigureAwait(false))
+        {
+            return await RefuseAsync(c, tx, userId, existing?.Id, ILeaverRequestChecker.BrowserOnly, signals, now, ct).ConfigureAwait(false); // G24 (R-3862): the limited sign-in of a leaver is for a browser; a phone they had learns of the erase first
+        }
+
         if (existing is not null)
         {
             if (existing.TrustState == DeviceTrustStates.Revoked)

@@ -165,7 +165,7 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, history.Status);
         Assert.DoesNotContain("hush-4711", history.Body, StringComparison.Ordinal);
         var custom = Field(history.Json[0], "custom");
-        Assert.Equal("****0042", custom.GetProperty("after").GetProperty("note").GetString());
+        Assert.Equal("****", custom.GetProperty("after").GetProperty("note").GetString());
         Assert.Equal("note-0042", Field((await _h.GetAsync(admin, $"/api/aud/history/org.org_units/{id}", Ct)).Json[0], "custom").GetProperty("after").GetProperty("note").GetString());
         await _h.ExecAsync("delete from cfg.custom_field_defs where entity_type = 'org.org_units' and field_key in ('secret', 'note')", Ct);
     }

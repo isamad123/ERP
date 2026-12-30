@@ -1,7 +1,7 @@
 // The settings centre, feature flags and sign-in page end to end (slice S1.15a Acceptance; FR-ADM-SET-01 to -04 and -06,
 // FR-ADM-USR-20, FR-ADM-SEC-08, FR-KRN-SET-05, FR-KRN-LOC-01, NFR-11, NFR-12): real API host on the real access engine and real
 // PostgreSQL. An administrator finds "idle timeout" by searching "idle", overrides it for the customer and for one company, resets
-// it and restores an earlier value from the history; a change that needs approval waits for a second administrator; a changed
+// it and restores an earlier value from the history (loosening a security setting waits for a second administrator); a change that needs approval waits for a second administrator; a changed
 // minimum password length governs the next activation; the sign-in page shows the customer's logo, banner and terms in the
 // chosen language and nothing else; every screen passes axe in English and Urdu and fits three widths.
 import { expect, test, type Page } from '@playwright/test';
@@ -48,6 +48,8 @@ async function change(drawer: ReturnType<Page['getByRole']>, label: RegExp, valu
 
 test('FR-ADM-SET-01 FR-ADM-SET-02 FR-ADM-SET-03 FR-ADM-SET-06 an administrator finds "idle timeout", overrides it for the customer and for one company, resets it and restores an earlier value', async ({ browser }) => {
   const admin = await person(browser, { permissions: ADMIN, displayName: 'Ayesha Admin' });
+  // Somebody else who may decide changes of settings: loosening a security setting waits for them, tightening it does not (R-3343).
+  const checker = await person(browser, { permissions: ADMIN, displayName: 'Usman Second' });
   const second = await server.company(`SC${run.toUpperCase()}`, `Second Co ${run}`, `دوسری کمپنی ${run}`);
   const page = admin.page;
   await page.reload();
@@ -70,11 +72,11 @@ test('FR-ADM-SET-01 FR-ADM-SET-02 FR-ADM-SET-03 FR-ADM-SET-06 an administrator f
   let drawer = await openSetting(page, 'Idle timeout');
   await shot(page, 'settings-drawer-en-light-1280');
   await accessible(page, 'setting drawer');
-  await change(drawer, /^Idle timeout/, '45', 'Slow approvals', 'Override for the whole customer');
+  await change(drawer, /^Idle timeout/, '20', 'Shared desks', 'Override for the whole customer');
   await expect(page.getByText('The setting was saved.').first()).toBeVisible();
   await expect(drawer.getByRole('table', { name: 'Where the value comes from' }).getByText('Customer', { exact: true })).toBeVisible();
   await closeDrawer(page);
-  await expect(row.getByText('45', { exact: true })).toBeVisible(); // exact: the row also shows when it changed ("at 03:45 pm")
+  await expect(row.getByText('20', { exact: true })).toBeVisible(); // exact: the row also shows when it changed ("at 03:20 pm")
   await expect(row.getByText('Customer', { exact: true })).toBeVisible();
   await expect(row.getByText(/by Ayesha Admin/)).toBeVisible();
 
@@ -112,28 +114,39 @@ test('FR-ADM-SET-01 FR-ADM-SET-02 FR-ADM-SET-03 FR-ADM-SET-06 an administrator f
   await expect(zone.getByText(inherited, { exact: true })).toBeVisible();
   await expect(zone.getByText('Company', { exact: true })).toHaveCount(0);
 
-  // The history lists the changes; restoring the first one brings the standard value back.
+  // The history lists the changes; restoring the first one brings the standard value back. That is the longer time, so it waits for the second administrator.
   await page.getByRole('button', { name: /Show values for/ }).click();
   await page.getByRole('option', { name: 'The whole customer' }).click();
   await page.getByRole('textbox', { name: 'Search settings' }).fill('idle timeout');
   drawer = await openSetting(page, 'Idle timeout');
   const history = drawer.getByRole('list', { name: 'History' });
-  await expect(history.getByText('Slow approvals')).toBeVisible();
-  await history.locator('li', { hasText: 'Slow approvals' }).getByRole('button', { name: 'Restore the earlier value' }).click();
+  await expect(history.getByText('Shared desks')).toBeVisible();
+  await history.locator('li', { hasText: 'Shared desks' }).getByRole('button', { name: 'Restore the earlier value' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Restore the earlier value' });
   await confirm.getByRole('textbox', { name: /^Reason/ }).fill('Wrong change');
   await confirm.getByRole('button', { name: 'Restore the earlier value' }).click();
-  await expect(page.getByText('The earlier value was restored.').first()).toBeVisible();
+  await expect(page.getByText(/^Sent for approval\. It takes effect when a second administrator approves it\./).first()).toBeVisible();
   await closeDrawer(page);
+  await expect(row.getByText('20', { exact: true })).toBeVisible(); // still the value in force
+  await expect(row.getByText('Waiting for a second administrator')).toBeVisible();
+  await checker.page.goto('/approvals/changes');
+  const card = checker.page.getByRole('listitem', { name: /Change the security setting .?Idle timeout/ }).filter({ hasText: 'Wrong change' });
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await checker.page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+  await expect(checker.page.getByText(/Approved and applied: Change the security setting/)).toBeVisible();
+  await page.reload();
+  await page.getByRole('textbox', { name: 'Search settings' }).fill('idle timeout');
   await expect(row.getByText('30', { exact: true })).toBeVisible(); // exact: the row also shows when it changed ("at 03:30 pm")
   expect(second.id).toBeTruthy();
   noProblems(page);
   await signOut(page);
   await admin.context.close();
+  await checker.context.close();
 });
 
 test('FR-ADM-USR-20 FR-ADM-SET-02 a changed minimum password length governs the next activation', async ({ browser }) => {
   const admin = await person(browser, { permissions: ADMIN, displayName: 'Bilal Admin' });
+  const checker = await person(browser, { permissions: ADMIN, displayName: 'Hina Second' });
   const page = admin.page;
   await page.goto('/settings?q=password');
   const drawer = await openSetting(page, 'Minimum password length');
@@ -159,8 +172,10 @@ test('FR-ADM-USR-20 FR-ADM-SET-02 a changed minimum password length governs the 
     const reset = await openSetting(page, 'Minimum password length');
     await reset.getByRole('textbox', { name: /^Reason/ }).fill('Back to standard');
     await reset.getByRole('button', { name: 'Reset to inherited' }).click();
-    await expect(page.getByText('The setting was saved.').first()).toBeVisible();
+    // A shorter minimum is looser: with a second administrator about it waits (R-3343); the value itself is cleared after each scenario.
+    await expect(page.getByText(/^Sent for approval\./).first()).toBeVisible();
   }
+  await checker.context.close();
   await admin.context.close();
 });
 

@@ -311,7 +311,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             ["search"] = string.IsNullOrWhiteSpace(r.Search) ? null : r.Search.Trim(),
             ["sort"] = string.IsNullOrWhiteSpace(r.Sort) ? null : r.Sort.Trim(),
             ["language"] = string.IsNullOrWhiteSpace(r.Language) ? "en" : r.Language.Trim(),
-            ["columns"] = new JsonArray([.. (r.Columns ?? []).Select(f => (JsonNode?)JsonValue.Create(f))]),
+            ["columns"] = new JsonArray([.. (lists.Sent(r.Source, r.Columns) ?? []).Select(f => (JsonNode?)JsonValue.Create(f))]),
         }.ToJsonString();
         if (await lists.ProblemAsync(ExportOf(definition, r.Source.Trim(), format, company), ct).ConfigureAwait(false) is { } problem)
         {

@@ -178,6 +178,7 @@ public static partial class ApiHost
         Erp.Hrm.Infrastructure.Relations.Assets.AssetServices.AddHrmAssets(services); // S1.72d assets, resources and consumables
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
+        services.AddScoped<Erp.Kernel.Contracts.Identity.ILeaverAccess, Erp.Kernel.Infrastructure.Identity.LeaverAccess>(); // G24 the limited sign-in of a leaver
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
         services.AddSingleton(new NotificationManifestSource(EmploymentServices.NotificationManifest)); // S1.20c reminders
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDirectory, Erp.Kernel.Infrastructure.Identity.UserDirectory>();
@@ -470,6 +471,7 @@ public static partial class ApiHost
         app.UseAuthentication();
         app.UseErpTokenTenantCheck();
         app.UseErpDeviceSessions(); // S1.61a: every request of a device-bound session is checked against the registry
+        Erp.Kernel.Api.Identity.LeaverAccessGate.UseErpLeaverAccess(app); // G24 (R-3861): a leaver's sign-in reaches only the addresses marked for it
         app.UseErpSupportGrants(); // S1.63b: a support grant reads only, only its areas, only while the control plane says it is approved
         Erp.Kernel.Api.Sync.SyncPipeline.UseErpMobileConventions(app); // S1.61b: phone rate limits, the receipt filter of mobile commands, conditional reads
         app.UseErpApiClientTokens(); // S1.74a: a client-credentials token is checked against its client, then gated like a key

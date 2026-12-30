@@ -50,7 +50,7 @@ public sealed class ExportSources(IEnumerable<IExportRowReader> readers, ITenant
 
             if (!column.IsCustom)
             {
-                columns.Add(new ExportSourceColumn(column.JsonName, column.Key, column.FieldClass, level, null));
+                columns.Add(new ExportSourceColumn(column.JsonName, column.Key, column.FieldClass, level, null, reader.PersonNames.Contains(column.JsonName)));
                 continue;
             }
 

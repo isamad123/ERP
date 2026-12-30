@@ -124,7 +124,9 @@ internal static class IdentityDb
     }
 
     public static Task SetStatusAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string status, Guid actor, DateTimeOffset now, CancellationToken ct) =>
-        ExecuteAsync(c, tx, "update iam.users set status = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", ct, userId, status, now, actor);
+        // The limit of a leaver's sign-in (R-3861) stays while the account is switched off, so that nothing still under way opens more; an administrator who switches it on again gives the whole account
+        // back, knowingly.
+        ExecuteAsync(c, tx, "update iam.users set access_limit = case when $2 = 'active' and status in ('disabled', 'archived') then null else access_limit end, status = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", ct, userId, status, now, actor);
 
     public static Task SetFailuresAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, int failed, DateTimeOffset? lockedUntil, CancellationToken ct) =>
         ExecuteAsync(c, tx, "update iam.user_credentials set failed_attempts = $2, locked_until = $3 where user_id = $1", ct, userId, failed, lockedUntil);
@@ -449,6 +451,9 @@ public static class IdentityEvents
     public const string UserLocked = "iam.user_locked";
     public const string UserUnlocked = "iam.user_unlocked";
     public const string UserStatusChanged = "iam.user_status_changed";
+
+    /// <summary>The sign-in of somebody who left reaches only what is open to leavers, until a day (gap part G24, R-3861).</summary>
+    public const string AccessLimited = "iam.user_access_limited";
     public const string PasswordChanged = "iam.password_changed";
     public const string PasswordChangeForced = "iam.password_change_forced";
     public const string MfaEnrolled = "iam.mfa_enrolled";

@@ -1,0 +1,6 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+  "title": "errors.hrm.tax.table_month_calculated",
+  "status": 409,
+  "firstPossible": "2025-09-01"
+}

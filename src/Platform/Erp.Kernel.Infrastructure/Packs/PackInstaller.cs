@@ -209,6 +209,9 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
             outcomes.Count(o => o.Outcome == PackOutcomes.Unchanged), conflicts.Count, outcomes.Count(o => o.Outcome == PackOutcomes.Retired), conflicts, outcomes.Count(o => o.Outcome == PackOutcomes.Left));
     }
 
+    /// <summary>What the module of an object says about a value offered for it (G24, R-3857).</summary>
+    internal IReadOnlyList<PackObjectWarning> WarningsOf(string type, string key, JsonObject value) => Handler(type).Warnings(key, value);
+
     /// <summary>
     /// What <see cref="ApplyAsync"/> would do with <paramref name="pack"/> in the caller's transaction, without writing (S1.46a, CR-102 detail; GHR-08): the same decisions per object and company, read-only.
     /// <paramref name="objectType"/> limits the answer to one object type (a screen of one module).
@@ -261,7 +264,10 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
                         : !changed || (current is not null && PackArchive.Hash(current.Value) == contentHash) ? (changed ? "unchanged" : "update") : "keep";
                 }
 
-                result.Add(new PackImpactItem(entry.Type, entry.Key, company, company is { } cid && codes.TryGetValue(cid, out var code) ? code : null, effect, current?.Value, value));
+                result.Add(new PackImpactItem(entry.Type, entry.Key, company, company is { } cid && codes.TryGetValue(cid, out var code) ? code : null, effect, current?.Value, value)
+                {
+                    Warnings = effect is "add" or "update" ? handler.Warnings(entry.Key, value) : [],
+                });
             }
         }
 

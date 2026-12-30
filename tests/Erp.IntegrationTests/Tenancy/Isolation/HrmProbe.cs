@@ -2437,7 +2437,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         "GET /api/hrm/settlements", "POST /api/hrm/settlements", "GET /api/hrm/settlements/{id:guid}", "POST /api/hrm/settlements/{id:guid}/calculate", "POST /api/hrm/settlements/{id:guid}/lines",
         "POST /api/hrm/settlements/{id:guid}/lines/{lineId:guid}/remove", "POST /api/hrm/settlements/{id:guid}/assets", "POST /api/hrm/settlements/{id:guid}/items/{itemId:guid}/resolve",
         "POST /api/hrm/settlements/{id:guid}/submit", "POST /api/hrm/settlements/{id:guid}/cancel", "POST /api/hrm/settlements/{id:guid}/documents", "GET /api/hrm/me/settlement",
-        "POST /api/hrm/me/settlement/{id:guid}/acknowledge",
+        "POST /api/hrm/me/settlement/{id:guid}/acknowledge", "GET /api/hrm/me/settlement/{id:guid}/documents/{letterId:guid}", "POST /api/hrm/separations/{id:guid}/end-sign-in", // G24
     };
 
     /// <summary>
@@ -2461,7 +2461,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         }
 
         var key = endpoint.Method + " " + endpoint.Pattern;
-        if (key == "POST /api/hrm/me/settlement/{id:guid}/acknowledge")
+        if (key is "POST /api/hrm/me/settlement/{id:guid}/acknowledge" or "GET /api/hrm/me/settlement/{id:guid}/documents/{letterId:guid}")
         {
             var own = Guid.CreateVersion7();
             var settled = Guid.CreateVersion7();
@@ -2475,7 +2475,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 select $1, company_id, id, $2, 'cleared', '{}'::jsonb, 'PKR', 'approved', now(), $3, $3, current_date + 30, 'retirement', now(), $4, now(), $4, 1 from hrm.employments where id = $5
                 """, settled, own, m.LetterAck, BaselineSeed.SystemUserId, m.Punching);
             markers.Add(settled.ToString());
-            return ($"/api/hrm/me/settlement/{settled}/acknowledge", Json(new { }), markers);
+            return endpoint.Method == "GET" ? ($"/api/hrm/me/settlement/{settled}/documents/{m.LetterAck}", null, markers) : ($"/api/hrm/me/settlement/{settled}/acknowledge", Json(new { }), markers);
         }
 
         // A's leaver: hired in A's pay group, leaving on the sixth day of the free period.
@@ -2493,6 +2493,19 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             """, separation, leaver, BaselineSeed.SystemUserId, m.FreePeriod);
         markers.Add(leaver.ToString());
         markers.Add(separation.ToString());
+        if (key == "POST /api/hrm/separations/{id:guid}/end-sign-in")
+        {
+            // G24: A's leaver has the limited sign-in.
+            var user = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into iam.users (id, username, email, display_name, language, time_zone, is_system, status, access_limit, access_valid_to, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $2 || '@probe.test', $2, 'en', 'Asia/Karachi', false, 'active', 'leaver', '2999-12-31', now(), $3, now(), $3)
+                """, user, "left" + user.ToString("N")[20..], BaselineSeed.SystemUserId);
+            await ExecAsync("update hrm.employments set user_ref = $1 where id = $2", user, leaver);
+            await ExecAsync("update hrm.separations set status = 'completed', completed_at = now(), access_limited_at = now() where id = $1", separation);
+            return ($"/api/hrm/separations/{separation}/end-sign-in", Json(new { }), markers);
+        }
+
         if (key == "POST /api/hrm/settlements")
         {
             return ("/api/hrm/settlements", Json(new { separationId = separation }), markers);
@@ -3449,6 +3462,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/expense-claims/{id:guid}/cancel" => ($"/api/hrm/expense-claims/{m.Claim}/cancel", Json(new { rowVersion = m.ClaimVersion })),
             "GET /api/hrm/expense-claims/{id:guid}/detail" => ($"/api/hrm/expense-claims/{m.Claim}/detail", null),
             "POST /api/hrm/expense-claims/{id:guid}/line-decisions" => ($"/api/hrm/expense-claims/{m.WaitingClaim}/line-decisions", Json(new { decisions = new[] { new { lineId = m.WaitingLine, approvedAmount = 10m, reason = (string?)null } } })),
+            "POST /api/hrm/expense-claims/{id:guid}/payment" => ($"/api/hrm/expense-claims/{ProbeCard(m.WaitingClaim, "claim-moved")}/payment", Json(new { way = "payment_run", reason = "Probe" })),
             "GET /api/hrm/employments/{id:guid}/open-expense-claims" => ($"/api/hrm/employments/{m.LockedEmployment}/open-expense-claims", null),
             "GET /api/hrm/expense-claims/new-context" => ("/api/hrm/expense-claims/new-context", null),
             // S1.49a: cycles (list, one, make, change, open, advance, close), participants (list, generate, add, leave out, put back), a person's cycles, goals (list, one, tree, make, change, cascade, submit, version, cancel) and progress (record, history).
@@ -4021,7 +4035,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             throw new InvalidOperationException("HR probe material: the seeded location and org unit belong to different companies.");
         }
 
-        var shown = await GetAsync(host, token, $"/api/hrm/attendance/qr-code?companyId={org.Company}&locationId={location}", ct);
+        // Somebody else has the code of the gate shown (X3, R-3348): the probe user punches with it.
+        var shown = await GetAsync(host, fx.Tenancy.Token(host == fx.HostA ? fx.CodeA : fx.CodeB, user: freeUser), $"/api/hrm/attendance/qr-code?companyId={org.Company}&locationId={location}", ct);
         // S1.34a: a pay group of the probe's company with the periods of tax year 2024 (a monthly group starting in July).
         var group = await PostAsync(host, token, "/api/hrm/pay-groups", new { companyId = org.Company, code = "PG" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe group" }, frequency = "monthly", taxYearStartMonth = 7 }, ct);
         var groupId = group.GetProperty("id").GetGuid();
@@ -4339,9 +4354,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var claimDay = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2));
         object[] oneLine = [new { categoryId = category, expenseDate = claimDay, amount = 10m, currencyCode = claimCurrency, description = "Probe expense" }];
         var draftClaim = await PostAsync(host, token, "/api/hrm/expense-claims", new { employmentId = lockedEmployment, reimburseVia = "payment_batch", lines = oneLine }, ct);
-        var waitingClaim = await PostAsync(host, token, "/api/hrm/expense-claims", new { employmentId = lockedEmployment, reimburseVia = "payment_batch", lines = oneLine }, ct);
+        var claimMaker = fx.Tenancy.Token(code, user: freeUser); // X3: the probe user decides on it, so somebody else makes and sends it
+        var waitingClaim = await PostAsync(host, claimMaker, "/api/hrm/expense-claims", new { employmentId = lockedEmployment, reimburseVia = "payment_batch", lines = oneLine }, ct);
         var waitingId = waitingClaim.GetProperty("id").GetGuid();
-        var submitted = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/expense-claims/{waitingId}/submit", Json(new { rowVersion = waitingClaim.GetProperty("rowVersion").GetInt64() }), hints: false, ct);
+        var submitted = await SendAsync(host, claimMaker, HttpMethod.Post, $"/api/hrm/expense-claims/{waitingId}/submit", Json(new { rowVersion = waitingClaim.GetProperty("rowVersion").GetInt64() }), hints: false, ct);
         if (submitted.Status != HttpStatusCode.Accepted)
         {
             throw new InvalidOperationException($"HR probe material expense claim submit: {(int)submitted.Status} {Short(submitted.Body)}");
@@ -4353,6 +4369,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             madeOver.Parameters.Add(new NpgsqlParameter { Value = freeUser });
             madeOver.Parameters.Add(new NpgsqlParameter { Value = waitingId });
             await madeOver.ExecuteNonQueryAsync(ct);
+
+            // X3: only whoever the running step asks sets the amounts, so the step asks the probe user about somebody else's request.
+            await using var assigned = new NpgsqlCommand("update wf.workflow_tasks t set assignee_user_id = $1, assignee_role_id = null from wf.workflow_instances i where i.id = t.instance_id and i.document_id = $2", c);
+            assigned.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
+            assigned.Parameters.Add(new NpgsqlParameter { Value = waitingId });
+            await assigned.ExecuteNonQueryAsync(ct);
         }
 
         var waitingLine = (await GetAsync(host, token, $"/api/hrm/expense-claims/{waitingId}/detail", ct)).GetProperty("lines")[0].GetProperty("id").GetGuid();
@@ -4516,6 +4538,29 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     from hrm.expense_claims c where c.id = $5
                     """, ProbeCard(waitingId, tag), tag + "-" + waitingId.ToString("N")[^8..], status, Guid.CreateVersion7(), waitingId);
             }
+
+            // X3: the trip that waits asks the probe user (its advance is set by whoever the running step asks).
+            var tripInstance = Guid.CreateVersion7();
+            await Exec("""
+                insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, started_at, context, status, subject_user_ids, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, (select active_version_id from wf.workflow_definitions where code = 'hrm.travel_request'), 'hrm.travel_request', $3, $5, now(), '{}'::jsonb, 'running', '{}'::uuid[], now(), $4, now(), $4)
+                """, tripInstance, org.Company, ProbeCard(waitingId, "trip-waiting"), by, freeUser);
+            await Exec("""
+                insert into wf.workflow_tasks (id, instance_id, step_key, assignee_user_id, status, escalation_level, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'manager', $3, 'pending', 0, now(), $3, now(), $3)
+                """, Guid.CreateVersion7(), tripInstance, by);
+
+            // X3 (R-3355): an approved claim of the same person that waits for a salary, with its payroll input; the probe gives it another way of payment.
+            var movedClaim = ProbeCard(waitingId, "claim-moved");
+            var movedInput = ProbeCard(waitingId, "claim-moved-input");
+            await Exec("""
+                insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, source_id, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, employment_id, $2, $3, 10, currency_code, 'expense_claim', $4, 'pending', now(), $5, now(), $5, 1 from hrm.expense_claims where id = $6
+                """, movedInput, runPeriod, oneTime, movedClaim, by, waitingId);
+            await Exec("""
+                insert into hrm.expense_claims select (jsonb_populate_record(w, jsonb_build_object('id', $1::uuid, 'claim_no', 'PM-' || right(replace($1::uuid::text, '-', ''), 8), 'status', 'approved', 'reimburse_via', 'payroll',
+                    'payment_status', 'pending', 'approved_total', 10, 'pay_input_id', $2::uuid, 'pay_period_id', $3::uuid, 'workflow_instance_id', null))).* from hrm.expense_claims w where w.id = $4
+                """, movedClaim, movedInput, runPeriod, waitingId);
         }
 
         // S1.24a: five vault entries (read, submit, verify, reject, remove; the first has no file, the others a clean sensitive PDF where the action needs one) and a type of the customer's own.

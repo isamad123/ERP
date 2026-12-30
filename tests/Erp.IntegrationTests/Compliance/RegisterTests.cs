@@ -133,6 +133,7 @@ public sealed class RegisterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("1", row.GetProperty("presentDays").GetString());
         Assert.False(string.IsNullOrWhiteSpace(row.GetProperty("employeeName").GetString()));
         Assert.Equal(2, run.Json.GetProperty("template").GetProperty("versionNo").GetInt32() + 1);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.persons' and action = 'view' and fields @> array['first_name', 'last_name']", Ct, o.Hr)); // it named people (X3, R-3350)
 
         // A manager (a role with the register and the attendance report rights, limited to the team) sees the team only; one without the report right sees nothing of it.
         var viewer = await _h.UserAsync(Ct, null, "line_manager");
@@ -175,6 +176,21 @@ public sealed class RegisterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("Days present", text, StringComparison.Ordinal);
         Assert.Contains(await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, d.OnTime), text, StringComparison.Ordinal);
         Assert.DoesNotContain("firstName", text, StringComparison.Ordinal);
+
+        // With the name column it holds personal details: a reason is asked, and the file is in the access log with the column (X3, R-3350).
+        Task<long> LoggedAsync() => _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and action = 'export' and entity_type = 'hrm.cpl_register.muster_roll' and fields @> array['employeeName']", Ct, o.Hr);
+        var before = await LoggedAsync();
+        object[] named = [new { field = "employeeNo", label = "Staff number" }, new { field = "employeeName", label = "Name" }];
+        var query = new { companyId = o.Company, from = month };
+        var unexplained = await _h.PostAsync(o.Hr, Exports, new { source = "hrm.cpl_register.muster_roll", query, format = "csv", companyId = o.Company, language = "en", columns = named }, Ct);
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.export.reason_required"), (unexplained.Status, unexplained.Text("title")));
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(o.Hr, Exports, new { source = "hrm.cpl_register.muster_roll", query, format = "csv", companyId = o.Company, language = "en", reason = "monthly roll", columns = named }, Ct)).Status);
+        await using (var again = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await again.RunUntilIdleAsync(again.Worker(extra: s => DocumentTestServices.Register(s, _h.FilesRoot)), Ct);
+        }
+
+        Assert.Equal(before + 1, await LoggedAsync());
 
         // A column the register does not offer is refused at the request.
         var bad = await _h.PostAsync(o.Hr, Exports, new { source = "hrm.cpl_register.muster_roll", query = new { companyId = o.Company, from = month }, format = "csv", companyId = o.Company, language = "en", columns = new[] { new { field = "gross", label = "Gross" } } }, Ct);

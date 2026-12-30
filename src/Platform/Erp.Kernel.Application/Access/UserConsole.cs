@@ -88,6 +88,9 @@ public sealed record UserAccessView(
 
     /// <summary>The box "needs an authenticator app" (G28).</summary>
     public UserAuthenticatorBox? Authenticator { get; init; }
+
+    /// <summary>A person who left: the sign-in reaches only their own settlement, payslips and tax certificates (gap part G24, R-3861).</summary>
+    public bool Leaver { get; init; }
 }
 
 /// <summary>A person in a picker: name, username and id only (slice S1.13 ruling Q7).</summary>

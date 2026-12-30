@@ -17,15 +17,17 @@ export interface LetterPage { items: LetterEntry[]; total: number }
 export interface LetterFilter { employmentId?: string; status?: string; letterType?: string; mine?: boolean; toAcknowledge?: boolean; pageSize?: number }
 /** How a letter type states the salary (R-3301): never; when the maker may see it for this person; always. */
 export type LetterSalary = 'none' | 'optional' | 'required';
+/** Who handles a type (R-3353): HR alone, or HR and, where it states a salary, payroll. */
+export type LetterHandler = 'hr' | 'hr_and_payroll';
 /** One letter with the values it was made with; a salary among them is exact text and is not read by any page. */
 export interface LetterDetail { letter: LetterEntry; data: { letter?: { text?: string | null } } }
 export interface LetterTypeRow {
   code: string; label: Record<string, string>; needsApproval: boolean; selfService: boolean; fields: string[]; eventKinds: string[]; containsSalary: boolean; isActive: boolean; isSystem: boolean; itemId: string; rowVersion: number;
-  salary: LetterSalary; needsText: boolean;
+  salary: LetterSalary; needsText: boolean; handledBy: LetterHandler;
   /** The type states amounts by fields of its own (the final settlement): there is nothing to choose. */
   ownSalaryFields: boolean;
 }
-export interface LetterTypeWrite { code?: string; label?: Record<string, string>; needsApproval?: boolean; selfService?: boolean; fields?: string[]; eventKinds?: string[]; isActive?: boolean; rowVersion?: number; salary?: LetterSalary; needsText?: boolean }
+export interface LetterTypeWrite { code?: string; label?: Record<string, string>; needsApproval?: boolean; selfService?: boolean; fields?: string[]; eventKinds?: string[]; isActive?: boolean; rowVersion?: number; salary?: LetterSalary; needsText?: boolean; handledBy?: LetterHandler }
 
 const query = (values: Record<string, string | number | boolean | undefined>) => {
   const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== '' && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');

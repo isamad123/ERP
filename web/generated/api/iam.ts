@@ -324,6 +324,7 @@ export interface User
     isSystem: boolean;
     accessValidTo: string | null;
     mfaRequired: boolean | null;
+    accessLimit: 'leaver' | null;
     status: 'invited' | 'active' | 'locked' | 'disabled' | 'archived';
     isDeleted: boolean;
     deletedAt: string | null;

@@ -30,6 +30,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<global::Erp.K
         builder.Property(e => e.MfaRequired).HasColumnName("mfa_required").HasColumnType("boolean");
         builder.Property(e => e.MfaDecidedAt).HasColumnName("mfa_decided_at").HasColumnType("timestamptz");
         builder.Property(e => e.MfaWaivedFor).HasColumnName("mfa_waived_for").HasColumnType("text[]");
+        builder.Property(e => e.AccessLimit).HasColumnName("access_limit").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasColumnType("boolean");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");

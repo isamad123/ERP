@@ -8,6 +8,7 @@ using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
@@ -326,9 +327,9 @@ internal sealed class SalaryHoldService(
     /// it too) and the held result must not be reversed. Before the run locks the employee goes back to the run; after it the hold is released and the original result
     /// waits for the payment batches of the next regular run of the pay group.
     /// </summary>
-    /// <summary>Whether the employment is the user's own (review S1.39b finding 6: the subject of a pay change is neither its maker nor its checker, FR-XM-32).</summary>
+    /// <summary>Whether the employment is the user's own, by the person, so an earlier or second one counts (X3, R-3348; review S1.39b finding 6: the subject of a pay change is neither its maker nor its checker, FR-XM-32).</summary>
     internal static Task<bool> OwnPayAsync(HrmDbContext db, Guid employmentId, Guid user, CancellationToken ct) =>
-        db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == user, ct);
+        OwnRows.OfPerson(db, user).AnyAsync(e => e.Id == employmentId, ct);
 
     internal static async Task<HeldChangeProblem?> ApplyReleaseAsync(HrmDbContext db, HoldReleasePlan plan, HeldChange change, Guid approver, DateTimeOffset now, bool apply, bool separateOffered, CancellationToken ct)
     {

@@ -81,6 +81,15 @@ public sealed partial class ExpenseClaim : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>advance_applied_total: default 0; the travel advance set against this claim (S1.75d, R-2052)</summary>
     public decimal AdvanceAppliedTotal { get; set; }
 
+    /// <summary>payment_moved_at: when an approved claim was last given another way of payment because the one it had did not pay it (R-3355)</summary>
+    public global::System.DateTimeOffset? PaymentMovedAt { get; set; }
+
+    /// <summary>payment_moved_by</summary>
+    public global::System.Guid? PaymentMovedBy { get; set; }
+
+    /// <summary>payment_move_reason</summary>
+    public string? PaymentMoveReason { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

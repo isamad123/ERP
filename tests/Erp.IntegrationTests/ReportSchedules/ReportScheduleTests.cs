@@ -245,4 +245,31 @@ public sealed class ReportScheduleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await _rig.Docs.SendAsync(HttpMethod.Put, _rig.Admin, $"{Base}/{id}", JsonContent.Create(Full(stays, leaves)), Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _rig.Docs.SendAsync(HttpMethod.Put, _rig.Admin, $"{Base}/{id}", JsonContent.Create(Full(stays)), Ct)).Status);
     }
+
+    [Fact]
+    public async Task X3_R_3902_FR_ADM_OPS_10_the_files_of_a_schedule_leave_the_names_of_people_out_also_of_one_made_before()
+    {
+        const string source = "hrm.rpt_att_muster_daily";
+        var reader = await PersonAsync("itg.report_schedules.manage", "itg.exports.run", "hrm.attendance_reports.read", "hrm.attendance_days.read", "hrm.employments.read", "hrm.persons.read");
+        var body = Body(recipients: [reader], source: source, columns: ["employeeNo", "firstName", "lastName"]);
+        var schedule = await CreateAsync(body, reader);
+        Task<string> ColumnsAsync() => _rig.ScalarAsync<string>("select definition->>'columns' from itg.report_schedules where id = $1", Ct, schedule);
+        Assert.Equal("""["employeeNo"]""", await ColumnsAsync());
+
+        // One that holds them from an earlier release goes on without them: it is delivered, and its file has the number alone.
+        await _rig.ExecAsync("update itg.report_schedules set definition = jsonb_set(definition, '{columns}', '[\"firstName\", \"employeeNo\", \"lastName\"]') where id = $1", Ct, schedule);
+        await RunDueAsync(schedule);
+        await CloseRunsAsync();
+        var run = await _rig.ScalarAsync<string>("select status || coalesce(error_key, '') from itg.report_schedule_runs where schedule_id = $1", Ct, schedule);
+        Assert.Equal("delivered", run);
+        var export = await _rig.ScalarAsync<Guid>("select export_id from itg.report_schedule_runs where schedule_id = $1", Ct, schedule);
+        var file = await _rig.GetAsync($"/api/itg/exports/{export}/download", Ct, reader);
+        Assert.True(file.Status == HttpStatusCode.OK && file.Text.Contains("employeeNo", StringComparison.Ordinal) && !file.Text.Contains("firstName", StringComparison.Ordinal) && !file.Text.Contains("lastName", StringComparison.Ordinal), file.Text);
+
+        // Nothing but names is no report; the page that offers the columns is told which name people.
+        var names = await _rig.PostJsonAsync(Base, Body(recipients: [reader], source: source, columns: ["firstName"]), Ct, reader);
+        Assert.True(names.Status == HttpStatusCode.BadRequest && names.Text.Contains("errors.export.no_columns", StringComparison.Ordinal), names.Text);
+        var offered = (await _rig.GetAsync($"/api/itg/exports/sources/{source}/columns?companyId={Company}", Ct, reader)).Json.EnumerateArray().Where(c => c.GetProperty("personName").GetBoolean()).Select(c => c.GetProperty("field").GetString());
+        Assert.Equal(["firstName", "lastName"], offered.Order(StringComparer.Ordinal));
+    }
 }

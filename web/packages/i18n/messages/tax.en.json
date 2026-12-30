@@ -160,6 +160,8 @@
  "tax.tables.new.title": "New table version",
   "tax.tables.new.help": "A version starts on its date and ends when the next one starts. Once payroll has calculated with a version it never changes: from then on a correction is a new version.",
  "tax.tables.new.save": "Save the version",
+  "tax.tables.saveAnyway": "Save anyway",
+  "tax.tables.firstPossible": "The first possible day is {date}.",
  "tax.tables.code.help": "Lower-case letters, digits, dot, dash or underscore, as the tax rule names it.",
  "tax.tables.descEn": "Description in English",
  "tax.tables.descUr": "Description in Urdu",

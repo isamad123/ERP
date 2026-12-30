@@ -27,11 +27,17 @@ internal sealed class RegisterService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     IAttendanceReportService attendance,
-    IPayRunService runs) : IRegisterService
+    IPayRunService runs,
+    ISensitiveAccessLog accessLog) : IRegisterService
 {
     private const int MostRows = 500;
     private static readonly string[] FinalRunStatuses = ["locked", "paid", "posted", "closed"];
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The column with the employee's name; on the muster roll it follows the field rules of the persons as the report behind it does (X3, R-3350).</summary>
+    internal const string NameColumn = "employeeName";
+
+    private bool _namesShown;
 
     private DbContextScopeSource Source => new(db);
 
@@ -103,6 +109,11 @@ internal sealed class RegisterService(
 
         var columns = template.Layout.RootElement.GetProperty("columns").EnumerateArray()
             .Select(c => (Field: c.GetProperty("field").GetString()!, Label: c.GetProperty("label").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal))).ToList();
+        if (_namesShown && columns.Exists(c => c.Field == NameColumn))
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [Reports.NamedRows.FirstName, Reports.NamedRows.LastName], "view", page.Rows.Count, cancellationToken).ConfigureAwait(false);
+        }
+
         var items = page.Rows.Select(r => columns.ToDictionary(c => c.Field, c => r[c.Field]?.GetValue<string>(), StringComparer.Ordinal)).ToList();
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -116,7 +127,7 @@ internal sealed class RegisterService(
         });
     }
 
-    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next)?> ReadRowsAsync(string registerKind, RegisterQuery query, int offset, int limit, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next, IReadOnlyList<string> Shown)?> ReadRowsAsync(string registerKind, RegisterQuery query, int offset, int limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (!await permissions.HasPermissionAsync(CompliancePermissions.RegistersRun, cancellationToken).ConfigureAwait(false) || !ComplianceRules.RegisterKinds.Contains(registerKind, StringComparer.Ordinal))
@@ -125,7 +136,7 @@ internal sealed class RegisterService(
         }
 
         var page = await PageAsync(registerKind, query, Math.Max(0, offset), Math.Clamp(limit, 1, MostRows), cancellationToken).ConfigureAwait(false);
-        return page.Failure is not null ? null : (page.Rows, page.Next);
+        return page.Failure is not null ? null : (page.Rows, page.Next, _namesShown ? [NameColumn] : []);
     }
 
     // ------------------------------------------------------------------ sources
@@ -153,12 +164,13 @@ internal sealed class RegisterService(
             return (PeopleResult.Forbidden(), [], null, null);
         }
 
+        _namesShown |= p.Shown.Count > 0;
         var rows = p.Rows.Select(r =>
         {
             var row = new JsonObject();
             foreach (var column in ComplianceRules.MusterColumns)
             {
-                row[column] = column == "employeeName"
+                row[column] = column == NameColumn
                     ? ((r["firstName"]?.ToString() ?? string.Empty) + " " + (r["lastName"]?.ToString() ?? string.Empty)).Trim()
                     : Text(r[column]);
             }
