@@ -189,10 +189,14 @@ function query(values: Record<string, string | boolean | undefined>): string {
   return text ? `?${text}` : '';
 }
 
+/** Whom a request waits for: a person, a role's queue, or nobody (neither). `taskId` is what is passed on (G26). */
+export interface Waiting { person: string | null; role: Names | null; taskId: string }
+export interface TaskPerson { id: string; displayName: string; username: string }
+
 /** A request in the administrators' overview (S1.99). A confidential one names nobody; `waitingFor` is told to administrators of its company only; `canCancel` is the server's own answer for this person. */
 export interface MonitorItem {
   id: string; documentType: string; companyId: string; status: 'running' | 'returned' | 'approved' | 'rejected' | 'cancelled' | 'failed'; startedAt: string; completedAt: string | null; title: Names; link: string;
-  openTasks: number; overdue: boolean; cannotAssign: boolean; typeName: Names | null; requesterName: string | null; confidential: boolean; canCancel: boolean; waitingFor: { person: string | null; role: Names | null }[] | null;
+  openTasks: number; overdue: boolean; cannotAssign: boolean; typeName: Names | null; requesterName: string | null; confidential: boolean; canCancel: boolean; canPassOn: boolean; waitingFor: Waiting[] | null;
 }
 export interface MonitorFilters { status?: string | undefined; companyId?: string | undefined; documentType?: string | undefined; overdue?: boolean | undefined; cannotAssign?: boolean | undefined; after?: string | undefined }
 export interface RequestDetail { request: { id: string; status: string }; history: HistoryEntry[] }
@@ -213,6 +217,9 @@ export const workflow = {
   decide: (taskId: string, action: 'approve' | 'reject' | 'return', comment: string | null) =>
     requestJson<DecisionResult>('POST', `/api/wf/tasks/${id(taskId)}/${action}`, { body: { comment } }),
   ask: (taskId: string, question: string) => requestJson<DecisionResult>('POST', `/api/wf/tasks/${id(taskId)}/ask`, { body: { question } }),
+  /** Whom the task can be passed on to: the server's own rule, asked again when it is done and when they decide (G26, R-3925). */
+  people: (taskId: string, search: string, signal?: AbortSignal) => requestJson<TaskPerson[]>('GET', `/api/wf/tasks/${id(taskId)}/people${query({ search })}`, signal ? { signal } : {}),
+  passOn: (taskId: string, toUserId: string, reason: string) => requestJson<DecisionResult>('POST', `/api/wf/tasks/${id(taskId)}/reassign`, { body: { toUserId, reason } }),
   claim: (taskId: string) => requestJson<DecisionResult>('POST', `/api/wf/tasks/${id(taskId)}/claim`, { body: {} }),
   release: (taskId: string) => requestJson<DecisionResult>('POST', `/api/wf/tasks/${id(taskId)}/release`, { body: {} }),
   summary: () => requestJson<InboxSummary>('GET', '/api/wf/inbox/summary'),

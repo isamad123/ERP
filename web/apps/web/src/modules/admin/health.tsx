@@ -88,6 +88,7 @@ function Body({ h }: { h: SystemHealth }) {
           <div><dt className="erp-small erp-muted">{t('hlt.storage.unscanned')}</dt><dd><strong>{f.int(h.filesNotScanned)}</strong></dd></div>
         </dl>
         {h.filesNotScanned > 0 && <Banner tone="warning" title={t('hlt.storage.unscanned')}>{t('hlt.storage.unscanned.body', { when: f.when(h.oldestUnscannedAt) })}</Banner>}
+        <div><Link href="/admin/documents/quarantine">{t('hlt.storage.blocked')}</Link></div>
         <p className="erp-small erp-muted">{t('hlt.slow')}</p>
       </section>
 

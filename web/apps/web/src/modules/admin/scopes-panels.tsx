@@ -60,6 +60,7 @@ export function AttachPanel() {
               </tbody>
             </table>
           )}
+          {canChange && summary.data.limits && !summary.data.limits.holds && <Banner tone="info">{t(summary.data.limits.narrow ? 'roles.limits.scopes.narrow' : 'roles.limits.scopes.no')}</Banner>}
           {canChange && (
             <div className="erp-stack">
               <h3 className="erp-h3">{t('scopes.attach.set')}</h3>

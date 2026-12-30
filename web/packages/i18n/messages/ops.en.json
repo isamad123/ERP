@@ -332,5 +332,6 @@
   "lic.diagnostics.body": "For a question to your provider's support: versions, the licence state, health and failed jobs. It holds no names, no amounts and no passwords.",
   "lic.diagnostics": "Download the diagnostic file",
   "lic.diagnostics.done": "The diagnostic file is downloaded.",
-  "ops.stale": "This could not be read again. It shows what was read before."
+  "ops.stale": "This could not be read again. It shows what was read before.",
+  "hlt.storage.blocked": "Files the virus scan blocked"
 }

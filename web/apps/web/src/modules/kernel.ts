@@ -36,6 +36,7 @@ const SecurityScreen = lazy(() => import('./admin/security'));
 const SecurityAlertsScreen = lazy(() => import('./admin/security-alerts'));
 const AccessCheckScreen = lazy(() => import('./admin/security-access'));
 const SensitiveFieldsScreen = lazy(() => import('./admin/security-fields'));
+const BlockedFilesScreen = lazy(() => import('./admin/security-blocked')); // G26 (FR-ADM-OPS-05): the link of the notice about a blocked file
 // S1.15a: the settings centre, the feature flags and the sign-in page (login branding); numbering, routes and templates follow in S1.15c and d.
 const SettingsScreen = lazy(() => import('./admin/settings'));
 const FlagsScreen = lazy(() => import('./admin/flags'));
@@ -166,6 +167,7 @@ export const kernelComponents: ScreenComponents = {
   'security-alerts': SecurityAlertsScreen,
   'access-check': AccessCheckScreen,
   'sensitive-fields': SensitiveFieldsScreen,
+  quarantine: BlockedFilesScreen,
   exports: ExportsScreen,
   // S1.27c: the keys of connected systems, next to Exports in the Administration group.
   'api-clients': ApiClientsScreen,

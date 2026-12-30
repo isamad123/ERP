@@ -6,7 +6,8 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RoutesScreen from './routes';
 import type { RouteDefinition, RouteDocumentType, RouteJson, RouteVersion } from '../../api/routes';
-import { json, shell, show } from './access-test-support';
+import LIMIT from '../../../../../../tests/WebAnswers/route-standard-limit.json';
+import { COMPANY, json, shell, show } from './access-test-support';
 
 const READ = ['wf.workflow_definitions.read'];
 const WRITE = [...READ, 'wf.workflow_definitions.update'];
@@ -20,7 +21,10 @@ const route = (): RouteJson => ({ steps: [
 const version = (id: string, n: number, status: RouteVersion['status'], running = 0, extra: Partial<RouteVersion> = {}): RouteVersion => ({ id, definitionId: 'd1', version: n, status, route: route(), activatedAt: status === 'draft' ? null : '2026-11-01T08:00:00Z', activatedBy: null, rowVersion: 1, runningInstances: running, ...extra });
 const definition: RouteDefinition = { id: 'd1', code: 'leave', documentType: 'hrm.leave_request', name: { en: 'Leave approval', ur: 'چھٹی کی منظوری' }, status: 'active', activeVersionId: 'v1', activeVersion: 1, requiresApproval: false, rowVersion: 3, ready: true, problems: [] };
 
-interface Server { sent: { method: string; url: string; body: unknown }[]; versions?: RouteVersion[]; answer?: (method: string, url: string, body: unknown) => Response | undefined }
+/** The real answer of the server (R-3441), for the company of the test. */
+const standardLimit = { ...LIMIT, companies: LIMIT.companies.map((c) => ({ ...c, companyId: COMPANY })) };
+
+interface Server { confidential?: boolean; sent: { method: string; url: string; body: unknown }[]; versions?: RouteVersion[]; answer?: (method: string, url: string, body: unknown) => Response | undefined }
 
 function serve(s: Server) {
   const versions = s.versions ?? [version('v1', 1, 'active', 4)];
@@ -32,9 +36,9 @@ function serve(s: Server) {
       s.sent.push({ method, url: path, body });
       return s.answer?.(method, path, body) ?? json({ ...versions[0], id: 'v2' }, 201);
     }
-    if (path === '/api/wf/document-types') return json([type]);
+    if (path === '/api/wf/document-types') return json([{ ...type, confidential: s.confidential ?? false }]);
     if (path === '/api/wf/definitions') return json([definition]);
-    if (path === '/api/wf/definitions/d1') return json({ definition, versions });
+    if (path === '/api/wf/definitions/d1') return json({ definition, versions, standardLimit });
     if (path === '/api/iam/roles') return json({ items: [{ id: 'r1', code: 'hr_admin', nameI18n: { en: 'HR administrator' } }, { id: 'r2', code: 'tenant_admin', nameI18n: { en: 'Tenant administrator' } }] });
     if (path === '/api/iam/people-lookup') return json([{ id: 'u9', displayName: 'Imran Manager', username: 'imran' }]);
     if (path.startsWith('/api/iam/users/')) return json({ id: 'u1', displayName: 'Sara Khan' });
@@ -84,6 +88,25 @@ describe('FR-KRN-WFL-10 routes, versions and running requests', () => {
     await user.click(screen.getByRole('button', { name: 'New draft from version 1' }));
     await waitFor(() => expect(s.sent).toHaveLength(1));
     expect(s.sent[0]).toMatchObject({ method: 'POST', url: '/api/wf/definitions/d1/versions', body: { copyOf: 'v1' } });
+  });
+});
+
+describe('G26 B109 FR-KRN-WFL-05 the time limit in force', () => {
+  it('says how many days hold when none are given, from the setting and for the company with its own, and that a late request goes to the manager first', async () => {
+    serve({ sent: [], versions: [version('v2', 2, 'draft')] });
+    open();
+    const step = await screen.findByRole('region', { name: 'Step 1' });
+    expect(within(step).getByText(new RegExp(`\\b${LIMIT.workingDays} working days`)).textContent).toMatch(new RegExp(`First company.*\\b${LIMIT.companies[0]!.workingDays}\\b`));
+    expect(within(step).getByText(/^When the time runs out, the request goes to the manager/)).toBeTruthy();
+    expect(within(step).getByRole('button', { name: /Otherwise pass it to/ })).toBeTruthy();
+  });
+
+  it('a confidential kind is never passed on, and offers nobody for it', async () => {
+    serve({ sent: [], confidential: true, versions: [version('v2', 2, 'draft')] });
+    open();
+    const step = await screen.findByRole('region', { name: 'Step 1' });
+    expect(within(step).getByText(/confidential/)).toBeTruthy();
+    expect(within(step).queryByRole('button', { name: /Otherwise pass it to/ })).toBeNull();
   });
 });
 

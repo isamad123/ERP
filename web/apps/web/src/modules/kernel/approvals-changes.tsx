@@ -9,13 +9,14 @@ import { formatDate, formatDateTime, isolate, useLocaleSettings, useText, type M
 import { ApiProblem } from '../../api/client';
 import { changes, nameOf, type ChangeDetail, type ChangeRequest } from '../../api/workflow';
 import { useShell } from '../../shell/context';
+import './inbox-messages';
 import { VersionChangesPanel } from '../admin/configure-changes';
 
 /** Held activations of a draft: the second person sees what it changes, as the first one did (FR-ADM-NAV-07). */
 const PUBLISHES: Partial<Record<string, 'route' | 'policy'>> = { 'wf.version.activate': 'route', 'hrm.policy.version_activation': 'policy' };
 
 const LABELS = ['changes.detail.role', 'changes.detail.company', 'changes.detail.from', 'changes.detail.to', 'changes.detail.endDate', 'changes.detail.member',
-  'changes.detail.permissionsAdded', 'changes.detail.permissionsRemoved', 'changes.detail.dataScopes', 'changes.detail.fieldRules', 'changes.detail.settingKey',
+  'changes.detail.copyOf', 'changes.detail.roleCode', 'changes.detail.permissionsAdded', 'changes.detail.permissionsRemoved', 'changes.detail.dataScopes', 'changes.detail.fieldRules', 'changes.detail.settingKey',
   'changes.detail.layer', 'changes.detail.newValue', 'changes.detail.version', 'changes.detail.previousEmail', 'changes.detail.newEmail',
   'changes.detail.operation', 'changes.detail.bankAccount', 'changes.detail.bankCode', 'changes.detail.accountTitle', 'changes.detail.accountNumber', 'changes.detail.iban', 'changes.detail.currency',
   'changes.detail.mergeInto', 'changes.detail.sodSides', 'changes.detail.sodSeverity',

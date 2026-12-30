@@ -36,8 +36,13 @@ export interface AccessExplanation {
   userId: string; permission: string; resource: string; recordId: string | null; allowed: boolean; field: string | null; fieldClass: string | null; fieldLevel: AccessLevel | null; roles: AccessAnswerRole[];
   /** False when the account is switched off, locked or not taken up: its roles give nothing today. */
   accountActive: boolean; changesField: boolean | null;
+  /** The number asked about, when the employee was named by it, and whether the reader may not read them: then nothing of the record is said (G26). */
+  recordNumber?: string | null; unread?: boolean;
 }
-export interface AccessQuestion { userId: string; permission: string; recordId?: string | undefined; field?: string | undefined }
+/** A file the virus scan stopped. What the reader may not know is null (G26, R-3924). */
+export interface BlockedFile { fileId: string; ownerType: string | null; fileName: string | null; documentType: string | null; sentAt: string; foundAt: string | null; sentBy: string | null; mine: boolean }
+
+export interface AccessQuestion { userId: string; permission: string; recordId?: string | undefined; /** An employee named by the number, for somebody who may not read them (G26, R-3926). */ companyId?: string | undefined; recordNumber?: string | undefined; field?: string | undefined }
 
 export interface AccessLook { id: string; occurredAt: string; actorUserId: string; actorName: string | null; actorKind: string; entityType: string; entityId: string | null; fields: string[]; action: string; rowCount: number | null }
 export interface LookFilters { userId?: string | undefined; entityType?: string | undefined; entityId?: string | undefined; from?: string | undefined; to?: string | undefined; cursor?: string | null; limit?: number }
@@ -64,6 +69,8 @@ export const securityApi = {
   endRule: (id: string) => requestJson<AccessAnswer>('POST', `/api/iam/security-alert-rules/${enc(id)}/end`),
 
   explain: (q: AccessQuestion, signal?: AbortSignal) => requestJson<AccessExplanation>('GET', `/api/iam/access-explain${query({ ...q })}`, abort(signal)),
+
+  blocked: (signal?: AbortSignal) => requestJson<{ files: BlockedFile[]; more: boolean }>('GET', '/api/doc/attachments/blocked', abort(signal)),
 
   looks: (filters: LookFilters, signal?: AbortSignal) => requestJson<Page<AccessLook>>('GET', `/api/aud/access-log${query({ ...filters })}`, abort(signal)),
   verify: (from: string, to: string) => requestJson<ChainCheck>('POST', '/api/aud/verify', { body: { from, to } }),

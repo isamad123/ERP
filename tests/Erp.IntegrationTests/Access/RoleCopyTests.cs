@@ -2,6 +2,7 @@
 using System.Net;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Web;
 
 namespace Erp.IntegrationTests.Access;
 
@@ -122,6 +123,7 @@ public sealed class RoleCopyTests(TenancyFixture fx) : IAsyncLifetime
         var waiting = (await _h.GetAsync(_second, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == Request(held));
         Assert.Equal(("iam.role.copy", true), (waiting.GetProperty("kind").GetString(), waiting.GetProperty("canApprove").GetBoolean()));
         Assert.Contains(People, waiting.GetProperty("details").GetRawText(), StringComparison.Ordinal);
+        WebAnswers.Same("role-copy-waiting", waiting, "kind", "label", "type");
 
         // Somebody who may approve changes but is no administrator and holds none of it does not decide it.
         var approver = await _h.UserAsync(Ct);
@@ -304,6 +306,9 @@ public sealed class RoleCopyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((true, "yes", false), await LimitsAsync(_admin, await _h.RoleIdAsync("company_admin", Ct)));
         Assert.Equal((false, "no", false), await LimitsAsync(_admin, await _h.RoleAsync(Ct, [People], [("*", "all")])));
         Assert.Equal((false, "asks", true), await LimitsAsync(_admin, await ApprovedCopyAsync(hr)));
+        var small = await ReadyMadeAsync();
+        WebAnswers.Same("role-ready-made", (await _h.GetAsync(_admin, $"/api/iam/roles/{small}/summary", Ct)).Json, "copy", "source");
+        WebAnswers.Same("role-own-copy", (await _h.GetAsync(_admin, $"/api/iam/roles/{await ApprovedCopyAsync(small)}/summary", Ct)).Json, "copy", "source");
 
         // The ready-made role is not narrowed this way: only a copy is the administrator's own.
         Refused(await FieldAsync(_admin, hr, "hrm.persons", "date_of_birth", "hidden"));

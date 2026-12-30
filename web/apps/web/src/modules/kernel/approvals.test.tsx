@@ -12,6 +12,8 @@ import { ToastProvider } from '@erp/ui';
 import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
 import type { InboxItem, PendingChanges, TaskDetail } from '../../api/workflow';
+import PEOPLE from '../../../../../../tests/WebAnswers/pass-on-people.json';
+import COPY from '../../../../../../tests/WebAnswers/role-copy-waiting.json';
 import ApprovalsScreen from './approvals';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -73,6 +75,7 @@ function serve(server: Server) {
     if (path === '/api/wf/inbox/counts') return json({ seesChanges: server.seesChanges ?? false, total: server.inbox?.length ?? 0, overdue: 0, documentTypes: [{ documentType: 'test.expense', module: 'test', name: { en: 'Expense claim' }, count: server.inbox?.length ?? 0, overdue: 0 }], changeApprovals: server.changes?.toDecide.length ?? 0 });
     if (path === '/api/wf/inbox/summary') return json({ total: server.inbox?.length ?? 0, overdue: 0, escalated: 0, delegated: 0, bulkEnabled: server.bulkEnabled ?? true, documentTypes: [], ages: [{ bucket: '0_1', count: server.inbox?.length ?? 0 }, { bucket: '2_3', count: 0 }, { bucket: '4_7', count: 0 }, { bucket: '8_plus', count: 0 }] });
     if (path === '/api/wf/inbox') return json(server.inbox ?? []);
+    if (path?.endsWith('/people')) return json(PEOPLE);
     if (path?.startsWith('/api/wf/tasks/')) return server.task ? json(server.task) : json({ status: 404, title: 'errors.workflow.task_not_found' }, 404);
     if (path === '/api/hrm/policy-versions/v2/changes') return json({ against: 1, changes: [{ path: 'days', before: '20', after: '25' }], more: false });
     if (path === '/api/iam/maker-checker-requests/pending') return json(server.changes ?? { toDecide: [], mine: [] });
@@ -257,5 +260,31 @@ describe('FR-KRN-IAM-14 approvals of changes', () => {
     const table = await screen.findByRole('table', { name: 'What this changes' });
     expect(within(table).getAllByRole('row')[1]?.textContent).toBe('days2025');
     expect(screen.getAllByRole('table')).toHaveLength(1);
+  });
+});
+
+describe('G26 B110 FR-KRN-WFL-09 the approver passes a request on', () => {
+  it('offers it only where the server does, and sends the person and the reason', async () => {
+    const server: Server = { inbox: [item('t1', 'Expense claim of 1250', false)], task: detail(['approve', 'reject', 'reassign']), posted: [] };
+    serve(server);
+    show('/approvals/tasks/t1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Pass on' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('combobox', { name: 'Who decides instead' }), PEOPLE[0]!.displayName.slice(0, 4));
+    await userEvent.click(await screen.findByRole('option', { name: new RegExp(PEOPLE[0]!.displayName) }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Knows the case');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Pass on' }));
+    await waitFor(() => expect(server.posted).toEqual([{ url: '/api/wf/tasks/t1/reassign', body: { toUserId: PEOPLE[0]!.id, reason: 'Knows the case' } }]));
+  });
+});
+
+describe('G26 B113 FR-KRN-IAM-14 the copy of a role that waits', () => {
+  it('names the copy, what it is a copy of and what it holds', async () => {
+    serve({ changes: { toDecide: [COPY as unknown as PendingChanges['toDecide'][number]], mine: [] }, posted: [], seesChanges: true });
+    show('/approvals/changes');
+    expect(await screen.findByRole('heading', { name: /^Make the role .* as a copy$/ })).toBeTruthy();
+    expect(screen.getByText('Copy of')).toBeTruthy();
+    expect(screen.getByText('Code')).toBeTruthy();
+    expect(screen.queryByText(/changes\.detail/)).toBeNull();
   });
 });

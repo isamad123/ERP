@@ -18,9 +18,10 @@ export const catalogKey = ['iam', 'permission-catalog'] as const;
 export const isProtectedRole = (role: { code: string; baselineCode?: string | null }) =>
   role.code.toLowerCase() === TENANT_ADMIN || role.baselineCode?.toLowerCase() === TENANT_ADMIN;
 
-export function SourceChip({ role }: { role: { source: string; baselineCode?: string | null } }) {
+export function SourceChip({ role }: { role: { source: string } }) {
   const { t } = useText();
-  const shipped = role.source !== 'custom' || !!role.baselineCode;
+  // A copy keeps the code of the ready-made role it came from, but it is the customer's own (G26).
+  const shipped = role.source !== 'tenant' && role.source !== 'custom';
   return <StatusChip status={shipped ? 'info' : 'draft'} label={shipped ? t('roles.kind.shipped') : t('roles.kind.custom')} />;
 }
 

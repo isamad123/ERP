@@ -36,12 +36,15 @@ export default function AccessCheckScreen() {
 /** `user`: the person is known already (the user record); otherwise the page asks for one. */
 export function AccessCheck({ user }: { user?: { id: string; name: string } }) {
   const { t, server } = useText();
-  const { can } = useShell();
+  const { locale } = useLocaleSettings();
+  const { can, me } = useShell();
   const names = useNames();
   const [person, setPerson] = useState<Option | null>(user ? { id: user.id, label: user.name } : null);
   const [action, setAction] = useState<Option | null>(null);
   const [record, setRecord] = useState<Option | null>(null);
   const [recordId, setRecordId] = useState('');
+  const [number, setNumber] = useState('');
+  const [company, setCompany] = useState<string | null>(null);
   const [field, setField] = useState(NO_FIELD);
   const [asked, setAsked] = useState<{ question: AccessQuestion; person: string; action: string; record: string | null } | null>(null);
   const allowed = can('iam.access.explain');
@@ -57,17 +60,20 @@ export function AccessCheck({ user }: { user?: { id: string; name: string } }) {
   const fields = useFieldsOf(table);
   const answer = useQuery({ queryKey: ['iam', 'access-explain', asked?.question], queryFn: ({ signal }) => (asked ? securityApi.explain(asked.question, signal) : Promise.reject(new Error('nothing asked'))), enabled: asked !== null, ...IN_MEMORY });
   if (!allowed) return <Banner tone="danger">{t('ops.denied')}</Banner>;
-  // A record of people is found by name; any other kind is named by its id, as in the audit search.
-  const picks = resource === 'iam.users' ? 'user' : (resource === 'hrm.employments' || resource === 'hrm.persons') && can('hrm.employments.read') ? 'employee' : 'id';
+  // A record of people is found by name; an employee the asker cannot read by the number (G26, R-3926); any other kind is named by its id, as in the audit search.
+  const people = resource === 'hrm.employments' || resource === 'hrm.persons';
+  const picks = resource === 'iam.users' ? 'user' : people ? 'employee' : 'id';
+  const numbered = people && record === null ? number.trim() : '';
+  const companyId = company ?? me.companies[0]?.id;
   const typed = recordId.trim();
   const wrongId = picks === 'id' && typed !== '' && !UUID.test(typed);
-  const choose = (o: Option | null) => { setAction(o); setRecord(null); setRecordId(''); setField(NO_FIELD); };
+  const choose = (o: Option | null) => { setAction(o); setRecord(null); setRecordId(''); setNumber(''); setField(NO_FIELD); };
   const ask = (event: FormEvent) => {
     event.preventDefault();
     if (!person || !action || wrongId) return;
     const id = table === null ? undefined : picks === 'id' ? typed || undefined : record?.id;
-    setAsked({ question: { userId: person.id, permission: action.id, recordId: id, field: table !== null && field !== NO_FIELD ? field : undefined }, person: person.label, action: action.label, record: id ? (record?.label ?? typed) : null });
-    if (asked && asked.question.userId === person.id && asked.question.permission === action.id && asked.question.recordId === id) void answer.refetch();
+    setAsked({ question: { userId: person.id, permission: action.id, recordId: id, ...(numbered && companyId ? { companyId, recordNumber: numbered } : {}), field: table !== null && field !== NO_FIELD ? field : undefined }, person: person.label, action: action.label, record: id ? (record?.label ?? typed) : numbered || null });
+    if (asked && asked.question.userId === person.id && asked.question.permission === action.id && asked.question.recordId === id && (asked.question.recordNumber ?? '') === numbered) void answer.refetch();
   };
   return (
     <div className="erp-stack">
@@ -80,7 +86,9 @@ export function AccessCheck({ user }: { user?: { id: string; name: string } }) {
         {table !== null && (
           <>
             {picks === 'user' && <PersonPicker key={resource} label={t('sec.check.record', { list: names.table(table) })} help={t('sec.check.record.optional')} value={record} onChange={setRecord} />}
-            {picks === 'employee' && <EmployeePicker key={resource} label={t('sec.check.record', { list: names.table(table) })} help={t('sec.check.record.optional')} mode={resource === 'hrm.persons' ? 'person' : 'employment'} value={record} onChange={setRecord} />}
+            {picks === 'employee' && can('hrm.employments.read') && <EmployeePicker key={resource} label={t('sec.check.record', { list: names.table(table) })} help={t('sec.check.record.optional')} mode={resource === 'hrm.persons' ? 'person' : 'employment'} value={record} onChange={setRecord} />}
+            {people && record === null && <TextField label={t('sec.check.number')} help={t('sec.check.number.help')} value={number} onChange={setNumber} maxLength={64} isCode />}
+            {people && record === null && number.trim() !== '' && me.companies.length > 1 && <SelectField label={t('sec.check.number.company')} value={companyId ?? null} onChange={setCompany} options={me.companies.map((c) => ({ id: c.id, label: companyName(c, locale) }))} />}
             {picks === 'id' && <TextField label={t('sec.check.record', { list: names.table(table) })} help={t('sec.check.record.id')} value={recordId} onChange={setRecordId} isCode error={wrongId ? t('sec.check.record.invalid') : null} />}
             {fields.data && <SelectField label={t('sec.check.field')} value={field} onChange={setField} options={[{ id: NO_FIELD, label: t('sec.check.field.none') }, ...fields.data.map((f) => ({ id: f.field, label: names.field(table, f.field), detail: f.field }))]} />}
           </>
@@ -118,12 +126,14 @@ function Answer({ a, person, action, record }: { a: AccessExplanation; person: s
   const level = (l: string | null, changes: boolean | null) => (l === null ? '–' : l === 'editable' || l === 'read_only' ? t(changes ? 'sec.level.editable' : changes === null ? 'sec.level.depends' : 'sec.level.read_only') : LEVELS.includes(l) ? t(`sec.level.${l}` as MessageKey) : l);
   const yes = (v: boolean | null) => (v === null ? '–' : t(v ? 'sec.yes' : 'sec.no'));
   const values = { person, action, record: record ?? '' };
+  const ofRecord = a.recordId !== null || !!a.recordNumber;
   return (
     <section className="erp-stack" aria-label={t('sec.check.answer')}>
       {!a.accountActive && <Banner tone="warning" title={t('sec.check.inactive')}>{t('sec.check.inactive.body')}</Banner>}
       <Banner tone={!a.accountActive ? 'info' : a.allowed ? 'success' : 'warning'} title={t(a.allowed ? 'sec.yes' : 'sec.no')}>
         {t(record ? (a.allowed ? 'sec.check.may.record' : 'sec.check.mayNot.record') : a.allowed ? 'sec.check.may' : 'sec.check.mayNot', values)}
         {a.allowed && !record && a.roles.some((r) => r.holdsPermission && r.scope !== 'all') && isTable(a.resource) && <> {t('sec.check.scopeNote')}</>}
+        {a.unread && <> {t('sec.check.unread')}</>}
       </Banner>
       {a.field && <p>{t('sec.check.fieldAnswer', { field: names.field(a.resource, a.field), level: level(a.fieldLevel, a.changesField) })}{a.fieldClass && <> {t('sec.check.fieldClass', { kind: t(`sec.class.${a.fieldClass}` as MessageKey) })}</>}</p>}
       <h2 className="erp-h3">{t('sec.check.why')}</h2>
@@ -131,7 +141,7 @@ function Answer({ a, person, action, record }: { a: AccessExplanation; person: s
         <table className="erp-table erp-table-stack" aria-label={t('sec.check.why')}>
           <thead><tr>
             <th scope="col">{t('sec.check.role')}</th><th scope="col">{t('sec.check.held')}</th><th scope="col">{t('sec.check.gives')}</th><th scope="col">{t('sec.check.scope')}</th>
-            {a.recordId && <th scope="col">{t('sec.check.reaches')}</th>}{a.field && <th scope="col">{t('sec.check.field')}</th>}
+            {ofRecord && <th scope="col">{t('sec.check.reaches')}</th>}{a.field && <th scope="col">{t('sec.check.field')}</th>}
           </tr></thead>
           <tbody>
             {a.roles.map((r, i) => (
@@ -140,7 +150,7 @@ function Answer({ a, person, action, record }: { a: AccessExplanation; person: s
                 <td><bdi>{via(r.source)}</bdi>, <bdi>{company(r.companyId)}</bdi>, {r.validTo ? t('sec.check.until', { date: f.day(r.validTo) }) : t('sec.check.noEnd')}</td>
                 <td><StatusChip status={r.holdsPermission ? 'approved' : 'inactive'} label={yes(r.holdsPermission)} /></td>
                 <td>{r.scope === null ? t('sec.scope.none') : SCOPES.includes(r.scope) ? t(`sec.scope.${r.scope}` as MessageKey) : r.scope}</td>
-                {a.recordId && <td>{yes(r.reachesRecord)}</td>}
+                {ofRecord && <td>{yes(r.reachesRecord)}</td>}
                 {a.field && <td>{level(r.fieldLevel, r.changesField)}{r.fieldRule && <div className="erp-small erp-muted">{t(r.fieldRule === 'default' ? 'sec.rule.default' : r.fieldRule.includes('class:') ? 'sec.rule.class' : 'sec.rule.field')}</div>}</td>}
               </tr>
             ))}

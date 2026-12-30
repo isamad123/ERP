@@ -10,6 +10,7 @@ import { routesApi } from '../../api/routes';
 import { monitor, nameOf, type MonitorItem } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
 import { HistoryRow } from '../kernel/approvals-history';
+import { PassOnDialog } from '../kernel/approvals-pass';
 import '../kernel/approvals.css';
 import './approvals-monitor-messages';
 
@@ -44,6 +45,7 @@ export default function ApprovalsMonitorScreen() {
   const [type, setType] = useState(ANY);
   const [open, setOpen] = useState<MonitorItem | null>(null);
   const [cancelling, setCancelling] = useState<MonitorItem | null>(null);
+  const [passing, setPassing] = useState<MonitorItem | null>(null);
   const types = useQuery({ queryKey: ['wf', 'document-types'], queryFn: routesApi.types, enabled: allowed && can('wf.workflow_definitions.read'), staleTime: 300_000, retry: false });
   const filters = { status: state === 'open' ? undefined : state, companyId: company === ANY ? undefined : company, documentType: type === ANY ? undefined : type, overdue: attention === 'overdue' || undefined, cannotAssign: attention === 'nobody' || undefined };
   const list = useInfiniteQuery({
@@ -65,16 +67,17 @@ export default function ApprovalsMonitorScreen() {
         {list.isPending && <Skeleton lines={6} />}
         {lost(list) ? <ErrorPanel title={t('apm.loadError')} message={refusal(list.error)} reference={list.error instanceof ApiProblem ? list.error.reference : null} action={<Button variant="primary" onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />
           : list.isError && <Banner tone="warning" action={<Button onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>}>{t('apm.stale')}</Banner>}
-        {list.data && !lost(list) && (rows.length === 0 ? <EmptyState title={t(state === 'open' && attention === 'all' ? 'apm.empty' : 'apm.empty.filter')} /> : <Rows rows={rows} onOpen={setOpen} onCancel={setCancelling} />)}
+        {list.data && !lost(list) && (rows.length === 0 ? <EmptyState title={t(state === 'open' && attention === 'all' ? 'apm.empty' : 'apm.empty.filter')} /> : <Rows rows={rows} onOpen={setOpen} onCancel={setCancelling} onPass={setPassing} />)}
         {list.hasNextPage && <div><Button isPending={list.isFetchingNextPage} onPress={() => { void list.fetchNextPage(); }}>{t('apm.more')}</Button></div>}
       </div>
       {open && <RequestDialog item={open} onClose={() => setOpen(null)} />}
       {cancelling && <CancelDialog item={cancelling} onClose={() => setCancelling(null)} />}
+      {passing && <PassOnDialog title={nameOf(passing.title, locale)} waiting={passing.waitingFor ?? []} onClose={() => setPassing(null)} />}
     </div>
   );
 }
 
-function Rows({ rows, onOpen, onCancel }: { rows: MonitorItem[]; onOpen: (item: MonitorItem) => void; onCancel: (item: MonitorItem) => void }) {
+function Rows({ rows, onOpen, onCancel, onPass }: { rows: MonitorItem[]; onOpen: (item: MonitorItem) => void; onCancel: (item: MonitorItem) => void; onPass: (item: MonitorItem) => void }) {
   const { t } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const { me, writable } = useShell();
@@ -94,10 +97,11 @@ function Rows({ rows, onOpen, onCancel }: { rows: MonitorItem[]; onOpen: (item: 
               <th scope="row"><bdi>{title}</bdi>{!r.confidential && <div className="erp-small erp-muted">{nameOf(r.typeName, locale)}</div>}</th>
               <td>{!r.confidential && when(r.startedAt)}{r.requesterName && <div className="erp-small"><bdi>{r.requesterName}</bdi></div>}</td>
               <td><span className="erp-row erp-wrap"><StatusChip status={TONE[r.status]} label={t(`apm.status.${r.status}` as MessageKey)} />{r.overdue && <StatusChip status="blocked" label={t('apm.late')} />}{r.cannotAssign && <StatusChip status="blocked" label={t('apm.nobody')} />}</span></td>
-              <td>{r.confidential ? <span className="erp-muted">{t('apm.confidential')}</span> : r.waitingFor?.map((w, i) => <div key={i}><bdi>{w.person ?? t('apm.role', { role: nameOf(w.role, locale) })}</bdi></div>)}</td>
+              <td>{r.confidential ? <span className="erp-muted">{t('apm.confidential')}</span> : r.waitingFor?.map((w, i) => <div key={i}><bdi>{w.person ?? (w.role ? t('apm.role', { role: nameOf(w.role, locale) }) : t('apm.nobody'))}</bdi></div>)}</td>
               {many && <td>{company && <bdi>{companyName(company, locale)}</bdi>}</td>}
               <td>{!r.confidential && <span className="erp-row erp-wrap">
                 <Button variant="quiet" aria-label={t('apm.open.of', { title })} onPress={() => onOpen(r)}>{t('apm.open')}</Button>
+                {r.canPassOn && writable && <Button variant="quiet" aria-label={t('passOn.of', { title })} onPress={() => onPass(r)}>{t('passOn.action')}</Button>}
                 {r.canCancel && writable && <Button variant="quiet" aria-label={t('apm.cancel.of', { title })} onPress={() => onCancel(r)}>{t('apm.cancel')}</Button>}
               </span>}</td>
             </tr>);

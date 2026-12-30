@@ -1,0 +1,12 @@
+{
+  "roles.limits.asks": "You do not hold everything this role gives. You can take permissions away here, and make a copy of your own: a second administrator approves it. In the copy you can also show fields less openly and reach fewer people. Anything more needs somebody who holds it.",
+  "roles.limits.narrow": "This is a copy of a ready-made role whose rights you do not hold. You can take permissions away, show fields less openly and reach fewer people; a second administrator approves the last two. What was taken away comes back only through somebody who holds it, or through a new copy.",
+  "roles.limits.no": "You do not hold everything this role gives. You can take permissions away. To copy the role, or to add what you do not hold yourself, somebody who holds it is needed.",
+  "roles.limits.reason": "Why the copy is needed",
+  "roles.limits.reason.help": "The second administrator reads this before deciding.",
+  "roles.limits.copy.no": "You do not hold everything this role gives, and it is not a ready-made role you may copy. Somebody who holds its rights is needed.",
+  "roles.limits.fields.narrow": "Your own copies of ready-made roles: {roles}. You can show less in them than they show now, never more. A second administrator approves it; hiding a field applies at once.",
+  "roles.limits.fields.no": "You do not hold what these roles give: {roles}. You can hide fields in them, and set others only as far as you see them yourself. To show a ready-made role’s fields less openly, make a copy of it.",
+  "roles.limits.scopes.narrow": "This is your own copy of a ready-made role. You can let it reach fewer people, never more; a second administrator approves it.",
+  "roles.limits.scopes.no": "You do not hold what this role gives, so you cannot change whom it reaches. Make a copy of a ready-made role, or ask somebody who holds its rights."
+}

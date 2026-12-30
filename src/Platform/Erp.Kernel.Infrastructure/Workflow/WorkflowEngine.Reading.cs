@@ -429,6 +429,11 @@ public sealed partial class WorkflowEngine
                 actions.Add("ask");
             }
 
+            if (request.Type.Confidential)
+            {
+                actions.Remove("reassign"); // only its module changes who decides (R-1209)
+            }
+
             if (queueOpen)
             {
                 actions.Add("claim");

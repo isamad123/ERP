@@ -13,6 +13,7 @@ import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { FormPreview, levelKey } from './fields-preview';
 import { ReasonDialog } from './users-parts';
+import './roles-messages';
 import './users.css';
 import './fields.css';
 import { TABLES } from './fields-tables';
@@ -72,6 +73,9 @@ function Matrix({ resource }: { resource: string }) {
   // R-2681: rules of the shown roles for a field a later version no longer has; they can only be taken away.
   const gone = [...new Set(summaries.flatMap((s) => (s.data?.fieldPolicies ?? []).filter((p) => p.resource === resource && !p.field.startsWith('class:') && !fields.some((f) => f.field === p.field)).map((p) => p.field)))].sort();
   const addable = active.filter((r) => !shown.includes(r.id));
+  const unheld = (narrow: boolean) => (canChange ? shown.filter((_, i) => { const l = summaries[i]?.data?.limits; return !!l && !l.holds && l.narrow === narrow; }).map(roleName) : []);
+  const [copies, others] = [unheld(true), unheld(false)];
+  const names = (list: string[]) => list.join(locale === 'ur' ? '، ' : ', ');
   return (
     <div className="erp-stack">
       <div className="erp-row erp-wrap">
@@ -81,6 +85,8 @@ function Matrix({ resource }: { resource: string }) {
             options={addable.map((r) => ({ id: r.id, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code }))} />
         )}
       </div>
+      {copies.length > 0 && <Banner tone="info">{t('roles.limits.fields.narrow', { roles: names(copies) })}</Banner>}
+      {others.length > 0 && <Banner tone="info">{t('roles.limits.fields.no', { roles: names(others) })}</Banner>}
       {shown.length === 0 || fields.length === 0 ? <EmptyState title={t('fsec.empty')}>{t('fsec.empty.body')}</EmptyState> : (
         <div className="erp-matrix">
           <table className="erp-table erp-table-stack">
