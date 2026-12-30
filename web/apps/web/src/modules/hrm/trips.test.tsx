@@ -9,6 +9,7 @@ import { COMPANY, CONTEXT, claim, json, posts, problem, raw, sent, serve, shell,
 import TripApprovalCard from './trip-approval-card';
 import TripsScreen from './trips';
 import type { CardLine, TripView } from '../../api/travel';
+import TO_PAY from '../../../../../../tests/WebAnswers/travel-request-to-pay.json';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -85,6 +86,10 @@ describe('FR-HRM-EXP-04 travel requests', () => {
     expect(await screen.findByText('You approved this advance, so another person records its payout.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record payout' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Record return' })).toBeTruthy();
+    cleanup();
+    serve(() => json(TO_PAY)); // the server's own answer to somebody who took no part in the approval (R-3441)
+    show(<TripsScreen />, settle, '/t1');
+    expect(await screen.findByRole('button', { name: 'Record payout' })).toBeTruthy();
   });
 
   it('GHR-06 says that amounts are hidden, never zero, and gives an approver no amount to type', async () => {

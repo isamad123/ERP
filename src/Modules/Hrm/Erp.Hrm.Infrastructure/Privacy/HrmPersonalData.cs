@@ -109,9 +109,9 @@ internal sealed partial class HrmPersonalData(
 
     /// <summary>
     /// Restricted columns that are the person's own and go into their copy decrypted (review S1.64b L3, R-980): the position of their own phone punches (ATT-79 shows it to them
-    /// already). Every other restricted column stays withheld.
+    /// already), and what they wrote with a resignation they sent themselves (R-3352; HR's own words of an exit stay withheld, <see cref="WithholdHrWords"/>). Every other restricted column stays withheld.
     /// </summary>
-    private static readonly HashSet<string> OwnRestricted = new(StringComparer.Ordinal) { "hrm.location_evidence.position", "hrm.trail_points.position" };
+    private static readonly HashSet<string> OwnRestricted = new(StringComparer.Ordinal) { "hrm.location_evidence.position", "hrm.trail_points.position", "hrm.separations.reason_note", "hrm.separations.exit_reason_code" };
 
     /// <summary>Tables whose classed values describe another person (the relatives).</summary>
     private static readonly HashSet<string> OtherPersonTables = new(StringComparer.Ordinal) { "hrm.person_relations" };

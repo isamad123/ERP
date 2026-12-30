@@ -366,7 +366,7 @@ public sealed class EnvironmentTests(TenancyFixture fx)
             """;
         var (changed, own, ownTemplate, message) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         await h.ExecAsync(version, Ct, changed, template, "<p>Signed by " + name + "</p>", user, shipped);
-        await h.ExecAsync("insert into doc.templates select (jsonb_populate_record(t, jsonb_build_object('id', $1::uuid, 'code', 'letter_own_wording', 'source', 'tenant', 'created_by', $2::uuid))).* from doc.templates t where t.id = $3", Ct, ownTemplate, user, template);
+        await h.ExecAsync("insert into doc.templates select (jsonb_populate_record(t, jsonb_build_object('id', $1::uuid, 'code', 'letter_own_wording', 'source', 'tenant', 'active_version_id', null, 'created_by', $2::uuid))).* from doc.templates t where t.id = $3", Ct, ownTemplate, user, template);
         await h.ExecAsync(version, Ct, own, ownTemplate, "<p>Ask " + name + "</p>", user, shipped);
         await h.ExecAsync("""
             insert into ntf.templates select (jsonb_populate_record(t, jsonb_build_object('id', $1::uuid, 'source', 'tenant', 'version', t.version + 1, 'subject', $2::text, 'body', $2::text, 'created_by', $3::uuid))).*

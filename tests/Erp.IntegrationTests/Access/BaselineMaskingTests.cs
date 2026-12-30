@@ -543,7 +543,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(t.Org.Hr, $"/api/hrm/persons/{t.MemberPerson}/contacts", new { kind = "mobile", value = number }, Ct)).Status);
         var user = await _h.UserAsync(Ct);
         await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.persons.read", "hrm.person_contacts.read", "aud.history.view", "itg.exports.run"], [("*", "all")],
-            [("*", "class:personal", "masked"), ("*", "class:restricted", "masked")]), null, _h.Today.AddDays(-1), null, Ct);
+            [("*", "class:personal", "masked"), ("*", "class:restricted", "masked"), ("hrm.persons", "marital_status", "masked")]), null, _h.Today.AddDays(-1), null, Ct);
         var changed = await _h.PutAsync(t.Org.Hr, $"/api/hrm/persons/{t.MemberPerson}", new { dateOfBirth = Iso(t.Birthday.AddYears(-1)), maritalStatus = "single", rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.persons where id = $1", Ct, t.MemberPerson) }, Ct);
         Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
 

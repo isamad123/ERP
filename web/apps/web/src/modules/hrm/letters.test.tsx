@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/letters.en.json';
 import ur from '@erp/i18n/messages/letters.ur.json';
 import { json, sent, serve, shell, show } from './leave-test-kit';
+import WARNING from '../../../../../../tests/WebAnswers/letter-type-warning.json';
 import LettersScreen from './letters';
 import MyLettersScreen from './my-letters';
 
@@ -14,7 +15,7 @@ const TYPES = [
   { code: 'experience', label: { en: 'Experience letter', ur: 'تجربے کا خط' }, needsApproval: false, selfService: true, fields: [], eventKinds: [], containsSalary: false, salary: 'none', needsText: false, isActive: true, isSystem: true, itemId: 'i2', rowVersion: 1 },
 ];
 const G9 = [
-  { ...TYPES[0]!, code: 'warning', label: { en: 'Warning letter' }, needsText: true, handledBy: 'hr', itemId: 'i3' },
+  WARNING, // the server's own answer (R-3441)
   { ...TYPES[0]!, code: 'offer', label: { en: 'Offer letter' }, salary: 'optional', containsSalary: true, handledBy: 'hr_and_payroll', itemId: 'i4', rowVersion: 6 },
   { ...TYPES[1]!, code: 'salary_certificate', label: { en: 'Salary certificate' }, salary: 'required', containsSalary: true, selfService: false, itemId: 'i5' },
   { ...TYPES[1]!, code: 'full_final_letter', label: { en: 'Full and final letter' }, salary: 'required', containsSalary: true, ownSalaryFields: true, itemId: 'i6' },

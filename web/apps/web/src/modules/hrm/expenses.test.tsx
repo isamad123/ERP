@@ -8,6 +8,7 @@ import { Route, Routes } from 'react-router';
 import ExpensesScreen from './expenses';
 import { CATEGORIES, CONTEXT, claim, json, line, posts, problem, raw, sent, serve, shell, show, wire } from './expense-test-kit';
 import type { ClaimView } from '../../api/expenses';
+import TO_MOVE from '../../../../../../tests/WebAnswers/expense-claim-to-move.json';
 
 const MAKER = ['hrm.expense_claims.create', 'hrm.expense_claims.read'];
 
@@ -313,6 +314,14 @@ describe('FR-HRM-EXP-05 FR-XM-32 a claim that is not a draft', () => {
     show(screenAt(), shell(MAKER), '/expenses/claims/k1');
     expect(await screen.findByRole('heading', { name: /EXP-0001/ })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Pay another way' })).toBeNull();
+  });
+
+  it('EXP-06 R-3441 shows whoever pays, with the server\'s own answer, how the payment was changed last and lets them change it again', async () => {
+    rig({ extra: (method, url) => (method === 'GET' && url.endsWith('/detail') ? json(TO_MOVE) : null) });
+    show(screenAt(), shell(['hrm.expense_claims.read']), '/expenses/claims/k1');
+    expect(await screen.findByRole('region', { name: 'Pay another way' })).toBeTruthy();
+    expect(screen.getByText('Payment changed')).toBeTruthy();
+    expect(screen.getByText(/TEST unpaid leave this month/)).toBeTruthy();
   });
 
   it('shows a failed payment in words', async () => {

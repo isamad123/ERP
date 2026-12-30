@@ -1,0 +1,41 @@
+{
+  "code": "warning",
+  "label": {
+    "en": "Warning letter",
+    "ur": "تنبیہی خط"
+  },
+  "needsApproval": true,
+  "selfService": false,
+  "fields": [
+    "company.name",
+    "letter.number",
+    "letter.date",
+    "employee.full_name",
+    "employee.employee_no",
+    "employee.father_or_spouse_name",
+    "employee.designation",
+    "employee.unit",
+    "employee.employee_type",
+    "employee.joining_date",
+    "employee.confirmation_date",
+    "employee.separation_date",
+    "event.kind",
+    "event.effective_date",
+    "event.notes",
+    "letter.text",
+    "settlement.last_working_day",
+    "settlement.separation_kind",
+    "settlement.run_no",
+    "settlement.currency"
+  ],
+  "eventKinds": [],
+  "containsSalary": false,
+  "isActive": true,
+  "isSystem": true,
+  "itemId": "01a2c55d-537b-7dd6-aa07-b0c0da588274",
+  "rowVersion": 1,
+  "salary": "none",
+  "needsText": true,
+  "ownSalaryFields": false,
+  "handledBy": "hr"
+}

@@ -232,6 +232,7 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
         }
 
+        await r.SettingAsync("hrm.bank_accounts.requires_approval", true);
         foreach (var (id, title) in new[] { (employment, holder), (neighbour, "TEST Neighbour's account") })
         {
             var held = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{id}/bank-accounts", new

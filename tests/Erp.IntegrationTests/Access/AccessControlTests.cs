@@ -260,7 +260,7 @@ public sealed class AccessControlTests(TenancyFixture fx) : IAsyncLifetime
         var both = await _h.UserAsync(Ct);
         await _h.AssignAsync(both, await _h.RoleAsync(Ct, ["org.companies.read"], [("org.companies", "all")], [("org.companies", "legal_name", "hidden")]), null, _h.Today, null, Ct);
         await _h.AssignAsync(both, await _h.RoleAsync(Ct, ["org.companies.read"], [("org.companies", "all")], [("org.companies", "legal_name", "masked")]), null, _h.Today, null, Ct);
-        Assert.Equal("****" + legalName[^4..], (await _h.GetAsync(both, path, Ct)).Text("legalName"));
+        Assert.Equal("****", (await _h.GetAsync(both, path, Ct)).Text("legalName"));
     }
 
     [Fact]
