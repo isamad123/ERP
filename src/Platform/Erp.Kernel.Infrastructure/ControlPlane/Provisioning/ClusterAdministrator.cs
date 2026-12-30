@@ -29,6 +29,10 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
     internal static Task<NpgsqlConnection> OpenServerAsync(ClusterInfo cluster, DatabaseCredential credential, CancellationToken cancellationToken, int? commandSeconds = null) =>
         OpenAsync(cluster, "postgres", credential, "erp-provisioning", commandSeconds, cancellationToken, "pg_catalog, pg_temp");
 
+    /// <summary>Which running server this is: the moment it started, to the microsecond, and its port. One server registered under two names gives one answer, a clone of it another.</summary>
+    internal static async Task<string> ServerAsync(NpgsqlConnection server, CancellationToken cancellationToken) =>
+        (await Sql.ScalarAsync<string>(server, null, "select pg_postmaster_start_time()::text || ' ' || current_setting('port')", cancellationToken).ConfigureAwait(false))!;
+
     /// <summary>A customer's database (or a restored copy of it) opened with the customer's own owner login, the only login that works in it (R-3771).</summary>
     public async Task<NpgsqlConnection> OpenCustomerAsync(ClusterInfo cluster, string database, string appSecretRef, CancellationToken cancellationToken, int? commandSeconds = null) =>
         await OpenAsync(cluster, database, await OwnerAsync(appSecretRef, cancellationToken).ConfigureAwait(false), "erp-customer", commandSeconds, cancellationToken).ConfigureAwait(false);

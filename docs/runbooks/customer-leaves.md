@@ -55,6 +55,7 @@ same day is restored with it.
 ## When the page says that the deletion stopped
 **"Nothing was touched"**: it looked at everything first and found something in the way. The page names it and where:
 - *A database server did not answer*: bring it back. A server that is gone for good: `cluster status --name <name> --status retired`. A retired server that does not answer is passed over **and named on the certificate**: look there yourself.
+- *The console may not remove what is on a database server*: run `cluster credentials` of the operator program. It gives the console's login of every server the logins of all customers there, also of one who moved away and left a database.
 - *A database carries this customer's name but belongs to somebody else*: somebody made it by hand. Find out what it is, then drop or rename it.
 - *Nobody can say whose these files in the backup folder are*: a backup that is damaged or was made with another key, or a file with the customer's code in its name that is no backup of the product. It may be another installation's or another customer's.
   **Move it away, do not delete it,** find out whose it is, then start again.

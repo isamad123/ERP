@@ -120,10 +120,9 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
     {
         TenantCodes.Validate(code);
         var (clusters, addresses) = await RegistryAsync(tenantId, ct).ConfigureAwait(false);
-        var databases = new List<(ClusterInfo, string)>();
-        var logins = new List<(ClusterInfo, string)>();
+        var databases = new Dictionary<(string Server, string Name), (ClusterInfo Cluster, bool May)>();
+        var logins = new Dictionary<(string Server, string Name), (ClusterInfo Cluster, bool May)>();
         var skipped = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (cluster, needed) in clusters)
         {
             NpgsqlConnection server;
@@ -135,7 +134,7 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
             {
                 if (needed)
                 {
-                    throw new DeletionStoppedException(OffboardingStops.ServerUnreachable, cluster.Name);
+                    throw new DeletionStoppedException(e is InvalidOperationException ? OffboardingStops.ServerRights : OffboardingStops.ServerUnreachable, cluster.Name); // no login is stored for it, or it does not answer
                 }
 
                 skipped.Add(cluster.Name); // retired and switched off: the certificate says that it was not looked at
@@ -144,16 +143,12 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
 
             await using (server.ConfigureAwait(false))
             {
-                // One server registered under two names is looked at once: the moment it started, to the microsecond, tells one running server from another (a clone of it started at another moment).
-                if (!seen.Add((await Sql.ScalarAsync<string>(server, null, "select pg_postmaster_start_time()::text || ' ' || current_setting('port')", ct).ConfigureAwait(false))!))
-                {
-                    continue;
-                }
-
+                // One server registered under two names is one server: what is there counts once, and is removed under the name whose login may do it.
+                var one = await ClusterAdministrator.ServerAsync(server, ct).ConfigureAwait(false);
                 var found = await PlatformDb.ReadAsync(server, null, """
-                    select datname, pg_get_userbyid(datdba) = any($1) from pg_database
+                    select datname, pg_get_userbyid(datdba) = any($1), pg_has_role(current_user, datdba, 'usage') from pg_database
                     where pg_get_userbyid(datdba) = any($1) or datname = any($2) or starts_with(datname, $3) or starts_with(datname, $4) order by 1
-                    """, r => (Name: r.GetString(0), Own: r.GetBoolean(1)), ct, Owners,
+                    """, r => (Name: r.GetString(0), Own: r.GetBoolean(1), May: r.GetBoolean(2)), ct, Owners,
                     new[] { TenantLogins.DatabaseName(code) }.Concat(EnvironmentTypes.Copies.Select(e => TenantLogins.EnvironmentDatabaseName(code, e))).ToArray(), $"erp_rb_{code}_", $"{TenantLogins.DatabaseName(code)}_mv").ConfigureAwait(false);
 
                 // A database with the customer's name that belongs to somebody else was made by hand: a person must say what it is.
@@ -162,12 +157,26 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
                     throw new DeletionStoppedException(OffboardingStops.ForeignDatabase, [.. foreign.Select(d => $"{cluster.Name}: {d}")]);
                 }
 
-                databases.AddRange(found.Select(d => (cluster, d.Name)));
-                logins.AddRange((await PlatformDb.ReadAsync(server, null, "select rolname from pg_roles where rolname = any($1) order by 1", r => r.GetString(0), ct, (object)LoginNames).ConfigureAwait(false)).Select(l => (cluster, l)));
+                found.ForEach(d => Note(databases, (one, d.Name), cluster, d.May));
+                (await PlatformDb.ReadAsync(server, null, "select rolname, pg_has_role(current_user, oid, 'member with admin option') from pg_roles where rolname = any($1) order by 1",
+                    r => (Name: r.GetString(0), May: r.GetBoolean(1)), ct, (object)LoginNames).ConfigureAwait(false)).ForEach(l => Note(logins, (one, l.Name), cluster, l.May));
             }
         }
 
-        return (databases, logins, skipped, addresses);
+        if (databases.Concat(logins).Where(f => !f.Value.May).Select(f => $"{f.Value.Cluster.Name}: {f.Key.Name}").ToList() is { Count: > 0 } withheld)
+        {
+            throw new DeletionStoppedException(OffboardingStops.ServerRights, [.. withheld.Take(20)]);
+        }
+
+        return ([.. databases.Select(d => (d.Value.Cluster, d.Key.Name))], [.. logins.Select(l => (l.Value.Cluster, l.Key.Name))], skipped, addresses);
+
+        static void Note(Dictionary<(string, string), (ClusterInfo Cluster, bool May)> all, (string, string) what, ClusterInfo cluster, bool may)
+        {
+            if (!all.TryGetValue(what, out var before) || (may && !before.May))
+            {
+                all[what] = (cluster, may);
+            }
+        }
     }
 
     /// <summary>

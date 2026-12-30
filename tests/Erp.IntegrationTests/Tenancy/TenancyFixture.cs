@@ -293,6 +293,16 @@ public sealed class TenancyFixture : IAsyncLifetime
 
     private readonly List<string> _consoleClusters = [];
 
+    /// <summary>Registers the test server under another name, as <c>cluster add</c> does: with the console's login of that name (slice X2, R-3340).</summary>
+    public async Task AddServerAsync(string name, string region, CancellationToken ct, string? host = null)
+    {
+        var server = new NpgsqlConnectionStringBuilder(AdminConnectionString);
+        DropConsoleLoginOf(name);
+        await new ControlPlaneAdmin(Options, Secrets, Clock).AddClusterAsync(Admin, name, region, host ?? server.Host!, server.Port, 50, new DatabaseCredential(server.Username!, server.Password!), ct);
+        var outcome = Assert.Single(await new ClusterCredentials(Options, Secrets, Secrets).ArrangeAsync(takeFromHosts: false, name, ct));
+        Assert.False(outcome.Missing || outcome.Refused);
+    }
+
     /// <summary>Another registered server name whose console login a test makes: dropped with the fixture.</summary>
     public void DropConsoleLoginOf(string cluster) => _consoleClusters.Add(cluster);
 

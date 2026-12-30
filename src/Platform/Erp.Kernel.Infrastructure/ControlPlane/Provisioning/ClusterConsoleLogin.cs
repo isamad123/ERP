@@ -75,12 +75,19 @@ public static class ClusterConsoleLogin
 
     private static async Task GiveAsync(NpgsqlConnection connection, string login, IReadOnlyCollection<string> customerLogins, CancellationToken cancellationToken)
     {
-        foreach (var customer in customerLogins)
+        var there = new List<string>();
+        await using (var command = Sql.Command(connection, null, "select rolname::text from pg_roles where rolname = any($1) order by 1", [customerLogins.ToArray()]))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (await ExistsAsync(connection, customer, cancellationToken).ConfigureAwait(false))
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                await Sql.ExecuteAsync(connection, null, $"grant {Sql.Identifier(customer)} to {Sql.Identifier(login)} with admin true, inherit true, set true", cancellationToken).ConfigureAwait(false);
+                there.Add(reader.GetString(0));
             }
+        }
+
+        foreach (var customer in there)
+        {
+            await Sql.ExecuteAsync(connection, null, $"grant {Sql.Identifier(customer)} to {Sql.Identifier(login)} with admin true, inherit true, set true", cancellationToken).ConfigureAwait(false);
         }
     }
 

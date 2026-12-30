@@ -8,6 +8,8 @@ using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Offboarding;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Erp.Kernel.Infrastructure.ControlPlane.Secrets;
 using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -120,6 +122,7 @@ public sealed partial class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         await using var server = new NpgsqlConnection(fx.AdminConnectionString);
         await server.OpenAsync(Ct);
         await TenancyFixture.ExecAsync(server, $"create role \"erp_e_{code}_uat_owner\" login", Ct);
+        await ClusterConsoleLogin.GiveNewAsync(server, fx.ClusterName, [$"erp_e_{code}_uat_owner"], Ct); // as whoever makes a copy does
         await TenancyFixture.ExecAsync(server, $"create database \"erp_e_{code}_uat\" owner \"erp_e_{code}_uat_owner\"", Ct);
         await TenancyFixture.ExecAsync(server, $"create database \"erp_rb_{code}_20310101000000\" owner \"erp_t_{code}_owner\"", Ct);
         await TenancyFixture.ExecAsync(server, $"create database \"drill_{code}\" owner \"erp_t_{code}_owner\"", Ct); // an operator's restore drill nobody dropped
@@ -476,6 +479,8 @@ public sealed partial class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
                 insert into cp.db_clusters (id, name, region_code, host, port, max_databases, admin_secret_ref, status, created_at, created_by, updated_at, updated_by)
                 select gen_random_uuid(), 'silent-' || $2, region_code, host, 1, max_databases, admin_secret_ref, 'active', created_at, created_by, updated_at, updated_by from cp.db_clusters where name = $1
                 """, Ct, fx.ClusterName, code);
+            Assert.Equal("server_rights", (await DeleteAsync(code, p)).GetProperty("closing").GetProperty("errorCode").GetString()); // nobody gave the console a login there
+            await fx.Secrets.PutAsync(ClusterSecretRefs.Console("silent-" + code), (await fx.Secrets.GetAsync(ClusterSecretRefs.Console(fx.ClusterName), Ct))!, Ct);
             Assert.Equal("server_unreachable", (await DeleteAsync(code, p)).GetProperty("closing").GetProperty("errorCode").GetString());
             await TenancyFixture.ExecAsync(cp, "update cp.db_clusters set status = 'retired' where name = 'silent-' || $1", Ct, code);
         }
@@ -541,9 +546,7 @@ public sealed partial class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         // The same server is registered under a second name that sorts first, so the look finds the database under that one; the holds are counted all the same.
-        var server = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString);
-        await new Kernel.Infrastructure.ControlPlane.Platform.ControlPlaneAdmin(fx.Options, fx.Secrets, fx.Clock).AddClusterAsync(fx.Admin, "a-twin-" + code, "pk-1", server.Host!, server.Port, 50,
-            new Kernel.Infrastructure.ControlPlane.Secrets.DatabaseCredential(server.Username!, server.Password!), Ct);
+        await fx.AddServerAsync("a-twin-" + code, "pk-1", Ct);
         var stopped = (await DeleteAsync(code, p)).GetProperty("closing");
         Assert.Equal(("closed", "more_holds"), (stopped.GetProperty("status").GetString(), stopped.GetProperty("errorCode").GetString()));
         Assert.Equal("approved", await TextAsync("select status from cp.platform_requests where id = $1::uuid", (await OpenRequestAsync(code, PlatformRequestKinds.TenantDelete)).ToString()));
@@ -600,10 +603,8 @@ public sealed partial class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         var p = await PeopleAsync();
         var code = "mc" + Guid.NewGuid().ToString("N")[..8];
         await fx.ProvisionAsync(code, Ct);
-        var target = "g19-" + code;
-        var server = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString);
-        await new Kernel.Infrastructure.ControlPlane.Platform.ControlPlaneAdmin(fx.Options, fx.Secrets, fx.Clock).AddClusterAsync(fx.Admin, target, "pk-1", server.Host!, server.Port, 50,
-            new Kernel.Infrastructure.ControlPlane.Secrets.DatabaseCredential(server.Username!, server.Password!), Ct);
+        var target = "g19-" + Guid.NewGuid().ToString("N")[..8];
+        await fx.AddServerAsync(target, "pk-1", Ct);
         var path = $"/api/platform/customers/{code}";
         Assert.Equal("errors.platform.request_not_approved", (await h.PostConsoleAsync(path + "/move", new { }, p.Provisioning.AccessToken, Ct)).Text("title"));
         var asked = await h.PostConsoleAsync(path + "/move-request", new { toCluster = target, reason = "capacity" }, p.Provisioning.AccessToken, Ct);

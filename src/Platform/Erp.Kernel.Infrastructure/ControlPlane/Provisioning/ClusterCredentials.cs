@@ -1,3 +1,4 @@
+using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
 using Erp.Kernel.Infrastructure.ControlPlane.Secrets;
 using Npgsql;
@@ -12,7 +13,7 @@ public sealed record ClusterCredentialOutcome(string Cluster, bool Missing, bool
 
 /// <summary>
 /// The operator's work on the credentials of the registered database servers (slice X2, R-3340): each administrator credential stands in the operator's store, each server has the
-/// console's login with the customers' logins of that server, and the store of the hosts keeps no administrator credential.
+/// console's login with every login a customer has on that server (also of one who moved away and left a database there, or of a server registered under a second name), and the store of the hosts keeps no administrator credential.
 /// </summary>
 public sealed class ClusterCredentials(ControlPlaneOptions options, EncryptedFileSecretStore hosts, EncryptedFileSecretStore operators)
 {
@@ -80,19 +81,18 @@ public sealed class ClusterCredentials(ControlPlaneOptions options, EncryptedFil
     {
         await using var connection = new NpgsqlConnection(options.ConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var customers = await Sql.ScalarAsync<string[]>(connection, null, "select coalesce(array_agg(code order by code), '{}') from cp.tenants where status <> 'deleted'", cancellationToken).ConfigureAwait(false);
+        var logins = customers!.SelectMany(code => TenantLogins.All.SelectMany(l => new[] { TenantLogins.LoginName(code, l.Kind) }
+            .Concat(EnvironmentTypes.Copies.Select(env => TenantLogins.EnvironmentLoginName(code, env, l.Kind))))).ToList();
         var clusters = new List<(ClusterInfo Cluster, List<string> Logins)>();
         await using var command = Sql.Command(connection, null, """
-            select c.id, c.name, c.host, c.port, c.admin_secret_ref, c.status, c.max_databases,
-                   coalesce(array_agg(distinct t.code || '/' || d.env_type) filter (where d.id is not null), '{}')
-            from cp.db_clusters c left join cp.tenant_databases d on d.db_cluster_id = c.id and d.status <> 'retired' left join cp.tenants t on t.id = d.tenant_id
-            where c.status <> 'retired' and ($1::text is null or c.name = $1) group by c.id order by c.name
+            select c.id, c.name, c.host, c.port, c.admin_secret_ref, c.status, c.max_databases from cp.db_clusters c
+            where c.status <> 'retired' and ($1::text is null or c.name = $1) order by c.name
             """, [name]);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            var logins = reader.GetFieldValue<string[]>(7).Select(d => d.Split('/')).SelectMany(d => TenantLogins.All.Select(k =>
-                d[1] == "production" ? TenantLogins.LoginName(d[0], k.Kind) : TenantLogins.EnvironmentLoginName(d[0], d[1], k.Kind)));
-            clusters.Add((new ClusterInfo(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetString(4), reader.GetString(5), reader.GetInt32(6)), [.. logins]));
+            clusters.Add((new ClusterInfo(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetString(4), reader.GetString(5), reader.GetInt32(6)), logins));
         }
 
         return clusters;

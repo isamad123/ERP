@@ -136,6 +136,15 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
 
             await using (var connection = await admin.OpenServerAsync(target, ct).ConfigureAwait(false))
             {
+                await using (var from = await admin.OpenServerAsync(source, ct).ConfigureAwait(false))
+                {
+                    // One server registered under two names: the customer's logins are there already, and the console's login of the target's name may work with them only once it has them.
+                    if (await ClusterAdministrator.ServerAsync(from, ct).ConfigureAwait(false) == await ClusterAdministrator.ServerAsync(connection, ct).ConfigureAwait(false))
+                    {
+                        await ClusterConsoleLogin.GiveNewAsync(from, target.Name, [.. TenantLogins.All.Select(l => TenantLogins.LoginName(code, l.Kind))], ct).ConfigureAwait(false);
+                    }
+                }
+
                 await admin.EnsureLoginsAsync(connection, target.Name, appSecretRef, kind => TenantLogins.LoginName(code, kind), ct).ConfigureAwait(false);
                 // The customer's own name on the target; a cluster on the same database server (registered apart for capacity) already holds that name.
                 if (await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_database where datname = $1)", ct, toDatabase).ConfigureAwait(false))

@@ -377,6 +377,7 @@ echo "# changed" >> /etc/erp/test/backup.env; refused "an old copy is noticed" "
 log "10a. the continuous copy"
 continuous() { "$NEW/deploy/server/continuous.sh" --instance "$@"; }
 data() { acme -c "$1"; }
+server() { psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "$1"; } # work on the server itself
 sed -i "s|^RESTIC_REPOSITORY_CONTINUOUS=.*|RESTIC_REPOSITORY_CONTINUOUS=$WORK/store-test|" /etc/erp/test/backup.env
 refused "it does not share a place with the daily backup" "names the same store" "$NEW/deploy/server/continuous.sh" --instance test --start yes
 for i in prod test; do sed -i "s|^RESTIC_REPOSITORY_CONTINUOUS=.*|RESTIC_REPOSITORY_CONTINUOUS=$WORK/store-$i-log|" /etc/erp/$i/backup.env; done
@@ -398,7 +399,7 @@ systemctl stop erp-copy-test.timer erp-base-test.timer; systemctl start erp-copy
 # Too much waits: it is thrown away before it can hurt the database, and the copy begins again by itself, with the limit as it is (R-3741). Here 3 MB stand for 10 GB.
 status=/var/lib/erp-backup/test.continuous conf=/etc/postgresql/16/test/conf.d/z-erp-continuous.conf
 sed -i 's/ 10000 "%p"/ 3 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2
-much() { data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "select pg_switch_wal()" > /dev/null; }
+much() { data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; server "select pg_switch_wal()" > /dev/null; }
 handed() { for _ in $(seq 1 120); do [ -z "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null)" ] && return; sleep 0.5; done; die "the log is not handed over"; }
 at_other() { # moment, further words: a restore of test from the continuous copy; the text is in $WORK/back
   local moment="$1"; shift; "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$moment" "$@" > "$WORK/back" 2>&1; }
@@ -425,7 +426,7 @@ sed -i 's/ 3 "%p"/ 10000 "%p"/' $conf; systemctl reload postgresql@16-test; slee
 refused "after the new base copy a moment inside the gap is refused as well" "it reaches until $until UTC only" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$inside"; data "drop table public.gaps"
 for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --at latest > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore of the continuous copy of $i"; }; grep "  ok " "$WORK/trial"; ok "trial restore of the continuous copy of $i"; done
 # A piece is missing at the other place: the restore must say so, and until when it reaches, not come back with less and call it good. The moment it names has the last work in it (R-3748).
-data "create table public.holes (n int)"; data "insert into public.holes values (1)"; data "select pg_switch_wal()" > /dev/null; sleep 2; hole="$(data "insert into public.holes values (2); select pg_walfile_name(pg_switch_wal() - 1)")"; data "insert into public.holes values (3)"; handed
+data "create table public.holes (n int)"; data "insert into public.holes values (1)"; server "select pg_switch_wal()" > /dev/null; sleep 2; data "insert into public.holes values (2)"; hole="$(server "select pg_walfile_name(pg_switch_wal() - 1)")"; data "insert into public.holes values (3)"; handed
 mv /srv/erp-test/log-out/$hole.gz "$WORK/piece.gz"; continuous test --run copy > /dev/null
 refused "a trial finds a missing piece of the log, and says until when it reaches" "a piece of the log is missing: it reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at latest; tail -1 "$WORK/refused"
 at_other "$(named "$WORK/refused")" --bring-back erp_t_acme || { cat "$WORK/back" >&2; die "the moment it named"; }
@@ -456,7 +457,6 @@ at_other "$(named "$WORK/refused")" --bring-back erp_t_acme || { cat "$WORK/back
 kill -CONT "$archiver"; away; handed; continuous test --run copy > /dev/null; at_other "$after" --bring-back erp_t_acme || { cat "$WORK/back" >&2; die "the next complete copy was not taken"; }
 is "with the next complete copy that moment comes back whole" "1,2" "$(brought late)"; data "drop table public.late"
 # PostgreSQL marks a database before it drops it; when the drop is cut short, it stays like that and lets nobody in (R-3878).
-server() { psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "$1"; }
 marked() { server "update pg_database set datconnlimit = $2 where datname = '$1'"; }
 server "create database erp_left"; marked erp_left -2; continuous test --run copy > /dev/null
 at_other latest --bring-back erp_t_acme && grep -q "erp_left is left out" "$WORK/back" && ok "a database whose drop was cut short stops no restore; it is named" || { cat "$WORK/back" >&2; die "a restore with a database half dropped"; }; away
