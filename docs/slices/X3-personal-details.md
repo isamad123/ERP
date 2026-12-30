@@ -29,7 +29,7 @@ Personal details are shown, kept and removed by one rule wherever they stand, an
 11. **Files of a request** (R-3354): one helper (`Documents/RequestFiles.cs`) for duty requests, attendance corrections, leave, expense claims and benefit claims: the person it is for reads their files; whoever made it for somebody else has them while the request waits and while they could still make it;
     a file is removed, replaced or restored only by the person who added it (`IOwnFileChangesOwner`, the kernel contract of G14).
 12. **Test copies** (R-3354): documents and messages of the customer's own wording go back to the shipped text; a template of the customer's own, which has no shipped text, keeps its place with a neutral text.
-13. **Claims a pay run leaves out**: see "Not in this part".
+13. **A rule for code of G8**: see "Not in this part".
 14. **An expense claim whose salary does not come** (R-3355) is moved to the next open month or to a payment run, with a reason, while no run has it: `POST /api/hrm/expense-claims/{id}/payment`, the rule of R-3539.
 
 ## Data design (D-35, expand only, key S1.141)
@@ -53,4 +53,4 @@ Personal details are shown, kept and removed by one rule wherever they stand, an
 Each point has a test that names its requirement, with the shipped roles, a second employment and a second company where it matters; English and Urdu; pages with answers of the server (R-3441); isolation cases of the addresses touched; the year simulation (money is touched).
 
 ## Not in this part
-Point 13 (who sees the claims a run leaves out) belongs to a function of G8 (#510) and follows once that is in `main`. Paid payment records and the change log: go-live checklist D2.
+Point 13 belongs to a function of G8 (#510) and follows once that is in `main`. Paid payment records and the change log: go-live checklist D2.
