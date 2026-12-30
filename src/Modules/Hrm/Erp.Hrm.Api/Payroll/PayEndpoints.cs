@@ -42,6 +42,8 @@ public static class PayEndpoints
             PersonEndpoints.Answer(await s.UpdateAsync(id, PayGroupRequest.Parse(body), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Groups, PayPermissions.GroupsUpdate);
         Tag(app.MapPost("/api/hrm/pay-groups/{id:guid}/periods/generate", async (Guid id, GeneratePeriodsRequest body, IPayCalendarService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GenerateAsync(id, body, ct).ConfigureAwait(false))), "record_action", Groups, PayPermissions.PeriodsGenerate);
+        Tag(app.MapPost("/api/hrm/pay-groups/{id:guid}/periods/remove", async (Guid id, RemovePeriodsRequest body, IPayCalendarService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RemoveAsync(id, body, ct).ConfigureAwait(false))), "record_action", Groups, PayPermissions.PeriodsGenerate); // whoever may make them (R-3763)
         Tag(app.MapPut("/api/hrm/pay-periods/{id:guid}", async (Guid id, ChangePeriodRequest body, IPayCalendarService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Periods, PayPermissions.PeriodsUpdate);
         Tag(app.MapGet("/api/hrm/pay-calendar", async ([FromQuery] Guid? payGroupId, [FromQuery] int? taxYear, IPayCalendarService s, CancellationToken ct) =>
@@ -110,6 +112,10 @@ public static class PayEndpoints
             PersonEndpoints.Answer(await s.AmountAsync(id, asOf, policyVersionId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.employments", GratuityPermissions.Read);
         Tag(app.MapPost("/api/hrm/pay-inputs", async (PayInputsRequest body, IPayInputService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddAsync(body, null, ct).ConfigureAwait(false))), "create", Inputs, PayRunPermissions.InputsCreate);
+        Tag(app.MapGet("/api/hrm/pay-inputs/waiting", async ([FromQuery] Guid payPeriodId, IPayInputService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.WaitingAsync(payPeriodId, ct).ConfigureAwait(false))), "record_action", Inputs, PayRunPermissions.InputsRead); // R-3415
+        Tag(app.MapPost("/api/hrm/pay-inputs/waiting/{requestId:guid}/take-back", async (Guid requestId, IPayInputService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.TakeBackAsync(requestId, ct).ConfigureAwait(false))), "record_action", Inputs, PayRunPermissions.InputsRead); // the maker only
         Tag(app.MapPost("/api/hrm/pay-inputs/{id:guid}/cancel", async (Guid id, IPayInputService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CancelAsync(id, ct).ConfigureAwait(false))), "record_action", Inputs, PayRunPermissions.InputsCancel);
         Tag(app.MapGet("/api/hrm/pay-input-names", async (IPayInputService s, CancellationToken ct) =>

@@ -10,26 +10,28 @@ import { Body, Button, Card, Chip, useLook } from '../shell/ui';
 import { useLoaded } from '../work/useLoaded';
 import { Choices, Field, styles } from '../work/ui';
 import { actedText, refusalText, word } from '../work/says';
+import { ProofSection } from '../files/ProofSection';
+import type { ProofController } from '../files/proof';
 import type { RequestsController, Sent } from './controller';
 
 const pick = (name: Record<string, string>, language: Language, fallback: string) => name[language] ?? name.en ?? fallback;
 const toneOf = (status: string): 'ok' | 'bad' | 'wait' => (['fulfilled', 'resolved', 'closed'].includes(status) ? 'ok' : ['cancelled', 'rejected'].includes(status) ? 'bad' : 'wait');
 
-export function RequestsScreen({ controller, helpdesk, initial, onAsked }: { controller: RequestsController; helpdesk: boolean; initial: string | null; onAsked?: () => void }) {
+export function RequestsScreen({ controller, proof, helpdesk, initial, onAsked }: { controller: RequestsController; proof?: ProofController; helpdesk: boolean; initial: string | null; onAsked?: () => void }) {
   const { t } = useLook();
   const [tab, setTab] = useState<'hr' | 'desk'>(initial && helpdesk ? 'desk' : 'hr');
   const [open, setOpen] = useState<string | null>(initial);
   const [tick, setTick] = useState(0);
   const again = () => setTick((n) => n + 1);
   const catalogue = useLoaded(() => controller.catalogue(helpdesk), [controller, helpdesk]);
-  if (open && helpdesk) return <Thread controller={controller} id={open} onBack={() => setOpen(null)} />;
+  if (open && helpdesk) return <Thread controller={controller} proof={proof} id={open} onBack={() => setOpen(null)} />;
   return (
     <View style={styles.gap}>
       {helpdesk ? <Choices value={tab} options={[{ code: 'hr', label: t('req.tab.hr') }, { code: 'desk', label: t('req.tab.desk') }]} onPick={setTab} /> : null}
       <Waiting controller={controller} tick={tick} onChanged={again} />
       {onAsked ? <Button label={t('req.q.title')} secondary onPress={onAsked} /> : null}
       {tab === 'hr'
-        ? <HrRequests controller={controller} catalogue={catalogue.value?.kind === 'server' ? catalogue.value.value : null} tick={tick} onChanged={again} />
+        ? <HrRequests controller={controller} proof={proof} catalogue={catalogue.value?.kind === 'server' ? catalogue.value.value : null} tick={tick} onChanged={again} />
         : <Desk controller={controller} catalogue={catalogue.value?.kind === 'server' ? catalogue.value.value : null} tick={tick} onChanged={again} onOpen={setOpen} />}
     </View>
   );
@@ -73,7 +75,8 @@ function useSend(onDone: () => void) {
   return { message, setMessage, busy, send };
 }
 
-function HrRequests({ controller, catalogue, tick, onChanged }: { controller: RequestsController; catalogue: RequestCatalogue | null; tick: number; onChanged: () => void }) {
+function HrRequests({ controller, proof, catalogue, tick, onChanged }: { controller: RequestsController; proof?: ProofController; catalogue: RequestCatalogue | null; tick: number; onChanged: () => void }) {
+  const [filesFor, setFilesFor] = useState<string | null>(null);
   const { t, language } = useLook();
   const { value, reload } = useLoaded(() => controller.requests(), [controller, tick]);
   const [kind, setKind] = useState<string | null>(null);
@@ -106,6 +109,8 @@ function HrRequests({ controller, catalogue, tick, onChanged }: { controller: Re
             <Chip label={word(t, 'req.status', r.status)} tone={toneOf(r.status)} />
             {r.note ? <Body muted>{r.note}</Body> : null}
             {r.reason ? <Body>{r.reason}</Body> : null}
+            {proof ? <Button label={t('fl.title')} secondary onPress={() => setFilesFor(filesFor === r.id ? null : r.id)} /> : null}
+            {proof && filesFor === r.id ? <ProofSection proof={proof} ownerType="hrm.service_requests" ownerId={r.id} canAdd={['submitted', 'in_progress'].includes(r.status)} sensitive /> : null}
             {r.canCancel ? <Button label={t('req.cancel')} secondary onPress={() => void cancel(r)} /> : null}
           </View>
         ))}
@@ -149,7 +154,7 @@ function Desk({ controller, catalogue, tick, onChanged, onOpen }: { controller: 
   );
 }
 
-function Thread({ controller, id, onBack }: { controller: RequestsController; id: string; onBack: () => void }) {
+function Thread({ controller, proof, id, onBack }: { controller: RequestsController; proof?: ProofController; id: string; onBack: () => void }) {
   const { t, language } = useLook();
   const { value, reload } = useLoaded(() => controller.thread(id), [controller, id]);
   const [text, setText] = useState('');
@@ -182,6 +187,7 @@ function Thread({ controller, id, onBack }: { controller: RequestsController; id
               </View>
             ))}
           </Card>
+          {proof ? <ProofSection proof={proof} ownerType="hrm.helpdesk_tickets" ownerId={id} canAdd={!['closed', 'merged'].includes(value.value.ticket.status)} sensitive /> : null}
           {!['closed', 'merged'].includes(value.value.ticket.status) ? (
             <Card title={t('req.ticket.reply')}>
               <Field label={t('req.ticket.text')} value={text} onChange={setText} multiline maxLength={TICKET_TEXT_MAX} />

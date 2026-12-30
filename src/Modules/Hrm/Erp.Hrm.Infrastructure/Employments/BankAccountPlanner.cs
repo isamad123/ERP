@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Domain.Generated;
@@ -65,7 +66,20 @@ internal sealed record BankOp
 /// (<c>review</c> or <c>distinct</c>): the approver is shown both, the cases are written when the change is approved (review S1.20d
 /// findings 1 and 7), and a person who got the same account after the request voids it.
 /// </summary>
-internal sealed record BankPlan(Guid EmploymentId, Guid CompanyId, IReadOnlyList<BankOp> Ops, IReadOnlyList<Guid>? Matched = null, string? Answer = null);
+internal sealed record BankPlan(Guid EmploymentId, Guid CompanyId, IReadOnlyList<BankOp> Ops, IReadOnlyList<Guid>? Matched = null, string? Answer = null)
+{
+    public static BankPlan? Read(string payload)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<BankPlan>(payload, JsonSerializerOptions.Web);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
 
 /// <summary>
 /// The rules of payment accounts shared by the service and the approval of held changes: the result of a set of changes on an
@@ -75,6 +89,13 @@ internal sealed record BankPlan(Guid EmploymentId, Guid CompanyId, IReadOnlyList
 internal static class BankAccountPlanner
 {
     public const string Kind = "hrm.employee_bank_accounts.change";
+
+    /// <summary>A change the employee asked for themselves (G4, R-3620): always held, and told apart so that the approver, the notices and the person's own page know it.</summary>
+    public const string OwnKind = "hrm.employee_bank_accounts.own_request";
+
+    /// <summary>Instead of an answer to the warning: the person was not told that somebody else has the account (R-3621).</summary>
+    public const string OwnAnswer = "own";
+
     public const string NumberPurpose = "hrm.employee_bank_accounts.account_number";
     public const string IbanPurpose = "hrm.employee_bank_accounts.iban";
     public const string SplitConstraint = "hrm.tg_employee_bank_accounts_split";
@@ -83,6 +104,12 @@ internal static class BankAccountPlanner
     public const string InUse = "errors.hrm.bank_account.in_use";
     public const string BankUnknown = "errors.hrm.bank_account.bank_unknown";
     public const string SplitRule = "errors.hrm.bank_account.split_rule";
+    /// <summary>A payment was made with the account as it stands: other details start on a later day (R-3715).</summary>
+    public const string PaidWith = "errors.hrm.bank_account.paid_with";
+
+    /// <summary>The person's request was only for days that are over by now (R-3715).</summary>
+    public const string DaysOver = "errors.hrm.bank_account.own_days_over";
+
     public const string DuplicateSince = "errors.hrm.bank_account.duplicate_since";
 
     /// <summary>The form an account number is indexed in: letters and digits in upper case, after the bank, so the same account is found however it was typed.</summary>
@@ -151,6 +178,39 @@ internal static class BankAccountPlanner
         return (rows, null);
     }
 
+    /// <summary>
+    /// A person's own request as it takes effect when it is approved (R-3715): a day that passed while it waited becomes the day of the approval, so the days before stay as they were (pay may have gone to the
+    /// account before). <see cref="DaysOver"/> when nothing of what was asked is left.
+    /// </summary>
+    public static (IReadOnlyList<BankOp> Ops, string? Problem) StartingOn(IReadOnlyList<EmployeeBankAccount> current, IReadOnlyList<BankOp> ops, DateOnly today, DateTimeOffset now)
+    {
+        var moved = new List<BankOp>();
+        foreach (var op in ops)
+        {
+            var row = op.Action == "add" ? null : current.FirstOrDefault(r => r.Id == op.Id);
+            var late = (op.Action == "end" ? op.ValidTo : op.From) < today;
+            if (!late)
+            {
+                moved.Add(op);
+                continue;
+            }
+
+            if ((op.Action == "add" ? op.ValidTo : row?.ValidTo) <= today)
+            {
+                return (ops, DaysOver);
+            }
+
+            moved.Add(op.Action switch
+            {
+                "end" => op with { ValidTo = today },
+                "change" => op with { From = today, NewRowId = row is null || today > row.ValidFrom ? op.NewRowId ?? Guid.CreateVersion7(now) : null },
+                _ => op with { From = today },
+            });
+        }
+
+        return (moved, null);
+    }
+
     public static IReadOnlyList<SplitRow> Split(IEnumerable<EmployeeBankAccount> rows) =>
         rows.Select(r => new SplitRow(r.Id, r.ValidFrom, r.ValidTo, r.SplitKind, r.SplitValue, r.Priority)).ToList();
 
@@ -190,6 +250,12 @@ internal static class BankAccountPlanner
                     var from = op.From ?? row.ValidFrom;
                     if (from == row.ValidFrom)
                     {
+                        // The row itself would say something else than the payment made with it (FR-XM-05, R-3715); a cancelled batch paid nothing.
+                        if (await db.Set<PaymentLine>().AsNoTracking().AnyAsync(l => l.BankAccountId == row.Id && l.BatchStatus != "cancelled", ct).ConfigureAwait(false))
+                        {
+                            return PaidWith;
+                        }
+
                         SetValues(row, op);
                     }
                     else

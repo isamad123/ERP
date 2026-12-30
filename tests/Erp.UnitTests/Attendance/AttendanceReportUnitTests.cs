@@ -89,7 +89,7 @@ public sealed class AttendanceReportUnitTests
     {
         var rules = File.ReadAllText(Path.Combine(Root(), "tools/Erp.CodeGen/rules.yaml"));
         var views = System.Text.RegularExpressions.Regex.Matches(rules, @"create or replace view (hrm\.rpt_att_\w+)", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
-        Assert.Equal(13, views.Count); // seven views, the overtime view (G10), the two redefinitions of the monthly muster and absenteeism (R-318), the two location views of S1.64c and the timesheet entries of S1.90; every definition is checked
+        Assert.Equal(14, views.Count); // seven views, the view behind the location report since G25, the overtime view (G10), the two redefinitions of the monthly muster and absenteeism (R-318), the two location views of S1.64c and the timesheet entries of S1.90; every definition is checked
         foreach (System.Text.RegularExpressions.Match view in views)
         {
             var start = view.Index;

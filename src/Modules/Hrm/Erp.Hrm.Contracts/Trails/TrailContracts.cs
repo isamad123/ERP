@@ -48,6 +48,9 @@ public static class TrailNames
     /// <summary>The consumer that ends a session when the phone's sign-in ends or the phone is blocked or revoked (R-1937, R-1946).</summary>
     public const string DeviceEndsConsumer = "hrm.trail_device_ends";
 
+    /// <summary>The consumer that ends a session when a hire or a move ends the person's cover (X1, R-3336).</summary>
+    public const string CoverEndsConsumer = "hrm.trail_cover_ends";
+
     /// <summary>The export type of one person's trail of one day (R-1943).</summary>
     public const string ExportCode = "hrm.trail_day";
 }

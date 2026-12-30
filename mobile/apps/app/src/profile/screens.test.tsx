@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { readChangeRows, readChangeRules, readProfile, readProfileSummary } from '@erp/mobile-api-client';
+import { readChangeRows, readChangeRules, readOwnBank, readProfile, readProfileSummary } from '@erp/mobile-api-client';
 import { translate } from '@erp/mobile-i18n';
 import type { Language } from '@erp/mobile-i18n';
 import { LookProvider } from '../shell/ui';
@@ -27,11 +27,17 @@ const rules = readChangeRules({
 });
 const changes = readChangeRows({ items: [{ id: 'k1', kind: 'address', status: 'submitted', summary: 'line1: 5 Park Road', instanceId: 'w1' }, { id: 'k2', kind: 'photo', status: 'applied', summary: 'photo' }] });
 
+const ACCOUNT = { id: 'a1', paymentMode: 'bank_transfer', bankId: 'k1', accountTitle: 'Ayesha Khan', accountNumber: null, iban: 'PK**********9876', splitKind: 'remainder', validFrom: '2024-03-01', rowVersion: 3 };
+const own = readOwnBank({ items: [ACCOUNT], upcoming: [], firstDay: '2027-01-10', mayAsk: true, request: null });
+
 function fake(overrides: Partial<Record<keyof ProfileController, unknown>> = {}): ProfileController & Record<string, jest.Mock> {
   return {
     load: jest.fn(async () => ({ kind: 'server', value: { profile, summary, rules, changes } })),
     photo: jest.fn(async () => null),
-    bank: jest.fn(async () => ({ kind: 'server', value: [{ id: 'a1', paymentMode: 'bank_transfer', accountTitle: 'Ayesha Khan', accountNumber: null, iban: 'PK**********9876', validFrom: '2024-03-01' }] })),
+    bank: jest.fn(async () => ({ kind: 'server', value: own })),
+    banks: jest.fn(async () => ({ kind: 'server', value: [{ id: 'k1', name: { en: 'Own Bank', ur: 'اپنا بینک' } }, { id: 'k2', name: { en: 'Second Bank', ur: 'دوسرا بینک' } }] })),
+    askBank: jest.fn(async () => ({ kind: 'needs_proof' })),
+    withdrawBank: jest.fn(async () => ({ kind: 'done' })),
     reveal: jest.fn(async () => ({ kind: 'needs_proof' })),
     send: jest.fn(async () => ({ kind: 'sent', status: 'applied' })),
     phoneDrafts: jest.fn(async () => []),
@@ -96,6 +102,64 @@ describe('profile screens (S1.68c; FR-HRM-MOB-60 to -63, MUX-05, MUX-08, MSEC-11
       }
     });
 
+    it(`${language}: G4 MOB-62: the bank tab asks for a new account with the password, sends it once and says that it waits`, async () => {
+      const askBank = jest.fn().mockResolvedValueOnce({ kind: 'needs_proof' }).mockResolvedValueOnce({ kind: 'done' });
+      await wrap(language, <ProfileScreen controller={fake({ askBank })} />);
+      await fireEvent.press(screen.getByLabelText(t('pf.tab.bank')));
+      await fireEvent.press(await screen.findByLabelText(t('pf.ask.new')));
+      await fireEvent.press(screen.getByLabelText(t('pf.send')));
+      expect(screen.getByText(t('pf.gap', { field: t('pf.ask.bank') }))).toBeTruthy();
+      expect(askBank).not.toHaveBeenCalled();
+      await fireEvent.changeText(screen.getByLabelText(t('pf.ask.bank')), language === 'ur' ? 'دوسرا' : 'second');
+      await fireEvent.press(screen.getByLabelText(language === 'ur' ? 'دوسرا بینک' : 'Second Bank'));
+      await fireEvent.changeText(screen.getByLabelText(t('pf.ask.title')), 'Ayesha Khan');
+      await fireEvent.changeText(screen.getByLabelText(t('pf.ask.iban')), 'PK36MEZN0000000000001234');
+      await fireEvent.press(screen.getByLabelText(t('pf.send')));
+      await fireEvent.changeText(screen.getByLabelText(t('pf.reveal.password')), 'secret');
+      await fireEvent.press(screen.getByLabelText(t('pf.send')));
+      expect(askBank).toHaveBeenLastCalledWith([
+        { action: 'add', validFrom: '2027-01-10', paymentMode: 'bank_transfer', bankId: 'k2', accountTitle: 'Ayesha Khan', iban: 'PK36MEZN0000000000001234', splitKind: 'remainder' },
+        { action: 'end', id: 'a1', rowVersion: 3, validTo: '2027-01-10' },
+      ], { password: 'secret' });
+      expect(await screen.findByText(t('pf.ask.sent'))).toBeTruthy();
+      expect(rendered()).not.toContain('PK36MEZN0000000000001234');
+      expect(rendered()).not.toMatch(/"(pf|dc|fl|errors)\.[a-z_.]+"/);
+    });
+
+    it(`${language}: R-3714, R-3716: accounts changed meanwhile are said and read again on the way back; one planned for later is named`, async () => {
+      const planned = readOwnBank({ items: [{ ...ACCOUNT, validTo: '2027-02-01' }], upcoming: [{ ...ACCOUNT, id: 'a2', iban: 'PK**********5555', validFrom: '2027-02-01' }], firstDay: '2027-01-10', mayAsk: true, request: null });
+      const bank = jest.fn(async () => ({ kind: 'server', value: planned }));
+      const controller = fake({ bank, askBank: jest.fn(async () => ({ kind: 'refused', code: 'errors.hrm.bank_account.stale' })) });
+      await wrap(language, <ProfileScreen controller={controller} />);
+      await fireEvent.press(screen.getByLabelText(t('pf.tab.bank')));
+      await fireEvent.press(await screen.findByLabelText(t('pf.ask.new')));
+      expect(screen.getByText(new RegExp('PK\\*+5555.*' + (language === 'ur' ? 'ایک دن پہلے تک' : 'until the day before')))).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(t('pf.bank.mode.cash')));
+      await fireEvent.press(screen.getByLabelText(t('pf.send')));
+      expect(await screen.findByText(t('pf.reason.bank_stale'))).toBeTruthy();
+      const before = bank.mock.calls.length;
+      await fireEvent.press(screen.getByLabelText(t('pf.cancel')));
+      expect(bank.mock.calls.length).toBe(before + 1);
+    });
+
+    it(`${language}: G4 MOB-62: a waiting request is shown and taken back, a refused one says why, and a company that takes none says whom to ask`, async () => {
+      const waiting = readOwnBank({ items: [ACCOUNT], upcoming: [], firstDay: '2027-01-10', mayAsk: true, request: { id: 'r1', status: 'pending', requestedAt: '2027-01-09T05:00:00Z', reason: null, changes: [{ last4: '1234' }] } });
+      const controller = fake({ bank: jest.fn(async () => ({ kind: 'server', value: waiting })) });
+      await wrap(language, <ProfileScreen controller={controller} />);
+      await fireEvent.press(screen.getByLabelText(t('pf.tab.bank')));
+      expect(await screen.findByText('••••1234')).toBeTruthy();
+      expect(screen.queryByLabelText(t('pf.ask.new'))).toBeNull(); // one at a time
+      await fireEvent.press(screen.getByLabelText(t('pf.requests.withdraw')));
+      expect(controller.withdrawBank).toHaveBeenCalledWith('r1');
+      expect(await screen.findByText(t('pf.withdrawn'))).toBeTruthy();
+      await screen.unmount();
+      await wrap(language, <ProfileScreen controller={fake({ bank: jest.fn(async () => ({ kind: 'server', value: { ...waiting, mayAsk: false, request: { ...waiting.request, status: 'rejected', reason: 'Not your name' } } })) })} />);
+      await fireEvent.press(screen.getByLabelText(t('pf.tab.bank')));
+      expect(await screen.findByText('Not your name')).toBeTruthy();
+      expect(screen.getByText(t('pf.reason.bank_own_requests_off'))).toBeTruthy();
+      expect(screen.queryByLabelText(t('pf.ask.new'))).toBeNull();
+    });
+
     it(`${language}: MOB-63: a picture that fails the device checks is told why and cannot be sent`, async () => {
       await wrap(language, <ProfileScreen controller={fake()} />);
       await fireEvent.press(await screen.findByLabelText(t('pf.photo.change')));
@@ -116,4 +180,22 @@ describe('profile screens (S1.68c; FR-HRM-MOB-60 to -63, MUX-05, MUX-08, MSEC-11
       expect(controller.withdraw).toHaveBeenCalledTimes(1);
     });
   }
+});
+
+describe('G14: a sent-back change and its proof (FR-HRM-SSP-12, FR-HRM-MOB-62, FR-HRM-WSP-20)', () => {
+  const back = readChangeRows({ items: [{ id: 'k9', kind: 'address', status: 'submitted', summary: 'line1: 1 Wrong Road', instanceId: 'w9', returned: true, returnReason: 'wrong street', canResend: true, rowVersion: 4, proposed: { kind: 'current', address: { line1: '1 Wrong Road', city: 'Lahore' } } }] });
+
+  it('opens with what was typed, sends it again with the version seen and offers the files of the change', async () => {
+    const resend = jest.fn(async () => ({ kind: 'sent', status: 'submitted' }));
+    const controller = fake({ load: jest.fn(async () => ({ kind: 'server', value: { profile, summary, rules, changes: back } })), resend });
+    const proof = { list: jest.fn(async () => ({ kind: 'server', value: [{ id: 'f1', fileName: 'proof.pdf' }] })), add: jest.fn() } as never;
+    await wrap('en', <ProfileScreen controller={controller} proof={proof} />);
+    await fireEvent.press(await screen.findByLabelText(translate('en', 'pf.tab.requests')));
+    await fireEvent.press(await screen.findByLabelText(translate('en', 'fl.title')));
+    expect(await screen.findByText('proof.pdf')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(translate('en', 'pf.requests.resend')));
+    await fireEvent.changeText(screen.getByLabelText(translate('en', 'pf.field.line1')), '2 Right Road');
+    await fireEvent.press(screen.getByLabelText(translate('en', 'pf.send')));
+    expect(resend).toHaveBeenCalledWith('k9', 4, expect.objectContaining({ kind: 'address', proposed: expect.objectContaining({ address: expect.objectContaining({ line1: '2 Right Road', city: 'Lahore' }) }) }));
+  });
 });

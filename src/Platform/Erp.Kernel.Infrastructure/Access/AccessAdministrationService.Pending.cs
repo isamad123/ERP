@@ -31,15 +31,16 @@ public sealed partial class AccessAdministrationService
         var days = await AccessDb.SettingIntAsync(c, tx, IdentitySettings.MakerCheckerExpiryDays, 7, cancellationToken).ConfigureAwait(false);
         var (decidableHeld, allHeld) = await HeldKindsAsync(cancellationToken).ConfigureAwait(false); // modules' held changes (S1.20a)
 
-        // Requests older than the expiry can no longer be decided (they expire at the next decision or the daily job).
+        // Requests older than the expiry can no longer be decided (they expire at the next decision or the daily job), except those that wait while their record is open (R-3612).
+        var lasting = KindsHeldUntilClosed(HeldHandlers);
         var rows = new List<(Guid Id, string Kind, Guid By, string? ByName, DateTimeOffset At, string? Reason, string Payload)>();
         await using (var command = IdentityDb.Command(c, tx, """
             select r.id, r.action_type, r.requested_by, u.display_name, r.created_at, r.reason, r.payload::text
             from iam.maker_checker_requests r left join iam.users u on u.id = r.requested_by
-            where r.status = 'pending' and r.created_at > $1
+            where r.status = 'pending' and (r.created_at > $1 or r.action_type = any($7))
               and (r.requested_by = $2 or ($3 and not r.action_type = any($4)) or r.action_type = any($5)) and ($6::text is null or r.action_type = $6)
             order by r.created_at, r.id
-            """, now.AddDays(-days), me, mayDecide, allHeld, decidableHeld, kind))
+            """, now.AddDays(-days), me, mayDecide, allHeld, decidableHeld, kind, lasting))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -70,7 +71,7 @@ public sealed partial class AccessAdministrationService
                 var (heldSubject, heldDetails, heldProblem, heldVersion, heldShown) = held;
                 shown.AddRange(heldShown);
 
-                (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, heldSubject, heldDetails, heldProblem is null, heldProblem, heldVersion));
+                (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, handler is IHeldUntilClosed ? null : row.At.AddDays(days), row.Reason, heldSubject, heldDetails, heldProblem is null, heldProblem, heldVersion));
                 continue;
             }
 

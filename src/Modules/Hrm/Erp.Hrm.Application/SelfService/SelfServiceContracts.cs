@@ -14,6 +14,13 @@ public static class SelfServiceNames
     public const string ChangeableFieldsSetting = "hrm.ssp.changeable_fields";
     public const string NumberType = "hrm.service_request_no";
     public const string PhotoRequiresApprovalSetting = "hrm.ssp.photo_requires_approval";
+
+    /// <summary>The file owners of a change of personal data and of an HR request (G14).</summary>
+    public const string BirthdaysSetting = "hrm.ssp.birthdays_enabled";
+    public const string HijriDatesSetting = "hrm.ssp.hijri_dates";
+
+    public const string ChangeFiles = "hrm.change_requests";
+    public const string ServiceFiles = "hrm.service_requests";
 }
 
 /// <summary>The profile photo's file owner (slice S1.68c, R-1111): the file is uploaded to the person's own record first, then a change request of kind <c>photo</c> names it.</summary>
@@ -53,6 +60,9 @@ public static class SelfServiceErrors
 /// <summary>A change an employee asks for (FR-HRM-EMP-08): the kind, the row it changes (none = add) and the proposed values.</summary>
 public sealed record ChangeRequestInput(string? Kind, Guid? EntityId, JsonElement? Proposed, Guid? EmploymentId);
 
+/// <summary>A sent-back change, corrected (G14, B118).</summary>
+public sealed record ChangeResubmitInput(JsonElement? Proposed, long? RowVersion);
+
 /// <summary>A service request (FR-HRM-SSP-12): a kind of the option list <c>hrm.service_kinds</c> and a note.</summary>
 public sealed record ServiceRequestInput(string? Kind, string? Note, string? Language, Guid? EmploymentId);
 
@@ -79,6 +89,15 @@ public interface IMeService
     Task<PeopleResult> ChangeRequestsAsync(Guid? employmentId, CancellationToken cancellationToken);
 
     Task<PeopleResult> RequestChangeAsync(ChangeRequestInput input, CancellationToken cancellationToken);
+
+    /// <summary>Colleagues' birthdays, day and month (FR-HRM-SSP-02).</summary>
+    Task<PeopleResult> BirthdaysAsync(Guid? employmentId, CancellationToken cancellationToken);
+
+    /// <summary>The person's own date display (FR-HRM-SSP-08).</summary>
+    Task<PeopleResult> DateDisplayAsync(CancellationToken cancellationToken);
+
+    /// <summary>Corrects a sent-back change and sends it again; only the person who asked (FR-HRM-SSP-12).</summary>
+    Task<PeopleResult> ResubmitChangeAsync(Guid id, ChangeResubmitInput input, CancellationToken cancellationToken);
 
     // Withdrawing a waiting or returned change is the kernel's POST /api/wf/instances/{id}/withdraw, whose end the change handler records; a returned one is asked again as a new request.
 

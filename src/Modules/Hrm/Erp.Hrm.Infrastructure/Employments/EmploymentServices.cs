@@ -66,6 +66,7 @@ public static class EmploymentServices
         services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, BulkUpdates.BulkUpdateHandler>();
         services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, BulkUpdates.BulkUpdateRollbackHandler>(); // review S1.73a M2: the rollback's own approval
         services.AddScoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, BankAccountChangeHandler>(); // approval of held account changes
+        services.AddScoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, OwnBankAccountRequestHandler>(); // G4: approval of the employee's own request
         services.AddHrmPayrollApi(); // S1.34a pay groups, calendar and readiness
         services.AddHrmForms(); // S1.48 form designer and responses
         Leave.LeaveServices.AddHrmLeaveApi(services); // S1.32a leave types, ledger, balances and recompute

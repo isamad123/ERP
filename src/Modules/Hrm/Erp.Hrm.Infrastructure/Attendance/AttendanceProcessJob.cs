@@ -85,6 +85,7 @@ internal sealed class AttendanceProcessJob(IClock clock) : IJobHandler
         var to = Date(p, "to");
         var only = Uuid(p, "employment_id");
         var unit = Uuid(p, "org_unit_id");
+        var payGroup = Uuid(p, "pay_group_id"); // G7 (R-3769): the days of a pay group whose periods were made late
         var subUnits = !(p.ValueKind == JsonValueKind.Object && p.TryGetProperty("sub_units", out var s) && s.ValueKind == JsonValueKind.False);
         if ((from is null) != (to is null))
         {
@@ -140,6 +141,12 @@ internal sealed class AttendanceProcessJob(IClock clock) : IJobHandler
                     var lastDay = to ?? DateOnly.FromDateTime(now.UtcDateTime);
                     var firstDay = from ?? lastDay.AddDays(-2);
                     query = query.Where(e => db.Set<EmploymentAssignment>().Any(x => x.EmploymentId == e.Id && unitIds.Contains(x.OrgUnitId) && x.ValidFrom <= lastDay && (x.ValidTo == null || x.ValidTo > firstDay)));
+                }
+
+                if (payGroup is { } inGroup)
+                {
+                    var (firstDay, lastDay) = (from ?? DateOnly.MinValue, to ?? DateOnly.MaxValue);
+                    query = query.Where(e => db.Set<EmploymentAssignment>().Any(x => x.EmploymentId == e.Id && x.PayGroupId == inGroup && x.ValidFrom <= lastDay && (x.ValidTo == null || x.ValidTo > firstDay)));
                 }
 
                 if (cursor is { } fromId)

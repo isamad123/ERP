@@ -5,6 +5,8 @@ using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts.SelfService;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Documents;
+using Erp.Kernel.Contracts.Documents;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.SelfService.Workspaces;
@@ -56,7 +58,7 @@ internal sealed class ServiceRequestSource(WorkspaceReader r) : IWorkspaceSource
 /// Change requests of employees that wait for a decision (the decision itself is the approvals inbox). The verification state is shown for the kinds that carry proof
 /// (<see cref="ChangeProof.Kinds"/>): <c>proof_attached</c> when the request has a file, <c>proof_missing</c> when it has none (slice S1.69b, WSP-17; a recommendation, R-900).
 /// </summary>
-internal sealed class ChangeRequestSource(WorkspaceReader r) : IWorkspaceSource
+internal sealed class ChangeRequestSource(WorkspaceReader r, IServiceProvider services) : IWorkspaceSource
 {
     public string Code => "change_requests";
 
@@ -75,8 +77,16 @@ internal sealed class ChangeRequestSource(WorkspaceReader r) : IWorkspaceSource
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
         var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         var age = await r.AgeInDaysAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
+        // G14: a waiting request names its files only at the decision, so the queue counts what is on it now.
+        var files = services.GetService<IRecordFiles>();
+        var attached = new Dictionary<Guid, int>();
+        foreach (var c in rows.Where(c => ChangeProof.Kinds.Contains(c.EntityType, StringComparer.Ordinal)))
+        {
+            attached[c.Id] = files is null ? c.FileIds.Length : (await files.CurrentAsync(SelfServiceNames.ChangeFiles, c.Id, null, ct).ConfigureAwait(false)).Count;
+        }
+
         return new WorkspaceSourceResult(Code, total, rows.Select(c => new WorkspaceItem(Code, c.EntityType, c.Id.ToString(), who.GetValueOrDefault(c.EmploymentId)?.EmployeeNo, who.GetValueOrDefault(c.EmploymentId)?.Name,
-            "role:approver", null, null, c.Status, "/approvals", "open", local(c.CompanyId, c.CreatedAt), ChangeProof.StateOf(c.EntityType, c.FileIds.Length), age(c.CompanyId, local(c.CompanyId, c.CreatedAt)))).ToList());
+            "role:approver", null, null, c.Status, "/approvals", "open", local(c.CompanyId, c.CreatedAt), ChangeProof.StateOf(c.EntityType, attached.GetValueOrDefault(c.Id)), age(c.CompanyId, local(c.CompanyId, c.CreatedAt)))).ToList());
     }
 }
 
@@ -134,6 +144,41 @@ internal sealed class AttendanceExceptionSource(WorkspaceReader r) : IWorkspaceS
         var age = await r.AgeInDaysAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         return new WorkspaceSourceResult(Code, total, rows.Select(e => new WorkspaceItem(Code, e.Kind, e.Id.ToString(), who.GetValueOrDefault(e.EmploymentId)?.EmployeeNo,
             who.GetValueOrDefault(e.EmploymentId)?.Name, "role:hr", null, e.WorkDate, e.Status, "/time/exceptions", "open", e.WorkDate, null, age(e.CompanyId, e.WorkDate))).ToList());
+    }
+}
+
+/// <summary>
+/// The location notice of a company that no longer says what is done with positions (X1, R-3333; FR-HRM-PRV-06): one item per company until somebody publishes a new one, for whoever may.
+/// </summary>
+internal sealed class LocationNoticeSource(WorkspaceReader r, Attendance.Location.LocationNoticeAges ages, Kernel.Contracts.Org.IOrgStructure org) : IWorkspaceSource
+{
+    public string Code => "location_notice";
+
+    public string Workspace => TeamNames.WorkspaceHr;
+
+    public async Task<WorkspaceSourceResult> ReadAsync(WorkspaceQuery query, CancellationToken ct)
+    {
+        if (!await r.HasAsync(Contracts.Attendance.LocationPermissions.NoticesManage, ct).ConfigureAwait(false))
+        {
+            return WorkspaceEmpty.For(Code);
+        }
+
+        var companies = await r.CoveredAsync(await r.Db.Set<LocationNotice>().AsNoTracking().Where(n => n.Status == "published").Select(n => n.CompanyId).Distinct().OrderBy(c => c).ToListAsync(ct).ConfigureAwait(false),
+            Contracts.Attendance.LocationPermissions.NoticesManage, ct).ConfigureAwait(false);
+        var codes = (await org.FindAsync(Kernel.Contracts.Org.OrgRecordKind.Company, companies, ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Code);
+        var local = await r.LocalDateAsync(companies, ct).ConfigureAwait(false);
+        var age = await r.AgeInDaysAsync(companies, ct).ConfigureAwait(false);
+        var items = new List<WorkspaceItem>();
+        foreach (var company in companies)
+        {
+            if (await ages.OfAsync(company, ct).ConfigureAwait(false) is { } old)
+            {
+                var since = local(company, old.Since);
+                items.Add(new WorkspaceItem(Code, Code, company.ToString(), null, codes.GetValueOrDefault(company), "role:hr", null, null, "due", "/time/location-notices", "open", since, null, age(company, since)));
+            }
+        }
+
+        return new WorkspaceSourceResult(Code, items.Count, items.Take(query.Take).ToList());
     }
 }
 
@@ -312,7 +357,7 @@ internal sealed class FailedPaymentSource(WorkspaceReader r) : IWorkspaceSource
             return WorkspaceEmpty.For(Code);
         }
 
-        var q = (await r.InScopeAsync(PaymentLineAccess.Scope, ct).ConfigureAwait(false)).Where(l => l.Status == "failed");
+        var q = Payroll.Payments.PaymentsOwed.Waiting(r.Db, await r.InScopeAsync(PaymentLineAccess.Scope, ct).ConfigureAwait(false)); // the same lines as the list it opens (G23)
         var total = await q.CountAsync(ct).ConfigureAwait(false);
         var rows = await q.OrderBy(l => l.StatusAt).Take(query.Take).Select(l => new { l.Id, l.BatchId, l.StatusAt }).ToListAsync(ct).ConfigureAwait(false);
         return new WorkspaceSourceResult(Code, total, rows.Select(l => new WorkspaceItem(Code, "failed_payment", l.Id.ToString(), null, null, "role:payroll", null, null, "failed", "/payroll/payments/failed", "open")).ToList());

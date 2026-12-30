@@ -29,7 +29,6 @@
   "routes.draft.new": "نیا مسودہ",
   "routes.draft.newFrom": "ورژن {n} سے نیا مسودہ",
   "routes.draft.created": "نیا مسودہ بن گیا۔",
-  "routes.draft.exists": "ایک مسودہ پہلے سے کھلا ہے: ورژن {n}۔",
   "routes.save": "مسودہ محفوظ کریں",
   "routes.saved": "مسودہ محفوظ ہو گیا۔",
   "routes.unsaved": "آپ کی کچھ تبدیلیاں محفوظ نہیں ہیں۔",

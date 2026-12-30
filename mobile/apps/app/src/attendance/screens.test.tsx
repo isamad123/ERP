@@ -1,5 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { readMonth } from '@erp/mobile-api-client';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fetchPlanned, punchView, readMonth } from '@erp/mobile-api-client';
+import type { ApiClient, OutboxItem } from '@erp/mobile-api-client';
 import type { PunchView } from '@erp/mobile-api-client';
 import { formatNumber, translate } from '@erp/mobile-i18n';
 import type { Language } from '@erp/mobile-i18n';
@@ -32,8 +35,8 @@ function fake(overrides: Partial<Record<keyof AttendanceController, unknown>> = 
   } as unknown as AttendanceController & Record<string, jest.Mock>;
 }
 
-const wrap = async (language: Language, controller: AttendanceController, later = true) =>
-  await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} sendsLater={() => later} /></LookProvider>);
+const wrap = async (language: Language, controller: AttendanceController, later = true, open: { start?: 'shifts'; of?: string } = {}) =>
+  await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} sendsLater={() => later} {...open} /></LookProvider>);
 
 /** The rendered tree as text: a key that has no text in the catalogue would show as `att.…`, a raw server code as `errors.…`. */
 const rendered = () => JSON.stringify(screen.toJSON());
@@ -65,6 +68,37 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
       said('att.correct.queued', 'att.correct.connect_now');
     });
 
+    it(`${language}: G25, FR-HRM-ATT-07: the coming shifts are read from the real answer of the server, hours, days off and empty days in words`, async () => {
+      const real: unknown = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/WebAnswers/planned-shifts.json'), 'utf8'));
+      const value = await fetchPlanned({ json: async () => ({ body: real }) } as unknown as ApiClient);
+      await wrap(language, fake({ planned: jest.fn(async () => ({ kind: 'server', value })) }));
+      await fireEvent.press(await screen.findByLabelText(t('att.tab.shifts')));
+      expect(await screen.findByText(/09:00–17:00/)).toBeTruthy();
+      expect(screen.getByText(t('att.chip.weekly_off'))).toBeTruthy();
+      expect(screen.getByText(t('att.items.none'))).toBeTruthy();
+      expect(rendered()).not.toMatch(/att\.(?:items|chip)\./);
+    });
+
+    it(`${language}: G25, FR-HRM-ATT-07: a message about somebody of the team opens that person's shifts under their number`, async () => {
+      const real = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/WebAnswers/planned-shifts.json'), 'utf8')) as Record<string, unknown>;
+      const json = jest.fn(async () => ({ body: { ...real, own: false } }));
+      const planned = jest.fn(async (of?: string | null) => ({ kind: 'server', value: await fetchPlanned({ json } as unknown as ApiClient, of) }));
+      await wrap(language, fake({ planned }), true, { start: 'shifts', of: 'e7' });
+      expect(await screen.findByText(String(real.employeeNo))).toBeTruthy();
+      expect(json).toHaveBeenCalledWith('GET', '/api/hrm/shifts/planned?employment=e7');
+      await fireEvent.press(screen.getByLabelText(t('att.tab.shifts'))); // the tab is the person's own again
+      expect(planned).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it(`${language}: G25, FR-HRM-ATT-39: a check-in at the place of the field duty is not called outside and names no distance`, async () => {
+      const item = { key: 'k9', state: 'accepted', body: { direction: 'in' }, detail: { punch: { result: 'outside', atFieldDuty: true, distanceM: 5200, locationChecked: true } }, capturedAt: '2026-12-14T03:58:00Z', receivedAt: '2026-12-14T03:58:02Z', reason: null, clockFlagged: false, skewSeconds: 0 } as unknown as OutboxItem;
+      await wrap(language, fake({ punch: jest.fn(async () => ({ kind: 'sent', view: punchView(item), location: null })), punches: jest.fn(async () => []) }));
+      await fireEvent.press(await screen.findByLabelText(t('att.punch.in')));
+      expect(await screen.findByText(t('att.result.field_duty'))).toBeTruthy();
+      expect(screen.queryByText(t('att.result.outside'))).toBeNull();
+      expect(rendered()).not.toContain(formatNumber(language, 5200));
+    });
+
     it(`${language}: the punch buttons have names, the last punch shows the server's verdict, distance and both times, and the layout follows the language`, async () => {
       const controller = fake();
       await wrap(language, controller);
@@ -79,7 +113,7 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
       expect(screen.getByText(t('att.review.manager'))).toBeTruthy();
       expect(screen.getByText(t('att.result.accuracy', { metres: formatNumber(language, 12) }))).toBeTruthy(); // MOB-45: the accuracy reached
       const tabs = screen.getAllByRole('tab');
-      expect(tabs).toHaveLength(4);
+      expect(tabs).toHaveLength(5); // with the coming shifts (G25)
       expect(tabs.filter((tab) => tab.props.accessibilityState?.selected === true)).toHaveLength(1); // L7: TalkBack hears which tab is open
       expect(screen.getAllByText(t('att.reason.period_locked')).length).toBeGreaterThan(0); // a refusal in plain words, never its code
       expect(rendered()).not.toMatch(/"(att|errors)\.[a-z_.]+"/);

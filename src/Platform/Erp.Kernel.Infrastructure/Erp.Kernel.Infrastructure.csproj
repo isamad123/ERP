@@ -47,6 +47,8 @@
     <EmbeddedResource Include="../Erp.Kernel.Contracts/Itg/Localization/import.ur.json" LogicalName="Erp.Kernel.Import.ur.json" WithCulture="false" />
     <EmbeddedResource Include="../Erp.Kernel.Contracts/Itg/Localization/export.en.json" LogicalName="Erp.Kernel.Export.en.json" WithCulture="false" />
     <EmbeddedResource Include="../Erp.Kernel.Contracts/Itg/Localization/export.ur.json" LogicalName="Erp.Kernel.Export.ur.json" WithCulture="false" />
+    <EmbeddedResource Include="../Erp.Kernel.Contracts/Platform/Localization/leaving.en.json" LogicalName="Erp.Kernel.Leaving.en.json" WithCulture="false" />
+    <EmbeddedResource Include="../Erp.Kernel.Contracts/Platform/Localization/leaving.ur.json" LogicalName="Erp.Kernel.Leaving.ur.json" WithCulture="false" />
     <EmbeddedResource Include="../Erp.Kernel.Contracts/Notifications/Localization/notifications.en.json" LogicalName="Erp.Kernel.Notifications.en.json" WithCulture="false" />
     <EmbeddedResource Include="../Erp.Kernel.Contracts/Notifications/Localization/notifications.ur.json" LogicalName="Erp.Kernel.Notifications.ur.json" WithCulture="false" />
     <!-- S1.17b: the edition templates stay where the migrator reads them (D-26); the console's wizard embeds the same files so there is one copy. -->

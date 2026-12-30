@@ -39,7 +39,8 @@ internal sealed class AttendanceConsequenceService(
     IEffectiveShiftReader effective,
     IPolicyResolver resolver,
     IWorkflowService workflow,
-    IWorkflowQueries approvals) : IAttendanceConsequenceService
+    IWorkflowQueries approvals,
+    IAttendanceAdjustmentService adjustments) : IAttendanceConsequenceService
 {
     public const string PeriodLocked = "errors.hrm.attendance.request.period_locked";
     public const string NotClaimable = "errors.hrm.attendance.overtime.not_claimable";
@@ -222,7 +223,8 @@ internal sealed class AttendanceConsequenceService(
 
         if (await locks.IsLockedAsync(penalty.EmploymentId, penalty.WorkDate, cancellationToken).ConfigureAwait(false))
         {
-            return PeopleResult.Conflict(PeriodLocked);
+            // G7 (R-3761): the closed month keeps its deduction; the waiver is an adjustment and is given back in the next open month.
+            return await adjustments.SubmitWaiverAsync(new ClosedPenaltyWaiver(penalty.EmploymentId, penalty.Id, penalty.WorkDate, penalty.Kind, request.Reason!.Trim()), cancellationToken).ConfigureAwait(false);
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == penalty.EmploymentId, cancellationToken).ConfigureAwait(false);
@@ -250,6 +252,41 @@ internal sealed class AttendanceConsequenceService(
                 EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
                 return (null, i => row.WorkflowInstanceId = i, again);
             }, WaiverPending, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> PenaltiesLeftAsync(Guid employmentId, DateOnly? first, DateOnly? last, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(AttendanceConsequencePermissions.PenaltyRead, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
+        if (employment is null || !await scope.AllowsAsync(new AttendancePenalty { CompanyId = employment.CompanyId, EmploymentId = employment.Id, Kind = LatenessAndOvertime.Late }, AttendancePenaltyAccess.Scope,
+                "read", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        var end = last ?? first ?? today;
+        var start = first ?? end;
+        if (end < start || end.DayNumber - start.DayNumber > AttendanceConsequenceRules.MostDaysLeft)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["to"] = [AttendanceConsequenceRules.PeriodOutOfRange] });
+        }
+
+        var left = await PenaltyCorrections.LeftAsync(db, employment.Id, start, end, null, cancellationToken).ConfigureAwait(false);
+        var asked = await db.Set<AttendanceAdjustment>().AsNoTracking()
+            .Where(a => a.EmploymentId == employment.Id && a.Kind == AttendanceLockRules.PenaltyWaiver && a.Status == "submitted" && a.FromDate <= end && a.ToDate >= start)
+            .Select(a => a.NewSummary).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            items = left.Select(l => new { penaltyId = l.Penalty.Id, workDate = l.Penalty.WorkDate, kind = l.Penalty.Kind, minutesLeft = l.MinutesLeft }),
+            waiting = asked.SelectMany(AttendanceLockRules.FromJson)
+                .SelectMany(d => new[] { (d.Date, Kind: LatenessAndOvertime.Late, Asked: d.Day.LateWaived), (d.Date, Kind: LatenessAndOvertime.Early, Asked: d.Day.EarlyWaived) })
+                .Where(d => d.Asked && !left.Exists(l => l.Penalty.WorkDate == d.Date && l.Penalty.Kind == d.Kind && l.MinutesLeft == 0)).Select(d => new { workDate = d.Date, kind = d.Kind }),
+        });
     }
 
     private static Dictionary<string, JsonElement> OvertimeValues(Employment e, DateOnly date, string dayType, int minutes, bool before) => new(StringComparer.Ordinal)

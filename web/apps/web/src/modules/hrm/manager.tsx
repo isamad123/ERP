@@ -12,6 +12,7 @@ import { useShell } from '../../shell/context';
 import { FunctionGate, useRefusal } from './me-parts';
 import { AskChange, AskService, TEAM_KEY } from './manager-parts';
 import { TeamToday } from './manager-today';
+import { Birthdays } from './employee-birthdays';
 import { DelegationPanel } from './me-delegation';
 import './manager-messages';
 import './live.css';
@@ -136,6 +137,7 @@ function ManagerInner() {
   return (
     <div className="erp-page">
       <PageHeader title={t('mgr.title')} description={t('mgr.description')} />
+      <Birthdays />
       <Tabs label={t('mgr.title')} tabs={[
         { id: 'today', title: t('mgr.tab.today'), content: <TeamToday /> },
         { id: 'team', title: t('mgr.tab.team'), content: <Members /> },

@@ -7,7 +7,6 @@
     "actionType",
     "subjectType",
     "subjectId",
-    "payload",
     "requestedBy",
     "status"
   ],
@@ -24,9 +23,6 @@
     "subjectId": {
       "type": "string",
       "format": "uuid"
-    },
-    "payload": {
-      "readOnly": true
     },
     "requestedBy": {
       "type": "string",
@@ -52,7 +48,8 @@
         "pending",
         "approved",
         "rejected",
-        "expired"
+        "expired",
+        "withdrawn"
       ]
     }
   }

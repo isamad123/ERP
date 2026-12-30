@@ -1,0 +1,22 @@
+{
+  "ovr.title": "Overridden rules",
+  "ovr.intro": "Every decision where a rule was overridden: warnings accepted, payroll runs opened again, payslips taken back and tables corrected.",
+  "ovr.payroll.intro": "The payroll decisions where a rule was overridden, for the runs you may see. Without dates: the last 31 days.",
+  "ovr.filters": "Period",
+  "ovr.from": "From",
+  "ovr.to": "To",
+  "ovr.show": "Show",
+  "ovr.none": "No rule was overridden in this period",
+  "ovr.denied": "You may not see this report.",
+  "ovr.error": "The report could not be loaded.",
+  "ovr.more": "Show more",
+  "ovr.unknown": "Not known",
+  "ovr.same": "The same person",
+  "ovr.col.when": "When",
+  "ovr.col.what": "What",
+  "ovr.col.flag": "Warning",
+  "ovr.col.about": "About",
+  "ovr.col.decided": "Decided by",
+  "ovr.col.asked": "Asked for by",
+  "ovr.col.reason": "Reason"
+}

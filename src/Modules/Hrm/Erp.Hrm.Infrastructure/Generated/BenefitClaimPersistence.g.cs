@@ -24,6 +24,20 @@ internal sealed class BenefitClaimConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.AmountClaimed).HasColumnName("amount_claimed").HasColumnType("numeric(19,4)");
         builder.Property(e => e.AmountApproved).HasColumnName("amount_approved").HasColumnType("numeric(19,4)");
         builder.Property(e => e.FileIds).HasColumnName("file_ids").HasColumnType("uuid[]").IsRequired();
+        builder.Property(e => e.DecisionReason).HasColumnName("decision_reason").HasColumnType("text");
+        builder.Property(e => e.DecidedBy).HasColumnName("decided_by").HasColumnType("uuid");
+        builder.Property(e => e.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PaidVia).HasColumnName("paid_via").HasColumnType("text");
+        builder.Property(e => e.PaymentStatus).HasColumnName("payment_status").HasColumnType("text").IsRequired();
+        builder.Property(e => e.PaymentReference).HasColumnName("payment_reference").HasColumnType("text");
+        builder.Property(e => e.PaymentLineId).HasColumnName("payment_line_id").HasColumnType("uuid");
+        builder.Property(e => e.PaymentRunId).HasColumnName("payment_run_id").HasColumnType("uuid");
+        builder.Property(e => e.PayInputId).HasColumnName("pay_input_id").HasColumnType("uuid");
+        builder.Property(e => e.PayPeriodId).HasColumnName("pay_period_id").HasColumnType("uuid");
+        builder.Property(e => e.PaidAt).HasColumnName("paid_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PaymentMovedAt).HasColumnName("payment_moved_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PaymentMovedBy).HasColumnName("payment_moved_by").HasColumnType("uuid");
+        builder.Property(e => e.PaymentMovedReason).HasColumnName("payment_moved_reason").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -57,6 +71,18 @@ internal sealed class BenefitClaimRepository(
         if (filter.PatientRelationId is { } patientRelationIdFilter)
         {
             query = query.Where(e => e.PatientRelationId == patientRelationIdFilter);
+        }
+        if (filter.PaymentRunId is { } paymentRunIdFilter)
+        {
+            query = query.Where(e => e.PaymentRunId == paymentRunIdFilter);
+        }
+        if (filter.PayInputId is { } payInputIdFilter)
+        {
+            query = query.Where(e => e.PayInputId == payInputIdFilter);
+        }
+        if (filter.PayPeriodId is { } payPeriodIdFilter)
+        {
+            query = query.Where(e => e.PayPeriodId == payPeriodIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

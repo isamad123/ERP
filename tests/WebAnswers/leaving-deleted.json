@@ -1,0 +1,112 @@
+{
+  "customer": "lvde64bd7f",
+  "name": "Customer LVDE64BD7F",
+  "customerStatus": "deleted",
+  "legalHold": false,
+  "floorDays": 30,
+  "legalKeepDays": 45,
+  "firstDay": null,
+  "filesHeld": 0,
+  "countedAt": "2026-12-29T13:48:01+00:00",
+  "unmet": [
+    "errors.platform.offboarding.begun"
+  ],
+  "request": null,
+  "running": false,
+  "steps": [
+    "look",
+    "addresses",
+    "copies",
+    "databases",
+    "logins",
+    "files",
+    "exchange",
+    "backups",
+    "keys",
+    "registry",
+    "check"
+  ],
+  "closing": {
+    "id": "01a2c20d-e808-78fa-b1fd-e59bdf64ff1b",
+    "status": "deleted",
+    "closedAt": "2026-12-29T13:47:01+00:00",
+    "reason": "Contract ended",
+    "contactName": "Amina Shah",
+    "contactEmail": "amina@customer.test",
+    "agreedUntil": null,
+    "noticeSentAt": "2026-12-29T13:47:01+00:00",
+    "copy": {
+      "state": "declined",
+      "via": "vendor",
+      "by": "Test provisioning",
+      "statement": "Amina Shah wrote on 3 July by letter that no copy is wanted.",
+      "at": "2026-12-29T13:48:01+00:00",
+      "manifestSha256": null
+    },
+    "outsideCopiesUntil": "2028-03-19",
+    "outsideCopiesNote": "Daily backup of the whole machine",
+    "outsideConfirmedAt": null,
+    "outsideConfirmedBy": null,
+    "deletionStartedAt": "2027-02-13T13:49:01+00:00",
+    "deletionStartedBy": "Test platform_admin",
+    "steps": [
+      {
+        "step": "addresses",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "copies",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "databases",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "logins",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "files",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "exchange",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "backups",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "keys",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "registry",
+        "at": "2027-02-13T13:49:01+00:00"
+      },
+      {
+        "step": "check",
+        "at": "2027-02-13T13:49:01+00:00"
+      }
+    ],
+    "found": {
+      "files": 4,
+      "logins": 6,
+      "backups": 2,
+      "secrets": 11,
+      "addresses": 2,
+      "databases": 4,
+      "exchange_files": 1
+    },
+    "errorCode": null,
+    "places": [],
+    "deletedAt": "2027-02-13T13:49:01+00:00",
+    "cancelledAt": null,
+    "certificateNo": "D-20270213-DF64FF1B",
+    "repeatsCertificateNo": null,
+    "otherFiles": [],
+    "statusBefore": "active"
+  }
+}

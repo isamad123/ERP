@@ -50,7 +50,7 @@ internal sealed class RetroInputProvider(HrmDbContext db) : IPayInputProvider
         {
             var (employment, period, runId) = month.Key;
             var agreed = await (from p in db.Set<PayPeriod>().AsNoTracking()
-                                join c in db.Set<CompensationAssignment>().AsNoTracking() on employment equals c.EmploymentId
+                                join c in CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()) on employment equals c.EmploymentId
                                 where p.Id == period && c.ValidFrom <= p.EndDate && (c.ValidTo == null || c.ValidTo > p.StartDate) && c.CurrencyCode != currency
                                 select c.Id).AnyAsync(ct).ConfigureAwait(false);
             var stored = agreed ? null : await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && e.EmploymentId == employment).Select(e => e.Snapshot).FirstOrDefaultAsync(ct).ConfigureAwait(false);

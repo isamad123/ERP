@@ -7,18 +7,24 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 - **Every employee who is to be paid is in a pay group. Payroll pays nobody without one, and the pages say so wherever it is missing.** HR chooses it in the hire form (step Employment) or in the file "Import employees" (column `pay_group`, the
   code). For somebody already employed: the employee's page, Timeline, "Change", kind "Transfer within the company", reason "Business need", field "Pay group", from a day in the first month to be paid. For many people at once: Employees, "Pay group for many": choose the group, everybody without one or one unit, and the first day of the first month to be paid; check the names, send it, let a second HR administrator approve, then choose "Apply the change". If the page says that payroll of another pay group already covers the day, choose the first possible day it names. If somebody could not be changed back because a payroll is running, finish that payroll (a regular payroll cannot be cancelled) and choose "Change everybody back" again. The change back can only start after the last month the present pay group has paid; the page says so and names the first possible day. A transfer to a sister company and a rehire start without a pay group; choose one of the new company.
   Moving somebody out of a group waits until that group's open payroll is finished.
-- **Two people hold the role Payroll Manager.** While the setting `hrm.pay.change_approval` is on (as shipped), a second one must approve every change of a structure and every salary. Nobody approves their own request, and nobody gives or
-  approves their own salary.
-- A payroll officer sees amounts but cannot enter them; they may enter units on one-time inputs. HR Admin sees no salary. This is how the roles are shipped (R-2418).
+- **One person enters and another approves.** The Payroll Officer enters salaries and one-time inputs; the Payroll Manager approves them under Approvals, "Approvals of changes". Nobody approves their own entry, and nobody gives or approves
+  their own salary (R-3415). What a payroll manager enters, a second payroll manager approves; so a company in which payroll managers enter pay needs two of them. This holds while the setting `hrm.pay.change_approval` is on (as shipped). Where a company switched it off,
+  what the Payroll Officer or a manager enters is in force at once; the upgrade names such companies ("REVIEW setting", R-3611).
+- HR Admin sees no salary. This is how the roles are shipped (R-2418, amended by R-3415). A customer whose officer should only read again makes a copy of the role with the three pay fields read only.
 
 ## Order of work
 1. **Payroll, Pay components.** Make one component for each line of the payslip. Then add its first version: from which day, how it is calculated, and what happens when somebody works part of a period. "Payroll cannot use this component yet"
    disappears once a version applies.
 2. **Payroll, Salary structures.** Make a structure, then "Change the components": the whole list from a date, in order. A component that uses another one comes after it. The page says that the change waits. The second payroll manager approves it
    under Approvals, "Approvals of changes".
-3. **The employee's page, Salary tab:** "Give a salary". Choose the structure, the day and the reason, and fill in the values. An empty optional value means the structure's default. The second payroll manager sees the amounts and approves.
+3. **The employee's page, Salary tab:** "Give a salary". Choose the structure, the day and the reason, and fill in the values. An empty optional value means the structure's default. A payroll manager sees the amounts and approves; when a payroll manager gave the salary, it is another one.
    Right after a hire the same form is offered to a person who may give salaries; "Later" leaves it for the tab.
-4. **Payroll, One-time pay inputs:** a bonus, an adjustment or a deduction for one period. The component must allow one-time amounts, or be "Entered for each period".
+4. **Payroll, One-time pay inputs:** a bonus, an adjustment or a deduction for one period. The component must allow one-time amounts, or be "Entered for each period". An input, an amount or units, waits for a payroll manager; the page says how many requests of the period
+   wait, and the inputs are in the list once they are approved. You take back your own request with "Take back" while nobody has decided it. An approved input is cancelled at once by a payroll manager; when somebody else asks, the cancellation
+   waits in the same way, and no calculation takes the input meanwhile. **A run is not locked while something of its people waits** (R-3612): "Readiness" and the flags of the run name it, and the lock says how many employees are concerned. The run stays approved. Rejected
+   or taken back, it can be locked; approved after the calculation, the lock sends the run back to be calculated with fresh data. The same holds for somebody whose salary is on hold.
+   Such a request does not expire after the days set for other approvals: it waits as long as its pay period is open. If the period is closed first, it ends, changes nothing, and the person who sent it gets a notice. Should one end while the period is open, the run is still not locked
+   until that person enters it again or takes it back; the page names it.
 5. **Payroll, Payroll runs:** start the run and calculate. The page offers every period that is not closed; the first period of a new pay group shows as "Not opened" on the calendar and can be paid all the same. If the run says that nobody is in it, put employees into the pay group and recalculate with fresh data. The calculation locks the attendance and leave of the month. If days are not processed or exceptions are open, the page says how many and asks for a reason; the reason stays with the lock (**Time, Attendance periods**).
 
 ## What payroll says when something is missing (G6)
@@ -49,8 +55,30 @@ While a change waits for the second payroll manager, no other change of the same
 that month from their salary: the form warns, and the validation of every later payroll run names the employee and the month under Flags. Pay that month with a one-time input in the next open period, then accept the warning with the
 reason; it is asked again until that run is locked (R-2421, R-2547).
 
+## Putting something right (G7)
+**A salary that was wrong from its first day.** On the Salary tab, "Correct the newest salary". It replaces the newest salary from the same day; the very first salary may also start earlier, but not before the joining day. A second payroll manager approves it. The wrong salary stays in the history, marked "Replaced: was wrong". For months already paid, payroll brings the difference into the next run by itself. A salary that already ended is a record: pay a difference with a one-time input.
+
+**A wrong tax or rate table.** Payroll, Income tax, Statutory tables. "Correct" stands beside a version only while no calculated run reaches its first day.
+- *A run was calculated but is not finished:* cancel it first by asking to reopen its attendance (Time, Attendance periods), correct the table, calculate again.
+- *A finished payroll may have used it:* it stays. Add a **new version from the first day of the first month not calculated**. If the tax rule reads the table on the first day of the tax year, that new version would only count from the next tax year. Then also add a version of the tax rule from the same day that reads tables on the last day of the pay period ("table date": period end). The tax of the year comes right in the months that are left, because it is worked out for the whole year.
+- "Take away" removes a version that should not exist; the one before it goes on. Not for a table of a content pack.
+
+**Pay periods of a wrong year or rhythm.** Payroll calendar, "Take away a year". Possible while every period of the year is still to come and nothing uses them; the page says what does. Afterwards the frequency of the pay group can be changed and the year made again. If the periods are in use, make a new pay group with the right frequency and move the people into it from the first day that is not paid yet.
+
+**Payments of a bonus or correction run that were all taken back.** The run then counts as paid. If it was stuck before the update, open it and choose "Close".
+
+**A pay difference and a company fund.** If a raise for past months stops somebody because their fund does not say how differences count, give the fund's scheme a new version with "in the month it is paid" or "not at all". For EOBI and social security ask your payroll and tax professional first.
+
+**A deduction for lateness of a closed month.** Correct the attendance day (Time, Adjustments), or ask for a waiver on the deductions page. The page says before you send it what comes back: leave on the first day of the next open month, money with the next salary. It makes no difference whether the month was paid already. If the day turns out to have been late after all, correct it again: the leave or money is then taken again, and the page says so first.
+
+**The person has left, or moved to another company of yours.** Leave that moved with the person takes the day given back along, and the person is told. Anything else stays with the old employment: you get a notice, and leave is listed on the tab "Leave at transfer" of the employee page, under what stayed behind. For money, check the open payroll and the final settlement.
+
+**Who overrode a rule?** Payroll reports, tab "Overridden rules": warnings accepted, runs opened again, payslips taken back, tables corrected, with who decided, who asked and why.
+
+**The next pay year.** Payroll is reminded 30 days before the last pay period of a group ends (setting "Reminder to make the next pay periods"), and once more when it has ended. Attendance of days without a pay period has no result; as soon as the periods are made, those days are worked out by themselves.
+
 ## One-time inputs from a file
-"Import from a file" on the inputs page opens the import centre at the right type (Payroll Manager may do this; HR Admin imports employees the same way, and neither sees the other's files). Columns:
+"Import from a file" on the inputs page opens the import centre at the right type (Payroll Manager may do this; the rows wait for another payroll manager like inputs typed on the page, in requests of at most 100 rows; HR Admin imports employees the same way, and neither sees the other's files). Columns:
 
 | Column | What it is |
 | --- | --- |

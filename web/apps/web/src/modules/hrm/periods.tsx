@@ -11,7 +11,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, SelectField, Skeleton, StatusChip, TextAreaField, useToast, type Status, ScrollRegion, type Option } from '@erp/ui';
 import { formatDate, formatDateTime, formatDecimal, formatInteger, intlLocale, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { DAY_RESULTS, periodsApi, type AdjustedDayInput, type AdjustmentKind, type AdjustmentRow, type AdjustmentStatus, type DayResult, type DaySummary, type Impact, type LockPeriod, type LockState, type OpenItems } from '../../api/periods';
+import { DAY_RESULTS, periodsApi, type AdjustedDayInput, type AdjustmentKind, type AdjustmentRow, type AdjustmentStatus, type DayResult, type DaySummary, type GivenBack, type Impact, type LockPeriod, type LockState, type OpenItems } from '../../api/periods';
 import { useRefused } from '../admin/config-parts';
 import { useShell } from '../../shell/context';
 import './periods-messages';
@@ -354,6 +354,8 @@ function AdjustmentDialog({ id, onClose }: { id: string; onClose: () => void }) 
                 <tbody>{a.days.map((d) => <tr key={d.date}><td>{f.day(d.date)}</td><td>{summary(d.old)}</td><td>{d.new ? summary(d.new) : ''}</td></tr>)}</tbody>
               </table>
             </ScrollRegion>
+            <Back items={a.givenBack} ended={a.ended} />
+            <Again items={a.takenAgain} ended={a.ended} />
             <section className="erp-stack" aria-label={t('adj.detail.history')}>
               <h2 className="erp-section-title">{t('adj.detail.history')}</h2>
               <ul className="erp-stack">{a.history.map((h) => <li key={`${h.status}-${h.at}`}>{t(`adj.status.${h.status}`)} · {f.at(h.at)}{h.comment ? ` · ${h.comment}` : ''}</li>)}</ul>
@@ -365,7 +367,8 @@ function AdjustmentDialog({ id, onClose }: { id: string; onClose: () => void }) 
   );
 }
 
-interface DayRow { date: CalendarDate | null; result: DayResult; worked: number | null; late: number | null; overtime: number | null }
+interface DayRow { date: CalendarDate | null; result: DayResult; worked: number | null; late: number | null; early: number | null; overtime: number | null }
+const DAY: DayRow = { date: null, result: 'present', worked: null, late: null, early: null, overtime: null };
 
 function NewAdjustmentDialog({ company, onClose }: { company: string; onClose: () => void }) {
   const { t, server } = useText();
@@ -376,7 +379,7 @@ function NewAdjustmentDialog({ company, onClose }: { company: string; onClose: (
   const [employment, setEmployment] = useState('');
   const [kind, setKind] = useState<AdjustmentKind>('attendance');
   const [leave, setLeave] = useState('');
-  const [rows, setRows] = useState<DayRow[]>([{ date: null, result: 'present', worked: null, late: null, overtime: null }]);
+  const [rows, setRows] = useState<DayRow[]>([DAY]);
   const [reason, setReason] = useState('');
   const [impact, setImpact] = useState<Impact | null>(null);
   const [busy, setBusy] = useState(false);
@@ -390,7 +393,7 @@ function NewAdjustmentDialog({ company, onClose }: { company: string; onClose: (
   });
   const days = (): AdjustedDayInput[] => rows.flatMap((r) => (r.date ? [{ ...r, date: r.date }] : [])).map((r) => ({
     date: r.date.toString(),
-    ...(kind === 'overtime' ? { overtimeMinutes: r.overtime ?? 0 } : { result: r.result, ...(r.worked === null ? {} : { workedMinutes: r.worked }), ...(r.late === null ? {} : { lateMinutes: r.late }) }),
+    ...(kind === 'overtime' ? { overtimeMinutes: r.overtime ?? 0 } : { result: r.result, ...(r.worked === null ? {} : { workedMinutes: r.worked }), ...(r.late === null ? {} : { lateMinutes: r.late }), ...(r.early === null ? {} : { earlyMinutes: r.early }) }),
   }));
   const body = () => ({ employmentId: employment, kind, ...(kind === 'leave_cancellation' ? { leaveRequestId: leave } : {}), days: kind === 'leave_cancellation' ? [] : days(), reason: reason.trim() });
   const call = async (send: boolean) => {
@@ -445,6 +448,8 @@ function NewAdjustmentDialog({ company, onClose }: { company: string; onClose: (
                     onChange={(v) => change(i, { worked: Number.isFinite(v) ? v : null })} error={errors[`days[${i}].workedMinutes`] ?? null} />
                   <NumberField label={t('adj.form.late')} {...(r.late === null ? {} : { value: r.late })} minValue={0} maxValue={1440}
                     onChange={(v) => change(i, { late: Number.isFinite(v) ? v : null })} error={errors[`days[${i}].lateMinutes`] ?? null} />
+                  <NumberField label={t('adj.form.early')} {...(r.early === null ? {} : { value: r.early })} minValue={0} maxValue={1440}
+                    onChange={(v) => change(i, { early: Number.isFinite(v) ? v : null })} error={errors[`days[${i}].earlyMinutes`] ?? null} />
                 </>
               )}
               {kind === 'overtime' && (
@@ -456,7 +461,7 @@ function NewAdjustmentDialog({ company, onClose }: { company: string; onClose: (
           </fieldset>
         ))}
         {kind !== 'leave_cancellation' && rows.length < 62 && (
-          <Button variant="quiet" onPress={() => { setRows([...rows, { date: null, result: 'present', worked: null, late: null, overtime: null }]); setImpact(null); }}>{t('adj.form.addDay')}</Button>
+          <Button variant="quiet" onPress={() => { setRows([...rows, DAY]); setImpact(null); }}>{t('adj.form.addDay')}</Button>
         )}
         <TextAreaField label={t('adj.form.reason')} isRequired value={reason} onChange={setReason} maxLength={1000} error={errors.reason ?? null} />
         {impact && <ImpactPanel impact={impact} server={server} />}
@@ -493,6 +498,48 @@ function ImpactPanel({ impact, server }: { impact: Impact; server: (key: string)
       )}
       {impact.overtime.length > 0 && <p>{t('adj.impact.overtime', { count: f.int(impact.overtime.length) })}</p>}
       {impact.penalties.length > 0 && <p>{t('adj.impact.penalties', { count: f.int(impact.penalties.length) })}</p>}
+      <Back items={impact.givenBack} ended={impact.ended} />
+      <Again items={impact.takenAgain} ended={impact.ended} />
+    </section>
+  );
+}
+
+/** The deductions for lateness a correction takes back or lowers (G7, R-3760): the whole calendar month is counted again. */
+function Back({ items, ended }: { items: GivenBack[]; ended: boolean }) {
+  const { t } = useText();
+  const f = useDay();
+  if (items.length === 0) return null;
+  return (
+    <section className="erp-stack" aria-label={t('adj.back.title')}>
+      <h2 className="erp-section-title">{t('adj.back.title')}</h2>
+      {ended && <p>{t('adj.back.ended')}</p>}
+      <ul className="erp-stack">{items.map((g) => (
+        <li key={g.penaltyId}>
+          {t(`adj.back.${g.kind}`, { day: f.day(g.workDate), minutes: f.int(g.minutes) })}{' '}
+          {!g.possible ? t('adj.back.yearClosed') : g.minutesLeft > 0 ? t('adj.back.lowered', { minutes: f.int(g.minutesLeft) })
+            : g.action === 'leave' ? t('adj.back.leave', { quantity: f.qty(g.leaveQuantity ?? 0), type: g.leaveTypeCode ?? '' }) : t(`adj.back.${g.action}`)}
+        </li>
+      ))}</ul>
+    </section>
+  );
+}
+
+/** Deductions that were taken back and would apply again (R-3823): said before the correction is sent, and to the person who decides. */
+function Again({ items, ended }: { items: GivenBack[]; ended: boolean }) {
+  const { t } = useText();
+  const f = useDay();
+  if (items.length === 0) return null;
+  return (
+    <section className="erp-stack" aria-label={t('adj.again.title')}>
+      <h2 className="erp-section-title">{t('adj.again.title')}</h2>
+      {ended && <p>{t('adj.back.ended')}</p>}
+      <ul className="erp-stack">{items.map((g) => (
+        <li key={g.penaltyId}>
+          {t(`adj.back.${g.kind}`, { day: f.day(g.workDate), minutes: f.int(g.minutes) })}{' '}
+          {!g.possible ? t('adj.again.yearClosed') : g.action === 'leave' ? t('adj.again.leave', { quantity: f.qty(g.leaveQuantity ?? 0), type: g.leaveTypeCode ?? '' })
+            : t(`adj.again.${g.action}`, { minutes: f.int(g.minutesLeft) })}
+        </li>
+      ))}</ul>
     </section>
   );
 }

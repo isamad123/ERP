@@ -41,6 +41,9 @@ internal sealed class PaymentRig
 
     public Guid Officer { get; private set; }
 
+    /// <summary>A second payroll person with the officer's rights: whoever made a batch does not answer for its payments while there is one (FR-XM-32).</summary>
+    public Guid Colleague { get; private set; }
+
     public Guid Structure { get; private set; }
 
     public (Guid Id, string Code) Basic { get; private set; }
@@ -78,7 +81,10 @@ internal sealed class PaymentRig
             "hrm.payment_batches.read", "hrm.payment_lines.read", "hrm.payment_batches.create", "hrm.pay.bankfile.download", "hrm.pay.payment_status.import", "hrm.payment_lines.reissue",
             "hrm.payment_lines.reveal", "hrm.pay_runs.read", "hrm.pay.results.read", "hrm.employments.read", "doc.generated_documents.create", "doc.templates.generate_salary", "doc.templates.read",
         ];
-        await h.AssignAsync(pay.Officer, await h.RoleAsync(Ct, rights, [("*", "all")], [("*", "class:salary", "editable")]), null, rig.Today.AddDays(-1), null, Ct);
+        var role = await h.RoleAsync(Ct, rights, [("*", "all")], [("*", "class:salary", "editable")]);
+        await h.AssignAsync(pay.Officer, role, null, rig.Today.AddDays(-1), null, Ct);
+        pay.Colleague = await h.UserAsync(Ct);
+        await h.AssignAsync(pay.Colleague, role, null, rig.Today.AddDays(-1), null, Ct);
         return pay;
     }
 

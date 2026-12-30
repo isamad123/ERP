@@ -170,7 +170,7 @@ public sealed record ChangeDetail(string Label, string Type, string? Text = null
 
 /// <summary>
 /// A pending maker-checker request in plain words: its kind (<c>iam.role.set_permissions</c>, <c>cfg.setting.change</c>,
-/// ...), who asked and when, until when it can be decided, what it changes (<see cref="Subject"/>: the role, user, group,
+/// ...), who asked and when, until when it can be decided (null: as long as the record it belongs to is open, R-3612), what it changes (<see cref="Subject"/>: the role, user, group,
 /// setting or route, by name in each language) and the details. <see cref="CanApprove"/> is false, with the refusal's key
 /// in <see cref="ApproveProblem"/>, when approving would be refused now; rejecting needs only a reason. <see cref="VersionId"/> (S1.74d2, additive): the draft a held activation publishes, whose summary of
 /// changes the second person reads as the first one did (FR-ADM-NAV-07).
@@ -181,7 +181,7 @@ public sealed record ChangeRequestView(
     Guid RequestedBy,
     string? RequestedByName,
     DateTimeOffset RequestedAt,
-    DateTimeOffset ExpiresAt,
+    DateTimeOffset? ExpiresAt,
     string? Reason,
     IReadOnlyDictionary<string, string>? Subject,
     IReadOnlyList<ChangeDetail> Details,

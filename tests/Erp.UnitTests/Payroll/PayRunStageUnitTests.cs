@@ -34,6 +34,19 @@ public sealed class PayRunStageUnitTests
     }
 
     [Fact]
+    public void FR_HRM_PAY_11_FR_XM_27_G8_two_runs_pay_different_claims_only_when_everything_they_took_is_a_claim_and_none_is_in_both()
+    {
+        string[] claims = ["expense_claim", "benefit_claim"];
+        var (a, b, c) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        static (string, Guid?)[] Of(params (string, Guid?)[] taken) => taken;
+        Assert.True(PayFlags.DifferentClaims(Of(("benefit_claim", a)), Of(("benefit_claim", b), ("expense_claim", c)), claims));
+        Assert.False(PayFlags.DifferentClaims(Of(("benefit_claim", a), ("benefit_claim", b)), Of(("benefit_claim", b)), claims)); // the same claim in both
+        Assert.False(PayFlags.DifferentClaims(Of(("manual", null)), Of(("benefit_claim", b)), claims)); // by hand: it may be the claim once more
+        Assert.False(PayFlags.DifferentClaims(Of(("benefit_claim", a)), Of(("bonus", b)), claims));
+        Assert.False(PayFlags.DifferentClaims(Of(("benefit_claim", a)), [], claims)); // the other run paid it as something nobody can name
+    }
+
+    [Fact]
     public void FR_HRM_PAY_11_BR_10_negative_net_missing_bank_duplicate_and_incomplete_block_and_the_other_flags_are_warnings()
     {
         // S1.54b: the deduction limit and the minimum wage block when the company's setting says block.
@@ -43,7 +56,7 @@ public sealed class PayRunStageUnitTests
             [PayFlags.VarianceAboveThreshold, PayFlags.NoAttendance, PayFlags.MissingTaxId, PayFlags.MissingStatutoryId, PayFlags.ContributionComponentMissing, PayFlags.ContributionNotRegistered, PayFlags.RetroWaiting,
                 PayFlags.DeductionAboveLimit, PayFlags.BelowMinimumWage, PayFlags.MinimumWageUnknown,
                 PayFlags.EarlyOtherCurrency, PayFlags.EarlyMonthOpen, PayFlags.EarlyAfterMove, PayFlags.LockedMonthUnpaid,
-                PayFlags.OvertimeNotPaid, PayFlags.LatenessNotDeducted, PayFlags.UnpaidLeaveNotDeducted, PayFlags.AbsenceNotDeducted, PayFlags.LeavePayoutNotPaid, PayFlags.TaxComponentMissing, PayFlags.TaxWordMissing, PayFlags.DaysWithoutSalary, PayFlags.DaysWithoutPayGroup, PayFlags.StructureNotForPerson, PayFlags.LeaveTakenTwice], // G6; S1.82a (R-2171, R-2172), S1.92 (R-2353), S1.87 (R-2547)
+                PayFlags.OvertimeNotPaid, PayFlags.LatenessNotDeducted, PayFlags.UnpaidLeaveNotDeducted, PayFlags.AbsenceNotDeducted, PayFlags.LeavePayoutNotPaid, PayFlags.TaxComponentMissing, PayFlags.TaxWordMissing, PayFlags.DaysWithoutSalary, PayFlags.DaysWithoutPayGroup, PayFlags.StructureNotForPerson, PayFlags.LeaveTakenTwice, PayFlags.InputWaiting], // G6; S1.82a (R-2171, R-2172), S1.92 (R-2353), S1.87 (R-2547), R-3612
             PayFlags.Warnings); // S1.39b: retro_waiting; S1.54b: the limits' warnings
         Assert.Equal([PayFlags.AbsentDeduction], PayFlags.Approvals); // S1.54b G1
         Assert.Empty(PayFlags.Approvals.Intersect(PayFlags.Blocking.Concat(PayFlags.Warnings)));

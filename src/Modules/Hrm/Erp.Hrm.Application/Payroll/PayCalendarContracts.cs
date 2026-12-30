@@ -92,6 +92,13 @@ public sealed class GeneratePeriodsRequest
     public string? WeekStartsOn { get; init; }
 }
 
+/// <summary>Take away the periods of a tax year that were made by mistake (G7, R-3763; FR-HRM-PAY-01): all of the year or none.</summary>
+public sealed class RemovePeriodsRequest
+{
+    /// <summary>The calendar year in which the tax year starts.</summary>
+    public int? TaxYear { get; init; }
+}
+
 /// <summary>Change the cut-off or payment date of a period that has not opened (FR-HRM-PAY-38).</summary>
 public sealed class ChangePeriodRequest
 {
@@ -118,6 +125,12 @@ public interface IPayCalendarService
 {
     /// <summary>Generates the periods of a tax year (Q6). Refused when the group already has periods for that tax year.</summary>
     Task<PeopleResult> GenerateAsync(Guid groupId, GeneratePeriodsRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes away the periods of a tax year (G7, R-3763). Refused as a whole while one of them has opened or anything uses it (a run, an input, an installment, a rate, an attendance result, an
+    /// adjustment); the refusal names what uses them.
+    /// </summary>
+    Task<PeopleResult> RemoveAsync(Guid groupId, RemovePeriodsRequest request, CancellationToken cancellationToken);
 
     Task<PeopleResult> ChangeAsync(Guid periodId, ChangePeriodRequest request, CancellationToken cancellationToken);
 

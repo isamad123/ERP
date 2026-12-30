@@ -34,8 +34,14 @@ public static class PlatformRequestKinds
     /// </summary>
     public const string LicenceClockReset = "licence_clock_reset";
 
+    /// <summary>Closing a customer who leaves (G19, R-3372): the customer is locked and the waiting time begins; nothing is deleted.</summary>
+    public const string TenantClose = "tenant_close";
+
+    /// <summary>Deleting everything of a closed customer (G19, R-3372): the approval itself deletes nothing, a platform admin starts it afterwards.</summary>
+    public const string TenantDelete = "tenant_delete";
+
     public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback, PushRelayUnblock, TenantMove,
-        LicenceClockReset];
+        LicenceClockReset, TenantClose, TenantDelete];
 }
 
 /// <summary>Statuses of a platform request (<c>cp.platform_requests.status</c>).</summary>
@@ -60,6 +66,17 @@ public static class PlatformRequestRules
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
 
     /// <summary>
+    /// Kinds whose approval changes nothing by itself and is good only for a time after it (7 days, a licence clock reset less): an approval of these older than <see cref="Lifetime"/> is shown as expired
+    /// (review G19, second look). The other kinds are carried out by their approval or wait for a file without an end.
+    /// </summary>
+    public static readonly IReadOnlyList<string> AgingApprovals = [PlatformRequestKinds.TenantMove, PlatformRequestKinds.TenantDelete, PlatformRequestKinds.LicenceClockReset];
+
+    /// <summary>The status a person sees: a request nobody decided in time, and an approval nobody used in time, are expired.</summary>
+    public static string ShownStatus(string kind, string status, DateTimeOffset expiresAt, DateTimeOffset? decidedAt, DateTimeOffset now) =>
+        (status == PlatformRequestStatuses.Pending && now >= expiresAt) || (status == PlatformRequestStatuses.Approved && AgingApprovals.Contains(kind) && decidedAt <= now - Lifetime)
+            ? PlatformRequestStatuses.Expired : status;
+
+    /// <summary>
     /// Adding, resetting or giving the role of a <c>platform_admin</c> or <c>licensing</c> person waits for a second admin (S1.17a review
     /// finding 4, product owner's ruling 2026-12-01): these two roles reach every customer's entitlements and the platform's own users.
     /// </summary>
@@ -70,7 +87,8 @@ public static class PlatformRequestRules
     {
         PlatformRequestKinds.UserCreate or PlatformRequestKinds.UserReset or PlatformRequestKinds.UserRole => PlatformPermissions.UsersManage,
         PlatformRequestKinds.EntitlementChange or PlatformRequestKinds.LicenceClockReset => PlatformPermissions.EntitlementsManage,
-        PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume or PlatformRequestKinds.TenantMove => PlatformPermissions.TenantsLifecycle,
+        PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume or PlatformRequestKinds.TenantMove
+            or PlatformRequestKinds.TenantClose or PlatformRequestKinds.TenantDelete => PlatformPermissions.TenantsLifecycle,
         PlatformRequestKinds.FleetRun or PlatformRequestKinds.TenantMaintenance or PlatformRequestKinds.FleetRollback => PlatformPermissions.FleetRun,
         PlatformRequestKinds.PushRelayUnblock => PlatformPermissions.PushRelayManage,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown request kind."),

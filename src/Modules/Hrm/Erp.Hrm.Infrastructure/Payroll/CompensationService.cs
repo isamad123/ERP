@@ -65,7 +65,7 @@ internal sealed class CompensationService(
         }
 
         // Nobody sets their own pay (FR-XM-32; the approval handler refuses it as well, review S1.34b L7).
-        if (employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(CompensationChangeHandler.OwnPay);
         }
@@ -130,7 +130,8 @@ internal sealed class CompensationService(
             string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
             currency,
             [.. request.Lines!.Select(l => new CompensationLineDto(l.ComponentId ?? Guid.Empty, l.Amount is { } a ? ComponentRules.Money(a) : null, l.Percent, l.Units))],
-            request.IncrementProposalId);
+            request.IncrementProposalId,
+            request.Correction == true);
 
         return await SaveAsync(employment, plan, request.Reason, alwaysHeld: false, cancellationToken).ConfigureAwait(false);
     }
@@ -156,7 +157,7 @@ internal sealed class CompensationService(
             return PeopleResult.Conflict(OfferService.NotAccepted);
         }
 
-        if (employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(CompensationChangeHandler.OwnPay);
         }
@@ -219,7 +220,7 @@ internal sealed class CompensationService(
 
     /// <summary>The start of the latest salary arrangement of an employment that starts on a day or after it; null when there is none (R-3574).</summary>
     internal static Task<DateOnly?> LatestPayAsync(HrmDbContext db, Guid employmentId, DateOnly from, CancellationToken ct) =>
-        db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employmentId && a.ValidFrom >= from).MaxAsync(a => (DateOnly?)a.ValidFrom, ct);
+        CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()).Where(a => a.EmploymentId == employmentId && a.ValidFrom >= from).MaxAsync(a => (DateOnly?)a.ValidFrom, ct);
 
     public async Task<IReadOnlyList<StructureChoice>> StructureChoicesAsync(Guid companyId, DateOnly from, string? currency, IReadOnlyCollection<string> componentCodes, CancellationToken cancellationToken)
     {
@@ -254,7 +255,7 @@ internal sealed class CompensationService(
             }
 
             var approval = await settings.GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)employment.CompanyId, cancellationToken).ConfigureAwait(false);
-            if (alwaysHeld || approval.Value.ValueKind != JsonValueKind.False)
+            if (alwaysHeld || plan.Correction || approval.Value.ValueKind != JsonValueKind.False) // a correction reaches back: always a second person (R-3768)
             {
                 var payload = PayHeldChanges.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), plan);
                 var requestId = await held.SubmitAsync(
@@ -299,7 +300,7 @@ internal sealed class CompensationService(
         }
 
         var day = asOf ?? await applier.TodayAsync(employment.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        var assignments = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employmentId).OrderBy(a => a.ValidFrom).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var assignments = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employmentId).OrderBy(a => a.ValidFrom).ThenBy(a => a.CreatedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = assignments.Select(a => a.Id).ToList();
         var lines = await (from l in db.Set<CompensationLine>().AsNoTracking()
                            join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
@@ -327,6 +328,7 @@ internal sealed class CompensationService(
                 ["validFrom"] = a.ValidFrom,
                 ["validTo"] = a.ValidTo,
                 ["current"] = a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day),
+                ["replaced"] = a.ValidTo == a.ValidFrom, // G7 (R-3768): corrected from its first day, in force on no day
                 ["reasonCode"] = events.GetValueOrDefault(a.EventId)?.ReasonCode,
                 ["revision"] = events.GetValueOrDefault(a.EventId)?.Changes is { } changes ? JsonSerializer.Deserialize<JsonElement>(changes.RootElement.GetRawText()) : null,
             };
@@ -392,7 +394,7 @@ internal sealed class CompensationService(
     /// </summary>
     private async Task<bool> MayChangeAsync(Employment employment, CancellationToken ct)
     {
-        if ((employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false)
             || !await permissions.HasPermissionAsync(PayPermissions.CompensationCreate, ct).ConfigureAwait(false)
             || !await permissions.HasPermissionAsync(PayPermissions.CompensationLinesCreate, ct).ConfigureAwait(false)
             || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationCreate, Source, ct).ConfigureAwait(false)) // for this employee, as the change asks (S1.84c)

@@ -58,7 +58,7 @@ public sealed class LicenceOnline(ControlPlaneOptions options, ISecretStore secr
             await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
             codes.AddRange(await Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformDb.ReadAsync(cp, null, """
                 select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
-                where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating') and ($1::text is null or t.code = $1) order by t.code
+                where t.status in ('active', 'suspended', 'offboarding') and d.status in ('ready', 'migrating') and ($1::text is null or t.code = $1) order by t.code
                 """, r => r.GetString(0), cancellationToken, onlyTenantCode).ConfigureAwait(false));
         }
 

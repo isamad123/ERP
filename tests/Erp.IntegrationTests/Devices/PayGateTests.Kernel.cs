@@ -32,9 +32,9 @@ public sealed partial class PayGateTests
             "PUT /api/iam/roles/{id:guid}/data-scopes", "PUT /api/iam/roles/{id:guid}/field-policies", "PUT /api/iam/roles/{id:guid}/permissions",
             "PUT /api/iam/security-alert-rules/{id:guid}", "PUT /api/iam/settings/{key}", "PUT /api/iam/sod/rules/{id:guid}", "PUT /api/iam/user-groups/{id:guid}",
         ],
-        ["The change trail around the values: who looked at which fields, security events, archives and their check. The pages that show values ask the gate."] =
+        ["The change trail around the values: who looked at which fields, security events, overridden rules (G7: when, what, who and why, never a value), archives and their check. The pages that show values ask the gate."] =
         [
-            "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/security-events", "POST /api/aud/archives/{id:guid}/verify", "POST /api/aud/verify",
+            "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/exceptions", "GET /api/aud/security-events", "POST /api/aud/archives/{id:guid}/verify", "POST /api/aud/verify",
         ],
         ["Set-up of the customer: settings, flags, texts, labels, translations, option lists, custom fields and objects, numbering, packs, status models, readiness, the licence. Rules and names, about nobody; an amount in a setting is the company's rule."] =
         [
@@ -91,6 +91,9 @@ public sealed partial class PayGateTests
         [
             "DELETE /api/itg/scheduled-reports/{id:guid}", "GET /api/itg/exports/", "GET /api/itg/exports/sources", "GET /api/itg/exports/sources/{code}/columns",
             "GET /api/itg/exports/{id:guid}", "GET /api/itg/file-exchanges/", "GET /api/itg/file-exchanges/{id:guid}", "GET /api/itg/file-exchanges/{id:guid}/runs",
+            // G19: the closing of a customer who leaves: dates, who said what about the copy, ids of copies; a refusal is a fixed key.
+            "GET /api/itg/portable-exports/closing", "GET /api/itg/portable-exports/rights", "POST /api/itg/portable-exports/rights", "POST /api/itg/portable-exports/rights/{requestId:guid}/approve",
+            "POST /api/itg/portable-exports/declined", "POST /api/itg/portable-exports/{id:guid}/received",
             "GET /api/itg/portable-exports/", "GET /api/itg/portable-exports/waiting", "GET /api/itg/portable-exports/{id:guid}", "GET /api/itg/scheduled-reports/",
             "GET /api/itg/scheduled-reports/failures", "GET /api/itg/scheduled-reports/{id:guid}", "GET /api/itg/scheduled-reports/{id:guid}/runs", "POST /api/itg/exports/check",
             "POST /api/itg/file-exchanges/", "POST /api/itg/file-exchanges/{id:guid}/pause", "POST /api/itg/file-exchanges/{id:guid}/resume", "POST /api/itg/file-exchanges/{id:guid}/run",
@@ -119,11 +122,11 @@ public sealed partial class PayGateTests
         ],
         ["Notices: their texts carry no amount (the fields a text may use are declared in notification-events.json), and the log withholds the text of messages about pay (DeliveryLog.IsBodyWithheld). The preview of a text uses made-up values."] =
         [
-            "DELETE /api/ntf/rules/{id:guid}", "GET /api/ntf/catalogue", "GET /api/ntf/centre/items", "GET /api/ntf/centre/preferences", "GET /api/ntf/centre/unread-count",
+            "DELETE /api/ntf/rules/{id:guid}", "GET /api/ntf/catalogue",
             "GET /api/ntf/deliveries", "GET /api/ntf/deliveries/daily", "GET /api/ntf/deliveries/summary", "GET /api/ntf/deliveries/{id:guid}", "GET /api/ntf/rules",
-            "GET /api/ntf/text-templates", "POST /api/ntf/centre/items/read-all", "POST /api/ntf/centre/items/{id:guid}/read", "POST /api/ntf/centre/items/{id:guid}/unread",
+            "GET /api/ntf/text-templates",
             "POST /api/ntf/deliveries/{id:guid}/resend", "POST /api/ntf/rules", "POST /api/ntf/text-templates", "POST /api/ntf/text-templates/preview",
-            "POST /api/ntf/text-templates/restore", "POST /api/ntf/text-templates/test-send", "PUT /api/ntf/centre/preferences", "PUT /api/ntf/rules/{id:guid}",
+            "POST /api/ntf/text-templates/restore", "POST /api/ntf/text-templates/test-send", "PUT /api/ntf/rules/{id:guid}",
         ],
         ["Companies, units, calendars, currencies, rates and the company's own accounts; nobody's pay."] =
         [

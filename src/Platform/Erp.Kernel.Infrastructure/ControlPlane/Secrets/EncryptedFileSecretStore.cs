@@ -67,18 +67,36 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
 
     public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-        if (folder.Length < 2 || !folder.EndsWith('/'))
-        {
-            throw new ArgumentException("A folder of the secret store ends with a slash.", nameof(folder));
-        }
-
+        CheckFolder(folder);
         return ChangeAsync(all =>
         {
             var gone = all.Keys.Where(k => k.StartsWith(folder, StringComparison.Ordinal)).ToList();
             gone.ForEach(k => all.Remove(k));
             return gone.Count > 0;
         }, cancellationToken);
+    }
+
+    public async Task<int> CountFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        CheckFolder(folder);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return (await LoadAsync(cancellationToken).ConfigureAwait(false)).Keys.Count(k => k.StartsWith(folder, StringComparison.Ordinal));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static void CheckFolder(string folder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        if (folder.Length < 2 || !(folder.EndsWith('/') || folder.EndsWith('.')))
+        {
+            throw new ArgumentException("A folder of the secret store ends with a slash or a full stop.", nameof(folder));
+        }
     }
 
     /// <summary>Reads the file as it stands, changes it and writes it back, one writer at a time over all processes; <paramref name="change"/> says whether there is anything to write.</summary>

@@ -165,7 +165,7 @@ describe('FR_HRM_PAY_29 the payroll reports', () => {
   it('FR_HRM_PAY_29 asks for a run first, then shows the rows with exact money and the totals', async () => {
     reportsPage();
     await screen.findByRole('heading', { name: 'Payroll reports' });
-    expect(screen.getByText('Choose a run to see its reports.')).toBeTruthy();
+    expect(await screen.findByText('Choose a run to see its reports.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /Payroll run/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'PR-2026-11-001' }));
     expect(screen.queryByRole('option', { name: 'PR-2026-10-001' })).toBeNull(); // a run that is not locked has no reports yet

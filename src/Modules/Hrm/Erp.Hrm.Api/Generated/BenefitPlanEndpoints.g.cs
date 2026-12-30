@@ -24,6 +24,8 @@ public sealed class BenefitPlanResponse
     public global::System.Guid? EmployeePremiumComponentId { get; init; }
     public global::System.Guid? EmployerPremiumComponentId { get; init; }
     public string CurrencyCode { get; init; } = null!;
+    public string ClaimsPaidVia { get; init; } = null!;
+    public global::System.Guid? ClaimComponentId { get; init; }
     public bool IsActive { get; init; }
     public bool IsDeleted { get; init; }
     public global::System.DateTimeOffset? DeletedAt { get; init; }
@@ -47,6 +49,8 @@ public sealed class BenefitPlanListQuery
     public global::System.Guid? EmployeePremiumComponentId { get; init; }
 
     public global::System.Guid? EmployerPremiumComponentId { get; init; }
+
+    public global::System.Guid? ClaimComponentId { get; init; }
 
     public bool? IsActive { get; init; }
 
@@ -73,7 +77,7 @@ internal static class BenefitPlanEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.benefit_plans.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.BenefitPlanFilter { CompanyId = query.CompanyId, EmployeePremiumComponentId = query.EmployeePremiumComponentId, EmployerPremiumComponentId = query.EmployerPremiumComponentId, IsActive = query.IsActive, Sort = query.Sort, Search = query.Search }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.BenefitPlanFilter { CompanyId = query.CompanyId, EmployeePremiumComponentId = query.EmployeePremiumComponentId, EmployerPremiumComponentId = query.EmployerPremiumComponentId, ClaimComponentId = query.ClaimComponentId, IsActive = query.IsActive, Sort = query.Sort, Search = query.Search }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.BenefitPlanAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -98,6 +102,8 @@ internal static class BenefitPlanEndpoints
         EmployeePremiumComponentId = row.EmployeePremiumComponentId,
         EmployerPremiumComponentId = row.EmployerPremiumComponentId,
         CurrencyCode = row.CurrencyCode,
+        ClaimsPaidVia = row.ClaimsPaidVia,
+        ClaimComponentId = row.ClaimComponentId,
         IsActive = row.IsActive,
         IsDeleted = row.IsDeleted,
         DeletedAt = row.DeletedAt,
@@ -135,7 +141,7 @@ internal static class BenefitPlanEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<BenefitPlanListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new BenefitPlanListQuery() : new BenefitPlanListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.BenefitPlanFilter { CompanyId = query.CompanyId, EmployeePremiumComponentId = query.EmployeePremiumComponentId, EmployerPremiumComponentId = query.EmployerPremiumComponentId, IsActive = query.IsActive, Sort = export.Sort ?? query.Sort, Search = export.Search ?? query.Search }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.BenefitPlanFilter { CompanyId = query.CompanyId, EmployeePremiumComponentId = query.EmployeePremiumComponentId, EmployerPremiumComponentId = query.EmployerPremiumComponentId, ClaimComponentId = query.ClaimComponentId, IsActive = query.IsActive, Sort = export.Sort ?? query.Sort, Search = export.Search ?? query.Search }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.BenefitPlanAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

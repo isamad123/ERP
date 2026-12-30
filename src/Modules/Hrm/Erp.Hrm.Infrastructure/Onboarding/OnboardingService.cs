@@ -13,6 +13,7 @@ using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Access;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Onboarding;
@@ -29,7 +30,8 @@ internal sealed class OnboardingService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     EmploymentApplier applier,
-    IFormResponseService forms) : IOnboardingService
+    IFormResponseService forms,
+    IHeldChanges held) : IOnboardingService
 {
     private static readonly string[] Current = ["pre_joining", "active", "on_notice"];
 
@@ -279,7 +281,7 @@ internal sealed class OnboardingService(
             foreach (var i in items)
             {
                 var done = i.Status == ChecklistStatuses.Pending && i.ActionKind is not null && ChecklistActionKinds.Checkable.Contains(i.ActionKind)
-                    && await ChecklistActions.IsDoneAsync(db, e.Id, i.Id, i.ActionKind, i.ActionRef, today, cancellationToken).ConfigureAwait(false);
+                    && await ChecklistActions.IsDoneAsync(db, held, e.Id, i.Id, i.ActionKind, i.ActionRef, today, cancellationToken).ConfigureAwait(false);
                 views.Add(new
                 {
                     id = i.Id,

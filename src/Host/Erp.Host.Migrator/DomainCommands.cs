@@ -8,7 +8,7 @@ using Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 namespace Erp.Host.Migrator;
 
 /// <summary>
-/// Custom domains of a customer (S1.74a-r1, FR-KRN-TEN-08, R-1254): <c>tenant domain add|verify|remove --tenant --host</c> [as], <c>tenant domain list --tenant</c>.
+/// Custom domains of a customer (S1.74a-r1, FR-KRN-TEN-08, R-1254): <c>tenant domain add|verify|make-first|remove --tenant --host</c> [as], <c>tenant domain list --tenant</c>.
 /// The check fetches <c>http://&lt;host&gt;/.well-known/erp-domain/&lt;token&gt;</c> without following redirects; the operator points the name at this installation
 /// (DNS, proxy and certificate) before asking for it.
 /// </summary>
@@ -37,6 +37,13 @@ internal static class DomainCommands
                 var ok = await domains.VerifyAsync(await authorize(PlatformPermissions.TenantsLifecycle, command, ct).ConfigureAwait(false), option("tenant"), option("host"), ct).ConfigureAwait(false);
                 await output.WriteLineAsync(ok ? $"{option("host")}: verified, served from now on" : $"{option("host")}: the check did not answer the token; still pending, not served").ConfigureAwait(false);
                 return ok ? 0 : 3;
+            }
+
+            case "tenant domain make-first":
+            {
+                var before = await domains.MakeFirstAsync(await authorize(PlatformPermissions.TenantsLifecycle, command, ct).ConfigureAwait(false), option("tenant"), option("host"), ct).ConfigureAwait(false);
+                await output.WriteLineAsync($"{option("host")}: the first address from now on, in e-mails and for the company code; {before} stays served").ConfigureAwait(false);
+                return 0;
             }
 
             case "tenant domain remove":

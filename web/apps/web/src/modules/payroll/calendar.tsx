@@ -10,6 +10,7 @@ import { EngineProvider, useDocumentTitle, type EngineApi } from '@erp/engine';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, SelectField, Skeleton, StatusChip, useToast, type Option, type Status, ScrollRegion } from '@erp/ui';
 import { formatDate, formatInteger, intlLocale, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, sendText } from '../../api/client';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { payApi, WEEKDAYS, type CalendarPeriod, type GroupOption, type PeriodStatus, type ReadinessStatus, type Weekday } from '../../api/pay';
 import { useRefused } from '../admin/config-parts';
 import { useShell } from '../../shell/context';
@@ -39,6 +40,7 @@ function Calendar() {
   const [group, setGroup] = useState(ALL);
   const [year, setYear] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [changing, setChanging] = useState<CalendarPeriod | null>(null);
   const [checking, setChecking] = useState<CalendarPeriod | null>(null);
   const [rates, setRates] = useState<CalendarPeriod | null>(null);
@@ -55,7 +57,7 @@ function Calendar() {
   return (
     <div className="erp-page">
       <PageHeader title={t('pay.calendar.title')} description={t('pay.calendar.description')}
-        actions={canGenerate ? <Button variant="primary" onPress={() => setGenerating(true)}>{t('pay.calendar.generate')}</Button> : undefined} />
+        actions={canGenerate ? <><Button variant="secondary" onPress={() => setRemoving(true)}>{t('pay.remove.open')}</Button><Button variant="primary" onPress={() => setGenerating(true)}>{t('pay.calendar.generate')}</Button></> : undefined} />
       <div className="erp-row erp-wrap">
         <SelectField label={t('pay.calendar.group')} options={options} value={group} onChange={setGroup} />
         <NumberField label={t('pay.calendar.year')} help={t('pay.calendar.year.help')} {...(year === null ? {} : { value: year })} minValue={2000} maxValue={2100}
@@ -103,6 +105,7 @@ function Calendar() {
         </>
       )}
       {generating && <GenerateDialog groups={groups.data?.items ?? []} group={group === ALL ? null : group} year={year} onClose={() => setGenerating(false)} />}
+      {removing && <RemoveDialog groups={groups.data?.items ?? []} group={group === ALL ? null : group} year={year} onClose={() => setRemoving(false)} />}
       {changing && <ChangeDialog period={changing} onClose={() => setChanging(null)} />}
       {rates && <PeriodRatesDialog periodId={rates.id} group={rates.payGroupCode ?? ''} onClose={() => setRates(null)} />}
       {checking && <ReadinessDialog period={checking} onClose={() => setChecking(null)} locale={locale} />}
@@ -157,6 +160,43 @@ function GenerateDialog({ groups, group, year, onClose }: { groups: GroupOption[
             value={weekday} onChange={(w) => setWeekday(w as Weekday)} error={errors.weekStartsOn ?? null} />
         )}
         <p className="erp-small erp-muted">{t('pay.generate.explain')}</p>
+      </div>
+    </Dialog>
+  );
+}
+
+/** The months of a year that were made by mistake go again, while nothing uses them (G7, R-3763). The refusal says what does. */
+function RemoveDialog({ groups, group, year, onClose }: { groups: GroupOption[]; group: string | null; year: number | null; onClose: () => void }) {
+  const { t, has } = useText();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const words = useAnswerWords(t('pay.remove.failed'));
+  const change = useChange((e) => {
+    const uses = e instanceof ApiProblem && Array.isArray(e.extensions.uses) ? e.extensions.uses.filter((u) => has(`pay.remove.use.${String(u)}`)) : [];
+    return [words(e), ...(uses.length > 0 ? [t('pay.remove.uses', { uses: uses.map((u) => t(`pay.remove.use.${String(u)}` as MessageKey)).join(', ') })] : [])].join(' ');
+  }, () => queryClient.refetchQueries({ queryKey: ['hrm', 'pay'] }));
+  const [id, setId] = useState<string>(group ?? groups[0]?.id ?? '');
+  const [taxYear, setTaxYear] = useState<number | null>(year);
+  const [shown, setShown] = useState(false);
+  const chosen = groups.find((g) => g.id === id);
+  const send = () => {
+    setShown(true);
+    if (!chosen || taxYear === null) return;
+    void change.run(() => payApi.removePeriods(chosen.id, taxYear), async (done) => {
+      toast.success(t('pay.remove.done', { count: done.count, group: chosen.code }));
+      await queryClient.invalidateQueries({ queryKey: ['hrm', 'pay'] });
+      onClose();
+    });
+  };
+  return (
+    <Dialog title={t('pay.remove.open')} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => (<><Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('common.cancel')}</Button><Button variant="danger" isPending={change.busy} onPress={send}>{t('pay.remove.submit')}</Button></>)}>
+      <div className="erp-stack">
+        {change.problem && <Banner tone="danger">{change.problem}</Banner>}
+        <p>{t('pay.remove.explain')}</p>
+        <SelectField label={t('pay.calendar.group')} isRequired options={groups.map((g) => ({ id: g.id, label: g.code, detail: t(`pay.frequency.${g.frequency}`) }))} value={id} onChange={setId} />
+        <NumberField label={t('pay.calendar.year')} help={t('pay.generate.year.help')} isRequired {...(taxYear === null ? {} : { value: taxYear })} minValue={2000} maxValue={2100}
+          onChange={(v) => setTaxYear(Number.isFinite(v) ? v : null)} error={shown && taxYear === null ? t('pay.generate.year.required') : null} />
       </div>
     </Dialog>
   );

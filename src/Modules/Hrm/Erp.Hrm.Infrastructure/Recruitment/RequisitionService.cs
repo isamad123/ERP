@@ -9,6 +9,7 @@ using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Positions;
 using Erp.Hrm.Contracts.Recruitment;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.People;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
@@ -41,6 +42,7 @@ internal sealed class RequisitionService(
     IOrgStructure org,
     IUserDirectory users,
     EmploymentApplier applier,
+    ISensitiveAccessLog accessLog,
     Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : IRequisitionService
 {
     private const int TitleLength = 200;
@@ -49,6 +51,31 @@ internal sealed class RequisitionService(
     private static readonly string[] CurrentEmployment = ["pre_joining", "active", "on_notice"];
 
     private DbContextScopeSource Source => new(db);
+
+    public async Task<PeopleResult> PeopleAsync(Guid? companyId, string? search, CancellationToken cancellationToken)
+    {
+        if (companyId is not { } company)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = [PersonService.Required] });
+        }
+
+        // The names of a whole company are for whoever looks after its requisitions or interviews. A right that reaches only one's own requisitions (a line manager's) is not that: such a person
+        // picks from the employees they may see (R-3609). So the right is asked for a requisition of the company that is nobody's own.
+        var anybodys = new Requisition { CompanyId = company, RequisitionNo = string.Empty, Status = RecruitmentCodes.Draft };
+        if (!await scope.AllowsActionAsync(anybodys, RequisitionAccess.Scope, RecruitmentPermissions.RequisitionsManage, Source, cancellationToken).ConfigureAwait(false)
+            && !await scope.AllowsActionAsync(anybodys, RequisitionAccess.Scope, RecruitmentPermissions.InterviewsManage, Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var rows = await PeopleFinder.FindAsync(db, [company], search, currentOnly: true, withSignInOnly: false, cancellationToken).ConfigureAwait(false);
+        if (rows.Count > 0)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, ["first_name", "last_name"], "view", rows.Count, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items = rows.Select(x => new { employmentId = x.EmploymentId, employeeNo = x.EmployeeNo, name = x.Name }).ToList() });
+    }
 
     public async Task<PeopleResult> ListAsync(RequisitionQuery query, CancellationToken cancellationToken)
     {

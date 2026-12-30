@@ -60,6 +60,8 @@
   "hrm.trail.detail.last_day": "Last day",
   "hrm.trail.detail.no_longer_protected": "No longer protected",
   "hrm.trail.detail.people": "People covered on the first day",
+  "hrm.trail.detail.in_all": "People assigned by the same person in all",
+  "hrm.trail.detail.grown": "Joined since and waiting for this approval",
   "hrm.trail.detail.protected": "Protected people covered",
   "hrm.trail.detail.retention_days": "Days positions are kept",
   "hrm.trail.detail.unit": "Unit",

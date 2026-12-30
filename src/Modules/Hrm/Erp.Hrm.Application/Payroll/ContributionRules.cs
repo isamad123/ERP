@@ -35,6 +35,13 @@ public sealed record ContributionScheme(
     string RoundingMode,
     bool RegistrationNumberRequired)
 {
+    /// <summary>
+    /// G7 (R-3767, R-441): how a pay difference of an earlier month counts in the base: <see cref="ContributionSchemePolicy.ArrearsThisMonth"/> (in the month it is paid, under that month's ceiling) or
+    /// <see cref="ContributionSchemePolicy.ArrearsNotCounted"/>; null: the scheme does not say, and the person is not calculated. Left out of a snapshot while it says nothing.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Arrears { get; init; }
+
     /// <summary>Every table code the scheme names, in ordinal order.</summary>
     public IReadOnlyList<string> TableCodes() =>
     [
@@ -70,6 +77,8 @@ public static class ContributionSchemePolicy
     public const string None = "none";
     public const string Rate = "rate";
     public const string PaidDays = "paid_days";
+    public const string ArrearsThisMonth = "this_month";
+    public const string ArrearsNotCounted = "not_counted";
 
     private const string K = "errors.hrm.pay.contribution.scheme.";
     public const string BaseFields = K + "base_fields";
@@ -105,7 +114,7 @@ public static class ContributionSchemePolicy
             Share(p.GetProperty("employer")),
             r.GetProperty("unit").GetDecimal(),
             r.GetProperty("mode").GetString()!,
-            p.GetProperty("registrationNumberRequired").GetBoolean());
+            p.GetProperty("registrationNumberRequired").GetBoolean()) { Arrears = Text(b, "arrears") };
     }
 
     /// <summary>The eligibility rule that suggests registration (ruling Q2), or null when the scheme has none.</summary>
@@ -146,10 +155,10 @@ public static class ContributionSchemePolicy
 
         if (p.TryGetProperty("base", out var b) && Method(b) is { } bm)
         {
-            string[] all = ["include", "exclude", "table", "proRata"];
+            string[] all = ["include", "exclude", "table", "proRata", "arrears"];
             if (bm == Components)
             {
-                Fields(b, "base", BaseFields, ["include"], ["exclude"], all);
+                Fields(b, "base", BaseFields, ["include"], ["exclude", "arrears"], all);
                 var include = b.TryGetProperty("include", out var i) && i.ValueKind == JsonValueKind.Array ? i.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList() : [];
                 var exclude = b.TryGetProperty("exclude", out var x) && x.ValueKind == JsonValueKind.Array ? x.EnumerateArray().Where(y => y.ValueKind == JsonValueKind.String).Select(y => y.GetString()!).ToList() : [];
                 if (include.Intersect(exclude, StringComparer.Ordinal).Any() || include.Distinct().Count() != include.Count || exclude.Distinct().Count() != exclude.Count)
@@ -407,14 +416,20 @@ public static class ContributionCalculation
                     continue;
                 }
 
-                if (line.PeriodStart is { } earlier)
+                if (line.PeriodStart is { } past && scheme.Arrears == ContributionSchemePolicy.ArrearsNotCounted)
+                {
+                    steps.Add(Invariant($"{line.Code} {line.Amount} is a difference of the period from {past:yyyy-MM-dd}: not counted in the base"));
+                    continue;
+                }
+
+                if (line.PeriodStart is { } earlier && scheme.Arrears != ContributionSchemePolicy.ArrearsThisMonth)
                 {
                     return Fail(ArrearsInBase, Invariant($"{line.Code} {line.Amount} is arrears of the period from {earlier:yyyy-MM-dd}; the scheme does not say how arrears count in its base (R-441)"), frozen.Code, shareName);
                 }
 
                 var sign = line.Kind == "deduction" ? -1m : 1m;
                 @base += sign * line.Amount;
-                parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount}"));
+                parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount}{(line.PeriodStart is { } of ? Invariant($" (difference of the period from {of:yyyy-MM-dd})") : "")}"));
             }
 
             steps.Add(Invariant($"base from components flagged {string.Join(", ", scheme.Base.Include)}: {(parts.Count == 0 ? "none" : string.Join(" ", parts))} = {@base}"));

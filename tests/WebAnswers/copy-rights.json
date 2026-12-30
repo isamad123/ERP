@@ -1,0 +1,30 @@
+{
+  "mayGive": true,
+  "roles": [
+    {
+      "id": "01a2c213-474f-766b-bea9-ce38281569c1",
+      "name": {
+        "en": "HR Admin",
+        "ur": "ایچ آر ایڈمن"
+      }
+    }
+  ],
+  "waiting": [
+    {
+      "requestId": "01a2c213-27c8-7a14-ae6c-8c94d8cdb484",
+      "requestedByName": "doc11944ef3009a",
+      "person": {
+        "en": "docfcdc3d27ac9e",
+        "ur": "docfcdc3d27ac9e"
+      },
+      "role": {
+        "en": "HR Admin",
+        "ur": "ایچ آر ایڈمن"
+      },
+      "reason": "for the copy",
+      "mine": false,
+      "canApprove": true,
+      "approveProblem": null
+    }
+  ]
+}

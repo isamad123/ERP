@@ -24,6 +24,9 @@ public interface IFieldDutyAssignmentRepository : global::Erp.BuildingBlocks.App
 
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FieldDutyAssignment>> ListByCompanyAsync(global::System.Guid companyId, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken);
 
+    /// <summary>Rows matching (duty_request_id); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FieldDutyAssignment>> FindByDutyRequestIdAsync(global::System.Guid? dutyRequestId, global::System.Threading.CancellationToken cancellationToken);
+
     /// <summary>Rows matching (company_id, employment_id, valid_from); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.FieldDutyAssignment>> FindByCompanyIdAndEmploymentIdAndValidFromAsync(global::System.Guid companyId, global::System.Guid employmentId, global::System.DateOnly validFrom, global::System.Threading.CancellationToken cancellationToken);
 
@@ -62,6 +65,7 @@ public static class FieldDutyAssignmentAccess
         new("cancelled_at", "CancelledAt", null),
         new("cancelled_by", "CancelledBy", null),
         new("cancel_reason", "CancelReason", null),
+        new("duty_request_id", "DutyRequestId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

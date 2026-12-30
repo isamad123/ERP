@@ -4,4 +4,4 @@ import type { MessageKey } from '@erp/i18n';
 import './exports-admin-messages';
 
 const hasText = (key: string): key is MessageKey => key in en;
-export const partText = (t: (key: MessageKey) => string, kind: 'area' | 'reason', code: string): string => { const key = `port.${kind}.${code}`; return hasText(key) ? t(key) : code; };
+export const partText = (t: (key: MessageKey) => string, kind: 'area' | 'reason' | 'kind', code: string): string => { const key = `port.${kind}.${code}`; return hasText(key) ? t(key) : code; };

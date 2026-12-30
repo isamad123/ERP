@@ -38,7 +38,7 @@ public static class WorkflowManifest
             t.Confidential,
             t.TellSubjects ?? true,
             t.OwnCancelNotice ?? false,
-            t.TitleWhen is { } w ? new WorkflowTitleWhen(w.Field ?? string.Empty, w.Title ?? new Dictionary<string, string>()) : null) { ClosedTitle = t.ClosedTitle })];
+            t.TitleWhen is { } w ? new WorkflowTitleWhen(w.Field ?? string.Empty, w.Title ?? new Dictionary<string, string>()) : null) { ClosedTitle = t.ClosedTitle, RequesterLink = t.RequesterLink, RequesterLinkIf = t.RequesterLinkIf })];
     }
 
     /// <summary>The document types of the manifest folders (one <c>workflow.json</c> per module that has any).</summary>
@@ -86,6 +86,10 @@ public static class WorkflowManifest
         public Dictionary<string, string>? Title { get; init; }
 
         public string? Link { get; init; }
+
+        public string? RequesterLink { get; init; }
+
+        public string? RequesterLinkIf { get; init; }
 
         public bool BulkApproval { get; init; }
 
@@ -308,7 +312,7 @@ public sealed partial class WorkflowCatalog
             problems.Add($"the title names {string.Join(", ", inTitle.Select(f => f.Name))}, which a customer may class: closed_title says it without them");
         }
 
-        foreach (var text in type.Title.Values.Concat(type.TitleWhen?.Title.Values ?? []).Concat(type.ClosedTitle?.Values ?? []).Append(type.Link))
+        foreach (var text in type.Title.Values.Concat(type.TitleWhen?.Title.Values ?? []).Concat(type.ClosedTitle?.Values ?? []).Append(type.Link).Append(type.RequesterLink ?? string.Empty))
         {
             foreach (Match m in Placeholder().Matches(text))
             {

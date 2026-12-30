@@ -201,7 +201,7 @@ settings:
     unit: days
     name: {en: "Approval waiting time", ur: "منظوری کے انتظار کی مدت"}
     description: {en: "Days a change waiting for approval stays open", ur: "منظوری کی منتظر تبدیلی کتنے دن کھلی رہتی ہے"}
-    help: {en: "A change waiting for approval expires after this many days.", ur: "منظوری کی منتظر تبدیلی اتنے دن بعد ختم ہو جاتی ہے۔"}
+    help: {en: "A change waiting for approval expires after this many days. One-time pay inputs wait as long as their pay period is open.", ur: "منظوری کی منتظر تبدیلی اتنے دن بعد ختم ہو جاتی ہے۔ تنخواہ کے یک وقتی اندراجات اس وقت تک منتظر رہتے ہیں جب تک ان کی تنخواہ کا دور کھلا ہے۔"}
   - key: iam.api_client.rotation_grace_minutes
     type: int
     default: 60

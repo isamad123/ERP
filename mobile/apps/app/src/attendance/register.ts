@@ -30,7 +30,9 @@ export function registerAttendance(runtime: ShellRuntime, deps: { location: Loca
     seemsOffline: () => runtime.seemsOffline,
     changed: () => runtime.actionsChanged(),
   });
-  runtime.screens.register('attendance', () => createElement(AttendanceScreen, { controller, timeZone: () => runtime.state.timeZone, sendsLater: () => runtime.policyView.maxOfflineHours !== null, proof: deps.proof }));
+  const screen = (start: 'today' | 'shifts') => (of: string | null) => createElement(AttendanceScreen, { key: start + of, of, controller, timeZone: () => runtime.state.timeZone, sendsLater: () => runtime.policyView.maxOfflineHours !== null, proof: deps.proof, start });
+  runtime.screens.register('attendance', screen('today'));
+  runtime.screens.register('attendance.shifts', screen('shifts')); // the message about a published roster (G25)
   runtime.onForget(() => controller.forget());
   return controller;
 }

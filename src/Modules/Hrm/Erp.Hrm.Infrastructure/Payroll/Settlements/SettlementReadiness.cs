@@ -2,7 +2,6 @@ using System.Text.Json;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
-using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Infrastructure.Generated;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +25,7 @@ internal static class SettlementReadiness
     public const string RunStale = P + "run_stale";
     public const string LoanChanged = P + "loan_changed";
     public const string ClaimNotInRun = P + "claim_not_in_run";
+    public const string ClaimStillPaid = "errors.hrm.settlement.claim_still_paid";
     public const string NetNegative = P + "net_negative";
     public const string NetChanged = P + "net_changed";
     public const string BondMissing = P + "bond_missing";
@@ -76,7 +76,7 @@ internal static class SettlementReadiness
         }
 
         var claims = await db.Set<FinalSettlementItem>().AsNoTracking()
-            .Where(i => i.SettlementId == settlement.Id && i.Source == "expenses" && i.Resolution == SettlementStatuses.Recovered).Select(i => i.ItemKey).ToListAsync(ct).ConfigureAwait(false);
+            .Where(i => i.SettlementId == settlement.Id && (i.Source == "expenses" || i.Source == Compensation.BenefitClaimOpenItemSource.SourceCode) && i.Resolution == SettlementStatuses.Recovered).Select(i => i.ItemKey).ToListAsync(ct).ConfigureAwait(false);
         var notInRun = new List<string>();
         foreach (var claim in claims)
         {
@@ -134,11 +134,19 @@ internal static class SettlementReadiness
     private static Guid? Id(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && Guid.TryParse(v.GetString(), out var g) ? g : null;
 
     /// <summary>
+    /// Whether an expense claim waits for its decision, or is approved and something still pays it: a payment run, or its payroll input (R-3540). Such a claim is finished at its source and never written off.
+    /// </summary>
+    public static Task<bool> ClaimStillOpenAsync(HrmDbContext db, Guid claimId, CancellationToken ct) =>
+        db.Set<ExpenseClaim>().AsNoTracking().AnyAsync(c => c.Id == claimId && (c.Status == "submitted"
+            || (c.Status == "approved" && c.PaymentStatus != "paid"
+                && (c.ReimburseVia != Contracts.Expenses.ExpenseReimbursement.Payroll || db.Set<PayInput>().Any(i => i.Id == c.PayInputId && i.Status != "cancelled")))), ct);
+
+    /// <summary>
     /// Whether an approved expense claim is paid by the settlement's run: its payroll input is in the run's period and still waiting for it (<paramref name="consumed"/> false) or
     /// consumed by this run (<paramref name="consumed"/> true: what the run worked out).
     /// </summary>
     public static Task<bool> ClaimInRunAsync(HrmDbContext db, Guid claimId, FinalSettlement settlement, Guid runId, bool consumed, CancellationToken ct) =>
-        db.Set<PayInput>().AsNoTracking().AnyAsync(i => i.SourceType == ExpenseEvents.PayInputSource && i.SourceId == claimId && i.EmploymentId == settlement.EmploymentId
+        db.Set<PayInput>().AsNoTracking().AnyAsync(i => Expenses.ClaimInputProvider.Sources.Contains(i.SourceType) && i.SourceId == claimId && i.EmploymentId == settlement.EmploymentId
             && i.PayPeriodId == settlement.PayPeriodId
             && ((i.Status == "consumed" && i.ConsumedByRunId == runId) || (!consumed && i.Status == "pending" && (i.ForRunId == null || i.ForRunId == runId))), ct);
 }

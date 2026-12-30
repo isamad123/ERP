@@ -49,7 +49,7 @@ public sealed partial class DependencyCoverageTests(TenancyFixture fx) : IAsyncL
         hrm.final_settlement_lines.steps hrm.final_settlements.open_items hrm.form_responses.answers hrm.goal_updates.actual hrm.goals.target hrm.goals.actual hrm.helpdesk_tickets.kb_suggested
         hrm.learning_records.feedback hrm.leave_year_end_runs.summary hrm.liability_accruals.basis hrm.location_evidence.risk_flags hrm.offers.evidence hrm.offers.terms_template_code
         hrm.parallel_run_differences.hints hrm.parallel_runs.summary hrm.parallel_runs.column_map hrm.pay_result_lines.cost_allocation hrm.pay_run_employees.snapshot hrm.pay_run_employees.validation_flags
-        hrm.pay_runs.stage_log hrm.pay_traces.trace hrm.payment_batches.validation hrm.person_addresses.address hrm.person_qualifications.details hrm.poll_votes.choices hrm.privacy_requests.categories
+        hrm.pay_runs.stage_log hrm.pay_traces.trace hrm.payment_batches.validation hrm.payment_batches.confirmations hrm.person_addresses.address hrm.person_qualifications.details hrm.poll_votes.choices hrm.privacy_requests.categories
         hrm.privacy_requests.plan hrm.privacy_requests.outcome hrm.requisitions.budget_check hrm.restructure_steps.plan hrm.restructures.approved_people hrm.service_requests.details hrm.session_enrollments.feedback
         hrm.statutory_returns.template_code hrm.statutory_returns.figures hrm.survey_responses.answers hrm.survey_responses.segment hrm.task_activity.details hrm.task_submissions.answers hrm.task_submissions.file_ids
         hrm.tasks.location_policy hrm.tasks.evidence_rules hrm.tasks.depends_on hrm.trail_notices.who_sees iam.api_client_usage.latency_histogram iam.devices.risk_signals iam.maker_checker_requests.payload

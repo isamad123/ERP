@@ -377,9 +377,9 @@ internal sealed class ResultReversalService(
             request_id = change.RequestId,
         }, transaction, ct).ConfigureAwait(false);
 
-        // S1.82a (R-2170): when nothing of the early run is left to pay (everybody else is paid already, or nobody is left), no payment will ever complete it: it is paid now, or its month could
-        // never close.
-        if (run.Kind == PayRunKinds.EarlySalary && await Payments.PaymentBatchService.SettledAsync(db, run.Id, ct).ConfigureAwait(false))
+        // R-2170, for every kind since G7 (R-3762): when nothing of the run is left to pay (everybody else is paid already, or nobody is left), no payment will ever complete it: it is paid now, or
+        // its month could never close.
+        if (await Payments.PaymentBatchService.NothingLeftAsync(db, run.Id, ct).ConfigureAwait(false))
         {
             await stages.MarkPaidAsync(run.Id, approver, transaction, ct).ConfigureAwait(false);
         }

@@ -10,8 +10,8 @@ import { salaryApi, type SalaryRow } from '../../api/salary';
 import { formLines, isDay, lineBodies, lineProblems, type FormLine } from './salary-model';
 import { ChangeDialog, CONFIDENTIAL, DayField, LoadProblem, Loading, SALARY_KEY, useShown, useTodayIso } from './salary-parts';
 
-export function SalaryDialog({ employmentId, companyId, inForce, startOn, lockedUntil, onClose, onSaved }: {
-  employmentId: string; companyId: string; inForce: SalaryRow | null; /** The last day payroll has already locked without this employee, if any. */ lockedUntil: string | null; /** The day a first salary starts on (the joining date). */ startOn?: string; onClose: () => void; onSaved: () => void;
+export function SalaryDialog({ employmentId, companyId, inForce, corrects = false, startOn, lockedUntil, onClose, onSaved }: {
+  /** The newest salary was wrong from its first day: replaced from that day, always by two people (G7, R-3768). */ corrects?: boolean; employmentId: string; companyId: string; inForce: SalaryRow | null; /** The last day payroll has already locked without this employee, if any. */ lockedUntil: string | null; /** The day a first salary starts on (the joining date). */ startOn?: string; onClose: () => void; onSaved: () => void;
 }) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
@@ -20,8 +20,8 @@ export function SalaryDialog({ employmentId, companyId, inForce, startOn, locked
   const today = useTodayIso();
   const queryClient = useQueryClient();
   const [structureId, setStructureId] = useState<string | null>(inForce?.structureId ?? null);
-  const [from, setFrom] = useState(startOn ?? '');
-  const [reasonCode, setReasonCode] = useState<string | null>(inForce ? null : 'initial_pay');
+  const [from, setFrom] = useState(corrects ? inForce?.validFrom ?? '' : startOn ?? '');
+  const [reasonCode, setReasonCode] = useState<string | null>(corrects ? 'correction' : inForce ? null : 'initial_pay');
   const [notes, setNotes] = useState('');
   const [reason, setReason] = useState('');
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -45,10 +45,10 @@ export function SalaryDialog({ employmentId, companyId, inForce, startOn, locked
   const currency = structure.data?.components[0]?.currencyCode ?? '';
   const standard = (l: FormLine) => (l.standard === null || l.required ? undefined : t('sal.give.default', { value: l.field === 'percent' ? t('sal.percent', { value: shown.decimal(l.standard) }) : shown.money(l.standard, currency) }));
   return (
-    <ChangeDialog title={t(inForce ? 'sal.give.change' : 'sal.give.first')} action={t('sal.save')} help={t('sal.give.help')} onClose={onClose}
+    <ChangeDialog title={t(corrects ? 'sal.fix' : inForce ? 'sal.give.change' : 'sal.give.first')} action={t('sal.save')} help={t(corrects ? 'sal.fix.help' : 'sal.give.help')} onClose={onClose}
       ready={() => { setTried(true); return ready && reasonCode !== null && structure.isSuccess && versions.isSuccess && problems.size === 0 && !empty; }}
       send={() => salaryApi.giveSalary(employmentId, {
-        structureId: structureId ?? '', validFrom: from, reasonCode: reasonCode ?? '', lines: lineBodies(lines), ...(notes.trim() ? { notes: notes.trim() } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}),
+        structureId: structureId ?? '', validFrom: from, reasonCode: reasonCode ?? '', ...(corrects ? { correction: true } : {}), lines: lineBodies(lines), ...(notes.trim() ? { notes: notes.trim() } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}),
       })}
       onDone={async (answer) => { toast.success(t(answer.status === 'pending' ? 'sal.waiting' : 'sal.give.saved')); onSaved(); await queryClient.invalidateQueries({ queryKey: SALARY_KEY }); }}>
       <SelectField label={t('sal.structure')} isRequired options={(structures.data ?? []).filter((s) => s.isActive || s.id === structureId).map((s) => ({ id: s.id, label: `${s.code} ${shown.name(s.nameI18n)}`.trim() }))}

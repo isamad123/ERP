@@ -114,6 +114,7 @@ public sealed class TaskMapEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.InRange(shown.GetProperty("latitude").GetDecimal(), LocationRig.Centre.Lat - 0.0001m, LocationRig.Centre.Lat + 0.0001m);
         Assert.DoesNotContain("employment", points.Body, StringComparison.OrdinalIgnoreCase); // the person is not named on the map
         Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1", Ct, geo.Org.Hr) > logged); // TFA-62: a view of positions is logged
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.location_evidence' and view_scope like '%view=task_map'", Ct, geo.Org.Hr)); // X1 (R-3332): with what it covered
         // S1.81c (R-1929): the permission alone opens no point for a role that hides restricted fields.
         var hiding = await _h.UserAsync(Ct);
         await _h.AssignAsync(hiding, await _h.RoleAsync(Ct, ["hrm.tasks.map", "hrm.tasks.view_location"], [("*", "all")], [("*", "class:restricted", "hidden")]), null, _h.Today.AddDays(-1), null, Ct);

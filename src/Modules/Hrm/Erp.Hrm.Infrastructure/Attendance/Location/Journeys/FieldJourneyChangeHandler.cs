@@ -66,12 +66,17 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
             return null; // a request nobody can read any more may always be rejected
         }
 
+        if (plan.Maker == actor.UserId)
+        {
+            return new HeldChangeProblem(FieldJourneyRules.OwnApproval, Forbidden: true); // asked by the system for an assignment of theirs (R-3335)
+        }
+
         var ct = cancellationToken;
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
-        var writer = new FieldJourneyWriter(db, Org);
+        var writer = new FieldJourneyWriter(db, Org, services.GetRequiredService<AttendanceSettingReader>());
         var today = await TodayAsync(db, plan.CompanyId, ct).ConfigureAwait(false);
         var series = await db.Set<FieldJourney>().AsNoTracking().Where(j => j.SeriesId == plan.SeriesId).ToListAsync(ct).ConfigureAwait(false);
-        var (people, _) = await writer.CountAsync(plan with { ValidFrom = FieldJourneyRules.StartAfterApproval(plan.ValidFrom, today) }, change.RequestedBy, ct).ConfigureAwait(false);
+        var (people, _) = await writer.CountAsync(plan with { ValidFrom = FieldJourneyRules.StartAfterApproval(plan.ValidFrom, today) }, plan.Maker ?? change.RequestedBy, ct).ConfigureAwait(false);
         return people.Any(p => p.User == actor.UserId) || await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false)
             ? new HeldChangeProblem(FieldJourneyRules.OwnApproval, Forbidden: true) : null;
     }
@@ -85,16 +90,29 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
-        var (people, _) = await new FieldJourneyWriter(db, Org).CountAsync(plan, change.RequestedBy, cancellationToken).ConfigureAwait(false);
+        var writer = new FieldJourneyWriter(db, Org, services.GetRequiredService<AttendanceSettingReader>());
+        var maker = plan.Maker ?? change.RequestedBy;
+        var (people, _) = await writer.CountAsync(plan, maker, cancellationToken).ConfigureAwait(false);
+        var today = await TodayAsync(db, plan.CompanyId, cancellationToken).ConfigureAwait(false);
+        var inAll = await writer.InAllAsync(plan, people, maker, today, cancellationToken).ConfigureAwait(false);
         var details = new List<HeldChangeDetail>();
         if (plan.BasedOn is { } before && await db.Set<FieldJourney>().AsNoTracking().FirstOrDefaultAsync(j => j.Id == before, cancellationToken).ConfigureAwait(false) is { } current)
         {
             // R-1995: a change of an assignment never reads like a new one.
             details.Add(new("hrm.field_journey.detail.changes", "date", Date: current.ValidFrom));
             details.Add(new("hrm.field_journey.detail.people_before", "text", Text: current.PeopleCount.ToString(CultureInfo.InvariantCulture)));
+            if (plan.Maker is not null) // nobody typed this request: it says why it is there (R-3335)
+            {
+                details.Add(new("hrm.field_journey.detail.grown", "text", Text: (await writer.WaitingAsync(current, today, cancellationToken).ConfigureAwait(false)).ToString(CultureInfo.InvariantCulture)));
+            }
         }
 
         details.Add(new("hrm.field_journey.detail.people", "text", Text: people.Count.ToString(CultureInfo.InvariantCulture)));
+        if (inAll > people.Count)
+        {
+            details.Add(new("hrm.field_journey.detail.in_all", "text", Text: inAll.ToString(CultureInfo.InvariantCulture)));
+        }
+
         if (plan.TargetKind == FieldJourneyTargets.Employees)
         {
             var numbers = await db.Set<Employment>().AsNoTracking().Where(e => plan.EmploymentIds.Contains(e.Id)).OrderBy(e => e.EmployeeNo).Select(e => e.EmployeeNo).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -131,8 +149,14 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
             return new HeldChangeProblem("errors.data.invalid_request");
         }
 
+        if (plan.Maker == actor.UserId)
+        {
+            return new HeldChangeProblem(FieldJourneyRules.OwnApproval, Forbidden: true); // asked by the system for an assignment of theirs (R-3335)
+        }
+
+        var maker = plan.Maker ?? change.RequestedBy;
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
-        var writer = new FieldJourneyWriter(db, Org);
+        var writer = new FieldJourneyWriter(db, Org, services.GetRequiredService<AttendanceSettingReader>());
         var now = clock.UtcNow;
         var today = await TodayAsync(db, plan.CompanyId, ct).ConfigureAwait(false);
         plan = plan with { ValidFrom = FieldJourneyRules.StartAfterApproval(plan.ValidFrom, today) };
@@ -161,7 +185,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
             return new HeldChangeProblem(invalid[0]);
         }
 
-        var (people, own) = await writer.CountAsync(plan, change.RequestedBy, ct).ConfigureAwait(false);
+        var (people, own) = await writer.CountAsync(plan, maker, ct).ConfigureAwait(false);
         if (own is not null)
         {
             return Problem(own);
@@ -180,7 +204,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
         try
         {
             await writer.StopAsync(series, plan.ValidFrom, now, actor.UserId, ct).ConfigureAwait(false);
-            await writer.AddAsync(plan, series, people.Count, change.RequestedBy, actor.UserId, now, ct).ConfigureAwait(false);
+            await writer.AddAsync(plan, series, people, maker, actor.UserId, now, ct).ConfigureAwait(false);
             return null;
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && FieldJourneyAssignmentService.Refusal(pg) is { } refused)

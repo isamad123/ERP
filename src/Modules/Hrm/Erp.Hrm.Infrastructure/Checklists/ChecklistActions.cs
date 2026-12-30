@@ -1,14 +1,16 @@
 using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Forms;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Access;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Checklists;
 
 /// <summary>
 /// Whether the record an item's action asks for exists (slice S1.73b; FR-HRM-ONB-02, ONB-10, R-1275 to R-1278). The answer reads the real records of the employment, never a flag the person sets:
-/// a document handed in (waiting or verified) of the named type, an acknowledgement of a publication of the named policy, a current bank account, a submitted or locked response of a form made
+/// a document handed in (waiting or verified) of the named type, an acknowledgement of a publication of the named policy, a current bank account or the person's own waiting request for one, a submitted or locked response of a form made
 /// for this very item (context <c>onboarding</c>, or <c>exit</c> on an offboarding checklist (S1.71c), the item's id) of the named form. A check-in is held between people and is never checked.
 /// </summary>
 internal static class ChecklistActions
@@ -41,7 +43,7 @@ internal static class ChecklistActions
         return db.Set<ChecklistItem>().AsNoTracking().AnyAsync(i => i.Id == itemId && db.Set<Checklist>().Any(c => c.Id == i.ChecklistId && c.Kind == ChecklistStatuses.Offboarding), ct);
     }
 
-    public static async Task<bool> IsDoneAsync(HrmDbContext db, Guid employmentId, Guid itemId, string? kind, string? reference, DateOnly today, CancellationToken ct)
+    public static async Task<bool> IsDoneAsync(HrmDbContext db, IHeldChanges held, Guid employmentId, Guid itemId, string? kind, string? reference, DateOnly today, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         if (kind is null || !ChecklistActionKinds.Checkable.Contains(kind))
@@ -59,7 +61,10 @@ internal static class ChecklistActions
                               where a.EmploymentId == employmentId && p.PolicyCode == reference
                               select a.Id).AnyAsync(ct).ConfigureAwait(false);
             case ChecklistActionKinds.BankDetails:
-                return await db.Set<EmployeeBankAccount>().AsNoTracking().AnyAsync(b => b.EmploymentId == employmentId && (b.ValidTo == null || b.ValidTo >= today), ct).ConfigureAwait(false);
+                // The person's own request counts once it waits for its second person, as a document counts once it is handed in (G4, R-3625).
+                return await db.Set<EmployeeBankAccount>().AsNoTracking().AnyAsync(b => b.EmploymentId == employmentId && (b.ValidTo == null || b.ValidTo >= today), ct).ConfigureAwait(false)
+                    || (await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } user
+                        && await held.LatestAsync(BankAccountPlanner.OwnKind, employmentId, ct, requestedBy: user).ConfigureAwait(false) is { Status: "pending" });
             default: // form, survey
                 var responses = await IsOffboardingItemAsync(db, itemId, ct).ConfigureAwait(false)
                     ? OwnResponses(db, employmentId, ChecklistStatuses.Offboarding)

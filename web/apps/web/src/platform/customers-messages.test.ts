@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import en from '@erp/i18n/messages/platformCustomers.en.json';
 import ur from '@erp/i18n/messages/platformCustomers.ur.json';
 import start from '@erp/i18n/messages/platform.en.json';
+import leaving from '@erp/i18n/messages/platformLeaving.en.json';
 import { EDITIONS, HEALTHS, LICENCE_STATES, SIZE_PROFILES, SORTS, STATUSES, WIZARD_STEPS } from './customers-model';
 
 const english = en as Record<string, string>;
@@ -25,7 +26,8 @@ describe('the console customer catalogues', () => {
       for (const match of readFileSync(join(folder, file), 'utf8').matchAll(/['"`]((?:pcc|errors\.platform)\.[A-Za-z0-9_.]+)['"`]/g)) if (match[1]) used.add(match[1]);
     }
 
-    const missing = [...used].filter((k) => !(k in english) && !(k in start) && !k.endsWith('.')); // the texts of the console's start are always there
+    // The texts of the console's start are always there; the pages of a customer who leaves (G19) have a catalogue of their own.
+    const missing = [...used].filter((k) => !(k in english) && !(k in start) && !(k in leaving) && !k.endsWith('.'));
     expect(missing).toEqual([]);
   });
 

@@ -216,7 +216,8 @@
   purpose: "A dated field-duty assignment of an employee for attendance mode D: the attendance sites where punches are accepted, optionally an area (FR-HRM-ATT-39)"
   entitlement: hrm.core
   traits: [std, co]
-  added_in: S1.67a
+  added_in: {table: S1.67a, S1.125: [duty_request_id]}
+  uniques_added_in: {S1.125: [[duty_request_id, "where duty_request_id is not null"]]}
   never_deleted: true
   status: [active, cancelled]
   columns:
@@ -233,6 +234,7 @@
     - [cancelled_at, ts, opt]
     - [cancelled_by, uuid, opt]
     - [cancel_reason, text, opt]
+    - [duty_request_id, uuid, opt, "the approved hrm.duty_requests row this assignment came from (plain uuid: a request is never deleted; G25, R-3786)"]
   checks: ["valid_to is null or valid_to > valid_from", "jsonb_typeof(site_ids) = 'array'", "(area_point is null) = (area_radius_m is null)", "area_radius_m is null or area_radius_m > 0", "jsonb_array_length(site_ids) > 0 or area_point is not null"]
   indexes: [[company_id, employment_id, valid_from], [employment_id], [task_id]]
   scope: {company: company_id, employment: employment_id}

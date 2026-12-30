@@ -9,11 +9,12 @@ import { useLocaleSettings, useText } from '@erp/i18n';
 import { Banner, Button, CheckboxField, EmptyState, ScrollRegion, SelectField, StatusChip, TextAreaField, TextField, useToast } from '@erp/ui';
 import metadataJson from '@erp/generated/metadata/hrm.pay_components.json';
 import schemaJson from '@erp/generated/validation/hrm.pay_components.json';
-import { sendText } from '../../api/client';
+import { sendText, unclear } from '../../api/client';
 import { METHODS, PRO_RATA, salaryApi, type ComponentDetail, type FormulaCheck, type Method, type ProRata, type VersionBody, type VersionRow } from '../../api/salary';
+import { useAnswerWords } from '../../app/answer';
 import { useShell } from '../../shell/context';
 import { codesOf } from './salary-model';
-import { ChangeDialog, COMPONENTS_PATH, DayField, LoadProblem, Loading, SALARY_KEY, useCode, useCompanies, useSalaryRefusal, useShown } from './salary-parts';
+import { ChangeDialog, COMPONENTS_PATH, DayField, LoadProblem, Loading, SALARY_KEY, useCode, useCompanies, useShown } from './salary-parts';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;
@@ -196,12 +197,12 @@ function NewVersion({ component, others, serverText, onClose }: { component: Com
 
 function FormulaField({ companyId, value, onChange, codes, serverText }: { companyId: string; value: string; onChange: (text: string) => void; codes: string[]; serverText: (key: string) => string | null }) {
   const { t } = useText();
-  const refusal = useSalaryRefusal();
+  const words = useAnswerWords(t('sal.error'));
   const [answer, setAnswer] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const names = useQuery({ queryKey: [...SALARY_KEY, 'input-names'], queryFn: ({ signal }) => salaryApi.inputNames(signal), staleTime: 300_000 });
   const said = (c: FormulaCheck) => (c.valid ? { tone: 'info' as const, text: t('sal.formula.good') }
     : { tone: 'danger' as const, text: c.problems.map((p) => `${serverText(p.error) ?? p.error}${p.name ? ` (${p.name})` : ''}`).join(' ') });
-  const check = useMutation({ mutationFn: () => salaryApi.checkFormula(companyId, value), onSuccess: (c) => setAnswer(said(c)), onError: (e) => setAnswer({ tone: 'danger', text: refusal(e) }) });
+  const check = useMutation({ mutationFn: () => salaryApi.checkFormula(companyId, value), onSuccess: (c) => setAnswer(said(c)), onError: (e) => setAnswer({ tone: 'danger', text: unclear(e) ? t('sal.error') : words(e) }) });
   return (
     <div className="erp-stack">
       <TextAreaField label={t('sal.formula')} isRequired value={value} onChange={(x) => { onChange(x); setAnswer(null); }} help={t('sal.formula.help')} />

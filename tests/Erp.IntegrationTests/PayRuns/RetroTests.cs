@@ -24,7 +24,7 @@ namespace Erp.IntegrationTests.PayRuns;
 /// value (AS-4). Dates are the harness clock's in Asia/Karachi.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class RetroTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class RetroTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private AccessHarness _h = null!;

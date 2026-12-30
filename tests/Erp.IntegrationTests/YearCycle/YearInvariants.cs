@@ -107,7 +107,7 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
         new("6", "Do contributions, the fund's accounts, the company fund and the money set aside for leavers agree?", "The book's rate times base, and the fund ledger added up", "A contribution not posted or posted twice, a wrong profit share, a wrong amount set aside", "Real contribution rates: the numbers are invented"),
         new("7", "Does the journal of the month equal the payslips, component by component and department by department, does each claim stand in it once, and does the exported file balance?", "The stored payslip lines added up, the book's departments and claims, and the exported file read as text", "A component or claim missing or doubled, a cost in the wrong department, a reopened run posted twice, a file that differs from what was recorded", "The accounts the customer chooses"),
         new("8", "Has anything changed that was final: payslips, attendance, ledgers, payments, journals, certificates?", "A fingerprint (SHA-256) of every final row, taken when it became final", "Any later change or removal, by any path", "A change made before the first fingerprint; something added later (for that the closed months are asked again at the end)"),
-        new("10", "Do travel advances and the company's card agree: what was paid out, used and given back, and what each claim still paid?", "The independent book, from the trips and card purchases of the script", "An advance forgotten or used twice, a card purchase paid to the person as well, an entry missing in the journal", "What the card issuer or the bank does"),
+        new("10", "Do travel advances, the company's card and medical claims agree: what was paid out, used and given back, what each claim still paid, and is no medical claim above its yearly limit?", "The independent book, from the trips, card purchases and medical bills of the script", "An advance forgotten or used twice, a card purchase paid to the person as well, a medical claim paid twice or beyond the limit, an entry missing in the journal", "What the card issuer or the bank does"),
         new("11", "Do payslips, journal, bank files and ledgers say the same about the same money (the tie-out table)?", "The stored figures only, one against the other", "One of the books apart from the others", "A wrong figure that stands in all of them (the other checks do that)"),
         new("9", "Does the same start give the same results, to the last figure?", "Two whole years run separately and compared", "Something that depends on the hour, the order or chance", "A mistake both runs make"),
     ];
@@ -554,6 +554,7 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
         c.SameAll(script.People.Select(p => (p.Key, Amount: book.Claimed(p.Key, c.Month))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount),
             ofMonth.Where(e => e.Source == "hrm.expense_claim.approved").GroupBy(e => f.Claims.GetValueOrDefault(e.SourceId, "(nobody)")).ToDictionary(g => g.Key, g => g.SelectMany(e => e.Facts).Sum(x => x.Amount)),
             k => (k, "journal: claims approved"));
+        MedicalJournal(c, f, ofMonth);
 
         // And nothing else: an entry whose source or whose words nobody here expects would be counted by no other line (R-2440).
         var funds = f.CompanyFunds.Select(x => x.Id).ToHashSet();
@@ -603,7 +604,7 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
     /// </summary>
     private static bool Expected(StoredEvent e, string word, HashSet<Guid> funds) => e.Source switch
     {
-        "hrm.pay_run" or "hrm.pay_result_reversal" or "hrm.expense_claim.approved" => true, // every word is compared above
+        "hrm.pay_run" or "hrm.pay_result_reversal" or "hrm.expense_claim.approved" or "hrm.benefit_claim.approved" => true, // every word is compared above
         "hrm.loan.disbursed" => word == "disbursement",
         "hrm.loan.transfer" => word is Offsets.LoanOut or Offsets.LoanIn,
         "hrm.provident_fund.transfer" => word is Offsets.FundOut or Offsets.FundIn,

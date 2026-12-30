@@ -82,17 +82,6 @@
       "labelKey": "fields.iam.maker_checker_requests.subject_id"
     },
     {
-      "column": "payload",
-      "field": "payload",
-      "kind": "Json",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.iam.maker_checker_requests.payload",
-      "fieldClass": "personal"
-    },
-    {
       "column": "requested_by",
       "field": "requestedBy",
       "kind": "Uuid",
@@ -159,6 +148,10 @@
         {
           "value": "expired",
           "labelKey": "options.iam.maker_checker_requests.status.expired"
+        },
+        {
+          "value": "withdrawn",
+          "labelKey": "options.iam.maker_checker_requests.status.withdrawn"
         }
       ],
       "sortable": true

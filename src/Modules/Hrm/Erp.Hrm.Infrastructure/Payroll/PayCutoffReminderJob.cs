@@ -117,6 +117,51 @@ internal sealed class PayCutoffReminderJob(IClock clock) : IJobHandler
             }
         }
 
-        await job.LogAsync("info", $"{raised} cut-off reminders raised.", cancellationToken).ConfigureAwait(false);
+        var missing = await PeriodsMissingAsync(job, settings, actor, now, cancellationToken).ConfigureAwait(false);
+        await job.LogAsync("info", $"{raised} cut-off reminders and {missing} reminders to make the next pay periods raised.", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// G7 (R-3769): a pay group in use whose last period ends within <c>hrm.pay.periods_missing_days</c> days, or has ended, raises <c>hrm.pay.periods_missing</c> for the people who run payroll: once
+    /// before the end and once after it, for that last day. A group without any period is new, or its periods were taken away on purpose: its own page says so.
+    /// </summary>
+    private static async Task<int> PeriodsMissingAsync(IJobExecution job, ISettings settings, ICurrentActor actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var raised = 0;
+        await job.CommitChunkAsync(async (connection, transaction, ct) =>
+        {
+            raised = 0;
+            await using var db = new HrmDbContext(job.Services.GetRequiredService<DbContextOptions<HrmDbContext>>());
+            db.Database.SetDbConnection(connection, contextOwnsConnection: false);
+            await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+            var applier = new EmploymentApplier(db, settings, Policies.PolicyResolver.For(db, job.Services));
+            var groups = await db.Set<PayGroup>().AsNoTracking().Where(g => g.IsActive && !g.IsDeleted && db.Set<EmploymentAssignment>().Any(a => a.PayGroupId == g.Id && a.ValidTo == null)).OrderBy(g => g.Id)
+                .Select(g => new { g.Id, g.Code, g.CompanyId, Last = db.Set<PayPeriod>().Where(p => p.PayGroupId == g.Id).Max(p => (DateOnly?)p.EndDate) }).ToListAsync(ct).ConfigureAwait(false);
+            foreach (var company in groups.Where(g => g.Last is not null).GroupBy(g => g.CompanyId))
+            {
+                var today = await applier.TodayAsync(company.Key, now, ct).ConfigureAwait(false);
+                var lead = (await settings.GetAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmPayPeriodsMissingDays, (Guid?)company.Key, ct).ConfigureAwait(false)).Value.GetInt32();
+                foreach (var g in company.Where(g => today >= g.Last!.Value.AddDays(-lead)))
+                {
+                    var last = g.Last!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    var ended = today > g.Last!.Value;
+                    var word = ended ? "true" : "false";
+                    if (await db.Database.SqlQuery<bool>($"select exists (select 1 from hrm.outbox_messages where event_type = {PayEvents.PeriodsMissing} and aggregate_id = {g.Id} and payload->>'last_date' = {last} and payload->>'ended' = {word}) as \"Value\"")
+                        .SingleAsync(ct).ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
+                    applier.RaiseFor(PayEvents.PeriodsMissing, "hrm.pay_group", g.Id, now, actor.UserId, new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["pay_group_id"] = g.Id, ["pay_group_code"] = g.Code, ["last_date"] = last, ["ended"] = ended, ["company_id"] = g.CompanyId, ["link"] = "/payroll/calendar",
+                    });
+                    raised++;
+                }
+            }
+
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }, null, null, cancellationToken).ConfigureAwait(false);
+        return raised;
     }
 }

@@ -106,3 +106,36 @@ public static class PaySplit
     public static string Describe(string kind, decimal? value) =>
         value is { } v ? string.Create(CultureInfo.InvariantCulture, $"{kind} {v:0.####}") : kind;
 }
+
+/// <summary>A field of a change a person may not ask for, and why.</summary>
+public sealed record OwnChangeProblem(string Field, string ErrorKey);
+
+/// <summary>
+/// What a person may ask about their own payment accounts (slice G4, R-3622): add one, change one or stop one, from today on. The days before are what was paid by, and correcting or removing them
+/// is HR's.
+/// </summary>
+public static class OwnBankChanges
+{
+    public const string NoRemoval = "errors.hrm.bank_account.own_no_removal";
+    public const string FromToday = "errors.hrm.bank_account.own_from_today";
+
+    /// <summary>The account already stops on an earlier day (R-3713).</summary>
+    public const string EndsEarlier = "errors.hrm.bank_account.own_ends_earlier";
+
+    /// <param name="input">The change asked for.</param>
+    /// <param name="today">Today in the company.</param>
+    /// <param name="standing">The day the account stops as it stands (null: open, or a new account): what is over stays over, and a stop is never moved to a later day (R-3713).</param>
+    public static OwnChangeProblem? Check(BankAccountChangeInput input, DateOnly today, DateOnly? standing = null)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return input.Action switch
+        {
+            "remove" => new OwnChangeProblem("action", NoRemoval),
+            "add" when input.ValidFrom < today => new OwnChangeProblem("validFrom", FromToday),
+            "end" when input.ValidTo < today || standing <= today => new OwnChangeProblem("validTo", FromToday),
+            "end" when input.ValidTo > standing => new OwnChangeProblem("validTo", EndsEarlier),
+            "change" when input.EffectiveFrom < today || standing <= today => new OwnChangeProblem("effectiveFrom", FromToday),
+            _ => null,
+        };
+    }
+}
