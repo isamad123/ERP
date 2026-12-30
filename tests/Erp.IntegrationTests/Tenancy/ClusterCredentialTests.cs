@@ -106,6 +106,43 @@ public sealed class ClusterCredentialTests(TenancyFixture fx)
         }
     }
 
+    /// <summary>The folders of one customer or copy are counted and removed through every view of the store, and never those of a server.</summary>
+    [Fact]
+    public async Task X2_FR_KRN_TEN_10_a_folder_is_counted_and_removed_through_every_view_of_the_store()
+    {
+        using var hosts = new EncryptedFileSecretStore(fx.TempFile("x2-folder.bin"), RandomNumberGenerator.GetBytes(32));
+        using var operators = new EncryptedFileSecretStore(fx.TempFile("x2-folder-operator.bin"), RandomNumberGenerator.GetBytes(32), ownerOnly: true);
+        foreach (var view in new Erp.BuildingBlocks.Application.Tenancy.ISecretStore[] { new HostSecretStore(hosts), new OperatorSecretStore(hosts, operators) })
+        {
+            await view.PutAsync("tenants/acme-uat/a", "1", Ct);
+            await view.PutAsync("tenants/acme-uat/b", "2", Ct);
+            await view.PutAsync("tenants/acme/a", "3", Ct);
+            Assert.Equal(2, await view.CountFolderAsync("tenants/acme-uat/", Ct));
+            await view.RemoveFolderAsync("tenants/acme-uat/", Ct);
+            Assert.Equal((0, 1), (await view.CountFolderAsync("tenants/acme-uat/", Ct), await view.CountFolderAsync("tenants/acme/", Ct)));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => view.RemoveFolderAsync("cluster/", Ct));
+        }
+    }
+
+    /// <summary>The right of a masking that was cut short goes with the login, whichever program gave it and whichever removes the login.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task X2_FR_KRN_TEN_05_a_login_is_removed_with_the_right_a_masking_left_to_it(bool operatorGives)
+    {
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        var cluster = await TenantProvisioner.ReadClusterAsync(cp, null, fx.ClusterName, Ct);
+        await using var byOperator = await new ClusterAdministrator(fx.Secrets).OpenServerAsync(cluster, Ct);
+        await using var byConsole = await new ClusterAdministrator(new HostSecretStore(fx.Secrets)).OpenServerAsync(cluster, Ct);
+        var login = $"x2_masked_{fx.Suffix}_{(operatorGives ? "o" : "c")}";
+        await TenancyFixture.ExecAsync(byConsole, $"create role {login} login", Ct);
+        var (gives, removes) = operatorGives ? (byOperator, byConsole) : (byConsole, byOperator);
+        await ClusterAdministrator.MayHoldTriggersAsync(gives, fx.ClusterName, login, allow: true, Ct);
+        Assert.Equal(1L, await TenancyFixture.CountAsync(byOperator, "select count(*) from pg_roles where rolname = $1 and has_parameter_privilege(oid, 'session_replication_role', 'set')", Ct, login));
+        await ClusterAdministrator.DropLoginAsync(removes, fx.ClusterName, login, Ct);
+        Assert.Equal(0L, await TenancyFixture.CountAsync(byOperator, "select count(*) from pg_roles where rolname = $1", Ct, login));
+    }
+
     [Fact]
     public async Task X2_R3778_a_store_written_by_root_keeps_its_owner_group_and_rights()
     {
