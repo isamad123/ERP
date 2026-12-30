@@ -321,7 +321,7 @@ function TaskPanel({ taskId, onDone }: { taskId: string; onDone: () => void }) {
       </section>
 
       {passing && (
-        <PassOnDialog title={nameOf(request.title, locale)} waiting={[{ taskId, person: context.queue ? null : t('inbox.you'), role: null }]}
+        <PassOnDialog title={nameOf(request.title, locale)} waiting={[{ taskId, person: context.queue ? null : context.actingForName ?? t('inbox.you'), role: null }]}
           onClose={(done) => { setPassing(false); if (done) onDone(); }} />
       )}
       {action && (

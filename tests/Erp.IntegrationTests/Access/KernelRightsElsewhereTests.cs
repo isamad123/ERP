@@ -129,7 +129,7 @@ public sealed class KernelRightsElsewhereTests(TenancyFixture fx) : IAsyncLifeti
     [Fact]
     public async Task G26_B115_FR_KRN_DOC_02_a_blocked_file_is_listed_only_where_the_right_covers_its_company()
     {
-        await GiveBothAsync("doc.files.retention_review");
+        await GiveBothAsync("doc.files.retention_review", "iam.self.manage");
         var file = await RowAsync("doc.files", _company, new() { ["owner_type"] = "test.records", ["document_type"] = null, ["status"] = "infected", ["is_sensitive"] = false, ["legal_hold"] = false, ["legal_hold_reason"] = null, ["retention_until"] = null, ["archived_at"] = null });
         await ShownHereOnlyAsync("/api/doc/attachments/blocked", file);
     }

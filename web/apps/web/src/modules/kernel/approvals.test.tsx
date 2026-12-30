@@ -270,6 +270,7 @@ describe('G26 B110 FR-KRN-WFL-07 the approver passes a request on', () => {
     show('/approvals/tasks/t1');
     await userEvent.click(await screen.findByRole('button', { name: 'Pass on' }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/instead of .?Sara Khan/)).toBeTruthy(); // the task is the one of the person they stand in for
     await userEvent.type(within(dialog).getByRole('combobox', { name: 'Who decides instead' }), PEOPLE[0]!.displayName.slice(0, 4));
     await userEvent.click(await screen.findByRole('option', { name: new RegExp(PEOPLE[0]!.displayName) }));
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Knows the case');
