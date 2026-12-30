@@ -1281,6 +1281,7 @@
 
 - table: hrm.benefit_claims
   traits: [std, co]
+  never_deleted: true
   status: [submitted, approved, rejected, paid]
   columns:
     - [enrollment_id, uuid, req, fk hrm.benefit_enrollments]
