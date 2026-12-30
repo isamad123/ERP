@@ -13387,6 +13387,7 @@ Registered from module manifests at start-up. Requirements: KRN-IAM-10, ADM-ROL-
 | row_version | bigint | no | 1 |  |
 | retired_at | timestamp with time zone | yes |  | set when no module declares the code any more; never deleted, grants nothing (CR-021) |
 | is_api_client | boolean | no | false | S1.27c: the manifest flag api_client: an API client may be given this permission as a scope |
+| everyday_scope | text | yes |  | G28 (R-3450): the reach with which the shipped role Employee gives this right (own or all); a role that gives no more is not a powerful one. Empty: a sensitive right that always makes a role powerful |
 
 Constraints:
 
@@ -13868,6 +13869,9 @@ People who sign in (employees, HR, admins). Requirements: KRN-IAM-01, ADM-USR-01
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | access_limit | text | yes |  | G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one |
+| mfa_required | boolean | yes |  | G28: the box 'needs an authenticator app': true = ticked by an administrator, false = unticked with a second person's approval, empty = the start value (roles and settings decide) |
+| mfa_decided_at | timestamp with time zone | yes |  | G28: when the box was last ticked or unticked by hand; the time to set the app up counts from here |
+| mfa_waived_for | text[] | yes |  | G28: the reasons the box was unticked against (everybody, role:<id>); a reason that is not here ticks it again |
 
 Constraints:
 
@@ -13885,6 +13889,7 @@ Indexes:
 
 Triggers:
 
+- `tg_users_mfa_box` CREATE TRIGGER tg_users_mfa_box BEFORE INSERT OR UPDATE OF mfa_required, mfa_waived_for ON iam.users FOR EACH ROW EXECUTE FUNCTION iam.tg_users_mfa_box()
 - `tg_users_username_email_clash` CREATE TRIGGER tg_users_username_email_clash BEFORE INSERT OR UPDATE OF username, email ON iam.users FOR EACH ROW EXECUTE FUNCTION iam.tg_users_username_email_clash()
 
 ### itg.account_mappings
@@ -16328,6 +16333,7 @@ Constraints:
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `iam.tg_refuse_change` 
+- `iam.tg_users_mfa_box` 
 - `iam.tg_users_username_email_clash` 
 - `itg.tg_client_actions_rules` 
 - `itg.tg_refuse_change` 
