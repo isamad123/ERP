@@ -834,11 +834,12 @@ internal sealed partial class PerformanceService
         var taken = participations.Select(x => x.c.Id).ToList();
         var asManager = db.Set<ReviewCycle>().AsNoTracking().Where(c => db.Set<ReviewParticipant>().Any(p => p.CycleId == c.Id && p.ManagerEmploymentId != null && ids.Contains(p.ManagerEmploymentId.Value) && p.Status != PerformanceStatus.Excluded));
         var led = asManager;
-        if (await permissions.HasPermissionAsync(PerformancePermissions.ReadCycles, cancellationToken).ConfigureAwait(false))
+        if (await permissions.HasPermissionAsync(PerformancePermissions.ManageCycles, cancellationToken).ConfigureAwait(false))
         {
-            var readable = await scope.ApplyAsync(db.Set<ReviewCycle>().AsNoTracking(), ReviewCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
-            var readableIds = readable.Select(c => c.Id);
-            led = db.Set<ReviewCycle>().AsNoTracking().Where(c => readableIds.Contains(c.Id) || asManager.Any(l => l.Id == c.Id));
+            // Who runs the rounds, not who may read their names: that right is wider than what a person answers for.
+            var run = await scope.ApplyAsync(db.Set<ReviewCycle>().AsNoTracking(), ReviewCycleAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false);
+            var runIds = run.Select(c => c.Id);
+            led = db.Set<ReviewCycle>().AsNoTracking().Where(c => runIds.Contains(c.Id) || asManager.Any(l => l.Id == c.Id));
         }
 
         var others = await led.Where(c => c.Status != PerformanceStatus.Draft && !taken.Contains(c.Id)).OrderByDescending(c => c.PeriodStart).ThenBy(c => c.Name).ThenBy(c => c.Id).Take(50).ToListAsync(cancellationToken).ConfigureAwait(false);

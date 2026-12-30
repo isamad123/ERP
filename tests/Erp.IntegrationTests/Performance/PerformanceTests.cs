@@ -760,6 +760,12 @@ public sealed class PerformanceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty(Levels(await RoundAsync(e1.User)));
         Assert.DoesNotContain(cycle.ToString(), (await _h.GetAsync(e3.User, P + "/my", Ct)).Body, StringComparison.Ordinal);
 
+        // Reading the names of rounds is not running them: a manager with that right still finds only the rounds of the own people.
+        var elsewhere = await CycleAsync(o, UnitRule(o.PlaceB.OrgUnit));
+        await _h.AssignAsync(manager.User, await _h.RoleAsync(Ct, ["hrm.review_cycles.read"], [("*", "all")]), null, Today.AddDays(-1), null, Ct);
+        Assert.DoesNotContain(elsewhere.ToString(), (await _h.GetAsync(manager.User, P + "/my", Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains(elsewhere.ToString(), (await _h.GetAsync(hr, P + "/my", Ct)).Body, StringComparison.Ordinal);
+
         // What the server does not offer it refuses as well.
         Assert.NotEqual(HttpStatusCode.Created, (await _h.PostAsync(manager.User, P + "/goals", new { cycleId = cycle, companyGoal = true, framework = "okr", title = "Mine", weight = 1m, target = Target() }, Ct)).Status);
         Assert.NotEqual(HttpStatusCode.Created, (await _h.PostAsync(manager.User, P + "/goals", new { cycleId = cycle, orgUnitId = o.PlaceA.OrgUnit, framework = "okr", title = "Unit", weight = 1m, target = Target() }, Ct)).Status);
