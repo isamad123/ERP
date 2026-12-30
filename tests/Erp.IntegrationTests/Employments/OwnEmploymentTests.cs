@@ -117,7 +117,7 @@ public sealed class OwnEmploymentTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
         var request = asked.Json.GetProperty("requestId").GetGuid();
         var shown = (await _w.GetAsync(other, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == request);
-        Assert.Equal("errors.maker_checker.own_request", shown.GetProperty("problem").GetString());
+        Assert.Equal("errors.maker_checker.own_request", shown.GetProperty("approveProblem").GetString());
         foreach (var step in new[] { "approve", "reject" })
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await _w.PostAsync(other, $"/api/iam/maker-checker-requests/{request}/{step}", new { reason = "mine" }, Ct)).Status);
@@ -159,7 +159,14 @@ public sealed class OwnEmploymentTests(TenancyFixture fx) : IAsyncLifetime
         var (bare, _) = await EmploymentAsync(null, person); // the employment the document is about: it has no sign-in of its own
         var company = await _w.H.ScalarAsync<Guid>("select company_id from hrm.employments where id = $1", Ct, bare);
 
-        await using var c = await _w.H.OwnerAsync(null, Ct);
+        string database;
+        await using (var named = await _w.H.OwnerAsync(null, Ct))
+        {
+            database = named.Database;
+        }
+
+        await using var c = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = database }.ConnectionString); // the server's administrator, in one transaction that is rolled back
+        await c.OpenAsync(Ct);
         await using var tx = await c.BeginTransactionAsync(Ct);
         await using (var free = new NpgsqlCommand("set local session_replication_role = replica", c, tx))
         {

@@ -202,6 +202,8 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("rejected", await _h.ScalarAsync<string>("select status from hrm.tax_declarations where id = $1", Ct, declaration));
 
         // A rejected declaration takes a new line and goes back to draft; the rejected line stays as it was.
+        await _h.ExecAsync("update hrm.employments set user_ref = null where user_ref = $1", Ct, officer);
+        await _h.LinkAsync(employment, officer, elsewhere: false, Ct); // they write it on their own page
         var again = await _h.PutAsync(officer, path, new { lines = new[] { new { kind = "test_credit", declaredAmount = 900m, fileIds = new[] { proof } } } }, Ct);
         Assert.True(again.Status == HttpStatusCode.OK, again.Body);
         Assert.Equal("draft", again.Json.GetProperty("status").GetString());

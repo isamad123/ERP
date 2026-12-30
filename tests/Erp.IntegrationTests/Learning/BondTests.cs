@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Erp.Hrm.Application.Learning;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Jobs;

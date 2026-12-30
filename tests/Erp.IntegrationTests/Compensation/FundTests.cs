@@ -325,7 +325,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         var shares = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{allocation.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct);
         Assert.True(shares.Status == HttpStatusCode.OK, shares.Body);
         Assert.Equal((640.625m, 341.6666m), (await BalanceAsync(accountA), await BalanceAsync(accountB)));
-        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where kind = 'profit' and source_type = 'hrm.pf_profit' and reference = '2.5% ' || $1", Ct, Iso(today)));
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where kind = 'profit' and source_type = 'hrm.pf_profit' and reference = '2.5% ' || $1 and company_id = $2", Ct, Iso(today), s.Rig.Company));
 
         // An account with money left cannot be closed; an emptied one can, and then takes nothing but a payout (database rule).
         Assert.Equal("errors.hrm.fund.close_balance", (await _h.PostAsync(s.Rig.Hr, $"/api/hrm/pf/accounts/{accountB}/close", new { }, Ct)).Json.GetProperty("title").GetString());

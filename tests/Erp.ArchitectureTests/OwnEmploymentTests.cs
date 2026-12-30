@@ -69,7 +69,6 @@ public sealed partial class OwnEmploymentTests
             ["Relations/Helpdesk/KnowledgeBaseService.cs"] = 1,
             ["Reports/HrReportService.cs"] = 2,
             ["SelfService/MeService.Service.cs"] = 1,
-            ["SelfService/MeService.Team.cs"] = 1,
             ["SelfService/MeService.cs"] = 2,
             ["SelfService/PersonPhotoAttachmentOwner.cs"] = 1,
             ["SelfService/Workspaces/WorkspaceService.cs"] = 1,
@@ -95,20 +94,24 @@ public sealed partial class OwnEmploymentTests
             ["Expenses/ExpenseClaimService.Lines.cs"] = 1,
             ["Expenses/ExpenseClaimService.Read.cs"] = 1,
             ["Learning/LearningService.Enrolment.cs"] = 1,
-            ["Leave/LeaveRequestService.cs"] = 8,
+            ["Leave/LeaveRequestService.cs"] = 9,
             ["Payroll/LoanService.cs"] = 3,
             ["Payroll/Settlements/SettlementService.Documents.cs"] = 1,
             ["SelfService/MeService.Changes.cs"] = 1,
+            ["SelfService/MeService.Team.cs"] = 2,
         },
-        ["already asks the person behind the sign-in, in one query with other conditions"] = new()
+        ["already asks the person behind the sign-in, in one query with other conditions (of a case also whether a member still works here)"] = new()
         {
             ["Compensation/BenefitService.Claims.cs"] = 2,
             ["Payroll/PayPeriodRateService.cs"] = 1,
-            ["Relations/CaseSupport.cs"] = 1,
+            ["Relations/CaseSupport.cs"] = 2,
         },
-        ["about another user than the one who decides: a colleague a task is handed to, a sign-in that is given, disabled or ended, the members of a case"] = new()
+        ["about another user than the one who decides: a colleague a task is handed to, a sign-in that is given, looked up, disabled or ended, the recruiter whose manager is asked, the members of a case, whoever asked for a change of an account"] = new()
         {
+            ["Employments/BankAccountChangeHandler.cs"] = 1,
+            ["Employments/EmploymentService.List.cs"] = 1,
             ["Employments/EmploymentService.Reads.cs"] = 1,
+            ["Recruitment/OfferService.cs"] = 1,
             ["Payroll/Settlements/SettlementService.Drafting.cs"] = 1,
             ["Relations/CaseService.cs"] = 3,
             ["Relations/Helpdesk/HelpdeskService.cs"] = 2,
@@ -156,7 +159,7 @@ public sealed partial class OwnEmploymentTests
     public void FR_XM_32_the_check_sees_the_ways_it_is_written(string line, bool seen) => Assert.Equal(seen, Lines([line]).Count == 1);
 
     private static List<int> Lines(string[] text) =>
-        [.. text.Select((line, i) => (line, Number: i + 1)).Where(l => !l.line.TrimStart().StartsWith("//", StringComparison.Ordinal) && Compares().IsMatch(l.line)).Select(l => l.Number)];
+        [.. text.Select((line, i) => (line, Number: i + 1)).Where(l => l.line.Contains("UserRef", StringComparison.Ordinal) && !l.line.TrimStart().StartsWith("//", StringComparison.Ordinal) && Compares().IsMatch(l.line)).Select(l => l.Number)];
 
     [GeneratedRegex(@"UserRef\s*[=!]=\s*(?!null\b)[\w.]+|[\w.]+\s*[=!]=\s*\w+[?!]?\.UserRef\b|UserRef is (?:not )?\{ \} (\w+)\)? (?:&&|\|\|) \1 [=!]=", RegexOptions.CultureInvariant)]
     private static partial Regex Compares();
