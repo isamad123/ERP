@@ -328,7 +328,7 @@ public sealed partial class ExpenseClaimTests(TenancyFixture fx) : IAsyncLifetim
         Assert.True(hidden.GetProperty("amountsHidden").GetBoolean());
         Assert.Equal(JsonValueKind.Null, hidden.GetProperty("totalAmount").ValueKind);
         Assert.Equal(JsonValueKind.Null, hidden.GetProperty("lines")[0].GetProperty("amount").ValueKind);
-        var list = await _h.GetAsync(reader, Claims, Ct);
+        var list = await _h.GetAsync(reader, Claims + "?limit=200", Ct); // the customer is shared by the tests of the class: more claims than one page of the usual size
         Assert.Equal(HttpStatusCode.OK, list.Status);
         Assert.Contains(id.ToString(), list.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("1234.5", list.Body, StringComparison.Ordinal);

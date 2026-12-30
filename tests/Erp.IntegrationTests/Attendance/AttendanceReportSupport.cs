@@ -52,13 +52,14 @@ internal sealed class ReportOrg
     public static DateTimeOffset At(DateOnly d, string hhmm) => new(d.ToDateTime(TimeOnly.ParseExact(hhmm, "HH:mm", CultureInfo.InvariantCulture)), Karachi.GetUtcOffset(d.ToDateTime(TimeOnly.MinValue)));
 
     /// <summary>Keeps the test away from the minutes around midnight, where "start plus grace" and "not yet ended" would flip during the test.</summary>
-    public static void AvoidMidnight(AccessHarness h)
+    public static void AvoidMidnight(AccessHarness h, int eveningMinutes = 9)
     {
         ArgumentNullException.ThrowIfNull(h);
         var local = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(h.Clock.UtcNow, Karachi).DateTime);
-        if (local < new TimeOnly(0, 20) || local > new TimeOnly(23, 50))
+        if (local < new TimeOnly(0, 20) || local > new TimeOnly(23, 59).AddMinutes(-eveningMinutes))
         {
-            h.Clock.Advance(TimeSpan.FromMinutes(40));
+            var toMidnight = local > new TimeOnly(12, 0) ? TimeSpan.FromDays(1) - local.ToTimeSpan() : TimeSpan.Zero;
+            h.Clock.Advance(toMidnight + TimeSpan.FromMinutes(30));
         }
     }
 
