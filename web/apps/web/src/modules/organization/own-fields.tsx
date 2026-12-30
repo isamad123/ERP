@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CustomSection, customBody, customDefaults, customProblems, type CustomFormField } from '@erp/engine';
-import { ApiProblem, requestJson } from '../api/client';
+import { ApiProblem, requestJson } from '../../api/client';
 
 /** The own field definitions the person may see (null: none, or no right to read them: the page then shows no section and the server still decides). */
 export function useOwnDefinitions(table: string, companyId: string | null, enabled: boolean) {

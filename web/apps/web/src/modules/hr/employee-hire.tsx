@@ -13,7 +13,7 @@ import { employeesApi, type PersonMatch } from '../../api/employees';
 import { useShell } from '../../shell/context';
 import { emptyHire, firstProblemStep, fromDraft, stepProblems, STEPS, toBankBody, toHireBody, type HireForm, type Problems, type Step } from './employee-hire-model';
 import { StepBody, useProblemText } from './employee-hire-steps';
-import { useOwnFields } from '../../app/own-fields';
+import { useOwnFields } from '../organization/own-fields';
 import { DRAFTS_KEY, EMPLOYEES_PATH } from './employees-common';
 import './employees-messages';
 import './employees.css';

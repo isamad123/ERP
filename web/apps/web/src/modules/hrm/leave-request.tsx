@@ -4,7 +4,7 @@ import { Fragment } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { OwnValues } from '../../app/own-fields';
+import { OwnValues } from '../organization/own-fields';
 import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { leaveApi } from '../../api/leave';

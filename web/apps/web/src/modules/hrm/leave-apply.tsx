@@ -17,7 +17,7 @@ import { useShell } from '../../shell/context';
 import { UploadProgress, useProofUploads } from './proof-files';
 import { PersonPicker } from './talent-parts';
 import { DayList, LeaveSum, TypeLabel, typeNameOf, useLeaveRefusal, useLeaveTypes, useQuantity, useReasons } from './leave-parts';
-import { useOwnFields } from '../../app/own-fields';
+import { useOwnFields } from '../organization/own-fields';
 import './leave.css';
 
 const PARTS: LeavePart[] = ['full', 'first_half', 'second_half'];

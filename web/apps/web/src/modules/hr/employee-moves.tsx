@@ -13,7 +13,7 @@ import { AssignmentFields, emptyAssignment, fieldError, ImpactPanel, ProblemBann
 import { CatalogueSelect, IsoDateField, usePayGroups } from './employee-pickers';
 import { EMPLOYEES_PATH, useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
-import { useOwnFields } from '../../app/own-fields';
+import { useOwnFields } from '../organization/own-fields';
 
 const CARRY = {
   service: ['keep', 'restart'],

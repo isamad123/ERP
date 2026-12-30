@@ -6,7 +6,7 @@ import { Button, useToast } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { employeesApi } from '../../api/employees';
 import { ApiProblem } from '../../api/client';
-import { useOwnFields } from '../../app/own-fields';
+import { useOwnFields } from '../organization/own-fields';
 import { useShell } from '../../shell/context';
 import './employees-messages';
 
