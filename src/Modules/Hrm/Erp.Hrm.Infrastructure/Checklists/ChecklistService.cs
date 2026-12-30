@@ -626,7 +626,7 @@ internal sealed class ChecklistService(
     private async Task<bool?> OwnActionDoneAsync(ChecklistItem item, Checklist checklist, Employment employment, DateOnly today, CancellationToken cancellationToken) =>
         item.Status == ChecklistStatuses.Pending && item.OwnerKind == ChecklistOwnerKinds.Employee && employment.UserRef == actor.UserId
         && item.ActionKind is { } kind && ChecklistActionKinds.Checkable.Contains(kind)
-            ? await ChecklistActions.IsDoneAsync(db, checklist.EmploymentId, item.Id, kind, item.ActionRef, today, cancellationToken).ConfigureAwait(false)
+            ? await ChecklistActions.IsDoneAsync(db, held, checklist.EmploymentId, item.Id, kind, item.ActionRef, today, cancellationToken).ConfigureAwait(false)
             : null;
 
     /// <summary>The leaver's own exit form, survey or interview of an offboarding checklist: its note is theirs to HR (review S1.71c M4, R-1755).</summary>
