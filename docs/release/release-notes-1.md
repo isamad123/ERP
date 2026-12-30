@@ -97,6 +97,16 @@ A right counts for the companies and people its role was given for, in every act
 - **An upgrade brings the texts of the shipped letters up to date** where you never changed them. Texts you changed stay; `migrate` names those that lack the new fields (`REVIEW document template`). To add them by hand: `salary.gross`, `salary.currency`, `letter.text`.
 - The data protection document now names all three ways a position can be taken (punch, field task, work-time trail). Look at the copy your lawyer has already filled in.
 
+## Personal details and one's own records (X3)
+- **A second person for everything of one's own.** HR administrators ask for a change of their own employment as before; a colleague approves it. The person who approves a travel advance does not record its payout: a company with one person in finance gives a second one that right.
+- **A shared check-in screen needs an account with the role "Check-in screen".** HR Admin no longer opens the kiosk and the gate code. `migrate` changes an untouched HR Admin and names one you changed (`REVIEW role`).
+- **A hidden value reads `****`.** Only long numbers (an account, an identity card, a telephone) still show their last four characters.
+- **Names in the attendance and leave reports** follow the rules for personal details: a file that holds them asks for a reason. A report sent by a schedule or a file exchange leaves the name columns out.
+- **The words of a resignation are read by HR and the person**, not by the line manager, and the form says so. **A letter type says who handles it**; warning and show-cause letters are HR's.
+- **An erasure also takes** the copies in approval requests, every photo and the papers handed in with requests about attendance, duty and leave. Receipts of expense claims and payments that were made stay until the accountant and the lawyer have answered.
+- **A survey or poll keeps the smallest group of the day it closed.** One closed before this version gets the number in force when the nightly job first runs.
+- **An approved expense claim whose salary does not come** can be moved to the next month or to a payment run ("Pay another way").
+
 ## For operators
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
 - **Upgrades from now on: databases first, servers after.** The old servers work on an upgraded database; the new servers do not work on one that is not upgraded (R-2392). `docs/runbooks/fleet-releases.md` gives the order; `install.sh --control-plane-only yes` prepares it.

@@ -29,8 +29,13 @@ Personal details are shown, kept and removed by one rule wherever they stand, an
 11. **Files of a request** (R-3354): one helper (`Documents/RequestFiles.cs`) for duty requests, attendance corrections, leave, expense claims and benefit claims: the person it is for reads their files; whoever made it for somebody else has them while the request waits and while they could still make it;
     a file is removed, replaced or restored only by the person who added it (`IOwnFileChangesOwner`, the kernel contract of G14).
 12. **Test copies** (R-3354): documents and messages of the customer's own wording go back to the shipped text; a template of the customer's own, which has no shipped text, keeps its place with a neutral text.
-13. **A rule for code of G8**: see "Not in this part".
+13. **Claims a pay run leaves out** (R-3349): a benefit claim is named to whoever may read the claims of that person; the others are counted.
 14. **An expense claim whose salary does not come** (R-3355) is moved to the next open month or to a payment run, with a reason, while no run has it: `POST /api/hrm/expense-claims/{id}/payment`, the rule of R-3539.
+15. **Shared check-in screens** (R-3348, R-3269): the kiosk and the gate code are the work of the role `attendance_screen`; HR Admin does not hold them. `migrate` takes them from an untouched role and names an edited or copied one.
+16. **One's own pay** (point 3): holding, releasing, reversing or deferring a salary, a payment run and the waiver of a deduction judge "one's own" by every sign-in of the person.
+17. **Files at an erasure** (point 1): every photo the person added and the papers of requests about attendance, duty and leave go with the identity, unless a file is on hold; receipts of expense claims stay with the claim, and the plan says so.
+18. **What a person is not told of yet** (R-3352, with R-1748, R-1751, R-1754): the plain lists, records, histories and exports of the approval engine and the change log follow the rule of the request's page (`ConfidentialRequests.UntoldTypes`, `IRecordValueGate.UntoldAsync`); the log of sent
+    messages shows that such a notice went out, never its subject or text (`NotificationCatalog.WithheldFrom`).
 
 ## Data design (D-35, expand only, key S1.141)
 `hrm.surveys.min_group`, `hrm.polls.min_group` (int, empty until closed); `hrm.application_stage_history.reason`, `wf.workflow_history.details` may be cleared inside an erasure only (rules `hrm.tg_application_stage_history_erasure`, `wf.tg_workflow_history_erasure`);
@@ -53,4 +58,4 @@ Personal details are shown, kept and removed by one rule wherever they stand, an
 Each point has a test that names its requirement, with the shipped roles, a second employment and a second company where it matters; English and Urdu; pages with answers of the server (R-3441); isolation cases of the addresses touched; the year simulation (money is touched).
 
 ## Not in this part
-Point 13 belongs to a function of G8 (#510) and follows once that is in `main`. Paid payment records and the change log: go-live checklist D2.
+Paid payment records, receipts of expense claims and the change log: go-live checklist D2.
