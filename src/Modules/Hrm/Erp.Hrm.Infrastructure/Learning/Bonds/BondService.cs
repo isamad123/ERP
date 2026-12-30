@@ -31,6 +31,7 @@ internal sealed class BondService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     IFieldAccess fields,
+    ISensitiveAccessLog accessLog,
     EmploymentApplier applier,
     IWorkflowService workflow) : IBondService
 {
@@ -198,6 +199,11 @@ internal sealed class BondService(
         var maps = await (await fields.PlanAsync(TrainingBondAccess.Fields, TrainingBondAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
         var seeAmounts = rows.Where((_, i) => maps[i].Shows("bond_amount")).Select(b => b.Id).ToHashSet(); // person by person (S1.84b, R-2297)
 
+        foreach (var company in rows.Where(b => seeAmounts.Contains(b.Id)).GroupBy(b => b.CompanyId))
+        {
+            await accessLog.RecordAsync("hrm.training_bonds", company.Key, ["bond_amount", "recovered_amount"], "view", company.Count(), ct).ConfigureAwait(false); // GHR-06; HR reads amounts since G34 (R-3876)
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             total,
@@ -237,6 +243,7 @@ internal sealed class BondService(
 
         var day = lastWorkingDay ?? await applier.TodayAsync(bond.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
         var recovery = BondRules.Recover(Terms(bond), day);
+        await accessLog.RecordAsync("hrm.training_bonds", bond.CompanyId, ["bond_amount"], "view", 1, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             bondId = bond.Id, status = bond.Status, asOf = day, amount = recovery.Amount, currencyCode = bond.CurrencyCode, rule = recovery.Rule,

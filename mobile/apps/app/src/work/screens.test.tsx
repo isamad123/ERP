@@ -1,9 +1,10 @@
 // Screen tests of slice S1.71b in English and Urdu (FR-HRM-MOB-120, -130, -131, -110, -111, LND-10, PRF-11, CMP-05, MUX-05, MUX-08, MSEC-10): every text comes from the catalogues (no raw key on
 // screen), the layout follows the language, status is a word plus a mark, an amount the server left out is "hidden" and never zero.
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { readCatalogue, readDeclarations, readMyBenefits, readMyLearning, readPostingDetail, readRequirements, readReviewForm, readCertifications } from '@erp/mobile-api-client';
+import { readCatalogue, readDeclarations, readMyBenefits, readMyLearning, readPostingDetail, readRequirements, readGoal, readReviewForm, readCertifications } from '@erp/mobile-api-client';
 import { formatNumber, translate } from '@erp/mobile-i18n';
 import type { Language } from '@erp/mobile-i18n';
+import SEAT from '../../../../../tests/WebAnswers/my-learning-feedback.json';
 import { LookProvider } from '../shell/ui';
 import { BenefitsScreen } from '../benefits/screens';
 import { JobsScreen } from '../jobs/screens';
@@ -53,6 +54,23 @@ describe('learning screens', () => {
       expect(await screen.findByText(t('ln.needs_connection'))).toBeTruthy();
     });
 
+    it(`${language}: G34 LND-03: a session that is over asks for a rating of one to five and a text, says who reads it, and sends both; kept data offers nothing`, async () => {
+      const over = { ...learning, mine: readMyLearning({ employmentId: 'e1', enrolments: [{ ...SEAT, feedback: null }], records: [] }) };
+      const controller = any({ load: jest.fn(async () => ({ kind: 'server', value: over })), feedback: jest.fn(async () => ({ kind: 'done', value: undefined })) });
+      await wrap(language, <LearningScreen controller={controller} />);
+      expect(await screen.findByText(t('ln.feedback.who'))).toBeTruthy();
+      expect(screen.queryByLabelText(t('ln.feedback.send'))).toBeNull(); // nothing to send without a rating
+      await fireEvent.press(screen.getByLabelText(formatNumber(language, 4)));
+      await fireEvent.changeText(await screen.findByLabelText(t('ln.feedback.comment')), 'Useful');
+      await fireEvent.press(screen.getByLabelText(t('ln.feedback.send')));
+      expect(asMock(controller).feedback).toHaveBeenCalledWith(SEAT.id, 4, 'Useful');
+      expect(rendered()).not.toMatch(/"(ln|errors)\.[a-z_.]+"/);
+      await screen.unmount();
+      await wrap(language, <LearningScreen controller={any({ load: jest.fn(async () => ({ kind: 'kept', value: over, savedAt: '2026-12-15T10:00:00Z' })) })} />);
+      expect(await screen.findByLabelText(t('ln.tab.courses'))).toBeTruthy();
+      expect(screen.queryByText(t('ln.feedback.who'))).toBeNull();
+    });
+
     it(`${language}: the catalogue shows the server's check before enrolling and never offers enrolment when it refuses`, async () => {
       const course = readCatalogue({ items: [{ id: 'c1', code: 'C1', name: { en: 'Leadership', ur: 'قیادت' }, durationHours: 6, sessions: [{ id: 's1', status: 'open', startAt: '2026-12-22T09:00:00Z', endAt: '2026-12-22T17:00:00Z', seatsLeft: 4 }] }] });
       const controller = any({
@@ -95,6 +113,19 @@ describe('performance screens', () => {
       expect(await screen.findByText(language === 'ur' ? 'آپ کا سال کیسا رہا؟ *' : 'How was your year? *')).toBeTruthy();
       expect(rendered()).not.toMatch(/"(prf|errors)\.[a-z_.]+"/);
       expect(rendered()).toContain(language === 'ur' ? '"direction":"rtl"' : '"direction":"ltr"');
+    });
+
+    it(`${language}: G34 PRF-11: a goal with a target asks for the figure and sends it as typed`, async () => {
+      const goal = readGoal({ id: 'g1', title: 'Sales', status: 'agreed', weight: 0.5, target: { value: 100, unit: 'sales', direction: 'higher' }, progress: 0.4, actual: { value: 40 } });
+      const recordProgress = jest.fn(async () => ({ kind: 'done', value: undefined }));
+      const controller = any({ ...base, cycles: jest.fn(async () => ({ kind: 'server', value: [{ cycleId: 'c1', name: '2026', periodStart: '2026-01-01', periodEnd: '2026-12-31', status: 'in_progress', participantId: 'p1' }] })), goals: jest.fn(async () => ({ kind: 'server', value: [goal] })), recordProgress });
+      await wrap(language, <PerformanceScreen controller={controller} />);
+      await fireEvent.press(await screen.findByLabelText(t('prf.tab.goals')));
+      const asked = t('prf.progress.figure', { target: `${formatNumber(language, 100)} sales` });
+      if (!screen.queryByLabelText(asked)) await fireEvent.press(await screen.findByLabelText(t('prf.progress.update')));
+      await fireEvent.changeText(await screen.findByLabelText(asked), '55');
+      await fireEvent.press(screen.getByLabelText(t('prf.progress.send')));
+      expect(recordProgress).toHaveBeenCalledWith(goal, '55', '');
     });
 
     it(`${language}: typing keeps the answer on the phone; a send with a required answer missing marks it and sends nothing more`, async () => {

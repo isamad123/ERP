@@ -402,7 +402,7 @@ internal sealed partial class TaskService
                 FieldErrors: denied.Distinct(StringComparer.Ordinal).ToDictionary(f => f, _ => new[] { FieldShaping.NotEditable }, StringComparer.Ordinal)));
         }
 
-        var check = await customFields.CheckAsync(new CustomWrite("hrm.tasks", rowId, company, merged, stored, key => access.CanEdit(FieldAccessMap.CustomPrefix + key), update), ct).ConfigureAwait(false);
+        var check = await customFields.CheckAsync(new CustomWrite("hrm.tasks", rowId, company, merged, stored, key => access.CanEdit(FieldAccessMap.CustomPrefix + key), update) { Sent = requested is not null }, ct).ConfigureAwait(false);
         if (check.Errors.Count > 0)
         {
             var refusal = PeopleResult.Fields(check.Errors.ToDictionary(e => e.Key, e => new[] { e.Value }, StringComparer.Ordinal));

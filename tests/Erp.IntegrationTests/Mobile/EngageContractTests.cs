@@ -53,7 +53,7 @@ public sealed class EngageContractTests(TenancyFixture fx) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    public static TheoryData<string> Cases() => ["request_and_ticket_written_offline_are_made_once", "announcements_polls_and_surveys_read_and_answer", "reads_of_a_person_with_nothing_yet"];
+    public static TheoryData<string> Cases() => ["request_and_ticket_written_offline_are_made_once", "announcements_polls_and_surveys_read_and_answer", "reads_of_a_person_with_nothing_yet", "notices_and_alert_choices"];
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -61,6 +61,8 @@ public sealed class EngageContractTests(TenancyFixture fx) : IAsyncLifetime
     [Trait("Requirement", "FR-HRM-MOB-100")]
     [Trait("Requirement", "FR-HRM-MOB-140")]
     [Trait("Requirement", "FR-HRM-NTF-13")]
+    [Trait("Requirement", "FR-HRM-NTF-09")]
+    [Trait("Requirement", "FR-HRM-NTF-04")]
     [Trait("Requirement", "FR-HRM-MUX-11")]
     public async Task FR_HRM_MOB_100_the_app_requests_and_news_clients_keep_their_contract_with_the_server(string scenario)
     {
@@ -126,6 +128,11 @@ public sealed class EngageContractTests(TenancyFixture fx) : IAsyncLifetime
         var kinds = await _h.GetAsync(employee, "/api/hrm/me/service-kinds", Ct);
         var letter = kinds.Json.GetProperty("items").EnumerateArray().First(k => k.GetProperty("isLetter").GetBoolean()).GetProperty("code").GetString();
         var (token, session) = await PhoneAsync(employee);
+        // Part G12: one notice of the person's own for the notices scenario (no worker runs beside this host).
+        await _h.ExecAsync("""
+            insert into ntf.in_app_items (id, user_id, event_code, title, body, link, event_group, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, 'workflow.request_approved', 'Your request was approved', 'Open it to see the details.', '/approvals', 'my_requests', $3, $2, $3, $2)
+            """, Ct, Guid.CreateVersion7(), employee, _h.Clock.UtcNow);
         return new JsonObject
         {
             ["employeeToken"] = token,

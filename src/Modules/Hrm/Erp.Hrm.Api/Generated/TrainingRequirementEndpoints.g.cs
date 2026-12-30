@@ -25,6 +25,7 @@ public sealed class TrainingRequirementResponse
     public global::System.Guid? WaivedBy { get; init; }
     public string? ReminderStage { get; init; }
     public global::System.DateOnly? RemindedOn { get; init; }
+    public int? RoundNo { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -96,6 +97,7 @@ internal static class TrainingRequirementEndpoints
         WaivedBy = row.WaivedBy,
         ReminderStage = row.ReminderStage,
         RemindedOn = row.RemindedOn,
+        RoundNo = row.RoundNo,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

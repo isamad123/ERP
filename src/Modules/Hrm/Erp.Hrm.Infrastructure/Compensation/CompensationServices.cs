@@ -31,6 +31,7 @@ public static class CompensationServices
     public static IServiceCollection AddHrmCompensationWorker(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddScoped<Erp.Kernel.Contracts.Jobs.IEventConsumer, IncrementRatingConsumer>(); // G34: a calibration reaches the raises that wait
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IJobHandler, LiabilityAccrualJob>();
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IJobHandler, FundTransferJob>(); // S1.83f: the fund accounts of people who moved to another company
         return services;

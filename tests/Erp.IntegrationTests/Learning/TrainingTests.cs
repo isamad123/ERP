@@ -99,10 +99,10 @@ public sealed class TrainingTests(TenancyFixture fx) : IAsyncLifetime
     private static async Task RunDailyAsync(JobRig rig)
     {
         var worker = rig.Worker();
-        await rig.QueueAsync("hrm.training_daily", ct: Ct);
+        var run = await rig.QueueAsync("hrm.training_daily", ct: Ct);
         await rig.RunUntilIdleAsync(worker, Ct);
         // The run itself must succeed (a failed run leaves the earlier state in place and would hide a fault from the assertions that follow).
-        Assert.Equal("succeeded", await rig.ScalarAsync<string>("select r.status from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.training_daily' order by r.created_at desc limit 1", Ct));
+        Assert.True(await rig.StatusAsync(run, Ct) == "succeeded", string.Join('\n', await rig.LogsAsync(run, Ct))); // this very run: another test may have moved the clock ahead
     }
 
     private Task<long> OutboxAsync(string type, Guid aggregate) =>
@@ -283,6 +283,153 @@ public sealed class TrainingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(new[] { a1, a2 }.Order().ToList(), team.Select(i => i.GetProperty("employmentId").GetGuid()).Order().ToList());
         var teamReport = await _h.GetAsync(manager.User, Learning + "/reports/compliance", Ct);
         Assert.Equal(team.Count, teamReport.Json.GetProperty("totals").GetProperty("completed").GetInt32() + teamReport.Json.GetProperty("totals").GetProperty("due").GetInt32() + teamReport.Json.GetProperty("totals").GetProperty("overdue").GetInt32() + teamReport.Json.GetProperty("totals").GetProperty("waived").GetInt32());
+    }
+
+    /// <summary>B165 (G34, R-3875): everybody trained and renewals ahead is 100 percent; a person counts once per rule, by the round in force today.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_04_the_report_counts_a_person_once_per_rule_and_a_renewal_that_is_not_due_yet_beside_the_trained()
+    {
+        var o = await OrgAsync();
+        var (e1, _) = await HireAsync(o);
+        var (e2, _) = await HireAsync(o);
+        var course = await CourseAsync(o);
+        var (rule, _) = await RuleAsync(o, course, EveryoneIn(o.Place.OrgUnit), 30, repeatMonths: 12);
+        await AddRecordAsync(o, e1, course, Today);
+        await AddRecordAsync(o, e2, course, Today);
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunDailyAsync(rig); // the next rounds of both begin
+
+        async Task<JsonElement> RowAsync() => (await _h.GetAsync(o.Hr, Learning + "/reports/compliance", Ct)).Json.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("unitId").GetGuid() == o.Place.OrgUnit);
+        void Is(JsonElement row, int trained, int ahead, int due, int overdue, string percent) =>
+            Assert.Equal((trained, ahead, due, overdue, percent), (row.GetProperty("completed").GetInt32(), row.GetProperty("renewalAhead").GetInt32(), row.GetProperty("due").GetInt32(), row.GetProperty("overdue").GetInt32(), row.GetProperty("compliancePct").GetString()!));
+        Is(await RowAsync(), 2, 2, 0, 0, "100");
+        var open = (await ItemsAsync(o.Hr, rule)).Where(i => i.GetProperty("status").GetString() == "due").ToList();
+        Assert.Equal(2, open.Count);
+        Assert.All(open, i => Assert.True(i.GetProperty("renewal").GetBoolean()));
+        Web.WebAnswers.Same("training-compliance-row", await RowAsync()); // the row of this unit: other cases share the customer
+
+        // A year later e1 has renewed and e2 has not.
+        _h.Clock.Advance(TimeSpan.FromDays(380));
+        await AddRecordAsync(o, e1, course, Today);
+        await RunDailyAsync(rig);
+        Is(await RowAsync(), 1, 1, 0, 1, "50");
+    }
+
+    /// <summary>A defect found with B165: a round whose renewal is due before the first round was (a long time to finish, a short time to renew) began again every day and stopped the daily job.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_04_a_renewal_that_is_due_before_the_first_round_was_begins_once_and_the_daily_job_goes_on()
+    {
+        var o = await OrgAsync();
+        var (e1, _) = await HireAsync(o);
+        var course = await CourseAsync(o);
+        var (rule, _) = await RuleAsync(o, course, EveryoneIn(o.Place.OrgUnit), 365, repeatMonths: 3);
+        await AddRecordAsync(o, e1, course, Today);
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunDailyAsync(rig);
+        await RunDailyAsync(rig);
+        await RunDailyAsync(rig);
+        Assert.Equal(["completed", "due"], (await ItemsAsync(o.Hr, rule)).Select(i => i.GetProperty("status").GetString()!).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>R-3881 (a): the renewal is due on the very day the first round was: it begins all the same, once, and what comes after it in the same run (the reminder of somebody else) goes out.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_04_a_renewal_that_is_due_on_the_day_the_first_round_was_begins_and_somebody_elses_reminder_goes_out()
+    {
+        var o = await OrgAsync();
+        var (e1, _) = await HireAsync(o);
+        var course = await CourseAsync(o);
+        var start = Today;
+        var (rule, _) = await RuleAsync(o, course, EveryoneIn(o.Place.OrgUnit), start.AddMonths(12).DayNumber - start.DayNumber, repeatMonths: 12);
+        await AddRecordAsync(o, e1, course, start);
+        var (e2, _) = await HireAsync(o);
+        var (other, _) = await RuleAsync(o, await CourseAsync(o), EveryoneIn(o.Place.OrgUnit), 7); // due in a week: a reminder is owed today
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        for (var run = 0; run < 3; run++)
+        {
+            await RunDailyAsync(rig);
+        }
+
+        var rounds = (await ItemsAsync(o.Hr, rule)).Where(i => i.GetProperty("employmentId").GetGuid() == e1).ToList();
+        Assert.Equal(["completed", "due"], rounds.Select(i => i.GetProperty("status").GetString()!).Order(StringComparer.Ordinal));
+        Assert.All(rounds, i => Assert.Equal(Iso(start.AddMonths(12)), i.GetProperty("dueDate").GetString()));
+        Assert.Equal("1,2", await RoundsAsync(rule, e1));
+        var reminded = (await ItemsAsync(o.Hr, other)).Single(i => i.GetProperty("employmentId").GetGuid() == e2).GetProperty("id").GetGuid();
+        Assert.Equal(1, await OutboxAsync("hrm.training.due", reminded));
+    }
+
+    /// <summary>R-3881 (b): trained on the day the rule began, then the renewal done as well: both rounds begin on one day and both are met; the third begins once, however often the job runs.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_04_two_met_rounds_that_began_on_one_day_are_followed_by_one_third_round()
+    {
+        var o = await OrgAsync();
+        var (e1, _) = await HireAsync(o);
+        var course = await CourseAsync(o);
+        var (rule, _) = await RuleAsync(o, course, EveryoneIn(o.Place.OrgUnit), 180, repeatMonths: 3);
+        await AddRecordAsync(o, e1, course, Today);
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunDailyAsync(rig);
+        _h.Clock.Advance(TimeSpan.FromDays(60));
+        await AddRecordAsync(o, e1, course, Today);
+        for (var run = 0; run < 3; run++)
+        {
+            await RunDailyAsync(rig);
+        }
+
+        var rounds = await ItemsAsync(o.Hr, rule);
+        Assert.Equal(["completed", "completed", "due"], rounds.Select(i => i.GetProperty("status").GetString()!).Order(StringComparer.Ordinal));
+        Assert.Equal(Iso(Today.AddMonths(3)), rounds.Single(i => i.GetProperty("status").GetString() == "due").GetProperty("dueDate").GetString());
+        Assert.Equal("1,2,3", await RoundsAsync(rule, e1));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Hr, $"{Learning}/training-rules/{rule}/apply", new { }, Ct)).Status); // the same refresh by hand
+        Assert.Equal("1,2,3", await RoundsAsync(rule, e1));
+    }
+
+    /// <summary>R-3881: a host of before writes a round without its number; the database gives the next one.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_04_a_round_written_without_a_number_gets_the_next_one()
+    {
+        var o = await OrgAsync();
+        var (e1, _) = await HireAsync(o);
+        var (rule, _) = await RuleAsync(o, await CourseAsync(o), EveryoneIn(o.Place.OrgUnit), 30);
+        await _h.ExecAsync("""
+            insert into hrm.training_requirements (id, company_id, rule_id, employment_id, due_date, anchor_date, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, company_id, rule_id, employment_id, due_date, anchor_date, 'waived', created_at, created_by, updated_at, updated_by, 1 from hrm.training_requirements where rule_id = $2 and employment_id = $3
+            """, Ct, Guid.CreateVersion7(), rule, e1);
+        Assert.Equal("1,2", await RoundsAsync(rule, e1));
+    }
+
+    private Task<string> RoundsAsync(Guid rule, Guid employment) =>
+        _h.ScalarAsync<string>("select string_agg(round_no::text, ',' order by round_no) from hrm.training_requirements where rule_id = $1 and employment_id = $2", Ct, rule, employment);
+
+    /// <summary>R-3883: the report says where the people stand who work here today; what somebody who left did not finish stays in the list and counts in no share.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_LND_04_the_report_counts_only_people_who_work_here_today()
+    {
+        var o = await OrgAsync();
+        var (e1, _) = await HireAsync(o);
+        var (left, _) = await HireAsync(o);
+        var (former, _) = await HireAsync(o);
+        var course = await CourseAsync(o);
+        var (rule, _) = await RuleAsync(o, course, EveryoneIn(o.Place.OrgUnit), 30);
+        await AddRecordAsync(o, e1, course, Today);
+        await AddRecordAsync(o, former, course, Today);
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunDailyAsync(rig);
+
+        async Task<(int People, int Trained, int Overdue, string? Percent)> RowAsync()
+        {
+            var row = (await _h.GetAsync(o.Hr, Learning + "/reports/compliance", Ct)).Json.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("unitId").GetGuid() == o.Place.OrgUnit);
+            return (row.GetProperty("employees").GetInt32(), row.GetProperty("completed").GetInt32(), row.GetProperty("overdue").GetInt32(), row.GetProperty("compliancePct").GetString());
+        }
+
+        Assert.Equal((3, 2, 0, "66.67"), await RowAsync());
+        await _h.ExecAsync("update hrm.employments set status = 'on_notice' where id = $1", Ct, left);
+        _h.Clock.Advance(TimeSpan.FromDays(40));
+        await RunDailyAsync(rig);
+        Assert.Equal((3, 2, 1, "66.67"), await RowAsync()); // on notice: still here
+        await _h.ExecAsync("update hrm.employments set status = 'separated' where id = any($1)", Ct, new[] { left, former } as object);
+        await RunDailyAsync(rig);
+        Assert.Equal((1, 1, 0, "100"), await RowAsync());
+        Assert.Contains(await ItemsAsync(o.Hr, rule), i => i.GetProperty("employmentId").GetGuid() == left && i.GetProperty("status").GetString() == "overdue"); // the round itself stays
     }
 
     // ------------------------------------------------------------------ FR-HRM-LND-05

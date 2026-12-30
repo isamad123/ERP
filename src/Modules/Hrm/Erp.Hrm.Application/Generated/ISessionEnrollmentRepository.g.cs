@@ -48,7 +48,6 @@ public static class SessionEnrollmentAccess
         new("nominated_by", "NominatedBy", null),
         new("attendance_pct", "AttendancePct", null),
         new("assessment_score", "AssessmentScore", null),
-        new("feedback", "Feedback", null),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("cost_amount", "CostAmount", null),
         new("currency_code", "CurrencyCode", null),

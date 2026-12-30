@@ -46,6 +46,7 @@
   "errors.hrm.restructure.bad_plan": "The step's plan is incomplete or not valid.",
   "errors.hrm.restructure.too_many_steps": "A restructure has at most 200 steps.",
   "errors.hrm.restructure.unknown_position": "The position does not exist, or is closed, on the effective date.",
+  "errors.hrm.restructure.position_changed_twice": "An earlier step already changes this position. A position can be changed only once in a plan: put the two changes into one step, or into a second plan with a later date.",
   "errors.hrm.restructure.position_twice": "An earlier step already closed this position.",
   "errors.hrm.restructure.same_position": "A position cannot be merged into, or pointed at, itself, and codes of the new positions must differ.",
   "errors.hrm.restructure.new_code_taken": "A position with this code already exists.",

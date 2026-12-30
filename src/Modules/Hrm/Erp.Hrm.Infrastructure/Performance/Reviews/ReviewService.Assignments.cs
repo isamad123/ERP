@@ -14,7 +14,7 @@ internal sealed partial class ReviewService
     private static DateOnly? DueFor(ReviewCycle cycle, string reviewType)
     {
         var phases = PerformanceRules.ParsePhases(cycle.Phases.RootElement, cycle.PeriodStart).Phases;
-        return phases is null ? null : phases.TryGetValue(reviewType == "self" ? "self_review" : "manager_review", out var due) ? due : null;
+        return phases is null ? null : phases.TryGetValue(ReviewRules.PhaseOf(reviewType), out var due) ? due : null;
     }
 
     private ReviewAssignment NewAssignment(ReviewParticipant p, ReviewCycle cycle, string type, Guid reviewer, string status, string source, DateOnly? due, DateTimeOffset now) => new()

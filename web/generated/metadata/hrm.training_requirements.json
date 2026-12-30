@@ -166,6 +166,16 @@
       "labelKey": "fields.hrm.training_requirements.reminded_on"
     },
     {
+      "column": "round_no",
+      "field": "roundNo",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_requirements.round_no"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

@@ -242,5 +242,7 @@
   "tal.sc.followed": "This role is followed",
   "tal.sc.followed.yes": "Yes",
   "tal.sc.followed.no": "No",
-  "tal.sc.followed.help": "The role leaves the overview. Its successors stay recorded and it can be followed again."
+  "tal.sc.followed.help": "The role leaves the overview. Its successors stay recorded and it can be followed again.",
+  "tal.hc.line.vacancy": "Vacancy request",
+  "tal.hc.line.linked": "A vacancy request (not visible to you)"
 }

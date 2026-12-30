@@ -535,7 +535,7 @@ public sealed partial class PayRunLockTests(TenancyFixture fx) : IAsyncLifetime
 
     private async Task GoLiveAsync(Stage s)
     {
-        var live = await _h.PostAsync(s.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = s.Rig.Company }, Ct);
+        var live = await _h.PostAsync(s.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = s.Rig.Company, overrideReason = "test company, not fully set up" }, Ct);
         Assert.True(live.Status == HttpStatusCode.OK, live.Body);
     }
 

@@ -54,6 +54,9 @@ public static class PerformanceRules
     public const string ActualInvalid = "errors.hrm.performance.actual_invalid";
     public const string BaselineRequired = "errors.hrm.performance.baseline_required";
     public const string ProgressNeeded = "errors.hrm.performance.progress_needed";
+
+    /// <summary>A bare percentage for a goal with a target figure (G34, B161). The key ends in <c>required</c> because the phones in use read only the last word of a key and have a text for that one.</summary>
+    public const string FigureRequired = "errors.hrm.performance.figure.required";
     public const string FileUnknown = "errors.hrm.performance.file_unknown";
     public const string GoalClosedCycle = "errors.hrm.performance.goal_closed_cycle";
     public const string CompanyNeedsHr = "errors.hrm.performance.company_goal_needs_hr";

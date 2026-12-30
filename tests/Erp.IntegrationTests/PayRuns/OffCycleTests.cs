@@ -665,7 +665,7 @@ public sealed partial class OffCycleTests(TenancyFixture fx) : IAsyncLifetime
             order by t.created_at desc limit 1
             """, Ct, run, approver);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
-        await _h.PostAsync(p.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = p.Rig.Company }, Ct);
+        await _h.PostAsync(p.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = p.Rig.Company, overrideReason = "test company, not fully set up" }, Ct);
     }
 
     private sealed record PaidLine(Guid Result, Guid Employment, Guid SourceRun, decimal Amount);

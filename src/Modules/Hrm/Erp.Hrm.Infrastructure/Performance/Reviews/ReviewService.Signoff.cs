@@ -209,7 +209,7 @@ internal sealed partial class ReviewService
             bands = bands.Select(b => new { minScore = b.Min, maxScore = b.Max, suggestion = b.Suggestion }).ToList(),
             items = items.Select(o => new
             {
-                participantId = o.ParticipantId, employmentId = o.EmploymentId, finalRating = o.FinalRating, finalScore = o.FinalScore, suggestion = o.Suggestion, eligible = o.Eligible,
+                participantId = o.ParticipantId, employmentId = o.EmploymentId, finalRating = o.FinalRating, ratingInForce = o.RatingInForce, finalScore = o.FinalScore, suggestion = o.Suggestion, eligible = o.Eligible,
                 notEligibleReason = o.NotEligibleReason, signedOffAt = o.SignedOffAt,
             }).ToList(),
         });
@@ -239,21 +239,6 @@ internal sealed partial class ReviewService
     private async Task<IReadOnlyList<ReviewOutcome>> BuildOutcomesAsync(IQueryable<ReviewParticipant> source, CancellationToken ct)
     {
         var scoped = await scope.ApplyAsync(source.Where(p => p.SignedOffAt != null && p.FinalScore != null), ReviewParticipantAccess.Scope, "outcomes", Source, ct).ConfigureAwait(false);
-        var rows = await (from p in scoped
-                          join c in db.Set<ReviewCycle>().AsNoTracking() on p.CycleId equals c.Id
-                          join e in db.Set<Employment>().AsNoTracking() on p.EmploymentId equals e.Id
-                          orderby p.SignedOffAt, p.Id
-                          select new { p, c, e.Status }).Take(1000).ToListAsync(ct).ConfigureAwait(false);
-        var result = new List<ReviewOutcome>();
-        foreach (var r in rows)
-        {
-            var bands = ReviewRules.ParseOutcomeRules(r.c.OutcomeRules?.RootElement).Bands ?? [];
-            var score = r.p.FinalScore!.Value;
-            var suggestion = ReviewRules.SuggestionFor(score, bands);
-            var (eligible, reason) = ReviewRules.Eligibility(r.Status, suggestion);
-            result.Add(new ReviewOutcome(r.p.Id, r.c.Id, r.p.CompanyId, r.p.EmploymentId, r.c.Name, r.p.FinalRating ?? string.Empty, score, suggestion, eligible, reason, r.p.SignedOffAt!.Value));
-        }
-
-        return result;
+        return await RatingsInForce.OutcomesAsync(db, scoped, ct).ConfigureAwait(false);
     }
 }

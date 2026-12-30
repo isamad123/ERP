@@ -1,0 +1,30 @@
+[
+  {
+    "id": "01a2c55e-1ca8-755f-8384-4bb8466c70ed",
+    "listKey": "hrm.report.employee_master",
+    "name": "Names and titles",
+    "definition": {
+      "sort": {
+        "field": "title",
+        "direction": "desc"
+      },
+      "columns": [
+        {
+          "field": "employeeNo"
+        },
+        {
+          "field": "title"
+        }
+      ],
+      "filters": {
+        "status": "active"
+      },
+      "clonedFrom": "hr.employee_master"
+    },
+    "role": null,
+    "mine": true,
+    "ownerName": "acc873e4c7f369d",
+    "rowVersion": 1,
+    "updatedAt": "2026-12-30T05:13:29+00:00"
+  }
+]

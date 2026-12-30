@@ -50,7 +50,7 @@ public static partial class CustomEntities
 /// be changed. A unique value is checked under a PostgreSQL advisory lock per table, field and company, held until the caller
 /// disposes the result after the save, so two saves at once cannot both pass (custom keys have no database index).
 /// </summary>
-public sealed class CustomFieldValidator(KernelDbContext db, ResourceCatalog resources, ITenantConnectionProvider tenant, IEnumerable<ICustomReferenceResolver> resolvers) : ICustomFieldValidator
+public sealed class CustomFieldValidator(KernelDbContext db, ResourceCatalog resources, ITenantConnectionProvider tenant, IEnumerable<ICustomReferenceResolver> resolvers, IOwnFieldDemand? demand = null) : ICustomFieldValidator
 {
     private const string Required = "errors.custom.required";
     private const string Duplicate = "errors.custom.duplicate";
@@ -168,7 +168,8 @@ public sealed class CustomFieldValidator(KernelDbContext db, ResourceCatalog res
                 }
             }
 
-            if (def.IsRequired && write.CanEdit(def.FieldKey))
+            // Demanded only where it can be typed (R-3848).
+            if (def.IsRequired && write.CanEdit(def.FieldKey) && (demand?.Demanded ?? true) && (!write.Update || write.Sent))
             {
                 errors[FieldAccessMap.CustomPrefix + def.FieldKey] = Required;
             }

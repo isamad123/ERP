@@ -39,10 +39,6 @@
       "pattern": "^-?\\d{1,13}(\\.\\d{1,6})?$",
       "nullable": true
     },
-    "feedback": {
-      "readOnly": true,
-      "nullable": true
-    },
     "workflowInstanceId": {
       "type": "string",
       "format": "uuid",

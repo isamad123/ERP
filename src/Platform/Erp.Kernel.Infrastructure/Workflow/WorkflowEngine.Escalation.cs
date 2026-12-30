@@ -6,7 +6,7 @@ using Erp.Kernel.Infrastructure.Identity;
 namespace Erp.Kernel.Infrastructure.Workflow;
 
 /// <summary>What one escalation run did for one customer.</summary>
-public sealed record EscalationRun(int DueDatesSet, int Escalated, int NotPossible);
+public sealed record EscalationRun(int DueDatesSet, int Escalated, int NotPossible, int Reminded = 0);
 
 /// <summary>
 /// Escalation (FR-XM-32, FR-HRM-NTF-11; slice S1.10 ruling Q9, S1.10b rulings P3 and P6). Run every minute by the worker
@@ -19,6 +19,7 @@ public sealed record EscalationRun(int DueDatesSet, int Escalated, int NotPossib
 /// the new task (ruling P6). Event <c>kernel.workflow.task_escalated</c>.</item>
 /// <item>After <see cref="MaxEscalationLevels"/> levels, or when nobody is above, the task stays open, is marked as
 /// handled (<c>escalated_at</c>) so it is not tried again, and is listed as overdue for administrators.</item>
+/// <item>Half way to its time limit, the person or role asked is reminded once (part G12, R-3643; event <c>kernel.workflow.task_reminder</c>).</item>
 /// <item>Nothing is ever approved or rejected automatically.</item>
 /// </list>
 /// Each task is handled in its own transaction, locking the request and then the task as decisions do, so a decision and
@@ -89,7 +90,52 @@ public sealed partial class WorkflowEngine
             }
         }
 
-        return new EscalationRun(dueSet, escalated, notPossible);
+        // 3. Tasks half way to their time limit: one reminder.
+        var reminded = 0;
+        foreach (var taskId in await PagedTaskIdsAsync($"""
+            select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id and i.status = 'running'
+            where t.status = 'pending' and t.due_at > $3 and t.escalated_at is null and t.created_at + (t.due_at - t.created_at) / 2 <= $3 and t.id > $1
+              and not exists (select 1 from wf.workflow_history h where h.task_id = t.id and h.event = '{ReminderEvent}')
+            order by t.id limit $2
+            """, now, cancellationToken).ConfigureAwait(false))
+        {
+            if (await SystemTaskAsync(taskId, now, RemindAsync, cancellationToken).ConfigureAwait(false))
+            {
+                reminded++;
+            }
+        }
+
+        return new EscalationRun(dueSet, escalated, notPossible, reminded);
+    }
+
+    private const string ReminderEvent = "reminded";
+
+    private static async Task<bool> RemindAsync(WorkflowWork work, Request request, TaskRow task, CancellationToken ct)
+    {
+        if (task.Status != "pending" || task.InfoRequestedAt is not null
+            || await work.ScalarAsync<bool>("select exists (select 1 from wf.workflow_history where task_id = $1 and event = $2)", ct, task.Id, ReminderEvent).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var people = task.AssigneeUserId is { } person ? [person]
+            : task.AssigneeRoleId is { } role ? await ApproverResolution.RoleHoldersAsync(work, role, request.Instance.CompanyId, ApproverResolution.Today(work), ct).ConfigureAwait(false)
+            : [];
+        var recipients = people.Where(p => !request.Instance.Excludes(p)).Distinct().ToList();
+        await work.HistoryAsync(request.Instance.Id, task.Id, ReminderEvent, work.Actor, null, new { step = task.StepKey }, ct).ConfigureAwait(false);
+        await work.RaiseAsync(WorkflowEvents.TaskReminder, "wf.workflow_task", task.Id, new
+        {
+            instance_id = request.Instance.Id,
+            task_id = task.Id,
+            document_type = request.Type.Code,
+            document_id = request.Instance.DocumentId,
+            company_id = request.Instance.CompanyId,
+            requester_user_id = request.Instance.RequesterUserId,
+            recipients,
+            outcome = (string?)null,
+            link = Link(request),
+        }, ct).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>Moves one late task up a level; false when that is not possible (the task stays open and overdue).</summary>

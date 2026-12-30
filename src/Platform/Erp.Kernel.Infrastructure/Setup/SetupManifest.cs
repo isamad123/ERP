@@ -14,7 +14,8 @@ public sealed record SetupTaskSpec(
     string Level,
     string? Link,
     string? Check,
-    int Order)
+    int Order,
+    string? Feature = null)
 {
     public bool CompanyLevel => Level == SetupLevels.Company;
 }
@@ -48,7 +49,7 @@ public static partial class SetupManifest
             module,
             file.NameKey ?? string.Empty,
             file.GoLiveActions ?? [],
-            [.. (file.Tasks ?? []).Select(t => new SetupTaskSpec(module, t.Key ?? string.Empty, t.TitleKey ?? string.Empty, t.Kind ?? string.Empty, t.Required, t.Level ?? SetupLevels.Company, t.Link, t.Check, t.Order))]);
+            [.. (file.Tasks ?? []).Select(t => new SetupTaskSpec(module, t.Key ?? string.Empty, t.TitleKey ?? string.Empty, t.Kind ?? string.Empty, t.Required, t.Level ?? SetupLevels.Company, t.Link, t.Check, t.Order, t.Feature))]);
     }
 
     /// <summary>The manifests of the folders (one file per module that has any).</summary>
@@ -174,6 +175,9 @@ public static partial class SetupManifest
         public string? Link { get; init; }
 
         public string? Check { get; init; }
+
+        /// <summary>A licence key: the task is listed only where it is licensed.</summary>
+        public string? Feature { get; init; }
 
         public int Order { get; init; }
     }

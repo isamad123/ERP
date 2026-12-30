@@ -116,16 +116,6 @@
       "labelKey": "fields.hrm.session_enrollments.assessment_score"
     },
     {
-      "column": "feedback",
-      "field": "feedback",
-      "kind": "Json",
-      "required": false,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.hrm.session_enrollments.feedback"
-    },
-    {
       "column": "workflow_instance_id",
       "field": "workflowInstanceId",
       "kind": "Uuid",

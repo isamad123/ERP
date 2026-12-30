@@ -133,4 +133,24 @@ public sealed class NotificationTextTests
 
         return dir?.FullName ?? throw new InvalidOperationException("repository root not found");
     }
+
+    /// <summary>R-3867 (G34): a private event is only the item in the own list of the people it names, so the catalogue refuses every setting that would tell somebody else.</summary>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("\"mandatory\": true,", false)]
+    [InlineData("\"audited\": true,", false)]
+    [InlineData("\"push\": true,", false)]
+    [InlineData("\"webhook\": true,", false)]
+    [InlineData("\"direct\": true,", false)]
+    public void G34_FR_KRN_NTF_03_a_private_event_is_never_sent_anywhere_else(string more, bool allowed)
+    {
+        var audience = """{"users": ["recipient_user_id"]}""";
+        string Entry(string to) => $$"""
+            {"module": "test", "events": [{"code": "test.private", "source": "test.private", "group": "system", "private": true, {{(more.Contains("mandatory", StringComparison.Ordinal) ? "" : "\"mandatory\": false,")}} {{more}}
+              "fields": [], "audience": {{to}}, "texts": {"en": {"title": "A", "body": "B"}, "ur": {"title": "A", "body": "B"} } }]}
+            """;
+        static bool Refused(string json) => NotificationCatalog.Parse(json).SelectMany(NotificationCatalog.Check).Any(p => p.StartsWith("a private event", StringComparison.Ordinal));
+        Assert.Equal(!allowed, Refused(Entry(audience)));
+        Assert.True(Refused(Entry("""{"users": ["recipient_user_id"], "roles": ["hr_admin"]}""")));
+    }
 }

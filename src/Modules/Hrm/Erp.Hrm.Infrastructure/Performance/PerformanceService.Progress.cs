@@ -87,9 +87,11 @@ internal sealed partial class PerformanceService
             }
             else
             {
-                if (target.Direction != "none" && input.Progress is null)
+                // Progress of a goal with a target figure is worked out from the figure. A percentage alone would leave the goal without the figure recorded before, or beside a figure that says
+                // something else (B161, R-3870): nothing is changed and the person is asked for the figure.
+                if (target.Direction != "none")
                 {
-                    return PeopleResult.Fields(Single("actual", PerformanceRules.ProgressNeeded));
+                    return PeopleResult.Fields(Single("actual", PerformanceRules.FigureRequired));
                 }
 
                 if (PerformanceRules.CheckManualProgress(input.Progress) is { } bad)

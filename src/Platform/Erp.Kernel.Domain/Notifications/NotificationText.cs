@@ -73,6 +73,9 @@ public static partial class NotificationText
                 return value.TryGetInt64(out var l)
                     ? l.ToString("N0", CultureInfo.InvariantCulture)
                     : value.GetDecimal().ToString("#,##0.####", CultureInfo.InvariantCulture);
+            case JsonValueKind.Object:
+                // A name in both languages (part G12, B62): the reader's, else English.
+                return value.TryGetProperty(language, out var named) || value.TryGetProperty("en", out named) ? named.GetString() ?? string.Empty : string.Empty;
             case JsonValueKind.True:
                 return language == "ur" ? "ہاں" : "yes";
             case JsonValueKind.False:

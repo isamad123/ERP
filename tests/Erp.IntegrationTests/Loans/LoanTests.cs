@@ -489,6 +489,9 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("TT-2026-001", await _h.ScalarAsync<string>("select reference from hrm.loan_transactions where loan_id = $1 and kind = 'disbursement'", Ct, loan));
         var disbursed = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = 'hrm.loan.disbursed' and aggregate_id = $1", Ct, loan);
         Assert.Contains("TT-2026-001", disbursed, StringComparison.Ordinal);
+        // FR-HRM-LON-07, part G12 (B136): payroll is told the approved loan waits to be paid, and the disbursement names who is told it was paid.
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.loan.approved' and aggregate_id = $1 and payload->>'loan_no' is not null", Ct, loan));
+        Assert.Equal(staff.User.ToString(), await _h.ScalarAsync<string>("select payload->>'userId' from hrm.outbox_messages where event_type = 'hrm.loan.disbursed' and aggregate_id = $1", Ct, loan));
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(rig.Payroll, $"{Loans}/{loan}/disburse", new { date = Iso(Today), reference = "again" }, Ct)).Status);
 
         // The run of the first period: the deduction line is the installment, the installment holds the result line, the ledger is untouched until the lock.

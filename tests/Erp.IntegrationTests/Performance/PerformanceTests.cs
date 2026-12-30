@@ -736,4 +736,91 @@ public sealed class PerformanceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, (await _h.GetAsync(manager.User, P + "/my", Ct)).Json.GetProperty("cycles")[0].GetProperty("teamSize").GetInt32());
         Assert.Empty((await _h.GetAsync(e3.User, P + "/my", Ct)).Json.GetProperty("cycles").EnumerateArray());
     }
+
+    /// <summary>B159 (G34, CR-262): with the shipped roles HR who takes no part makes a goal of the company, another HR person approves it, and it goes down to a unit and on to a person.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_PRF_02_the_shipped_HR_role_that_takes_no_part_hands_a_goal_of_the_company_down_to_a_unit_and_a_person()
+    {
+        var o = await OrgAsync();
+        var (manager, e1, _, e3) = await TeamAsync(o);
+        var cycle = await CycleAsync(o);
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        async Task<JsonElement> RoundAsync(Guid user)
+        {
+            var my = await _h.GetAsync(user, P + "/my", Ct);
+            Assert.True(my.Status == HttpStatusCode.OK, my.Body);
+            return my.Json.GetProperty("cycles").EnumerateArray().Single(c => c.GetProperty("cycleId").GetGuid() == cycle);
+        }
+
+        static List<string?> Levels(JsonElement round) => [.. round.GetProperty("goalLevels").EnumerateArray().Select(l => l.GetString())];
+        var round = await RoundAsync(hr);
+        Assert.Equal(JsonValueKind.Null, round.GetProperty("participantId").ValueKind);
+        Assert.Equal(["company", "unit"], Levels(round));
+        Assert.Empty(Levels(await RoundAsync(manager.User))); // the direct team: persons only
+        Assert.Empty(Levels(await RoundAsync(e1.User)));
+        Assert.DoesNotContain(cycle.ToString(), (await _h.GetAsync(e3.User, P + "/my", Ct)).Body, StringComparison.Ordinal);
+
+        // Reading the names of rounds is not running them: a manager with that right still finds only the rounds of the own people.
+        var elsewhere = await CycleAsync(o, UnitRule(o.PlaceB.OrgUnit));
+        await _h.AssignAsync(manager.User, await _h.RoleAsync(Ct, ["hrm.review_cycles.read"], [("*", "all")]), null, Today.AddDays(-1), null, Ct);
+        Assert.DoesNotContain(elsewhere.ToString(), (await _h.GetAsync(manager.User, P + "/my", Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains(elsewhere.ToString(), (await _h.GetAsync(hr, P + "/my", Ct)).Body, StringComparison.Ordinal);
+
+        // What the server does not offer it refuses as well.
+        Assert.NotEqual(HttpStatusCode.Created, (await _h.PostAsync(manager.User, P + "/goals", new { cycleId = cycle, companyGoal = true, framework = "okr", title = "Mine", weight = 1m, target = Target() }, Ct)).Status);
+        Assert.NotEqual(HttpStatusCode.Created, (await _h.PostAsync(manager.User, P + "/goals", new { cycleId = cycle, orgUnitId = o.PlaceA.OrgUnit, framework = "okr", title = "Unit", weight = 1m, target = Target() }, Ct)).Status);
+
+        var made = await _h.PostAsync(hr, P + "/goals", new { cycleId = cycle, companyGoal = true, framework = "okr", title = "Grow the company", weight = 1m, target = Target(1000m) }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var goal = made.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(hr, $"{P}/goals/{goal}/submit", new { }, Ct)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(hr, $"/api/wf/tasks/{await TaskOfAsync(goal)}/approve", new { comment = "mine" }, Ct)).Status); // FR-XM-32
+        await DecideAsync(o.Approver, goal, "approve");
+
+        var down = await _h.PostAsync(hr, $"{P}/goals/{goal}/cascade", new { children = new[] { Child(null, 0.6m, "Unit A", o.PlaceA.OrgUnit), Child(e1.Employment, 0.4m, "For one person") } }, Ct);
+        Assert.True(down.Status == HttpStatusCode.Created, down.Body);
+        var unit = down.Json.GetProperty("children").EnumerateArray().Single(c => c.GetProperty("orgUnitId").ValueKind == JsonValueKind.String).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(hr, $"{P}/goals/{unit}/submit", new { }, Ct)).Status);
+        await DecideAsync(o.Approver, unit, "approve");
+        var further = await _h.PostAsync(hr, $"{P}/goals/{unit}/cascade", new { children = new[] { Child(e1.Employment, 0.6m, "Part of it") } }, Ct);
+        Assert.True(further.Status == HttpStatusCode.Created, further.Body);
+
+        // A goal made for a unit at once, without one above it.
+        var single = await _h.PostAsync(hr, P + "/goals", new { cycleId = cycle, orgUnitId = o.PlaceB.OrgUnit, framework = "kpi", title = "Unit B alone", weight = 0.5m, target = Target() }, Ct);
+        Assert.True(single.Status == HttpStatusCode.Created, single.Body);
+
+        var tree = await _h.GetAsync(hr, $"{P}/cycles/{cycle}/goal-tree", Ct);
+        Assert.True(tree.Status == HttpStatusCode.OK, tree.Body);
+        var rows = tree.Json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(5, rows.Count);
+        Assert.All(rows.Where(r => r.GetProperty("orgUnitId").ValueKind == JsonValueKind.String), r => Assert.False(string.IsNullOrWhiteSpace(r.GetProperty("orgUnitName").GetProperty("en").GetString())));
+        Assert.Equal(2, rows.Count(r => r.GetProperty("orgUnitName").ValueKind == JsonValueKind.Object));
+        Erp.IntegrationTests.Web.WebAnswers.Same("goal-tree", JsonSerializer.SerializeToElement(new { items = rows.OrderBy(r => r.GetProperty("title").GetString(), StringComparer.Ordinal) }), "status", "framework", "title"); // goals made at one moment of the still clock have no order of their own
+        Erp.IntegrationTests.Web.WebAnswers.Same("performance-my-hr", (await _h.GetAsync(hr, P + "/my", Ct)).Json.GetProperty("cycles").EnumerateArray().Single(c => c.GetProperty("cycleId").GetGuid() == cycle), "status", "goalLevels");
+    }
+
+    /// <summary>B161 (G34, R-3870): a percentage for a goal with a target figure changes nothing and is answered with a key an older phone says in words; the figure recorded before stays.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_PRF_02_FR_HRM_PRF_11_FR_HRM_MOB_130_a_bare_percentage_for_a_goal_with_a_figure_is_refused_and_the_last_figure_stays()
+    {
+        var o = await OrgAsync();
+        var (manager, e1, _, _) = await TeamAsync(o);
+        var cycle = await CycleAsync(o);
+        var goal = await AgreedGoalAsync(e1, manager.User, cycle);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(e1.User, $"{P}/goals/{goal}/progress", new { actual = 40 }, Ct)).Status);
+
+        foreach (var user in new[] { e1.User, manager.User, o.Hr })
+        {
+            var refused = await _h.PostAsync(user, $"{P}/goals/{goal}/progress", new { progress = 0.6, comment = "about sixty" }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+            var key = refused.Json.GetProperty("errors").GetProperty("actual")[0].GetString();
+            Assert.Equal("errors.hrm.performance.figure.required", key);
+            Assert.EndsWith("required", key, StringComparison.Ordinal); // what a phone of before looks for
+        }
+
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.goal_updates where goal_id = $1", Ct, goal));
+        Assert.Equal(0.4m, await _h.ScalarAsync<decimal>("select progress_pct from hrm.goals where id = $1", Ct, goal));
+        var item = (await _h.GetAsync(e1.User, $"{P}/goals/{goal}/progress", Ct)).Json.GetProperty("items").EnumerateArray().Single();
+        Assert.Equal(40m, item.GetProperty("actual").GetProperty("value").GetDecimal());
+    }
 }

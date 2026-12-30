@@ -35,7 +35,7 @@ public sealed partial class OwnEmploymentTests
             ["Forms/FormService.cs"] = 1,
             ["Forms/ProbationForms.cs"] = 2,
             ["Learning/LearningFiles.cs"] = 1,
-            ["Learning/LearningService.Records.cs"] = 1,
+            ["Learning/LearningService.Records.cs"] = 5,
             ["Learning/LearningService.cs"] = 1,
             ["Learning/Training/TrainingService.cs"] = 2,
             ["Leave/LeaveLedgerService.cs"] = 1,

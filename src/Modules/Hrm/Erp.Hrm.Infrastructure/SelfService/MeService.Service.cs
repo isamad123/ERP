@@ -330,6 +330,8 @@ internal sealed partial class MeService
         }
 
         var now = clock.UtcNow;
+        // The notice names the kind in the customer's words (part G12, B62); an entry that was switched off since keeps its name.
+        var kindName = (await options.ItemsAsync(SelfServiceNames.ServiceKindsList, activeOnly: false, cancellationToken).ConfigureAwait(false)).FirstOrDefault(i => i.Code == row.Kind)?.Label;
         row.Status = input.Status!;
         if (reason is not null)
         {
@@ -345,6 +347,7 @@ internal sealed partial class MeService
             ["company_id"] = row.CompanyId,
             ["request_no"] = row.RequestNo,
             ["kind"] = row.Kind,
+            ["kind_label"] = kindName is null ? null : new { en = kindName.En, ur = kindName.Ur },
             ["status"] = row.Status,
             ["requested_by_user_id"] = row.CreatedBy,
             ["link"] = "/me/requests",

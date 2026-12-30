@@ -15,6 +15,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Hrm.Infrastructure.Performance.Reviews;
 using Erp.Hrm.Infrastructure.Policies;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Workflow;
@@ -130,6 +131,10 @@ internal sealed class IncrementService(
     }
 
     private const int MaxReviewChoices = 50;
+
+    /// <summary>The rating in force of a review and the percentage the round's guidelines suggest for it (G34, B162): the one place that says what a raise starts from.</summary>
+    internal static (string? Rating, decimal? Percent) Suggested(ReviewOutcome? review, JsonElement guidelines) =>
+        (review?.RatingInForce, review is { Eligible: true, Suggestion: ReviewEvents.SuggestionIncrement } ? IncrementRules.SuggestedPercent(guidelines, review.RatingInForce) : null);
 
     private sealed record ReviewChoice(Guid Id, string Name, IReadOnlyList<string> Ratings);
 
@@ -447,25 +452,48 @@ internal sealed class IncrementService(
             var gradeId = grades.FirstOrDefault(g => g.EmploymentId == e.Id)?.GradeId;
             var band = gradeId is null ? null : bands.FirstOrDefault(b => b.GradeId == gradeId && b.CurrencyCode == line.CurrencyCode);
             var review = reviews.GetValueOrDefault(e.Id);
-            var suggestion = review is { Eligible: true, Suggestion: ReviewEvents.SuggestionIncrement } ? IncrementRules.SuggestedPercent(cycle.Guidelines.RootElement, review.FinalRating) : null;
+            var (rating, suggestion) = Suggested(review, cycle.Guidelines.RootElement);
             made.Add(new IncrementProposal
             {
                 Id = Guid.CreateVersion7(now), CompanyId = cycle.CompanyId, CycleId = cycleId, EmploymentId = e.Id, CurrentAmount = current, ProposedAmount = current,
-                Rating = review?.FinalRating, CompaRatio = band is null ? null : BandRules.CompaRatio(current, band.Midpoint), SuggestedPercent = suggestion, Status = IncrementRules.Proposed,
+                Rating = rating, CompaRatio = band is null ? null : BandRules.CompaRatio(current, band.Midpoint), SuggestedPercent = suggestion, Status = IncrementRules.Proposed,
                 CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
             });
         }
 
-        if (!preview && made.Count > 0)
+        // A review signed off after its proposal was made (R-3882): adding people again takes its rating, by the right of whoever does it now, while nobody has recommended the raise.
+        var rated = 0;
+        var without = reviews.Count == 0 ? [] : await db.Set<IncrementProposal>().Where(p => p.CycleId == cycleId && p.Status == IncrementRules.Proposed && p.Rating == null && reviews.Keys.Contains(p.EmploymentId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var p in without)
+        {
+            var (rating, suggestion) = Suggested(reviews[p.EmploymentId], cycle.Guidelines.RootElement);
+            if (rating is null)
+            {
+                continue;
+            }
+
+            rated++;
+            if (!preview)
+            {
+                (p.Rating, p.SuggestedPercent) = (rating, suggestion);
+                EmploymentApplier.Bump(p, now, actor.UserId);
+            }
+        }
+
+        if (!preview && made.Count + rated > 0)
         {
             db.Set<IncrementProposal>().AddRange(made);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!preview && made.Count > 0)
+        {
             await accessLog.RecordAsync("hrm.increment_proposals", cycle.CompanyId, ["current_amount", "proposed_amount"], "view", made.Count, cancellationToken).ConfigureAwait(false);
         }
 
         return new PeopleResult(preview ? PeopleOutcome.Done : PeopleOutcome.Created, Body: new
         {
-            cycleId, preview, eligible = eligible.Count, added = made.Count, alreadyIn = eligible.Count(e => existing.Contains(e.Id)), skipped,
+            cycleId, preview, eligible = eligible.Count, added = made.Count, alreadyIn = eligible.Count(e => existing.Contains(e.Id)), rated, skipped,
             people = made.Take(200).Select(p => new { employmentId = p.EmploymentId, employeeNo = fresh.First(e => e.Id == p.EmploymentId).EmployeeNo }).ToList(),
         });
     }
@@ -497,6 +525,16 @@ internal sealed class IncrementService(
                             join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                             where rows.Select(r => r.EmploymentId).Contains(e.Id)
                             select new { e.Id, e.EmployeeNo, Person = p }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // A calibration decided after somebody recommended the raise does not change what they decided on; the list says so (G34, B162). A proposal that was made without a rating shows none (R-3882).
+        var shownRatings = rows.Where((r, i) => r.Rating is not null && r.Status is not (IncrementRules.Applied or IncrementRules.Rejected) && access[i].Of("rating") >= FieldAccessLevel.ReadOnly).Select(r => r.EmploymentId).ToList();
+        Dictionary<Guid, string> now = [];
+        if (cycle.ReviewCycleId is { } reviewCycle && shownRatings.Count > 0)
+        {
+            var reviewed = db.Set<ReviewParticipant>().AsNoTracking().Where(p => p.CycleId == reviewCycle && shownRatings.Contains(p.EmploymentId));
+            var byParticipant = await RatingsInForce.OfAsync(db, reviewed, cancellationToken).ConfigureAwait(false);
+            now = (await reviewed.Select(p => new { p.Id, p.EmploymentId }).ToListAsync(cancellationToken).ConfigureAwait(false)).Where(p => byParticipant.ContainsKey(p.Id)).ToDictionary(p => p.EmploymentId, p => byParticipant[p.Id]);
+        }
+
         var list = new List<Dictionary<string, object?>>();
         for (var i = 0; i < rows.Count; i++)
         {
@@ -508,7 +546,8 @@ internal sealed class IncrementService(
                 ["status"] = r.Status, ["promotionGradeId"] = r.PromotionGradeId, ["notes"] = r.Notes, ["recommendedBy"] = r.RecommendedBy, ["hrReviewedBy"] = r.HrReviewedBy,
                 ["hrReviewedAt"] = r.HrReviewedAt, ["appliedAssignmentId"] = r.AppliedAssignmentId, ["appliedAt"] = r.AppliedAt, ["rowVersion"] = r.RowVersion,
             };
-            row["rating"] = access[i].Of("rating") >= FieldAccessLevel.ReadOnly ? r.Rating : null; // a copy of the review's final rating (S1.84a, R-2281): masking would give it away
+            row["rating"] = access[i].Of("rating") >= FieldAccessLevel.ReadOnly ? r.Rating : null; // a copy of the rating in force when the proposal was made (S1.84a, R-2281; G34): masking would give it away
+            row["ratingInForce"] = now.TryGetValue(r.EmploymentId, out var other) && other != r.Rating ? other : null;
             if (access[i].Shows("current_amount")) { row["currentAmount"] = r.CurrentAmount; }
             if (access[i].Shows("proposed_amount")) { row["proposedAmount"] = r.ProposedAmount; row["raise"] = IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount); }
             if (access[i].Shows("proposed_percent")) { row["proposedPercent"] = r.ProposedPercent; }

@@ -1,7 +1,18 @@
 {
- "_comment": "Set-up manifest of the HR module (slice S1.18a format). S1.38b (CR-111 S1.38b detail; FR-ADM-ONB-03, S1.18 ruling Q4, S1.38 ruling Q6): the go-live milestone of human resources and payroll per company; locking (finalizing) a payroll run needs it, nothing else does, so parallel test runs are calculated, validated and approved before go-live. HR adds its checklist items in later slices; the payroll readiness of a pay period stays the pay calendar's (S1.34a).",
+ "_comment": "Set-up manifest of the HR module (slice S1.18a format). S1.38b (CR-111 S1.38b detail; FR-ADM-ONB-03, S1.18 ruling Q4, S1.38 ruling Q6): the go-live milestone of human resources and payroll per company; locking (finalizing) a payroll run needs it, nothing else does, so parallel test runs are calculated, validated and approved before go-live. Gap part G16 (B83, R-3847) added the items: each has a check in Erp.Hrm.Infrastructure/Setup; the payroll readiness of a pay period stays the pay calendar's (S1.34a).",
  "module": "hrm",
  "name_key": "setup.modules.hrm",
  "go_live_actions": ["payroll_finalization"],
- "tasks": []
+ "tasks": [
+    {"key": "pay_group", "title_key": "setup.items.hrm_pay_group", "kind": "item", "required": true, "level": "company", "order": 10, "link": "/payroll/pay-groups", "check": "hrm.pay_group", "feature": "hrm.payroll"},
+    {"key": "pay_calendar", "title_key": "setup.items.hrm_pay_calendar", "kind": "item", "required": true, "level": "company", "order": 20, "link": "/payroll/calendar", "check": "hrm.pay_calendar", "feature": "hrm.payroll"},
+    {"key": "salary_structure", "title_key": "setup.items.hrm_salary_structure", "kind": "item", "required": true, "level": "company", "order": 30, "link": "/payroll/structures", "check": "hrm.salary_structure", "feature": "hrm.payroll"},
+    {"key": "payroll_second_person", "title_key": "setup.items.hrm_payroll_second_person", "kind": "item", "required": true, "level": "company", "order": 40, "link": "/admin/users", "check": "hrm.payroll_second_person", "feature": "hrm.payroll"},
+    {"key": "approvers", "title_key": "setup.items.hrm_approvers", "kind": "item", "required": true, "level": "company", "order": 50, "link": "/admin/users", "check": "hrm.approvers"},
+    {"key": "leave", "title_key": "setup.items.hrm_leave", "kind": "item", "required": true, "level": "company", "order": 60, "link": "/time/leave-admin/types", "check": "hrm.leave"},
+    {"key": "shift", "title_key": "setup.items.hrm_shift", "kind": "item", "required": false, "level": "company", "order": 70, "link": "/time/shifts", "check": "hrm.shift"},
+    {"key": "attendance_policy", "title_key": "setup.items.hrm_attendance_policy", "kind": "item", "required": false, "level": "company", "order": 80, "link": "/hr/policies", "check": "hrm.attendance_policy"},
+    {"key": "probation_policy", "title_key": "setup.items.hrm_probation_policy", "kind": "item", "required": false, "level": "company", "order": 90, "link": "/hr/policies", "check": "hrm.probation_policy"},
+    {"key": "notice_policy", "title_key": "setup.items.hrm_notice_policy", "kind": "item", "required": false, "level": "company", "order": 100, "link": "/hr/policies", "check": "hrm.notice_policy"}
+  ]
 }

@@ -17,7 +17,7 @@ export interface TrainingRule {
 export interface RuleBody { companyId?: string; courseId?: string; appliesRule: EligibilityRule; dueWithinDays: number; recurrenceMonths?: number; startsOn?: string; rowVersion?: number }
 export interface Requirement {
   id: string; ruleId: string; employmentId: string; employeeNo: string | null; name: string | null; unitId: string | null; unitName: string | null; courseId: string; courseCode: string; courseName: Names;
-  dueDate: string; status: RequirementStatus; daysOverdue: number; completedOn: string | null; learningRecordId: string | null; certificateExpiresOn: string | null; waivedReason: string | null; rowVersion: number;
+  dueDate: string; status: RequirementStatus; renewal: boolean; daysOverdue: number; completedOn: string | null; learningRecordId: string | null; certificateExpiresOn: string | null; waivedReason: string | null; rowVersion: number;
 }
 export interface Certification {
   recordId: string; employmentId: string; employeeNo: string | null; name: string | null; unitId: string | null; unitName: string | null; title: string; courseId: string | null; courseCode: string | null;
@@ -31,7 +31,7 @@ export interface BudgetRow {
 }
 export interface BudgetActual { year: number; rows: BudgetRow[] }
 export interface HoursCost { from: string; to: string; rows: HoursCostRow[]; totals: { records: number; hours: string; cost: Money[] } }
-export interface ComplianceRow { unitId: string | null; unitName: string | null; employees: number; completed: number; due: number; overdue: number; waived: number; overdueEmployees: number; compliancePct: string | null }
+export interface ComplianceRow { unitId: string | null; unitName: string | null; employees: number; completed: number; renewalAhead: number; due: number; overdue: number; waived: number; overdueEmployees: number; compliancePct: string | null }
 export interface ComplianceReport { rows: ComplianceRow[]; totals: Omit<ComplianceRow, 'unitId' | 'unitName'> & { unitId?: string | null; unitName?: string | null } }
 export interface ExpiringReport { rows: { total: number; certifications: Certification[] }; byUnit: { unitId: string | null; unitName: string | null; expiring: number; expired: number; valid: number }[] }
 

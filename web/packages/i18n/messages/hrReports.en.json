@@ -220,5 +220,17 @@
   "hrRep.clone.filters": "{count, plural, =0 {No filter is kept.} one {1 filter from this screen is kept.} other {# filters from this screen are kept.}}",
   "hrRep.clone.save": "Save view",
   "hrRep.clone.cancel": "Cancel",
-  "hrRep.clone.saved": "The view was saved. It is yours only."
+  "hrRep.clone.saved": "The view was saved. It is yours only.",
+  "hrRep.views.label": "My views",
+  "hrRep.views.standard": "Standard report",
+  "hrRep.views.shared": "{name} (shared by {owner})",
+  "hrRep.views.mine": "Saved views",
+  "hrRep.views.change": "Change view",
+  "hrRep.views.changeTitle": "Change saved view",
+  "hrRep.views.remove": "Remove view",
+  "hrRep.views.removeTitle": "Remove the view {name}?",
+  "hrRep.views.removeBody": "The report itself stays. Only your saved view is removed.",
+  "hrRep.views.removed": "The view was removed.",
+  "hrRep.views.failed": "The view could not be saved. Please try again.",
+  "hrRep.views.pageSort": "The saved sort order applies to the rows on this page."
 }

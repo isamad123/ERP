@@ -535,7 +535,7 @@ public sealed partial class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
             """, Ct, run, approver);
         var approved = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
-        await _h.PostAsync(p.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = p.Rig.Company }, Ct); // live already after the first lock
+        await _h.PostAsync(p.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = p.Rig.Company, overrideReason = "test company, not fully set up" }, Ct); // live already after the first lock
         var locked = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{run}/lock", null, Ct);
         Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
     }

@@ -1,0 +1,54 @@
+{
+  "id": "01a2c55e-1ca8-754b-82c8-302351c7e296",
+  "effectiveDate": "2027-01-09",
+  "impact": {
+    "positions": [
+      {
+        "code": "ARCHIVIST",
+        "title": "Archivist",
+        "budgetBefore": 0,
+        "filledBefore": 0,
+        "budgetAfter": 1,
+        "filledAfter": 0,
+        "closed": false,
+        "isNew": true
+      },
+      {
+        "code": "CLERK",
+        "title": "Title CLERK",
+        "budgetBefore": 2.000000,
+        "filledBefore": 0,
+        "budgetAfter": 3.000000,
+        "filledAfter": 0,
+        "closed": false,
+        "isNew": false
+      },
+      {
+        "code": "DRIVER",
+        "title": "Title DRIVER",
+        "budgetBefore": 2.000000,
+        "filledBefore": 0,
+        "budgetAfter": 1,
+        "filledAfter": 0,
+        "closed": false,
+        "isNew": false
+      },
+      {
+        "code": "TYPIST",
+        "title": "Title TYPIST",
+        "budgetBefore": 1.000000,
+        "filledBefore": 0,
+        "budgetAfter": 1.000000,
+        "filledAfter": 0,
+        "closed": true,
+        "isNew": false
+      }
+    ],
+    "brokenLines": [],
+    "endedWithPeople": [],
+    "overBudget": [],
+    "problems": [],
+    "canPublish": true
+  },
+  "peopleMoved": 0
+}

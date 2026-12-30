@@ -24,7 +24,6 @@
   "shell.na.not_built": "This part of the app is not ready yet. Use the website for now.",
   "shell.na.needs_trust": "This phone must be approved by your company before you can open this part.",
   "shell.na.back": "Back to Home",
-  "shell.update_prompt": "A new version of the app is available. Install it when you can.",
   "shell.update_private": "A new version is available. Ask your IT team for the new package and install it.",
   "shell.update_store": "A new version is available in the app store. Update the app when you can.",
   "status.up_to_date": "Everything is up to date",
@@ -101,7 +100,10 @@
   "sync.uploads.title": "Photos and files",
   "sync.upload.progress": "{sent} of {total} parts sent",
   "sync.upload.retry": "Try again",
-  "sync.photo.too_large": "This photo is too large even after shrinking. Take it again from closer, or take a simpler picture.",
+  "notices.all": "Mark all as read",
+  "notices.read": "Read",
+  "notices.open": "Open",
+  "notices.older": "Show older",
   "matrix.title": "What works without a connection",
   "matrix.intro": "Actions you make without a connection are saved on this phone and sent later.",
   "matrix.off_notice": "Your company has not turned on offline use. Everything needs a connection.",
@@ -158,7 +160,6 @@
   "settings.sign_out.anyway": "Sign out and remove them",
   "settings.sign_out.cancel": "Cancel",
   "settings.change_host": "Use a different company",
-  "settings.back": "Back",
   "push.channel": "Notifications",
   "push.default_title": "You have a new notification",
   "settings.appearance": "Appearance",
@@ -174,5 +175,6 @@
   "sync.item.refused": "The company did not accept this.",
   "sync.item.words": "What you wrote",
   "errors.tenant.locked": "Your company's account is closed at the moment.",
-  "errors.tenant.read_only": "Your company's account takes no changes at the moment."
+  "errors.tenant.read_only": "Your company's account takes no changes at the moment.",
+  "notifications.push.attendance": "Check your attendance"
 }

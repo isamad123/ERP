@@ -27,6 +27,9 @@ public interface ITrainingRequirementRepository : global::Erp.BuildingBlocks.App
 
     /// <summary>Rows matching (rule_id, employment_id, due_date); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.TrainingRequirement>> FindByRuleIdAndEmploymentIdAndDueDateAsync(global::System.Guid ruleId, global::System.Guid employmentId, global::System.DateOnly dueDate, global::System.Threading.CancellationToken cancellationToken);
+
+    /// <summary>Rows matching (rule_id, employment_id, round_no); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.TrainingRequirement>> FindByRuleIdAndEmploymentIdAndRoundNoAsync(global::System.Guid ruleId, global::System.Guid employmentId, int? roundNo, global::System.Threading.CancellationToken cancellationToken);
 }
 
 /// <summary>How data scopes locate rows of hrm.training_requirements and which fields its API shows (slice S1.06, CR-018).</summary>
@@ -55,6 +58,7 @@ public static class TrainingRequirementAccess
         new("waived_by", "WaivedBy", null),
         new("reminder_stage", "ReminderStage", null),
         new("reminded_on", "RemindedOn", null),
+        new("round_no", "RoundNo", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

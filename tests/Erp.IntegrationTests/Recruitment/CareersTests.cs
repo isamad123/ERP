@@ -126,6 +126,11 @@ public sealed class CareersTests(TenancyFixture fx) : IAsyncLifetime
         var confirmation = await AccessHarness.ScalarAsync<string>(c, "select payload::text from ntf.outbound_messages where recipient = $1 and event_code = 'hrm.candidate.application_received'", Ct, email);
         Assert.Contains(p.Title, confirmation, StringComparison.Ordinal);
         Assert.DoesNotContain("Ayesha", confirmation, StringComparison.Ordinal);
+        // FR-HRM-NTF-02, part G12 (B52): the recruiter's notice carries the posting only, nothing about the candidate.
+        var toldRecruiter = await AccessHarness.ScalarAsync<string>(c, "select payload::text from hrm.outbox_messages where event_type = 'hrm.rec.new_application' and aggregate_id = (select id from hrm.applications where posting_id = $1)", Ct, p.Posting);
+        Assert.Contains(p.Title, toldRecruiter, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ayesha", toldRecruiter, StringComparison.Ordinal);
+        Assert.DoesNotContain(email, toldRecruiter, StringComparison.Ordinal);
 
         // Applying twice to one posting is refused with a friendly message (a new code first).
         var (token2, code2) = await PrepareAsync(p, email);
