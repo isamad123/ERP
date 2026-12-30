@@ -6119,6 +6119,16 @@ functions:
       grant select on all sequences in schema cfg to backup;
       alter default privileges in schema cfg grant select on sequences to backup;
 
+  # R-3920: a customer with many numbering schemes (from about 110: about seven companies) waited a quarter of a second for every document number. The search for the
+  # series' owner is estimated by the database as costly, so the server compiled it (JIT) at every call; without compiling it takes about two milliseconds. Only the setting changes.
+  - slice: S1.08-r2
+    name: numbering without compiled plans
+    purpose: "The numbering functions run without just-in-time compilation (R-3920): with many schemes the compilation took a quarter of a second for every number, the search itself two milliseconds."
+    sql: |
+      alter function cfg.numbering_series_root(uuid) set jit = off;
+      alter function cfg.numbering_series_state(uuid) set jit = off;
+      alter function cfg.numbering_next(uuid, bigint, text, timestamptz) set jit = off;
+
   # R-533 (product owner's ruling of 2026-12-08, R-600): the names of a person are classed personal, so every answer that shows them unmasked
   # would write an access-log row. A list that shows only names (employee lists, pickers, search) is recorded once per user, table and day,
   # so the log keeps the fact that the user browsed people's names without one row per page. Single records, exports, prints and answers
