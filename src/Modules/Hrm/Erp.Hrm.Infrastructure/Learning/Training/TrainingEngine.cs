@@ -28,7 +28,8 @@ internal sealed record TrainingRefresh(int Created, int Completed, int NextRound
 /// </summary>
 internal sealed class TrainingEngine(HrmDbContext db, IOrgStructure org)
 {
-    private static readonly string[] CurrentStatuses = ["active", "on_notice"];
+    /// <summary>Who works here: required training is made for them, and the report counts them.</summary>
+    internal static readonly string[] CurrentStatuses = ["active", "on_notice"];
     private static readonly string[] DoneOutcomes = ["passed", "completed"];
 
     public async Task<TrainingRefresh> RefreshAsync(Guid companyId, DateOnly today, DateTimeOffset now, Guid actor, Guid? onlyRule, CancellationToken ct)
@@ -86,7 +87,7 @@ internal sealed class TrainingEngine(HrmDbContext db, IOrgStructure org)
 
                 var anchor = TrainingRules.Anchor(employment.JoiningDate, start);
                 var due = TrainingRules.DueDate(anchor, rule.DueWithinDays);
-                db.Add(NewRequirement(rule, employment.Id, anchor, due, today, now, actor));
+                db.Add(NewRequirement(rule, employment.Id, 1, anchor, due, today, now, actor));
                 made++;
             }
         }
@@ -94,12 +95,13 @@ internal sealed class TrainingEngine(HrmDbContext db, IOrgStructure org)
         return made;
     }
 
-    private static TrainingRequirement NewRequirement(MandatoryTrainingRule rule, Guid employmentId, DateOnly anchor, DateOnly due, DateOnly today, DateTimeOffset now, Guid actor) => new()
+    private static TrainingRequirement NewRequirement(MandatoryTrainingRule rule, Guid employmentId, int round, DateOnly anchor, DateOnly due, DateOnly today, DateTimeOffset now, Guid actor) => new()
     {
         Id = Guid.CreateVersion7(now),
         CompanyId = rule.CompanyId,
         RuleId = rule.Id,
         EmploymentId = employmentId,
+        RoundNo = round,
         DueDate = due,
         AnchorDate = anchor,
         Status = TrainingRules.OpenStatus(due, today),
@@ -161,7 +163,7 @@ internal sealed class TrainingEngine(HrmDbContext db, IOrgStructure org)
         foreach (var rule in rules)
         {
             var all = await db.Set<TrainingRequirement>().AsNoTracking().Where(r => r.RuleId == rule.Id).ToListAsync(ct).ConfigureAwait(false);
-            var latest = all.GroupBy(r => r.EmploymentId).Select(g => TrainingRules.NewestFirst(g, r => r.AnchorDate, r => r.Status, r => r.DueDate).First()).Where(r => r.Status == TrainingStatus.Completed && r.CompletedOn != null).ToList();
+            var latest = all.GroupBy(r => r.EmploymentId).Select(g => TrainingRules.NewestFirst(g, r => r.RoundNo).First()).Where(r => r.Status == TrainingStatus.Completed && r.CompletedOn != null).ToList();
             if (latest.Count == 0)
             {
                 continue;
@@ -183,7 +185,7 @@ internal sealed class TrainingEngine(HrmDbContext db, IOrgStructure org)
                     continue;
                 }
 
-                db.Add(NewRequirement(rule, last.EmploymentId, last.CompletedOn.Value, due, today, now, actor));
+                db.Add(NewRequirement(rule, last.EmploymentId, (last.RoundNo ?? 0) + 1, last.CompletedOn.Value, due, today, now, actor));
                 made++;
             }
         }

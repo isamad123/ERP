@@ -160,15 +160,10 @@ public sealed class TrainingUnitTests
     [InlineData("completed", "completed", "overdue")]
     public void G34_FR_HRM_LND_04_where_a_person_stands_is_the_newest_round(string stand, params string[] newestFirst) => Assert.Equal(stand, TrainingRules.StandOf(newestFirst));
 
+    /// <summary>R-3881: rounds stand in the order they were made, whatever their dates and their state.</summary>
     [Fact]
-    public void G34_FR_HRM_LND_04_a_round_follows_another_by_its_beginning_and_on_the_same_day_the_open_one_follows_the_completed_one()
-    {
-        var day = new DateOnly(2032, 1, 10);
-        List<string> Order(params (string Name, DateOnly? Anchor, string Status, DateOnly Due)[] rounds) => [.. TrainingRules.NewestFirst(rounds, r => r.Anchor, r => r.Status, r => r.Due).Select(r => r.Name)];
-        Assert.Equal(["second", "first"], Order(("first", day, "completed", day.AddDays(365)), ("second", day.AddDays(1), "due", day.AddDays(90))));
-        Assert.Equal(["second", "first"], Order(("first", day, "completed", day.AddDays(365)), ("second", day, "due", day.AddDays(90))));
-        Assert.Equal(["second", "first"], Order(("first", null, "completed", day), ("second", day, "waived", day)));
-    }
+    public void G34_FR_HRM_LND_04_rounds_stand_in_the_order_they_were_made() =>
+        Assert.Equal([3, 2, 1, null], TrainingRules.NewestFirst(new int?[] { 2, null, 1, 3 }, r => r));
 
     private static string RepoRoot()
     {

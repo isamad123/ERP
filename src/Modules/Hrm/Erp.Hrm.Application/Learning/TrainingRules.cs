@@ -50,11 +50,10 @@ public static class TrainingRules
     public static bool IsOpen(string status) => status is "due" or "overdue";
 
     /// <summary>
-    /// The rounds of a person and a rule, the newest first (G34, B165). A round follows another by its beginning, not by its due date: a renewal may be due before the first round was. Two rounds that begin on the same day
-    /// (whoever finished on the day the rule started) stand in the order of their life: the one that is not completed follows the completed one.
+    /// The rounds of a person and a rule, the newest first (G34, B165; R-3881): by the number each round was given when it was made. No date decides: two rounds may begin or be due on the same day, and a renewal may be
+    /// due before the first round was.
     /// </summary>
-    public static IOrderedEnumerable<T> NewestFirst<T>(IEnumerable<T> rounds, Func<T, DateOnly?> anchor, Func<T, string> status, Func<T, DateOnly> due) =>
-        rounds.OrderByDescending(r => anchor(r) ?? DateOnly.MinValue).ThenBy(r => status(r) == "completed").ThenByDescending(due);
+    public static IOrderedEnumerable<T> NewestFirst<T>(IEnumerable<T> rounds, Func<T, int?> roundNo) => rounds.OrderByDescending(r => roundNo(r) ?? 0);
 
     /// <summary>
     /// Where a person stands with a rule today (G34, B165), from the statuses of the rounds, the newest first: the newest round counts, whatever came before it. Open and not yet due after a completed one is

@@ -94,6 +94,7 @@ function ComplianceByUnit() {
   const pct = (v: string | null) => { const p = pctText(v); return p === null ? '' : t('trn.rpt.pctValue', { value: f.dec(p) }); };
   return (
     <Section title={title}>
+      <p className="erp-small erp-muted">{t('trn.reports.compliance.help')}</p>
       {data.isPending && <Skeleton lines={4} />}
       {data.isError && <ErrorPanel title={t('trn.reports.error')} message={failure(data.error)} action={<Button onPress={() => { void data.refetch(); }}>{t('trn.retry')}</Button>} />}
       {data.data && data.data.rows.length === 0 && <EmptyState title={t('trn.reports.empty')}>{null}</EmptyState>}

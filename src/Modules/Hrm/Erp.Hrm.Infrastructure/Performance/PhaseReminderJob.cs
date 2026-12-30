@@ -23,6 +23,9 @@ namespace Erp.Hrm.Infrastructure.Performance;
 /// </summary>
 internal sealed class PhaseReminderJob(IClock clock) : IJobHandler
 {
+    /// <summary>Nobody is reminded of the review of somebody who has left (R-3885).</summary>
+    private static readonly string[] CurrentStatuses = ["active", "on_notice"];
+
     public string Code => PerformanceEvents.PhaseJob;
 
     public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
@@ -90,7 +93,7 @@ internal sealed class PhaseReminderJob(IClock clock) : IJobHandler
 
                         var subject = employments.GetValueOrDefault(p.EmploymentId);
                         var recipient = PerformanceRules.ForEmployee(phase) ? subject : p.ManagerEmploymentId is { } m ? employments.GetValueOrDefault(m) : null;
-                        if (subject is null || recipient?.UserRef is not { } user)
+                        if (subject is null || !CurrentStatuses.Contains(subject.Status) || recipient?.UserRef is not { } user)
                         {
                             continue;
                         }
@@ -140,7 +143,8 @@ internal sealed class PhaseReminderJob(IClock clock) : IJobHandler
         var open = await (from a in db.Set<ReviewAssignment>()
                           join p in db.Set<ReviewParticipant>() on a.ParticipantId equals p.Id
                           join e in db.Set<Employment>() on a.ReviewerEmploymentId equals e.Id
-                          where p.CycleId == cycleId && a.Status == "pending" && p.Status != PerformanceStatus.Excluded && p.SignedOffAt == null && e.UserRef != null && (e.Status == "active" || e.Status == "on_notice")
+                          where p.CycleId == cycleId && a.Status == "pending" && p.Status != PerformanceStatus.Excluded && p.SignedOffAt == null && e.UserRef != null && CurrentStatuses.Contains(e.Status)
+                              && db.Set<Employment>().Any(s => s.Id == p.EmploymentId && CurrentStatuses.Contains(s.Status))
                           orderby a.Id
                           select new { Review = a, User = e.UserRef!.Value }).ToListAsync(ct).ConfigureAwait(false);
         var today = await context.TodayAsync(applier, cycle.CompanyId, ct).ConfigureAwait(false);

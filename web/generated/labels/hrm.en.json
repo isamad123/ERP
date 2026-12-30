@@ -2883,6 +2883,7 @@
   "fields.hrm.training_requirements.learning_record_id": "Learning record",
   "fields.hrm.training_requirements.reminded_on": "Reminded on",
   "fields.hrm.training_requirements.reminder_stage": "Reminder stage",
+  "fields.hrm.training_requirements.round_no": "Round no",
   "fields.hrm.training_requirements.row_version": "Row version",
   "fields.hrm.training_requirements.rule_id": "Rule",
   "fields.hrm.training_requirements.status": "Status",

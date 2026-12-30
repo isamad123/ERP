@@ -320,6 +320,12 @@ public sealed class Table
     /// </summary>
     public bool NotOwn { get; set; }
 
+    /// <summary>
+    /// The column that holds the user a row belongs to, when the generated reads answer a row to that user only (design key <c>own_only</c>): list, record and export alike, whatever the
+    /// caller's roles and their reach.
+    /// </summary>
+    public string? OwnOnly { get; set; }
+
     /// <summary>True when a database rule refuses every delete of the table (design key <c>never_deleted</c>); the table stays change-logged.</summary>
     public bool NeverDeleted { get; set; }
 

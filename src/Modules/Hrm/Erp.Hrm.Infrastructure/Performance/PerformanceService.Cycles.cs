@@ -374,7 +374,8 @@ internal sealed partial class PerformanceService
         }, cancellationToken);
 
     /// <summary>
-    /// Tells the people of a round that it has opened (G34, B156, R-3868): everybody who takes part and, when the round itself opens, their line managers; one notice each, with the day the goals are due.
+    /// Tells the people of a round that it has opened (G34, B156, R-3868): everybody who takes part and, when the round itself opens, their line managers; one notice each, with the day the goals are due
+    /// while it is still ahead (R-3885: whoever joins later is not told to finish on a day that has passed).
     /// </summary>
     private async Task TellOpenedAsync(ReviewCycle cycle, List<ReviewParticipant> participants, bool withManagers, CancellationToken ct)
     {
@@ -388,11 +389,12 @@ internal sealed partial class PerformanceService
         var ids = own.Union(managers).ToList();
         var users = await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && CurrentStatuses.Contains(e.Status) && e.UserRef != null).Select(e => new { e.Id, User = e.UserRef!.Value }).ToListAsync(ct).ConfigureAwait(false);
         var goalsBy = PerformanceRules.ParsePhases(cycle.Phases.RootElement, DateOnly.MinValue).Phases?["goal_setting"];
+        var ahead = goalsBy >= await applier.TodayAsync(cycle.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
         foreach (var person in users.GroupBy(u => u.User))
         {
             applier.RaiseFor(PerformanceEvents.RoundOpened, PerformanceEvents.CycleAggregateType, cycle.Id, clock.UtcNow, actor.UserId, new Dictionary<string, object?>(StringComparer.Ordinal)
             {
-                ["cycle_id"] = cycle.Id, ["cycle_name"] = cycle.Name, ["goals_by"] = goalsBy?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                ["cycle_id"] = cycle.Id, ["cycle_name"] = cycle.Name, ["goals"] = ahead ? "ahead" : "past", ["goals_by"] = goalsBy?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                 ["recipient_user_id"] = person.Key, ["company_id"] = cycle.CompanyId, ["link"] = person.Any(u => own.Contains(u.Id)) ? "/performance/goals" : "/performance/team",
             });
         }

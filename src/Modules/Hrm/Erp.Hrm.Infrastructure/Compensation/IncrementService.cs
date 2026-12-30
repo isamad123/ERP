@@ -461,16 +461,39 @@ internal sealed class IncrementService(
             });
         }
 
-        if (!preview && made.Count > 0)
+        // A review signed off after its proposal was made (R-3882): adding people again takes its rating, by the right of whoever does it now, while nobody has recommended the raise.
+        var rated = 0;
+        var without = reviews.Count == 0 ? [] : await db.Set<IncrementProposal>().Where(p => p.CycleId == cycleId && p.Status == IncrementRules.Proposed && p.Rating == null && reviews.Keys.Contains(p.EmploymentId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var p in without)
+        {
+            var (rating, suggestion) = Suggested(reviews[p.EmploymentId], cycle.Guidelines.RootElement);
+            if (rating is null)
+            {
+                continue;
+            }
+
+            rated++;
+            if (!preview)
+            {
+                (p.Rating, p.SuggestedPercent) = (rating, suggestion);
+                EmploymentApplier.Bump(p, now, actor.UserId);
+            }
+        }
+
+        if (!preview && made.Count + rated > 0)
         {
             db.Set<IncrementProposal>().AddRange(made);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!preview && made.Count > 0)
+        {
             await accessLog.RecordAsync("hrm.increment_proposals", cycle.CompanyId, ["current_amount", "proposed_amount"], "view", made.Count, cancellationToken).ConfigureAwait(false);
         }
 
         return new PeopleResult(preview ? PeopleOutcome.Done : PeopleOutcome.Created, Body: new
         {
-            cycleId, preview, eligible = eligible.Count, added = made.Count, alreadyIn = eligible.Count(e => existing.Contains(e.Id)), skipped,
+            cycleId, preview, eligible = eligible.Count, added = made.Count, alreadyIn = eligible.Count(e => existing.Contains(e.Id)), rated, skipped,
             people = made.Take(200).Select(p => new { employmentId = p.EmploymentId, employeeNo = fresh.First(e => e.Id == p.EmploymentId).EmployeeNo }).ToList(),
         });
     }
@@ -502,8 +525,8 @@ internal sealed class IncrementService(
                             join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                             where rows.Select(r => r.EmploymentId).Contains(e.Id)
                             select new { e.Id, e.EmployeeNo, Person = p }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        // A calibration decided after somebody recommended the raise does not change what they decided on; the list says so (G34, B162).
-        var shownRatings = rows.Where((r, i) => r.Status is not (IncrementRules.Applied or IncrementRules.Rejected) && access[i].Of("rating") >= FieldAccessLevel.ReadOnly).Select(r => r.EmploymentId).ToList();
+        // A calibration decided after somebody recommended the raise does not change what they decided on; the list says so (G34, B162). A proposal that was made without a rating shows none (R-3882).
+        var shownRatings = rows.Where((r, i) => r.Rating is not null && r.Status is not (IncrementRules.Applied or IncrementRules.Rejected) && access[i].Of("rating") >= FieldAccessLevel.ReadOnly).Select(r => r.EmploymentId).ToList();
         Dictionary<Guid, string> now = [];
         if (cycle.ReviewCycleId is { } reviewCycle && shownRatings.Count > 0)
         {

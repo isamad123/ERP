@@ -5976,6 +5976,7 @@ export interface TrainingRequirement
     waivedBy: string | null;
     reminderStage: string | null;
     remindedOn: string | null;
+    roundNo: number | null;
     status: 'due' | 'overdue' | 'completed' | 'waived';
     createdAt: string;
     createdBy: string;

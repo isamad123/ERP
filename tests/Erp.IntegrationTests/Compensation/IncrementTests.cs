@@ -311,17 +311,18 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
         var pay = await _h.PostAsync(rig.Officer, $"{Employments}/{reviews.Subject.Employment}/compensation", new { structureId, validFrom = Iso(Today.AddDays(-300)), reasonCode = "initial_pay", lines = new[] { new { componentId = basicId, amount = 50_000m } } }, Ct);
         Assert.True(pay.Status == HttpStatusCode.Created, pay.Body);
 
-        async Task<(Guid Cycle, Guid Proposal)> RoundAsync()
+        async Task<(Guid Cycle, Guid Proposal)> RoundAsync(Guid? by = null)
         {
-            var made = await _h.PostAsync(reviews.Hr, Cycles, new
+            var who = by ?? reviews.Hr;
+            var made = await _h.PostAsync(who, Cycles, new
             {
                 companyId = reviews.Company, name = Code("Round"), effectiveDate = Iso(Today.AddDays(-5)), basisComponentId = basicId, reviewCycleId = reviews.Cycle,
-                eligibilityRule = new { conditions = Array.Empty<object>() }, guidelines = new { ratings = new[] { new { rating = "3", percent = 5 }, new { rating = "4", percent = 8 } } },
+                eligibilityRule = new { conditions = Array.Empty<object>() }, guidelines = new { ratings = new[] { new { rating = "3", percent = 5 }, new { rating = "4", percent = 8 }, new { rating = "5", percent = 9 } } },
             }, Ct);
             Assert.True(made.Status == HttpStatusCode.Created, made.Body);
             var id = made.Json.GetProperty("id").GetGuid();
-            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(reviews.Hr, $"{Cycles}/{id}/move", new { action = "open" }, Ct)).Status);
-            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(reviews.Hr, $"{Cycles}/{id}/generate", new { }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(who, $"{Cycles}/{id}/move", new { action = "open" }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(who, $"{Cycles}/{id}/generate", new { }, Ct)).Status);
             return (id, await ProposalOfAsync(id, reviews.Subject.Employment));
         }
 
@@ -375,6 +376,39 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
 
         // A round made afterwards starts from the rating in force.
         Assert.Equal("3", (await LineAsync(await RoundAsync())).GetProperty("rating").GetString());
+
+        // R-3882: a round made by somebody who may not read what reviews gave has no ratings, neither in the list nor after the calibration; whoever may read them adds people again and it takes them.
+        var maker = await _h.UserAsync(Ct);
+        await _h.AssignAsync(maker, await _h.RoleAsync(Ct, [.. Permissions, "hrm.review_cycles.read"], [("*", "all")], [("*", "class:salary", "editable")]), null, Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(maker, $"{P}/cycles/{reviews.Cycle}/outcomes", Ct)).Status);
+        var blind = await RoundAsync(maker);
+        async Task NothingAsync()
+        {
+            foreach (var reader in new[] { maker, reviews.Hr })
+            {
+                var line = (await _h.GetAsync(reader, $"{Cycles}/{blind.Cycle}/proposals", Ct)).Json.GetProperty("proposals").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == blind.Proposal);
+                Assert.Equal((JsonValueKind.Null, JsonValueKind.Null, JsonValueKind.Null), (line.GetProperty("rating").ValueKind, line.GetProperty("ratingInForce").ValueKind, line.GetProperty("suggestedPercent").ValueKind));
+            }
+        }
+
+        await NothingAsync();
+        _h.Clock.Advance(TimeSpan.FromMinutes(5));
+        var again = await _h.PostAsync(reviews.Hr, $"{P}/cycles/{reviews.Cycle}/calibration/adjustments", new { participantId = participant, newRating = "5", reason = "Compared once more" }, Ct);
+        Assert.True(again.Status == HttpStatusCode.Accepted, again.Body);
+        var next = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id where i.document_id = $1 and t.status = 'pending'", Ct, again.Json.GetProperty("adjustmentId").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(reviews.Approver, $"/api/wf/tasks/{next}/approve", new { comment = "ok" }, Ct)).Status);
+        for (var i = 0; i < 30 && (await LineAsync(waiting)).GetProperty("rating").GetString() != "5"; i++)
+        {
+            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
+        }
+
+        Assert.Equal("5", (await LineAsync(waiting)).GetProperty("rating").GetString()); // the event was handled
+        await NothingAsync();
+        Assert.Equal(0, (await _h.PostAsync(maker, $"{Cycles}/{blind.Cycle}/generate", new { }, Ct)).Json.GetProperty("rated").GetInt32());
+        await NothingAsync();
+        Assert.Equal(1, (await _h.PostAsync(reviews.Hr, $"{Cycles}/{blind.Cycle}/generate", new { }, Ct)).Json.GetProperty("rated").GetInt32());
+        var taken = await LineAsync(blind);
+        Assert.Equal(("5", 9m, JsonValueKind.Null), (taken.GetProperty("rating").GetString(), taken.GetProperty("suggestedPercent").GetDecimal(), taken.GetProperty("ratingInForce").ValueKind));
 
         // Somebody who may not see the rating does not learn the one in force either.
         var auditor = await _h.UserAsync(Ct, null, "auditor");

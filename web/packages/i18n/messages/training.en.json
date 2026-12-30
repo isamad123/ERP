@@ -121,6 +121,7 @@
   "trn.reports.empty": "No data for this report.",
   "trn.reports.hours": "Hours and cost by unit",
   "trn.reports.compliance": "Compliance by unit",
+  "trn.reports.compliance.help": "Only people who work here today are counted.",
   "trn.reports.expiring": "Expiring certifications by unit",
   "trn.reports.noUnit": "No unit",
   "trn.reports.totals": "Total",

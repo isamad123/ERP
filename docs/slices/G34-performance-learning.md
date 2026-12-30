@@ -26,14 +26,14 @@ Any person of the team can be nominated for a course, and an outside certificate
 ## Rulings (recommendations, CR-083)
 - **R-3867 A notice about feedback for a colleague is private**: only the item in the own list of notices, no e-mail and no push, and no rule of the customer can add a reader. The log of sent messages names recipient, subject and time, and administrators read it; it would tell who was asked and, by a reminder, who has not answered.
   The kernel gets the catalogue key `private` for this. The job's own log names no number of these notices.
-- **R-3868 One daily notice instead of one per review**, by the existing job: a manager with twelve reports gets one, not twelve. The reminder days are shipped as 7, as for training and papers; HR changes or empties them.
+- **R-3868 One daily notice for each piece of news instead of one per review**, by the existing job: a manager with twelve reports gets one, not twelve. The reminder days are shipped as 7, as for training and papers; HR changes or empties them.
 - **R-3869 What a person may make is said by the server**: company goals for who runs rounds, unit goals for who may manage goals of units. The shipped line manager has the direct team and makes goals for persons.
 - **R-3870 A bare percentage is refused, not kept beside the old figure**: 60 % beside "40 of 100" would be two truths. What was typed stays on the phone; a phone of before says "A required answer is missing."
 - **R-3871 The person sees the rating in force beside the rating of the review**, never the reason of the calibration and not who asked for it.
 - **R-3872 After a calibration the suggestion is read at the calibrated rating**: the bands of the round are bands of the score, and the score belongs to the review. It stays a suggestion.
 - **R-3873 HR and managers choose people with the employee picker**; the server's scope decides. Nobody enters an outside certificate for themselves without a role that covers them; the refusal says so.
 - **R-3874 Feedback on a course is read by who runs the courses of the company, with the name, and the form says so.** It is kept with the seat, may be sent again, and is never in a list, an export or the pages of the change log. The learning record shows it through its seat (a record is never changed).
-- **R-3875 The round in force**: the newest round of a person and a rule. Open and not yet due after a completed one: still trained, and "renewal ahead". Open and never completed: "due". Past its date: overdue. Waived: not counted. A round follows another by its beginning, not by its due date.
+- **R-3875 The round in force**: the newest round of a person and a rule. Open and not yet due after a completed one: still trained, and "renewal ahead". Open and never completed: "due". Past its date: overdue. Waived: not counted. Rounds stand in the order they were made (`round_no`, R-3881), never by a date. Only people who work here today are counted (R-3883).
 - **R-3876 HR reads and enters bond amounts, nothing else of a salary.** Payroll sees a bond in the final settlement, as before.
 
 ## Rules
@@ -51,3 +51,6 @@ Any person of the team can be nominated for a course, and an outside certificate
 
 ## Not in this part
 The talent grid reads the score, not the rating (S1.73c); a notice about a decided calibration; feedback to the trainer; files of training reports (G35).
+
+## After the review (`docs/reviews/G34-review.md`)
+R-3880 to R-3886 are repaired; the rows of the register say how. New with them: the design key `own_only`, the column `hrm.training_requirements.round_no` with its trigger (files `V202612241547` and `V202612241617`), the notice `hrm.review.opened_late`, and `rated` in the answer of adding people to a round of raises.

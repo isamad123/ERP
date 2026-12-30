@@ -327,12 +327,16 @@
     - [waived_by, uuid, opt, "the user who waived it; empty for rule_deactivated (S1.50b)"]
     - [reminder_stage, text, opt, "the last reminder stage sent: before:N, due or overdue (S1.50b)"]
     - [reminded_on, date, opt, "company date of the last reminder (S1.50b)"]
+    - [round_no, int, opt, "the place of the round among those of the person and the rule, from 1; the database gives it when it is left out (G34, R-3881)"]
   unique: [[rule_id, employment_id, due_date]]
+  # G34 (R-3881): rounds stand in the order they were made. Two rounds may be due on one day, so the key is the round; the key of before holds only for a row without a round, which the trigger never leaves.
+  uniques_replaced_in: {S1.50b-r2: [[rule_id, employment_id, due_date, "where round_no is null"]]}
+  uniques_added_in: {S1.50b-r2: [[rule_id, employment_id, round_no, "where round_no is not null"]]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.50b (CR-105 S1.50b detail a): the training job and service write requirements; status moves due, overdue, completed or waived; generated writes closed.
   api_actions: [read]
-  added_in: {S1.50b: [anchor_date, completed_on, waived_reason, waived_by, reminder_stage, reminded_on]}
+  added_in: {S1.50b: [anchor_date, completed_on, waived_reason, waived_by, reminder_stage, reminded_on], S1.50b-r2: [round_no]}
   reqs: [LND-04]
 
 # S1.50b (CR-105 S1.50b detail a; FR-HRM-LND-05): which expiry reminder stage was sent for which certification (a learning record with an expiry date),

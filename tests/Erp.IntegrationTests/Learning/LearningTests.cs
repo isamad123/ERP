@@ -549,10 +549,13 @@ public sealed class LearningTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(5, (await SeatAsync(user)).GetProperty("feedback").GetProperty("rating").GetInt32());
 
         // HR records the results; what the participant said stays, on the seat and in the learning record.
-        var results = await _h.PostAsync(hr, $"{Learning}/sessions/{session}/results", new { results = new[] { new { enrolmentId = seat, outcome = "passed", attendancePct = 1 } } }, Ct);
+        // Neither do the results replace it when they bring one (R-3884).
+        var results = await _h.PostAsync(hr, $"{Learning}/sessions/{session}/results", new { results = new[] { new { enrolmentId = seat, outcome = "passed", attendancePct = 1, feedback = new { rating = 1, comment = "Somebody else's words" } } } }, Ct);
         Assert.True(results.Status == HttpStatusCode.OK, results.Body);
         var roster = await _h.GetAsync(hr, $"{Learning}/sessions/{session}", Ct);
         Assert.Contains(words, roster.Body, StringComparison.Ordinal);
+        Assert.Equal(5, (await SeatAsync(user)).GetProperty("feedback").GetProperty("rating").GetInt32());
+        Assert.Equal("5", await _h.ScalarAsync<string>("select feedback->>'rating' from hrm.learning_records where enrollment_id = $1", Ct, seat));
         Web.WebAnswers.Same("session-roster-feedback", roster.Json, "status");
         Web.WebAnswers.Same("my-learning-feedback", (await SeatAsync(user)), "status");
 

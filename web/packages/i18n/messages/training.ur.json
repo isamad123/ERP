@@ -121,6 +121,7 @@
   "trn.reports.empty": "اس رپورٹ کے لیے کوئی ڈیٹا نہیں۔",
   "trn.reports.hours": "یونٹ کے لحاظ سے گھنٹے اور لاگت",
   "trn.reports.compliance": "یونٹ کے لحاظ سے تعمیل",
+  "trn.reports.compliance.help": "صرف وہ لوگ شمار ہوتے ہیں جو آج یہاں کام کرتے ہیں۔",
   "trn.reports.expiring": "یونٹ کے لحاظ سے ختم ہوتی سندیں",
   "trn.reports.noUnit": "کوئی یونٹ نہیں",
   "trn.reports.totals": "کل",

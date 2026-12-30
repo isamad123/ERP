@@ -39,6 +39,9 @@ internal sealed class FormDraftRepository(
     : global::Erp.BuildingBlocks.Infrastructure.Persistence.GeneratedMutableRepository<global::Erp.Kernel.Domain.Generated.Cfg.FormDraft>(context, clock, actor, scope, global::Erp.Kernel.Application.Generated.Cfg.FormDraftAccess.Scope),
     global::Erp.Kernel.Application.Generated.Cfg.IFormDraftRepository
 {
+    /// <summary>A row is its person's alone, whatever the reach of the caller's roles (design key own_only).</summary>
+    protected override global::System.Linq.IQueryable<global::Erp.Kernel.Domain.Generated.Cfg.FormDraft> Shown(global::System.Linq.IQueryable<global::Erp.Kernel.Domain.Generated.Cfg.FormDraft> rows) => rows.Where(e => e.UserId == Actor.UserId);
+
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.Generated.Cfg.FormDraft>> ListAsync(global::Erp.Kernel.Application.Generated.Cfg.FormDraftFilter filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)
     {
         global::System.ArgumentNullException.ThrowIfNull(filter);

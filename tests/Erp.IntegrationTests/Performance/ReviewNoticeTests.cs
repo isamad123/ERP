@@ -62,6 +62,69 @@ public sealed class ReviewNoticeTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(Sorted(rig.Boss.User, rig.Manager.User, rig.Subject.User, rig.Peers[0].User), await ToldAsync(PerformanceEvents.RoundOpened, rig.Cycle));
     }
 
+    /// <summary>R-3885: once the day for the goals has passed, whoever joins the round reads no date.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_PRF_01_somebody_added_after_the_goals_were_due_is_told_without_a_day_that_has_passed()
+    {
+        var rig = await ReviewRig.CreateAsync(_h, 2, 0);
+        var due = Iso(rig.Today.AddDays(20));
+        foreach (var (peer, days) in new[] { (rig.Peers[0], 20), (rig.Peers[1], 1) }) // on the last day, and the day after
+        {
+            _h.Clock.Advance(TimeSpan.FromDays(days));
+            var added = await _h.PostAsync(rig.Hr, $"{P}/cycles/{rig.Cycle}/participants", new { employmentId = peer.Employment, reason = "Joined the team" }, Ct);
+            Assert.True(added.Status == HttpStatusCode.Created, added.Body);
+        }
+
+        await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await DeliverAsync(jobs, rig.Cycle);
+        var (onTime, late) = (await ItemAsync(rig.Peers[0].User), await ItemAsync(rig.Peers[1].User));
+        Assert.StartsWith("hrm.review.opened|", onTime, StringComparison.Ordinal);
+        Assert.Contains("Goals are due by", onTime, StringComparison.Ordinal);
+        Assert.StartsWith("hrm.review.opened_late|", late, StringComparison.Ordinal);
+        Assert.DoesNotContain("due", late, StringComparison.Ordinal);
+        Assert.DoesNotContain(due, late, StringComparison.Ordinal);
+    }
+
+    private Task<string> ItemAsync(Guid user) =>
+        _h.ScalarAsync<string>("select string_agg(event_code || '|' || title || '|' || body, ' ') from ntf.in_app_items where user_id = $1 and event_code like 'hrm.review.opened%'", Ct, user);
+
+    /// <summary>Hands every event of the round to its consumers.</summary>
+    private async Task DeliverAsync(JobRig jobs, Guid cycle)
+    {
+        var dispatcher = jobs.Provider().GetRequiredService<EventDispatcher>(); // the rig disposes the provider
+        for (var i = 0; i < 20 && await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where aggregate_id = $1 and published_at is null", Ct, cycle) > 0; i++)
+        {
+            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
+        }
+    }
+
+    /// <summary>R-3886, R-3885: nobody is told of a review before the round can be answered, nor of the review of somebody who has left.</summary>
+    [Fact]
+    public async Task G34_FR_HRM_PRF_01_reviewers_are_told_when_the_round_can_be_answered_and_only_about_people_who_work_here()
+    {
+        var rig = await ReviewRig.CreateAsync(_h, 0, 0, ["self", "manager"]);
+        await SettingAsync(rig, ["7"]);
+        await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await _h.ExecAsync("update hrm.review_cycles set status = 'goal_setting' where id = $1", Ct, rig.Cycle);
+        await RunAsync(jobs);
+        Assert.Empty(await ToldAsync(PerformanceEvents.ReviewWaiting, rig.Cycle));
+
+        // The subject has left: the manager still has the own review, and the boss the manager's.
+        await _h.ExecAsync("update hrm.review_cycles set status = 'in_progress' where id = $1", Ct, rig.Cycle);
+        await _h.ExecAsync("update hrm.employments set status = 'separated' where id = $1", Ct, rig.Subject.Employment);
+        await RunAsync(jobs);
+        Assert.Equal(Sorted(rig.Boss.User, rig.Manager.User), await ToldAsync(PerformanceEvents.ReviewWaiting, rig.Cycle));
+        var about = await rig.AssignmentAsync(await rig.ParticipantOfAsync(rig.Subject), "manager", rig.Manager);
+        Assert.True(await _h.ScalarAsync<bool>("select announced_at is null from hrm.review_assignments where id = $1", Ct, about));
+
+        // The day the manager reviews are due: the boss is reminded about the manager, nobody about the subject.
+        _h.Clock.Advance(TimeSpan.FromDays(320));
+        await RunAsync(jobs);
+        var phase = await _h.ScalarAsync<string[]>("select array_agg(payload->>'employment_id') from hrm.outbox_messages where event_type = $1 and aggregate_id = $2", Ct, PerformanceEvents.PhaseDue, rig.Cycle);
+        Assert.Contains(rig.Manager.Employment.ToString(), phase);
+        Assert.DoesNotContain(rig.Subject.Employment.ToString(), phase);
+    }
+
     [Fact]
     public async Task G34_FR_HRM_PRF_01_reviewers_are_told_once_that_reviews_wait_and_reminded_only_of_what_they_have_not_sent()
     {
@@ -151,12 +214,14 @@ public sealed class ReviewNoticeTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(entries, await AuditAsync(assignment));
 
         // Delivered: an item of their own list, and no message of any channel, although the person has an e-mail address; the named reviewers get theirs as usual.
-        var provider = jobs.Provider(); // the rig disposes it
-        var dispatcher = provider.GetRequiredService<EventDispatcher>();
-        for (var i = 0; i < 20 && await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where aggregate_id = $1 and published_at is null", Ct, rig.Cycle) > 0; i++)
-        {
-            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
-        }
+        // A rule that stands in the database all the same (written before the notice became private, or by hand) adds nobody (R-3886).
+        await _h.ExecAsync("""
+            insert into ntf.subscriptions (id, event_code, company_id, audience, channels, is_mandatory, name, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), code, $1, jsonb_build_object('users', jsonb_build_array($2::uuid)), array['in_app', 'email'], false, 'Follow', now(), $2, now(), $2
+            from unnest(array['hrm.review.feedback_waiting', 'hrm.review.feedback_reminder', 'hrm.review.waiting']) code
+            """, Ct, rig.Company, rig.Admin);
+        await DeliverAsync(jobs, rig.Cycle);
+        Assert.Equal(["hrm.review.waiting"], await _h.ScalarAsync<string[]>("select array_agg(distinct event_code) from ntf.in_app_items where user_id = $1 and event_code like 'hrm.review.%'", Ct, rig.Admin)); // the rule of an ordinary notice works
 
         foreach (var code in new[] { "hrm.review.feedback_waiting", "hrm.review.feedback_reminder" })
         {

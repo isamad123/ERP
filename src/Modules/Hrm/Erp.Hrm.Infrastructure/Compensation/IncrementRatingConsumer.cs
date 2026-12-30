@@ -15,7 +15,8 @@ namespace Erp.Hrm.Infrastructure.Compensation;
 
 /// <summary>
 /// A decided calibration reaches the raises that follow the review round (gap part G34, line B162; FR-HRM-PRF-05, CMP-02): consumer <c>hrm.increment_ratings</c> of <c>hrm.calibration.decided</c>. Only a proposal
-/// nobody has recommended yet takes the rating in force and the percentage suggested for it; what somebody decided on stays, and the list says that the rating is another one now. It never changes an amount.
+/// nobody has recommended yet takes the rating in force and the percentage suggested for it; what somebody decided on stays, and the list says that the rating is another one now. A proposal without a rating stays without one
+/// (R-3882): whoever made it may not read what reviews gave. It never changes an amount.
 /// </summary>
 public sealed class IncrementRatingConsumer(IServiceProvider services, IClock clock) : IEventConsumer
 {
@@ -41,7 +42,7 @@ public sealed class IncrementRatingConsumer(IServiceProvider services, IClock cl
         await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
         var waiting = await (from p in db.Set<IncrementProposal>()
                              join c in db.Set<IncrementCycle>() on p.CycleId equals c.Id
-                             where c.ReviewCycleId == reviewCycle && p.EmploymentId == employmentId && p.Status == IncrementRules.Proposed && (c.Status == IncrementRules.CycleDraft || c.Status == IncrementRules.CycleOpen)
+                             where c.ReviewCycleId == reviewCycle && p.EmploymentId == employmentId && p.Status == IncrementRules.Proposed && p.Rating != null && (c.Status == IncrementRules.CycleDraft || c.Status == IncrementRules.CycleOpen)
                              select new { Proposal = p, c.Guidelines }).ToListAsync(ct).ConfigureAwait(false);
         if (waiting.Count == 0)
         {

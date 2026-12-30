@@ -117,7 +117,7 @@ internal sealed partial class LearningService
                 enrolment.Status = LearningRules.StatusOf(r.Outcome!);
                 enrolment.AttendancePct = r.AttendancePct;
                 enrolment.AssessmentScore = r.Score;
-                enrolment.Feedback = r.Feedback is { ValueKind: not JsonValueKind.Undefined and not JsonValueKind.Null } f ? JsonDocument.Parse(f.GetRawText()) : enrolment.Feedback; // what the participant already said stays (G34)
+                enrolment.Feedback ??= r.Feedback is { ValueKind: not JsonValueKind.Undefined and not JsonValueKind.Null } f ? JsonDocument.Parse(f.GetRawText()) : null; // what the participant said themselves is theirs (G34, R-3884)
                 enrolment.DecidedAt = now;
                 EmploymentApplier.Bump(enrolment, now, actor.UserId);
                 if (LearningRules.EarnsRecord(r.Outcome!))
