@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Identity;
@@ -241,6 +242,178 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
 
         // The payroll manager reads and applies cycles but makes none: no choices for them.
         Assert.Empty((await _h.GetAsync(rig.Approver, $"{Cycles}?companyId={rig.Company}", Ct)).Json.GetProperty("basisComponents").EnumerateArray());
+    }
+
+    /// <summary>B41 (G8, CR-236, R-3318): the page can only send what the server names, so the shipped HR administrator is told the review cycles and the ratings their form can give.</summary>
+    [Fact]
+    public async Task G8_FR_HRM_CMP_02_FR_HRM_PRF_09_the_shipped_HR_administrator_names_who_takes_part_the_review_and_a_percentage_for_each_rating()
+    {
+        var rig = await RigAsync(secondPersonOnPay: false);
+        var reviews = await Performance.ReviewRig.CreateAsync(_h, 0, 0, ["manager"]);
+        var place = await _h.ScalarAsync<Guid>("select org_unit_id from hrm.employment_assignments a join hrm.employments e on e.id = a.employment_id where e.company_id = $1 limit 1", Ct, reviews.Company);
+        var basic = await _h.PostAsync(rig.Officer, "/api/hrm/pay-components", new
+        {
+            companyId = reviews.Company, code = Code("B"), nameI18n = new { en = "Basic", ur = "بنیادی" }, kind = "earning", payslipOrder = 1, isRecurring = true,
+            version = new { validFrom = Iso(Today.AddYears(-2)), method = "fixed", proRataRule = "none", statutoryFlags = new { } },
+        }, Ct);
+        Assert.True(basic.Status == HttpStatusCode.Created, basic.Body);
+
+        var list = await _h.GetAsync(rig.Hr, $"{Cycles}?companyId={reviews.Company}", Ct);
+        var choice = list.Json.GetProperty("reviewCycles").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == reviews.Cycle);
+        Assert.Equal(["id", "name", "ratings"], choice.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)); // nothing of a person or of a review
+        var ratings = choice.GetProperty("ratings").EnumerateArray().Select(x => x.GetString()!).ToList();
+        Assert.Equal(["1", "2", "3", "4", "5"], ratings);
+
+        var made = await _h.PostAsync(rig.Hr, Cycles, new
+        {
+            companyId = reviews.Company, name = "By rating", effectiveDate = Iso(Today), basisComponentId = basic.Json.GetProperty("id").GetGuid(), reviewCycleId = reviews.Cycle,
+            eligibilityRule = new { conditions = new[] { new { attribute = "unit", @operator = "in", values = new[] { place } } } }, guidelines = new { ratings = ratings.Select((x, i) => new { rating = x, percent = i * 2.5m }) },
+        }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var now = (await _h.GetAsync(rig.Hr, $"{Cycles}/{made.Json.GetProperty("id").GetGuid()}", Ct)).Json;
+        Assert.Equal(reviews.Cycle, now.GetProperty("reviewCycleId").GetGuid());
+        Assert.Equal(place.ToString(), now.GetProperty("eligibilityRule").GetProperty("conditions")[0].GetProperty("values")[0].GetString());
+        Assert.Equal(10m, now.GetProperty("guidelines").GetProperty("ratings")[4].GetProperty("percent").GetDecimal());
+
+        // The payroll manager applies rounds but makes none: no choices for them.
+        Assert.Empty((await _h.GetAsync(rig.Approver, $"{Cycles}?companyId={reviews.Company}", Ct)).Json.GetProperty("reviewCycles").EnumerateArray());
+    }
+
+    /// <summary>
+    /// B162 (G34, CR-262; R-3871, R-3872): after a calibration from 4 to 3 the person's page, the list of outcomes and a raise nobody has recommended yet work with the 3; the review's own rating stays, and so does a raise somebody decided on, whose
+    /// line says that the rating is another one now.
+    /// </summary>
+    [Fact]
+    public async Task G34_FR_HRM_PRF_05_FR_HRM_PRF_09_FR_HRM_CMP_02_a_calibration_reaches_the_person_the_outcomes_and_the_raises_that_wait()
+    {
+        var rig = await RigAsync(secondPersonOnPay: false);
+        var reviews = await Performance.ReviewRig.CreateAsync(_h, 0, 0, ["self", "manager"]);
+        await SettingAsync(rig.Admin, rig.Admin2, reviews.Company, "hrm.pay.change_approval", false);
+        const string P = Performance.ReviewRig.P;
+        var bands = new { rules = new object[] { new { minScore = 1, maxScore = 2.99, suggestion = "none" }, new { minScore = 3, maxScore = 5, suggestion = "increment" } } };
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(reviews.Hr, $"{P}/cycles/{reviews.Cycle}/outcome-rules", bands, Ct)).Status);
+        var participant = await reviews.ParticipantOfAsync(reviews.Subject);
+        await reviews.SignedOffAsync(participant); // the review's own rating is "4"
+
+        var basic = await _h.PostAsync(rig.Officer, "/api/hrm/pay-components", new
+        {
+            companyId = reviews.Company, code = Code("B"), nameI18n = new { en = "Basic", ur = "بنیادی" }, kind = "earning", payslipOrder = 1, isRecurring = true,
+            version = new { validFrom = Iso(Today.AddYears(-2)), method = "fixed", proRataRule = "none", statutoryFlags = new { } },
+        }, Ct);
+        var basicId = basic.Json.GetProperty("id").GetGuid();
+        var structureId = (await _h.PostAsync(rig.Officer, "/api/hrm/salary-structures", new { companyId = reviews.Company, code = Code("S"), nameI18n = new { en = "Structure", ur = "ڈھانچہ" } }, Ct)).Json.GetProperty("id").GetGuid();
+        var set = await _h.PutAsync(rig.Officer, "/api/hrm/salary-structures/" + structureId, new
+        {
+            rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.salary_structures where id = $1", Ct, structureId),
+            components = new { validFrom = Iso(Today.AddYears(-1)), items = new[] { new { componentId = basicId, evaluationOrder = 1, defaultAmount = (decimal?)null, defaultPercent = (decimal?)null, isMandatory = true } } },
+        }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        var pay = await _h.PostAsync(rig.Officer, $"{Employments}/{reviews.Subject.Employment}/compensation", new { structureId, validFrom = Iso(Today.AddDays(-300)), reasonCode = "initial_pay", lines = new[] { new { componentId = basicId, amount = 50_000m } } }, Ct);
+        Assert.True(pay.Status == HttpStatusCode.Created, pay.Body);
+
+        async Task<(Guid Cycle, Guid Proposal)> RoundAsync(Guid? by = null)
+        {
+            var who = by ?? reviews.Hr;
+            var made = await _h.PostAsync(who, Cycles, new
+            {
+                companyId = reviews.Company, name = Code("Round"), effectiveDate = Iso(Today.AddDays(-5)), basisComponentId = basicId, reviewCycleId = reviews.Cycle,
+                eligibilityRule = new { conditions = Array.Empty<object>() }, guidelines = new { ratings = new[] { new { rating = "3", percent = 5 }, new { rating = "4", percent = 8 }, new { rating = "5", percent = 9 } } },
+            }, Ct);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+            var id = made.Json.GetProperty("id").GetGuid();
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(who, $"{Cycles}/{id}/move", new { action = "open" }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(who, $"{Cycles}/{id}/generate", new { }, Ct)).Status);
+            return (id, await ProposalOfAsync(id, reviews.Subject.Employment));
+        }
+
+        async Task<JsonElement> LineAsync((Guid Cycle, Guid Proposal) round) =>
+            (await _h.GetAsync(reviews.Hr, $"{Cycles}/{round.Cycle}/proposals", Ct)).Json.GetProperty("proposals").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == round.Proposal);
+
+        var (waiting, decided) = (await RoundAsync(), await RoundAsync());
+        foreach (var round in new[] { waiting, decided })
+        {
+            var line = await LineAsync(round);
+            Assert.Equal(("4", 8m), (line.GetProperty("rating").GetString(), line.GetProperty("suggestedPercent").GetDecimal()));
+            Assert.Equal(JsonValueKind.Null, line.GetProperty("ratingInForce").ValueKind);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await RecommendAsync(rig.Officer, decided.Proposal, 8m)).Status);
+
+        var asked = await _h.PostAsync(reviews.Hr, $"{P}/cycles/{reviews.Cycle}/calibration/adjustments", new { participantId = participant, newRating = "3", reason = "Compared with the other units" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var before = (await _h.GetAsync(reviews.Subject.User, $"{P}/participants/{participant}/results", Ct)).Json.GetProperty("final");
+        Assert.Equal("4", before.GetProperty("inForce").GetString()); // a waiting calibration counts for nothing
+        var task = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id where i.document_id = $1 and t.status = 'pending'", Ct, asked.Json.GetProperty("adjustmentId").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(reviews.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct)).Status);
+
+        // The person: both ratings, never why.
+        var own = await _h.GetAsync(reviews.Subject.User, $"{P}/participants/{participant}/results", Ct);
+        Assert.Equal(("4", "3"), (own.Json.GetProperty("final").GetProperty("rating").GetString(), own.Json.GetProperty("final").GetProperty("inForce").GetString()));
+        Assert.DoesNotContain("Compared with", own.Body, StringComparison.Ordinal);
+        Web.WebAnswers.Same("review-calibrated", own.Json, "status");
+
+        // The list of outcomes: read at the rating in force; the review's own rating and score stand beside it.
+        var outcomes = await _h.GetAsync(reviews.Hr, $"{P}/cycles/{reviews.Cycle}/outcomes", Ct);
+        var outcome = outcomes.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("participantId").GetGuid() == participant);
+        Assert.Equal(("4", "3", "increment"), (outcome.GetProperty("finalRating").GetString(), outcome.GetProperty("ratingInForce").GetString(), outcome.GetProperty("suggestion").GetString()));
+        Web.WebAnswers.Same("review-outcomes", outcomes.Json, "suggestion");
+        Assert.Equal("4", await _h.ScalarAsync<string>("select final_rating from hrm.review_participants where id = $1", Ct, participant));
+
+        // The raises: the event reaches the one that waits; the one decided on keeps its rating and says that it is another one now.
+        await using var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        var provider = jobs.Provider(); // the rig disposes it
+        var dispatcher = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Kernel.Infrastructure.Jobs.EventDispatcher>(provider);
+        for (var i = 0; i < 30 && (await LineAsync(waiting)).GetProperty("rating").GetString() != "3"; i++)
+        {
+            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
+        }
+
+        var after = await LineAsync(waiting);
+        Assert.Equal(("3", 5m), (after.GetProperty("rating").GetString(), after.GetProperty("suggestedPercent").GetDecimal()));
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("ratingInForce").ValueKind);
+        var kept = await LineAsync(decided);
+        Assert.Equal(("4", 8m, "3", 8m), (kept.GetProperty("rating").GetString(), kept.GetProperty("suggestedPercent").GetDecimal(), kept.GetProperty("ratingInForce").GetString(), kept.GetProperty("proposedPercent").GetDecimal()));
+
+        // A round made afterwards starts from the rating in force.
+        Assert.Equal("3", (await LineAsync(await RoundAsync())).GetProperty("rating").GetString());
+
+        // R-3882: a round made by somebody who may not read what reviews gave has no ratings, neither in the list nor after the calibration; whoever may read them adds people again and it takes them.
+        var maker = await _h.UserAsync(Ct);
+        await _h.AssignAsync(maker, await _h.RoleAsync(Ct, [.. Permissions, "hrm.review_cycles.read"], [("*", "all")], [("*", "class:salary", "editable")]), null, Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(maker, $"{P}/cycles/{reviews.Cycle}/outcomes", Ct)).Status);
+        var blind = await RoundAsync(maker);
+        async Task NothingAsync()
+        {
+            foreach (var reader in new[] { maker, reviews.Hr })
+            {
+                var line = (await _h.GetAsync(reader, $"{Cycles}/{blind.Cycle}/proposals", Ct)).Json.GetProperty("proposals").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == blind.Proposal);
+                Assert.Equal((JsonValueKind.Null, JsonValueKind.Null, JsonValueKind.Null), (line.GetProperty("rating").ValueKind, line.GetProperty("ratingInForce").ValueKind, line.GetProperty("suggestedPercent").ValueKind));
+            }
+        }
+
+        await NothingAsync();
+        _h.Clock.Advance(TimeSpan.FromMinutes(5));
+        var again = await _h.PostAsync(reviews.Hr, $"{P}/cycles/{reviews.Cycle}/calibration/adjustments", new { participantId = participant, newRating = "5", reason = "Compared once more" }, Ct);
+        Assert.True(again.Status == HttpStatusCode.Accepted, again.Body);
+        var next = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id where i.document_id = $1 and t.status = 'pending'", Ct, again.Json.GetProperty("adjustmentId").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(reviews.Approver, $"/api/wf/tasks/{next}/approve", new { comment = "ok" }, Ct)).Status);
+        for (var i = 0; i < 30 && (await LineAsync(waiting)).GetProperty("rating").GetString() != "5"; i++)
+        {
+            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
+        }
+
+        Assert.Equal("5", (await LineAsync(waiting)).GetProperty("rating").GetString()); // the event was handled
+        await NothingAsync();
+        Assert.Equal(0, (await _h.PostAsync(maker, $"{Cycles}/{blind.Cycle}/generate", new { }, Ct)).Json.GetProperty("rated").GetInt32());
+        await NothingAsync();
+        Assert.Equal(1, (await _h.PostAsync(reviews.Hr, $"{Cycles}/{blind.Cycle}/generate", new { }, Ct)).Json.GetProperty("rated").GetInt32());
+        var taken = await LineAsync(blind);
+        Assert.Equal(("5", 9m, JsonValueKind.Null), (taken.GetProperty("rating").GetString(), taken.GetProperty("suggestedPercent").GetDecimal(), taken.GetProperty("ratingInForce").ValueKind));
+
+        // Somebody who may not see the rating does not learn the one in force either.
+        var auditor = await _h.UserAsync(Ct, null, "auditor");
+        var hidden = (await _h.GetAsync(auditor, $"{Cycles}/{decided.Cycle}/proposals", Ct)).Json.GetProperty("proposals").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == decided.Proposal);
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (hidden.GetProperty("rating").ValueKind, hidden.GetProperty("ratingInForce").ValueKind));
     }
 
     [Fact]

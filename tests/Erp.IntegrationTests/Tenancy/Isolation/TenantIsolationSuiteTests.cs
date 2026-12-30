@@ -105,10 +105,10 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
         Assert.DoesNotContain(RightsOfHolders.Reviewed, k => !keys.Contains(k));
     }
 
-    /// <summary>Reading stays with the permission (S1.94, R-2862) except for these: who signed in, who looked, what is watched and what is protected in the whole customer (S1.98), and the texts of adverts and offers, read only where they are changed (G15).</summary>
+    /// <summary>Reading stays with the permission (S1.94, R-2862) except for these: who signed in, who looked, what is watched and what is protected in the whole customer (S1.98), and the texts of adverts and offers, read only where they are changed (G15), and the exception report of the whole customer (G7, R-3766).</summary>
     private static readonly string[] WideReads =
     [
-        "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/security-events", "GET /api/cfg/field-classifications", "GET /api/hrm/recruitment/templates", "GET /api/iam/security-alert-rules", "GET /api/iam/security-dashboard",
+        "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/exceptions", "GET /api/aud/security-events", "GET /api/cfg/field-classifications", "GET /api/hrm/recruitment/templates", "GET /api/iam/security-alert-rules", "GET /api/iam/security-dashboard",
     ];
 
     /// <summary>

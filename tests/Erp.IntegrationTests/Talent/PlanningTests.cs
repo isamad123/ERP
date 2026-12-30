@@ -46,7 +46,15 @@ public sealed class PlanningTests(TenancyFixture fx) : IAsyncLifetime
         var made = await _h.PostAsync(rig.Hr, "/api/hrm/planning/headcount-plans", Draft("base"), Ct);
         Assert.True(made.Status == HttpStatusCode.Created, made.Body);
         var plan = made.Json.GetProperty("planId").GetGuid();
-        var requisition = Guid.NewGuid();
+        // Gap part G16 (B14, R-3852): a line links a vacancy request of the plan's company only; an unknown one or another company's is refused.
+        var requisition = (Guid)(await _h.RowAsync("hrm.requisitions", rig.Company, null, Ct))["id"]!;
+        var foreign = (Guid)(await _h.RowAsync("hrm.requisitions", await _h.CompanyAsync(Ct), null, Ct))["id"]!;
+        foreach (var other in new[] { Guid.NewGuid(), foreign })
+        {
+            var refused = await _h.PutAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}/lines", new[] { new { positionId = (Guid?)position, gradeId = (Guid?)null, plannedHeadcount = 4, lineBudget = (string?)null, requisitionId = (Guid?)other, note = (string?)null } }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        }
+
         var lines = await _h.PutAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}/lines", new[] { new { positionId = (Guid?)position, gradeId = (Guid?)null, plannedHeadcount = 4, lineBudget = "400.0000", requisitionId = (Guid?)requisition, note = "Two on top" } }, Ct);
         Assert.True(lines.Status == HttpStatusCode.OK, lines.Body);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PutAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}/lines", new[] { new { positionId = (Guid?)null, gradeId = (Guid?)null, plannedHeadcount = 1, lineBudget = (string?)null, requisitionId = (Guid?)null, note = (string?)null } }, Ct)).Status); // a line names a position or a grade
@@ -95,6 +103,12 @@ public sealed class PlanningTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Admin, $"/api/cfg/option-lists/{list}/items", new { code = "two_years", label = new { en = "Ready in two years" } }, Ct)).Status);
 
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(rig.Admin, "/api/cfg/settings/hrm.wfp.ready_readiness", new { layer = "company", scopeId = rig.Company, value = new[] { "ready_now" }, reason = "test" }, Ct)).Status);
+
+        // R-3263 (gap B54): HR gets the ratings with their labels from the page's own answer; it may not read the option lists.
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(rig.Hr, "/api/cfg/option-lists", Ct)).Status);
+        var ratings = (await _h.GetAsync(rig.Hr, "/api/hrm/planning/succession", Ct)).Json.GetProperty("readiness").EnumerateArray().ToList();
+        Assert.Equal(["ready_now", "two_years"], ratings.Select(x => x.GetProperty("code").GetString()).Order(StringComparer.Ordinal));
+        Assert.Contains(ratings, x => x.GetProperty("label").GetProperty("en").GetString() == "Ready in two years" && x.GetProperty("isActive").GetBoolean());
 
         // With nobody named the role is at risk for that reason; the position has no holder either.
         var before = (await _h.GetAsync(rig.Hr, "/api/hrm/planning/succession", Ct)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == roleId);

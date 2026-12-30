@@ -22,7 +22,7 @@ export const check = (extra: Partial<EnrolmentCheck> = {}): EnrolmentCheck => ({
 
 export const myEnrolment = (extra: Partial<MyEnrolment> = {}): MyEnrolment => ({
   id: 'n1', sessionId: 's1', courseId: 'co1', courseCode: 'SAFE-1', courseName: { en: 'Workplace safety', ur: 'کام کی جگہ کی حفاظت' }, status: 'enrolled', startAt: '2099-03-02T04:30:00Z', endAt: '2099-03-02T12:30:00Z',
-  venue: 'Room 1', url: null, sessionStatus: 'open', overBudget: false, endReason: null, instanceId: null, canWithdraw: true, ...extra,
+  venue: 'Room 1', url: null, sessionStatus: 'open', overBudget: false, endReason: null, instanceId: null, canWithdraw: true, feedback: null, canGiveFeedback: false, ...extra,
 });
 
 export const record = (extra: Partial<LearningRecord> = {}): LearningRecord => ({
@@ -36,7 +36,7 @@ export const mine = (extra: Partial<MyLearning> = {}): MyLearning => ({
 
 export const rosterRow = (extra: Partial<RosterRow> = {}): RosterRow => ({
   id: 'n1', employmentId: 'e1', employeeNo: 'E-1', name: 'Mona Me', status: 'enrolled', waitlistPosition: null, nominated: false, overBudget: false, attendancePct: null, assessmentScore: null,
-  endReason: null, instanceId: null, rowVersion: 1, ...extra,
+  endReason: null, feedback: null, instanceId: null, rowVersion: 1, ...extra,
 });
 
 export const sessionView = (extra: Partial<SessionView> = {}): SessionView => ({

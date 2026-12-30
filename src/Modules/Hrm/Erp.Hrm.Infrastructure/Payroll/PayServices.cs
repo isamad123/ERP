@@ -40,6 +40,7 @@ public static class PayServices
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
         services.AddScoped<IPayReadinessCheck, PayGroupsAssignedCheck>(); // G6 (R-3284): nobody employed is in no pay group
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
+        services.AddScoped<IPayReadinessCheck, Engine.InputsDecidedCheck>(); // R-3612: no one-time input of the period waits for a payroll manager
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
         Compensation.CompensationServices.AddHrmCompensation(services); // S1.44a bands, increment cycles, benefits
         services.AddScoped<Application.Choices.IFormChoiceService, Choices.FormChoiceService>(); // gap part G2: names for the forms that choose a linked record
@@ -52,9 +53,11 @@ public static class PayServices
         services.AddScoped<IPayslipService, Payslips.PayslipService>();
         services.AddScoped<IMyPayService, Payslips.MyPayService>(); // S1.68d: the phone's own pay summary
         services.AddScoped<IPayrollReportService>(sp => sp.GetRequiredService<Payslips.PayrollReportService>());
+        services.AddScoped<IPayExceptionService, Exceptions.PayExceptionService>(); // G7 (B77, R-3766)
 
         // S1.38b: lock and finalize, the reopen request and its second person, close; the HR go-live milestone that the lock needs (S1.18 ruling Q4).
         services.AddSingleton(new Erp.Kernel.Contracts.Setup.SetupManifestSource(SetupManifest));
+        Setup.HrmReadinessServices.AddHrmReadinessChecks(services); // G16: the items of the manifest
         services.AddScoped<Stages.PayRunFinalizeService>();
         services.AddScoped<IPayRunFinalizeService>(sp => sp.GetRequiredService<Stages.PayRunFinalizeService>());
         services.AddScoped<IHeldChangeHandler, Stages.PayRunReopenHandler>();
@@ -86,7 +89,8 @@ public static class PayServices
         services.AddScoped<IPaymentBatchService, Payments.PaymentBatchService>();
         services.AddScoped<IPaymentStatusService, Payments.PaymentStatusService>();
         services.AddScoped<Kernel.Contracts.Documents.IAttachmentOwner, Payments.PaymentFileOwner>();
-        services.AddScoped<Kernel.Contracts.Documents.ITemplateDataProvider, Payments.PaymentBatchTemplateData>();
+        services.AddScoped<Payments.PaymentBatchTemplateData>();
+        services.AddScoped<Kernel.Contracts.Documents.ITemplateDataProvider>(s => s.GetRequiredService<Payments.PaymentBatchTemplateData>());
         return services;
     }
 

@@ -55,7 +55,7 @@ public sealed partial class HrmProbe
             markers.Add(id.ToString());
             if (open)
             {
-                await CallAsync(HttpMethod.Post, $"{Base}/polls/{id}/open", new { });
+                await CallAsync(HttpMethod.Post, $"{Base}/polls/{id}/open?rowVersion=1", new { });
             }
 
             return id;
@@ -72,7 +72,7 @@ public sealed partial class HrmProbe
             markers.Add(id.ToString());
             if (open)
             {
-                await CallAsync(HttpMethod.Post, $"{Base}/surveys/{id}/open", new { });
+                await CallAsync(HttpMethod.Post, $"{Base}/surveys/{id}/open?rowVersion=1", new { });
             }
 
             return id;
@@ -104,8 +104,12 @@ public sealed partial class HrmProbe
                 return ($"{Base}/polls?companyId={company}", null, markers);
             case "POST /api/hrm/engagement/polls":
                 return (Base + "/polls", Json(new { companyId = company, question = "Probe?", options = new[] { new { code = "a", text = "A" }, new { code = "b", text = "B" } }, audienceRule = new { }, closesOn = later }), markers);
+            case "PUT /api/hrm/engagement/polls/{id:guid}":
+                return ($"{Base}/polls/{await PollAsync(open: false)}", Json(new { question = "Probe 2?", options = new[] { new { code = "a", text = "A" }, new { code = "b", text = "B" } }, audienceRule = new { }, closesOn = later, rowVersion = 1 }), markers);
+            case "DELETE /api/hrm/engagement/polls/{id:guid}":
+                return ($"{Base}/polls/{await PollAsync(open: false)}?rowVersion=1", null, markers);
             case "POST /api/hrm/engagement/polls/{id:guid}/open":
-                return ($"{Base}/polls/{await PollAsync(open: false)}/open", Json(new { }), markers);
+                return ($"{Base}/polls/{await PollAsync(open: false)}/open?rowVersion=1", Json(new { }), markers);
             case "POST /api/hrm/engagement/polls/{id:guid}/close":
                 return ($"{Base}/polls/{await PollAsync(open: true)}/close", Json(new { }), markers);
             case "GET /api/hrm/engagement/polls/{id:guid}/results":
@@ -128,8 +132,12 @@ public sealed partial class HrmProbe
                 {
                     companyId = company, kind = "pulse", title = "Probe", segmentRule = new { }, opensOn = yesterday, closesOn = later, questions = SurveyQuestions,
                 }), markers);
+            case "PUT /api/hrm/engagement/surveys/{id:guid}":
+                return ($"{Base}/surveys/{await SurveyAsync(open: false)}", Json(new { kind = "pulse", title = "Probe 2", segmentRule = new { }, opensOn = yesterday, closesOn = later, questions = SurveyQuestions, rowVersion = 1 }), markers);
+            case "DELETE /api/hrm/engagement/surveys/{id:guid}":
+                return ($"{Base}/surveys/{await SurveyAsync(open: false)}?rowVersion=1", null, markers);
             case "POST /api/hrm/engagement/surveys/{id:guid}/open":
-                return ($"{Base}/surveys/{await SurveyAsync(open: false)}/open", Json(new { }), markers);
+                return ($"{Base}/surveys/{await SurveyAsync(open: false)}/open?rowVersion=1", Json(new { }), markers);
             case "POST /api/hrm/engagement/surveys/{id:guid}/close":
                 return ($"{Base}/surveys/{await SurveyAsync(open: true)}/close", Json(new { }), markers);
             case "GET /api/hrm/engagement/surveys/{id:guid}/results":

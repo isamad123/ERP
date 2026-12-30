@@ -13,6 +13,9 @@ export interface DayWhy { current: DayRow | null; preview: { status: string; rea
 /** A request the signed-in person made: `running`, `returned`, or (asked for by status) `rejected`. */
 export interface MyRequest { id: string; status: string }
 
+/** What later corrections and waivers left of the deductions of closed months (G7, R-3760, R-3761): their own rows do not change any more. */
+export interface PenaltiesLeft { items: { penaltyId: string; workDate: string; kind: string; minutesLeft: number }[]; waiting: { workDate: string; kind: string }[] }
+
 /** What became of each day: a new result, the same as before, or left as it is with the reason. */
 export interface WorkedDay { date: string; status: 'written' | 'unchanged' | 'skipped'; reason: string | null }
 
@@ -24,6 +27,8 @@ export const attendanceDaysApi = {
   allowOvertime: (entryId: string, minutes: number | null) => requestJson<unknown>('POST', `/api/hrm/attendance/overtime-entries/${entryId}/allow`, { body: { minutes } }),
   requestOvertime: (body: { employmentId: string; workDate: string; minutes: number; reason: string }) => requestJson<unknown>('POST', '/api/hrm/attendance/overtime-requests', { body }),
   waive: (penaltyId: string, reason: string) => requestJson<unknown>('POST', `/api/hrm/attendance/penalties/${penaltyId}/waiver`, { body: { reason } }),
+  penaltiesLeft: (employmentId: string, from: string, to: string, signal?: AbortSignal) =>
+    requestJson<PenaltiesLeft>('GET', `/api/hrm/employments/${employmentId}/attendance-penalties/left?from=${from}&to=${to}`, { signal }),
   myRequests: async (signal?: AbortSignal): Promise<MyRequest[]> =>
     (await Promise.all(['', '?status=rejected'].map((q) => requestJson<MyRequest[]>('GET', `/api/wf/my-requests${q}`, { signal })))).flat(),
   withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${instanceId}/withdraw`, { body: { reason } }),

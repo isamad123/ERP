@@ -38,10 +38,10 @@ export function serve(handler: (method: string, url: string, body: Body) => Resp
 }
 export const posts = () => sent.filter((c) => c.method === 'POST');
 
-export function show(element: React.ReactNode, value: ShellValue, path = '/') {
+export function show(element: React.ReactNode, value: ShellValue, path = '/', locale: 'en' | 'ur' = 'en') {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <I18nRoot locale="en">
+      <I18nRoot locale={locale}>
         <ToastProvider>
           <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <ShellValueProvider value={value}>{element}</ShellValueProvider>

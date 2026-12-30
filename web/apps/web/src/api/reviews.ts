@@ -54,12 +54,13 @@ export interface ResultsNotReleased { participantId: string; released: false; st
 /** The results with their answers: for the manager and HR also before the sign-off (`released` false, no final result yet). */
 export interface ResultsShown {
   participantId: string; released: boolean; status: ParticipantStatus; cycle: { id?: string; name?: string }; subject: Subject; subjectIsMe: boolean; minRespondents: number; form: FormView | null;
-  final: { rating: string | null; score: number | null } | null; managerScore: number | null; signoff: Signoff; groups: ResultGroup[];
+  /** `inForce`: the rating after a calibration; the review's own never changes. */
+  final: { rating: string | null; score: number | null; inForce: string | null } | null; managerScore: number | null; signoff: Signoff; groups: ResultGroup[];
 }
 export type Results = ResultsNotReleased | ResultsShown;
 
 export interface Band { minScore: number; maxScore: number; suggestion: Suggestion }
-export interface OutcomeRow { participantId: string; employmentId: string; finalRating: string | null; finalScore: number | null; suggestion: Suggestion | null; eligible: boolean; notEligibleReason: string | null; signedOffAt: string | null }
+export interface OutcomeRow { participantId: string; employmentId: string; finalRating: string | null; ratingInForce: string | null; finalScore: number | null; suggestion: Suggestion | null; eligible: boolean; notEligibleReason: string | null; signedOffAt: string | null }
 export interface Outcomes { cycle: CycleReviewsHead; rulesSet: boolean; bands: Band[]; items: OutcomeRow[] }
 
 export const reviewsApi = {

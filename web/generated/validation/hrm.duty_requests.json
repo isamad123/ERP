@@ -54,6 +54,11 @@
       },
       "nullable": true
     },
+    "siteId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

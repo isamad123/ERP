@@ -2,6 +2,7 @@ using System.Data;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Generated.Org;
+using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Setup;
 using Erp.Kernel.Domain.Generated.Cfg;
 using Erp.Kernel.Infrastructure.Generated;
@@ -17,7 +18,7 @@ namespace Erp.Kernel.Infrastructure.Setup;
 /// steps are ticked, skipped and re-opened by a person. Every change goes through the kernel context, so the change log records it
 /// with who and when (S1.07). A company outside the caller's data scope, or for which the caller does not hold the right, is treated as unknown.
 /// </summary>
-public sealed class ReadinessService(KernelDbContext db, ICompanyRepository companies, SetupCatalog catalog, IEnumerable<IReadinessCheck> checks, IClock clock, ICurrentActor actor, ICallerAccess caller) : IReadinessService
+public sealed class ReadinessService(KernelDbContext db, ICompanyRepository companies, SetupCatalog catalog, IEnumerable<IReadinessCheck> checks, IClock clock, ICurrentActor actor, ICallerAccess caller, ILicensedFeatures licence) : IReadinessService
 {
     private const int ReasonLength = 500;
     private readonly Dictionary<string, IReadinessCheck> _checks = checks.ToDictionary(c => c.Name, StringComparer.Ordinal);
@@ -33,7 +34,8 @@ public sealed class ReadinessService(KernelDbContext db, ICompanyRepository comp
         var rows = await LoadAsync(companyId, cancellationToken).ConfigureAwait(false);
         var results = new Dictionary<(string, string), ReadinessResult>();
         var now = clock.UtcNow;
-        foreach (var spec in Specs().Where(s => s.Check is not null && (companyId is not null || !s.CompanyLevel)))
+        var unlicensed = await UnlicensedAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var spec in Specs().Where(s => s.Check is not null && !unlicensed.Contains(s.Feature ?? string.Empty) && (companyId is not null || !s.CompanyLevel)))
         {
             var result = await RunAsync(spec, companyId, cancellationToken).ConfigureAwait(false);
             results[(spec.ModuleId, spec.Key)] = result;
@@ -54,7 +56,7 @@ public sealed class ReadinessService(KernelDbContext db, ICompanyRepository comp
         var modules = new List<ModuleReadiness>();
         foreach (var module in catalog.Modules.OrderBy(m => m.ModuleId == "kernel" ? 0 : 1).ThenBy(m => m.ModuleId, StringComparer.Ordinal))
         {
-            var views = module.Tasks.Where(t => companyId is not null || !t.CompanyLevel).OrderBy(t => t.Order)
+            var views = module.Tasks.Where(t => !unlicensed.Contains(t.Feature ?? string.Empty) && (companyId is not null || !t.CompanyLevel)).OrderBy(t => t.Order)
                 .Select(t => View(t, rows[(t.ModuleId, t.Key)], results.GetValueOrDefault((t.ModuleId, t.Key)))).ToList();
             steps.AddRange(views.Where(v => v.Kind == SetupTaskKinds.Step));
             var items = views.Where(v => v.Kind == SetupTaskKinds.Item).ToList();
@@ -200,6 +202,21 @@ public sealed class ReadinessService(KernelDbContext db, ICompanyRepository comp
         row.UpdatedAt = now;
         row.UpdatedBy = actor.UserId;
         row.RowVersion++;
+    }
+
+    /// <summary>The licence keys tasks name that this customer does not have: their tasks are not listed and never stand in the way (R-3847).</summary>
+    private async Task<HashSet<string>> UnlicensedAsync(CancellationToken cancellationToken)
+    {
+        var missing = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var feature in Specs().Select(s => s.Feature).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            if (!await licence.IsLicensedAsync(feature, cancellationToken).ConfigureAwait(false))
+            {
+                missing.Add(feature);
+            }
+        }
+
+        return missing;
     }
 
     private IEnumerable<SetupTaskSpec> Specs() => catalog.Modules.SelectMany(m => m.Tasks);

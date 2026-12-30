@@ -27,6 +27,14 @@ public sealed class PushEventTextTests
             .Where(e => e.TryGetProperty("push", out var push) && push.GetBoolean())
             .Select(e => e.GetProperty("code").GetString()!)];
 
+    /// <summary>The title a phone is sent for an event: its general one (part G12, R-3642) or the event's own.</summary>
+    private static List<string> PushTitles() =>
+        [.. Directory.EnumerateFiles(Path.Combine(Root(), "src"), "notification-events.json", SearchOption.AllDirectories)
+            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj"))
+            .SelectMany(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement.GetProperty("events").EnumerateArray())
+            .Where(e => e.TryGetProperty("push", out var push) && push.GetBoolean())
+            .Select(e => e.TryGetProperty("push_title", out var title) ? title.GetString()! : e.GetProperty("code").GetString()!).Distinct()];
+
     [Fact]
     public void FR_HRM_NTF_02_S176c_announcements_and_their_reminders_are_pushed()
     {
@@ -42,6 +50,6 @@ public sealed class PushEventTextTests
     {
         var texts = Directory.EnumerateFiles(Path.Combine(Root(), "mobile", "packages", "i18n", "messages"), $"*.{language}.json")
             .SelectMany(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement.EnumerateObject()).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.All(PushEvents(), code => Assert.Contains("notifications.push." + code, texts));
+        Assert.All(PushTitles(), code => Assert.Contains("notifications.push." + code, texts));
     }
 }

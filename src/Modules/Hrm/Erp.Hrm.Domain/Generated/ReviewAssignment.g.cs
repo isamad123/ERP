@@ -45,6 +45,12 @@ public sealed partial class ReviewAssignment : global::Erp.BuildingBlocks.Domain
     /// <summary>decline_reason: why the reviewer declined (S1.49b)</summary>
     public string? DeclineReason { get; set; }
 
+    /// <summary>announced_at: when the daily job told the reviewer that the review waits (G34, R-3868)</summary>
+    public global::System.DateTimeOffset? AnnouncedAt { get; set; }
+
+    /// <summary>reminder_stage: the last reminder stage before the deadline that was sent or passed over: before:N (G34)</summary>
+    public string? ReminderStage { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

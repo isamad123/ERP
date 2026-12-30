@@ -40,6 +40,7 @@ internal sealed class TenantDatabaseConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.JobsFailed24h).HasColumnName("jobs_failed_24h").HasColumnType("integer");
         builder.Property(e => e.OldestQueuedAt).HasColumnName("oldest_queued_at").HasColumnType("timestamptz");
         builder.Property(e => e.StatsAt).HasColumnName("stats_at").HasColumnType("timestamptz");
+        builder.Property(e => e.FilesHeld).HasColumnName("files_held").HasColumnType("integer");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

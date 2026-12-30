@@ -3,9 +3,11 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Compensation;
+using Erp.Hrm.Application.Forms;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Performance;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Compensation;
 using Erp.Hrm.Contracts.Performance;
@@ -13,6 +15,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Hrm.Infrastructure.Performance.Reviews;
 using Erp.Hrm.Infrastructure.Policies;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Workflow;
@@ -88,22 +91,52 @@ internal sealed class IncrementService(
             rows.Add(await CycleBodyAsync(c, withBudget: true, cancellationToken).ConfigureAwait(false));
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, cycles = rows, basisComponents = await BasisChoicesAsync(companyId, cancellationToken).ConfigureAwait(false) });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, cycles = rows, basisComponents = await BasisChoicesAsync(companyId, cancellationToken).ConfigureAwait(false), reviewCycles = await ReviewChoicesAsync(companyId, cancellationToken).ConfigureAwait(false) });
     }
 
     /// <summary>
     /// The pay components a cycle may raise, by code (S1.97, R-2944): for whoever may make or change a cycle of the company, who must name one and (HR) holds no right to the list of pay components. No
     /// amount and nothing of the component's rules; empty for everybody else.
     /// </summary>
-    private async Task<List<BasisChoice>> BasisChoicesAsync(Guid companyId, CancellationToken ct)
-    {
-        var probe = new IncrementCycle { CompanyId = companyId, CurrencyCode = string.Empty };
-        return await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "create", Source, ct).ConfigureAwait(false) || await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "update", Source, ct).ConfigureAwait(false)
+    private async Task<List<BasisChoice>> BasisChoicesAsync(Guid companyId, CancellationToken ct) =>
+        await MayMakeAsync(companyId, ct).ConfigureAwait(false)
             ? await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == companyId && c.IsActive && c.Kind == "earning").OrderBy(c => c.Code).Select(c => new BasisChoice(c.Id, c.Code)).ToListAsync(ct).ConfigureAwait(false)
             : [];
-    }
 
     private sealed record BasisChoice(Guid Id, string Code);
+
+    private async Task<bool> MayMakeAsync(Guid companyId, CancellationToken ct)
+    {
+        var probe = new IncrementCycle { CompanyId = companyId, CurrencyCode = string.Empty };
+        return await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "create", Source, ct).ConfigureAwait(false) || await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "update", Source, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The review cycles a round of raises may take its ratings from, by name, with the final ratings their form can give (G8, R-3318): for whoever may make or change a round of the company. A final rating is a whole point
+    /// of the form's scale (<see cref="ReviewRules.FinalRating"/>), so a percentage typed for a word nobody can be given would never suggest anything. Nothing of a person or a review is in it.
+    /// </summary>
+    private async Task<List<ReviewChoice>> ReviewChoicesAsync(Guid companyId, CancellationToken ct)
+    {
+        if (!await MayMakeAsync(companyId, ct).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        var cycles = await db.Set<ReviewCycle>().AsNoTracking().Where(c => c.CompanyId == companyId && c.Status != "draft").OrderByDescending(c => c.PeriodEnd).ThenBy(c => c.Name)
+            .Select(c => new { c.Id, c.Name, c.FormId }).Take(MaxReviewChoices).ToListAsync(ct).ConfigureAwait(false);
+        var forms = cycles.Select(c => c.FormId).Distinct().ToList();
+        var versions = await db.Set<FormVersion>().AsNoTracking().Where(v => forms.Contains(v.FormId) && v.Status != "draft").OrderByDescending(v => v.Version).ToListAsync(ct).ConfigureAwait(false);
+        var ratings = versions.GroupBy(v => v.FormId).ToDictionary(g => g.Key, g => FormRules.ParseSchema(g.First().Schema.RootElement).Schema is { } schema ? ReviewRules.Ratings(ReviewRules.RatingScale(schema)) : []);
+        return [.. cycles.Select(c => new ReviewChoice(c.Id, c.Name, ratings.GetValueOrDefault(c.FormId) ?? []))];
+    }
+
+    private const int MaxReviewChoices = 50;
+
+    /// <summary>The rating in force of a review and the percentage the round's guidelines suggest for it (G34, B162): the one place that says what a raise starts from.</summary>
+    internal static (string? Rating, decimal? Percent) Suggested(ReviewOutcome? review, JsonElement guidelines) =>
+        (review?.RatingInForce, review is { Eligible: true, Suggestion: ReviewEvents.SuggestionIncrement } ? IncrementRules.SuggestedPercent(guidelines, review.RatingInForce) : null);
+
+    private sealed record ReviewChoice(Guid Id, string Name, IReadOnlyList<string> Ratings);
 
     public async Task<PeopleResult> GetCycleAsync(Guid cycleId, CancellationToken cancellationToken)
     {
@@ -419,25 +452,48 @@ internal sealed class IncrementService(
             var gradeId = grades.FirstOrDefault(g => g.EmploymentId == e.Id)?.GradeId;
             var band = gradeId is null ? null : bands.FirstOrDefault(b => b.GradeId == gradeId && b.CurrencyCode == line.CurrencyCode);
             var review = reviews.GetValueOrDefault(e.Id);
-            var suggestion = review is { Eligible: true, Suggestion: ReviewEvents.SuggestionIncrement } ? IncrementRules.SuggestedPercent(cycle.Guidelines.RootElement, review.FinalRating) : null;
+            var (rating, suggestion) = Suggested(review, cycle.Guidelines.RootElement);
             made.Add(new IncrementProposal
             {
                 Id = Guid.CreateVersion7(now), CompanyId = cycle.CompanyId, CycleId = cycleId, EmploymentId = e.Id, CurrentAmount = current, ProposedAmount = current,
-                Rating = review?.FinalRating, CompaRatio = band is null ? null : BandRules.CompaRatio(current, band.Midpoint), SuggestedPercent = suggestion, Status = IncrementRules.Proposed,
+                Rating = rating, CompaRatio = band is null ? null : BandRules.CompaRatio(current, band.Midpoint), SuggestedPercent = suggestion, Status = IncrementRules.Proposed,
                 CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
             });
         }
 
-        if (!preview && made.Count > 0)
+        // A review signed off after its proposal was made (R-3882): adding people again takes its rating, by the right of whoever does it now, while nobody has recommended the raise.
+        var rated = 0;
+        var without = reviews.Count == 0 ? [] : await db.Set<IncrementProposal>().Where(p => p.CycleId == cycleId && p.Status == IncrementRules.Proposed && p.Rating == null && reviews.Keys.Contains(p.EmploymentId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var p in without)
+        {
+            var (rating, suggestion) = Suggested(reviews[p.EmploymentId], cycle.Guidelines.RootElement);
+            if (rating is null)
+            {
+                continue;
+            }
+
+            rated++;
+            if (!preview)
+            {
+                (p.Rating, p.SuggestedPercent) = (rating, suggestion);
+                EmploymentApplier.Bump(p, now, actor.UserId);
+            }
+        }
+
+        if (!preview && made.Count + rated > 0)
         {
             db.Set<IncrementProposal>().AddRange(made);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!preview && made.Count > 0)
+        {
             await accessLog.RecordAsync("hrm.increment_proposals", cycle.CompanyId, ["current_amount", "proposed_amount"], "view", made.Count, cancellationToken).ConfigureAwait(false);
         }
 
         return new PeopleResult(preview ? PeopleOutcome.Done : PeopleOutcome.Created, Body: new
         {
-            cycleId, preview, eligible = eligible.Count, added = made.Count, alreadyIn = eligible.Count(e => existing.Contains(e.Id)), skipped,
+            cycleId, preview, eligible = eligible.Count, added = made.Count, alreadyIn = eligible.Count(e => existing.Contains(e.Id)), rated, skipped,
             people = made.Take(200).Select(p => new { employmentId = p.EmploymentId, employeeNo = fresh.First(e => e.Id == p.EmploymentId).EmployeeNo }).ToList(),
         });
     }
@@ -469,6 +525,16 @@ internal sealed class IncrementService(
                             join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                             where rows.Select(r => r.EmploymentId).Contains(e.Id)
                             select new { e.Id, e.EmployeeNo, Person = p }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // A calibration decided after somebody recommended the raise does not change what they decided on; the list says so (G34, B162). A proposal that was made without a rating shows none (R-3882).
+        var shownRatings = rows.Where((r, i) => r.Rating is not null && r.Status is not (IncrementRules.Applied or IncrementRules.Rejected) && access[i].Of("rating") >= FieldAccessLevel.ReadOnly).Select(r => r.EmploymentId).ToList();
+        Dictionary<Guid, string> now = [];
+        if (cycle.ReviewCycleId is { } reviewCycle && shownRatings.Count > 0)
+        {
+            var reviewed = db.Set<ReviewParticipant>().AsNoTracking().Where(p => p.CycleId == reviewCycle && shownRatings.Contains(p.EmploymentId));
+            var byParticipant = await RatingsInForce.OfAsync(db, reviewed, cancellationToken).ConfigureAwait(false);
+            now = (await reviewed.Select(p => new { p.Id, p.EmploymentId }).ToListAsync(cancellationToken).ConfigureAwait(false)).Where(p => byParticipant.ContainsKey(p.Id)).ToDictionary(p => p.EmploymentId, p => byParticipant[p.Id]);
+        }
+
         var list = new List<Dictionary<string, object?>>();
         for (var i = 0; i < rows.Count; i++)
         {
@@ -480,7 +546,8 @@ internal sealed class IncrementService(
                 ["status"] = r.Status, ["promotionGradeId"] = r.PromotionGradeId, ["notes"] = r.Notes, ["recommendedBy"] = r.RecommendedBy, ["hrReviewedBy"] = r.HrReviewedBy,
                 ["hrReviewedAt"] = r.HrReviewedAt, ["appliedAssignmentId"] = r.AppliedAssignmentId, ["appliedAt"] = r.AppliedAt, ["rowVersion"] = r.RowVersion,
             };
-            row["rating"] = access[i].Of("rating") >= FieldAccessLevel.ReadOnly ? r.Rating : null; // a copy of the review's final rating (S1.84a, R-2281): masking would give it away
+            row["rating"] = access[i].Of("rating") >= FieldAccessLevel.ReadOnly ? r.Rating : null; // a copy of the rating in force when the proposal was made (S1.84a, R-2281; G34): masking would give it away
+            row["ratingInForce"] = now.TryGetValue(r.EmploymentId, out var other) && other != r.Rating ? other : null;
             if (access[i].Shows("current_amount")) { row["currentAmount"] = r.CurrentAmount; }
             if (access[i].Shows("proposed_amount")) { row["proposedAmount"] = r.ProposedAmount; row["raise"] = IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount); }
             if (access[i].Shows("proposed_percent")) { row["proposedPercent"] = r.ProposedPercent; }
@@ -773,12 +840,14 @@ internal sealed class IncrementService(
     private async Task<Dictionary<string, object?>> CycleBodyAsync(IncrementCycle c, bool withBudget, CancellationToken ct)
     {
         var raises = await db.Set<IncrementProposal>().AsNoTracking().Where(p => p.CycleId == c.Id).Select(p => new { p.Status, p.CurrentAmount, p.ProposedAmount }).ToListAsync(ct).ConfigureAwait(false);
-        var counts = raises.GroupBy(r => r.Status).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        // A line manager opens the round for the direct team (G1 line A30): the numbers of proposals are those of the people in reach, and why more than the budget was allowed goes with the budget.
+        var reached = await scope.ApplyAsync(db.Set<IncrementProposal>().AsNoTracking().Where(p => p.CycleId == c.Id), IncrementProposalAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var counts = await reached.GroupBy(p => p.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, StringComparer.Ordinal, ct).ConfigureAwait(false);
         var body = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["id"] = c.Id, ["companyId"] = c.CompanyId, ["name"] = c.Name, ["effectiveDate"] = c.EffectiveDate, ["status"] = c.Status, ["currencyCode"] = c.CurrencyCode,
             ["eligibilityRule"] = c.EligibilityRule.RootElement.Clone(), ["guidelines"] = c.Guidelines.RootElement.Clone(), ["reviewCycleId"] = c.ReviewCycleId, ["basisComponentId"] = c.BasisComponentId,
-            ["exceptionApproved"] = c.ExceptionApprovedAt is not null, ["exceptionReason"] = c.ExceptionReason, ["exceptionApprovedAt"] = c.ExceptionApprovedAt, ["rowVersion"] = c.RowVersion, ["proposalCounts"] = counts,
+            ["exceptionApproved"] = c.ExceptionApprovedAt is not null, ["exceptionReason"] = null, ["exceptionApprovedAt"] = c.ExceptionApprovedAt, ["rowVersion"] = c.RowVersion, ["proposalCounts"] = counts,
         };
         if (withBudget)
         {
@@ -787,6 +856,7 @@ internal sealed class IncrementService(
             if (access.Shows("budget_amount"))
             {
                 var position = IncrementRules.Position(c.BudgetAmount, raises.Select(r => (r.Status, IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount))));
+                body["exceptionReason"] = c.ExceptionReason;
                 body["budget"] = new { amount = position.Budget, committed = position.Committed, inApproval = position.InApproval, recommended = position.Recommended, left = position.Left, over = position.Over };
                 await accessLog.RecordAsync("hrm.increment_cycles", c.CompanyId, ["budget_amount"], "view", 1, ct).ConfigureAwait(false);
             }

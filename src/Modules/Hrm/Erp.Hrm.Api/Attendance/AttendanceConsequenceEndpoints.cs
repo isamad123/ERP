@@ -33,6 +33,8 @@ public static class AttendanceConsequenceEndpoints
             PersonEndpoints.Answer(await s.RequestOvertimeAsync(body, ct).ConfigureAwait(false))), "create", Overtime, AttendanceConsequencePermissions.OvertimeSubmit);
         Tag(app.MapPost("/api/hrm/attendance/penalties/{id:guid}/waiver", async (Guid id, PenaltyWaiverInput body, IAttendanceConsequenceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestWaiverAsync(id, body, ct).ConfigureAwait(false))), "record_action", Penalties, AttendanceConsequencePermissions.PenaltyWaive);
+        Tag(app.MapGet("/api/hrm/employments/{id:guid}/attendance-penalties/left", async (Guid id, DateOnly? from, DateOnly? to, IAttendanceConsequenceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PenaltiesLeftAsync(id, from, to, ct).ConfigureAwait(false))), "record_action", Penalties, AttendanceConsequencePermissions.PenaltyRead);
         return app;
     }
 

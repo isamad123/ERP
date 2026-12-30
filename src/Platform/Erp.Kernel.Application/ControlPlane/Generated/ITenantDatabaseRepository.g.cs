@@ -63,6 +63,7 @@ public static class TenantDatabaseAccess
         new("jobs_failed_24h", "JobsFailed24h", null),
         new("oldest_queued_at", "OldestQueuedAt", null),
         new("stats_at", "StatsAt", null),
+        new("files_held", "FilesHeld", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

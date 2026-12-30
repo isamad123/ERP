@@ -1,4 +1,4 @@
-// The queue of failed payments (slice S1.40a; FR-HRM-PAY-25, GHR-06): every payment line the bank could not make, with its reason and whether the employee's account was corrected since,
+// The queue of failed payments (slice S1.40a; FR-HRM-PAY-25, GHR-06): every payment line the bank could not make, with its reason and whether the payment would go to another account now,
 // and a link to its batch where it is paid again. Optional filter by run (`?runId=`).
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -59,7 +59,7 @@ export default function FailedPaymentsPage() {
                     <td>{i.reason ?? ''}{i.bankReference ? <> <bdi className="erp-muted">({i.bankReference})</bdi></> : null}</td>
                     <td>{when(i.failedAt)}</td>
                     {hasAmounts && <td>{i.amount === undefined || i.amount === null ? <span aria-label={t('payx.amount.hidden')}>—</span> : <bdi>{formatDecimal(String(i.amount), numbers)}</bdi>}</td>}
-                    <td><StatusChip status={i.accountCorrected ? 'approved' : 'pending'} label={i.accountCorrected ? t('payx.failed.corrected') : t('payx.failed.corrected.no')} /></td>
+                    <td><StatusChip status={i.account === 'corrected' ? 'approved' : 'pending'} label={t(`payx.failed.account.${i.account}`)} /></td>
                     <td><Link className="erp-link" aria-label={t('payx.failed.batch.aria', { no: i.batchNo })} to={`${BATCH_PATH}/${i.batchId}`}><bdi>{i.batchNo}</bdi></Link> <span className="erp-muted">{codes.mode(i.mode)}</span></td>
                   </tr>
                 ))}

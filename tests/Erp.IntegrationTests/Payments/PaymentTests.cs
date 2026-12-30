@@ -88,6 +88,35 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-EMP-06")]
+    public async Task G4_R_3715_R_3717_FR_HRM_PAY_23_an_account_that_ended_meanwhile_is_a_warning_and_one_a_payment_was_made_with_is_never_overwritten()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        var employment = await p.EmployeeAsync(40_000m, p.Bank_(1, "remainder"));
+        var made = await p.BatchesAsync(await p.LockedRunAsync());
+        Assert.True(made.Status == HttpStatusCode.OK, made.Body);
+        var batch = PaymentRig.Item(made, "bank_transfer").GetProperty("id").GetGuid();
+        Task<Identity.Answer> Validate() => _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/validate", null, Ct);
+        Assert.Equal(0, (await Validate()).Json.GetProperty("warnings").GetInt32());
+
+        // The very row a payment names keeps what it says; the new details start on a later day.
+        var id = await _h.ScalarAsync<Guid>("select id from hrm.employee_bank_accounts where employment_id = $1", Ct, employment);
+        async Task<Identity.Answer> ChangeAsync(string? from) => await _h.PostAsync(p.Rig.Hr, $"/api/hrm/employments/{employment}/bank-accounts", new
+        {
+            changes = new[] { new { action = "change", id, rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.employee_bank_accounts where id = $1", Ct, id), effectiveFrom = from, accountTitle = "New name" } }, reason = "x",
+        }, Ct);
+        Assert.Equal("errors.hrm.bank_account.paid_with", (await ChangeAsync(null)).Json.GetProperty("title").GetString());
+        var changed = await ChangeAsync(PayRuns.PayRunRig.Iso(p.Rig.Today));
+        Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
+
+        // The batch still pays to the account of the payment date; whoever checks it is told.
+        var validated = await Validate();
+        Assert.True(validated.Json.GetProperty("passed").GetBoolean(), validated.Body);
+        var finding = Assert.Single(validated.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal(("account_ended", 1, false), (finding.GetProperty("code").GetString(), finding.GetProperty("lineNo").GetInt32(), finding.GetProperty("blocking").GetBoolean()));
+    }
+
+    [Fact]
     public async Task FR_HRM_PAY_23_the_template_makes_the_expected_file_byte_for_byte_with_checksum_who_and_when_and_account_numbers_stay_masked()
     {
         var p = await PaymentRig.CreateAsync(_h, fx);
@@ -239,7 +268,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var (method, path) in new[]
         {
             ("POST", $"/api/hrm/pay-runs/{run}/payment-batches"), ("POST", $"/api/hrm/payment-batches/{batch}/validate"), ("POST", $"/api/hrm/payment-batches/{batch}/download"),
-            ("POST", $"/api/hrm/payment-batches/{batch}/cancel"), ("POST", $"/api/hrm/payment-batches/{batch}/status-import"), ("POST", $"/api/hrm/payment-batches/{batch}/reissue"),
+            ("POST", $"/api/hrm/payment-batches/{batch}/cancel"), ("POST", $"/api/hrm/payment-batches/{batch}/status-import"), ("POST", $"/api/hrm/payment-batches/{batch}/reissue"), ("POST", $"/api/hrm/payment-batches/{batch}/confirm"),
             ("POST", $"/api/hrm/payment-lines/{line}/mark"), ("GET", $"/api/hrm/payment-lines/{line}/reveal"),
         })
         {
@@ -274,7 +303,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(4, refs.Length);
 
         var reply = $"reference,status,bank_reference,reason,date\n{refs[0]},paid,BK-1,,2026-01-05\n{refs[1]},paid,BK-2,,2026-01-05\n{refs[2]},paid,BK-3,,2026-01-05\n{refs[3]},failed,,Account closed,\nNOPE/0001,paid,BK-9,,2026-01-05\n";
-        var imported = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/status-import", new { content = reply, fileName = "reply.csv" }, Ct);
+        var imported = await _h.PostAsync(p.Colleague, $"/api/hrm/payment-batches/{batch}/status-import", new { content = reply, fileName = "reply.csv" }, Ct);
         Assert.True(imported.Status == HttpStatusCode.OK, imported.Body);
         Assert.Equal(3, imported.Json.GetProperty("paid").GetInt32());
         Assert.Equal(1, imported.Json.GetProperty("failed").GetInt32());
@@ -287,7 +316,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("BK-1", await _h.ScalarAsync<string>("select bank_reference from hrm.payment_lines where batch_id = $1 and payment_reference = $2", Ct, batch, refs[0]));
 
         // The same reply again changes nothing.
-        var twice = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/status-import", new { content = reply }, Ct);
+        var twice = await _h.PostAsync(p.Colleague, $"/api/hrm/payment-batches/{batch}/status-import", new { content = reply }, Ct);
         Assert.Equal(0, twice.Json.GetProperty("paid").GetInt32());
         Assert.Equal(4, twice.Json.GetProperty("unchanged").GetInt32());
 
@@ -299,7 +328,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         // Paying again makes a new line in a new repayment batch; the failed line only becomes reissued and keeps its amount.
         var failedLine = await _h.ScalarAsync<Guid>("select id from hrm.payment_lines where batch_id = $1 and payment_reference = $2", Ct, batch, refs[3]);
         var amount = await _h.ScalarAsync<decimal>("select amount from hrm.payment_lines where id = $1", Ct, failedLine);
-        var reissued = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/reissue", new { }, Ct);
+        var reissued = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/reissue", new { sameAccountReason = "The account was opened again" }, Ct); // the same account needs a reason (G23, PaymentAgainTests)
         Assert.True(reissued.Status == HttpStatusCode.OK, reissued.Body);
         var next = reissued.Json.GetProperty("items").EnumerateArray().Single();
         Assert.Equal("repayment", next.GetProperty("kind").GetString());
@@ -315,7 +344,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         var second = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{repayment}/download", null, Ct);
         Assert.True(second.Status == HttpStatusCode.OK, second.Body);
         var freshRef = await _h.ScalarAsync<string>("select payment_reference from hrm.payment_lines where id = $1", Ct, fresh);
-        var done = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{repayment}/status-import", new { content = $"reference,status\n{freshRef},paid\n" }, Ct);
+        var done = await _h.PostAsync(p.Colleague, $"/api/hrm/payment-batches/{repayment}/status-import", new { content = $"reference,status\n{freshRef},paid\n" }, Ct);
         Assert.True(done.Status == HttpStatusCode.OK, done.Body);
         Assert.True(done.Json.GetProperty("runPaid").GetBoolean(), done.Body);
         Assert.Equal("paid", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));

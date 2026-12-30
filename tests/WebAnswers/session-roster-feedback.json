@@ -1,0 +1,52 @@
+{
+  "session": {
+    "id": "01a2c53a-6420-7d08-b0a3-c802bbb91a1f",
+    "courseId": "01a2c53a-6420-7eca-8a4c-116d8b68405d",
+    "status": "completed",
+    "startAt": "2027-01-01T04:34:28+00:00",
+    "endAt": "2027-01-01T12:34:28+00:00",
+    "venue": "Hall 1",
+    "locationId": null,
+    "trainer": "Ms Trainer",
+    "capacity": 5,
+    "seatsTaken": 1,
+    "seatsLeft": 4,
+    "waitlisted": 0,
+    "pending": 0,
+    "cancelReason": null,
+    "rowVersion": 3
+  },
+  "course": {
+    "id": "01a2c53a-6420-7eca-8a4c-116d8b68405d",
+    "code": "CRS35EC12C9",
+    "name": {
+      "en": "Course",
+      "ur": "کورس"
+    },
+    "durationHours": 8.000000,
+    "delivery": "classroom",
+    "url": null
+  },
+  "canManage": true,
+  "roster": [
+    {
+      "id": "01a2c53a-6420-71f1-8af2-c1927f9a1706",
+      "employmentId": "01a2c53a-6420-75e8-94da-59ce0a3ddd76",
+      "employeeNo": "EMP-00002",
+      "name": "t100133",
+      "status": "completed",
+      "waitlistPosition": null,
+      "nominated": false,
+      "overBudget": false,
+      "attendancePct": 1.000000,
+      "assessmentScore": null,
+      "endReason": null,
+      "feedback": {
+        "rating": 5,
+        "comment": "Clear and useful FD29CE346"
+      },
+      "instanceId": "01a2c53a-6420-76ee-b300-7668e995a79f",
+      "rowVersion": 6
+    }
+  ]
+}

@@ -73,11 +73,7 @@ internal sealed partial class ParallelRunService
         {
             run = await ViewAsync(run, cancellationToken).ConfigureAwait(false),
             tolerance = used,
-            head = new
-            {
-                employees = head.Employees, matching = head.Matching, withinTolerance = head.WithinTolerance, differing = head.Differing, matchingFraction = head.MatchingFraction,
-                totalNetDifference = amountsAllowed ? head.TotalNetDifference : null, unexplained = head.Unexplained, byClass = head.ByClass,
-            },
+            head = HeadView(head, amountsAllowed),
             byComponent,
             byUnit,
             unexplained,

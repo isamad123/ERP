@@ -101,13 +101,12 @@ public sealed class CaseScreenTests(TenancyFixture fx) : IAsyncLifetime
             return [.. read.Json.GetProperty("people").EnumerateArray().Select(p => (p.GetProperty("userId").GetGuid(), p.GetProperty("employeeNo").GetString(), p.GetProperty("name").GetString() is not null, p.GetProperty("available").GetBoolean()))];
         }
 
-        // The intake officer reads only their own person record (role employee, scope own): the other person is a number, never a name.
+        // Whoever sets up the kinds of case chose these people by name and sees them by name, although they read no person records (G1, R-3268, which replaces the last part of R-1683).
         var own = await PeopleAsync(r.Intake);
         Assert.Equal([r.Investigator, r.Intake], own.Select(p => p.User));
         Assert.All(own, p => Assert.True(p.Number is not null && p.Available));
-        Assert.False(own[0].Named);
+        Assert.All(own, p => Assert.True(p.Named));
 
-        // With the right to read people, the names show.
         var setter = await _h.RoleAsync(Ct, ["hrm.case_types.manage", "hrm.persons.read"], [("*", "all")]);
         var (_, reader) = await r.Org.HireAsync("employee");
         await _h.AssignAsync(reader, setter, null, _h.Today.AddDays(-1), null, Ct);

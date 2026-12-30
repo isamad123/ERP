@@ -37,8 +37,9 @@ public static class ViewEndpoints
                 : Invalid("errors.data.row_version_required", "rowVersion"), ct)));
 
         // Labels apply on every screen, also the locked page and the licence page.
-        Self(app.MapGet("/api/kernel/labels", ([FromQuery] Guid? companyId, ILabelOverrideService s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, async () => Results.Ok(await s.OverridesAsync(companyId, ct).ConfigureAwait(false)), ct)).WithTags("kernel.labels"))
+        Self(app.MapGet("/api/kernel/labels", async ([FromQuery] Guid? companyId, ILabelOverrideService s, IPermissionChecker p, CancellationToken ct) =>
+            await Identity.SessionContextEndpoints.StartsAsync(p, ct).ConfigureAwait(false) ? Results.Ok(await s.OverridesAsync(companyId, ct).ConfigureAwait(false))
+                : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden")).WithTags("kernel.labels"))
             .WithMetadata(new AllowedWhenLockedMetadata());
         return app;
     }

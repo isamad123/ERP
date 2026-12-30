@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LocationMapScreen from './location-map';
-import { evidence, json, mapAnswer, posts, problem, sent, serve, shell, show, USE } from './location-test-kit';
+import { evidence, json, mapAnswer, point, posts, problem, sent, serve, shell, show, USE } from './location-test-kit';
 
 afterEach(() => {
   cleanup();
@@ -104,8 +104,16 @@ describe('Attendance map', () => {
     expect(within(drawer).queryByText('Not kept')).toBeNull();
   });
 
+  it('G25 FR_HRM_ATT_70 says that a punch was at the place of a field duty and does not count it as outside', async () => {
+    serve((_method, url) => (url.startsWith('/api/hrm/attendance/location-map') ? json(mapAnswer({ points: [point({ atFieldDuty: true, exception: null })], counts: { points: 1, people: 1, inside: 0, outside: 0, atFieldDuty: 1, exceptions: 0, openExceptions: 0, syncedLater: 0 } })) : json({ items: [] })));
+    show(<LocationMapScreen />, shell(READ), '/time/map');
+    expect(await screen.findByText('At the place of the field duty')).toBeTruthy();
+    expect(screen.queryByText('Outside the site')).toBeNull();
+    expect(screen.getByText('At field duty').parentElement?.textContent).toBe('At field duty1');
+  });
+
   it('FR_HRM_ATT_69 shows the empty state, a refusal in words and the denied state', async () => {
-    serve((_method, url) => (url.startsWith('/api/hrm/attendance/location-map') ? json(mapAnswer({ points: [], counts: { points: 0, people: 0, inside: 0, outside: 0, exceptions: 0, openExceptions: 0, syncedLater: 0 } })) : json({ items: [] })));
+    serve((_method, url) => (url.startsWith('/api/hrm/attendance/location-map') ? json(mapAnswer({ points: [], counts: { points: 0, people: 0, inside: 0, outside: 0, atFieldDuty: 0, exceptions: 0, openExceptions: 0, syncedLater: 0 } })) : json({ items: [] })));
     show(<LocationMapScreen />, shell(READ), '/time/map');
     expect(await screen.findByText('No phone punches')).toBeTruthy();
     cleanup();

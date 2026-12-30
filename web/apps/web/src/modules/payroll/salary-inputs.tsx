@@ -7,11 +7,12 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, PageHeader, ScrollRegion, SelectField, StatusChip, TextField, useToast, type Option, type Status } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { payApi, type CalendarPeriod } from '../../api/pay';
-import { salaryApi, type InputRow, type PersonOf } from '../../api/salary';
+import { salaryApi, type InputRow, type InputsWaiting, type PersonOf } from '../../api/salary';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { companyName, useShell } from '../../shell/context';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { decimalText } from './salary-model';
-import { ChangeDialog, CONFIDENTIAL, LoadProblem, Loading, SALARY_KEY, useCode, useSalaryRefusal, useShown, useTodayIso } from './salary-parts';
+import { ChangeDialog, CONFIDENTIAL, LoadProblem, Loading, SALARY_KEY, useCode, useShown, useTodayIso } from './salary-parts';
 
 const CHIP: Record<string, Status> = { pending: 'pending', consumed: 'approved', cancelled: 'inactive' };
 const ALL = 'all';
@@ -82,14 +83,17 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
     getNextPageParam: (last) => last.next ?? undefined,
   });
   const components = useQuery({ queryKey: [...SALARY_KEY, 'components', companyId], queryFn: ({ signal }) => salaryApi.components(companyId, signal), enabled: can('hrm.pay_components.read', companyId) });
+  const waiting = useQuery({ queryKey: [...SALARY_KEY, 'inputs', periodId, 'waiting'], queryFn: ({ signal }) => salaryApi.inputsWaiting(periodId, signal), retry: false });
   if (list.isPending) return <Loading />;
   if (list.isError) return <LoadProblem error={list.error} retry={() => { void list.refetch(); }} />;
   const rows = list.data.pages.flatMap((p) => p.items);
   const people = new Map(list.data.pages.flatMap((p) => p.people).map((p) => [p.id, p]));
   const mayCancel = writable && can('hrm.pay_inputs.cancel', companyId);
-  if (rows.length === 0) return <EmptyState title={t('sal.in.none')} />;
+  const waits = waiting.data && waiting.data.requests + waiting.data.ended > 0 ? <Waiting waiting={waiting.data} /> : null;
+  if (rows.length === 0) return <>{waits}<EmptyState title={t('sal.in.none')} /></>;
   return (
     <>
+      {waits}
       <ScrollRegion label={t('sal.in.table')}>
         <table className="erp-table erp-run-table" aria-label={t('sal.in.table')}>
           <thead><tr>
@@ -107,7 +111,7 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
                 <td className="erp-run-num">{r.units === null ? '' : shown.decimal(r.units)}</td>
                 <td>{code('source', r.sourceType)}</td>
                 <td><StatusChip status={CHIP[r.status] ?? 'info'} label={code('status', r.status)} /></td>
-                <td>{mayCancel && r.status === 'pending' && <Button variant="secondary" aria-label={t('sal.in.cancel.of', { who })} onPress={() => setCancelling({ row: r, who })}>{t('sal.in.cancel')}</Button>}</td>
+                <td>{waiting.data?.cancelling.includes(r.id) ? <span className="erp-muted">{t('sal.in.cancel.asked')}</span> : mayCancel && r.status === 'pending' && <Button variant="secondary" aria-label={t('sal.in.cancel.of', { who })} onPress={() => setCancelling({ row: r, who })}>{t('sal.in.cancel')}</Button>}</td>
               </tr>
             );
           })}</tbody>
@@ -119,27 +123,46 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
   );
 }
 
-function CancelDialog({ row, who, onClose }: { row: InputRow; who: string; onClose: () => void }) {
+/** A change of the period's inputs: sent once, its answer in words, and the page read again (`app/answer.tsx`); `done` says what happened. */
+function useInputsChange() {
   const { t } = useText();
   const toast = useToast();
-  const refusal = useSalaryRefusal();
   const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const cancel = async () => {
-    setBusy(true);
-    try {
-      await salaryApi.cancelInput(row.id);
-      toast.success(t('sal.in.cancelled'));
-      onClose();
-      await queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] });
-    } catch (e) { setProblem(refusal(e)); setBusy(false); }
-  };
+  const reread = () => queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] });
+  return { ...useChange(useAnswerWords(t('sal.error')), reread), done: (text: Parameters<typeof t>[0]) => { toast.success(t(text)); return reread(); } };
+}
+
+/** What nobody has decided in the period (it waits for a payroll manager, or ended by age), and the reader's own requests, each with the way back while nobody has decided it. */
+function Waiting({ waiting }: { waiting: InputsWaiting }) {
+  const { t } = useText();
+  const { writable } = useShell();
+  const shown = useShown();
+  const change = useInputsChange();
   return (
-    <Dialog title={t('sal.in.cancel.title')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open) onClose(); }}
-      actions={() => <><Button variant="secondary" onPress={onClose}>{t('sal.in.keep')}</Button><Button variant="danger" isPending={busy} onPress={() => { void cancel(); }}>{t('sal.in.cancel')}</Button></>}>
+    <Banner tone="info">
+      {waiting.requests > 0 && <p>{t('sal.in.waiting', { count: waiting.requests })}</p>}
+      {waiting.ended > 0 && <p>{t('sal.in.ended', { count: waiting.ended })}</p>}
+      {waiting.own.length > 0 && (
+        <ul aria-label={t('sal.in.own')} className="erp-stack">{waiting.own.map((r) => {
+          const asked = t(`sal.in.own.${r.kind}`, { lines: r.lines, when: shown.moment(r.requestedAt) });
+          const what = r.ended ? t('sal.in.own.ended', { what: asked }) : asked;
+          return <li key={r.requestId} className="erp-row erp-wrap"><span>{what}</span>{writable && <Button variant="secondary" isDisabled={change.busy} aria-label={`${t('sal.in.takeBack')}: ${what}`} onPress={() => { void change.run(() => salaryApi.takeBack(r.requestId), () => change.done('sal.in.takenBack')); }}>{t('sal.in.takeBack')}</Button>}</li>;
+        })}</ul>
+      )}
+      {change.problem && <p role="alert">{change.problem}</p>}
+    </Banner>
+  );
+}
+
+function CancelDialog({ row, who, onClose }: { row: InputRow; who: string; onClose: () => void }) {
+  const { t } = useText();
+  const change = useInputsChange();
+  const cancel = () => change.run(() => salaryApi.cancelInput(row.id), (answer) => { onClose(); return change.done(answer?.status === 'pending' ? 'sal.in.waits' : 'sal.in.cancelled'); });
+  return (
+    <Dialog title={t('sal.in.cancel.title')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => <><Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('sal.in.keep')}</Button><Button variant="danger" isPending={change.busy} onPress={() => { void cancel(); }}>{t('sal.in.cancel')}</Button></>}>
       <p>{t('sal.in.cancel.body', { who })}</p>
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
     </Dialog>
   );
 }
@@ -172,7 +195,7 @@ function AddDialog({ period, span, onClose }: { period: CalendarPeriod; span: st
         employmentId: who?.id ?? '', payPeriodId: period.id, componentId: componentId ?? '', sourceType: source as 'manual' | 'bonus',
         ...(amount.trim() ? { amount: decimalText(amount) ?? '' } : {}), ...(units.trim() ? { units: decimalText(units) ?? '' } : {}),
       })}
-      onDone={async () => { toast.success(t('sal.in.added')); onClose(); await queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] }); }}>
+      onDone={async (answer) => { toast.success(t(answer?.status === 'pending' ? 'sal.in.waits' : 'sal.in.added')); onClose(); await queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] }); }}>
       <EmployeePicker label={t('sal.col.employee')} mode="employment" value={who} onChange={setWho} isRequired error={tried && who === null ? t('sal.need.choice') : null} />
       <SelectField label={t('sal.col.component')} isRequired options={choices.map((c) => ({ id: c.id, label: c.code }))} value={componentId} onChange={setComponentId} error={tried && componentId === null ? t('sal.need.choice') : null}
         help={t(versions.isSuccess && components.isSuccess && choices.length === 0 ? 'sal.in.noComponents' : 'sal.in.component.help')} />

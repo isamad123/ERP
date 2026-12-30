@@ -25,7 +25,7 @@ internal sealed class LocationPointsExportReader(IServiceProvider services) : IE
     private static readonly (string Key, string Json)[] Plain =
     [
         ("event_id", "eventId"), ("employment_id", "employmentId"), ("employee_no", "employeeNo"), ("work_date", "workDate"), ("captured_at", "capturedAt"),
-        ("direction", "direction"), ("result", "result"), ("site_id", "siteId"), ("synced_later", "syncedLater"), ("exception_kind", "exceptionKind"), ("exception_status", "exceptionStatus"),
+        ("direction", "direction"), ("result", "result"), ("at_field_duty", "atFieldDuty"), ("site_id", "siteId"), ("synced_later", "syncedLater"), ("exception_kind", "exceptionKind"), ("exception_status", "exceptionStatus"),
     ];
 
     public string Code => ExportCode;

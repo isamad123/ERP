@@ -29,7 +29,6 @@
   "routes.draft.new": "New draft",
   "routes.draft.newFrom": "New draft from version {n}",
   "routes.draft.created": "A new draft has been created.",
-  "routes.draft.exists": "A draft is already open: version {n}.",
   "routes.save": "Save draft",
   "routes.saved": "The draft has been saved.",
   "routes.unsaved": "You have changes that are not saved.",

@@ -155,6 +155,14 @@ public sealed class OnboardingExtrasTests(TenancyFixture fx) : IAsyncLifetime
         // The bank details are still missing: HR may waive the item with a reason, the person may not close it.
         var bank = (await PageItemsAsync(r)).Single(i => i.GetProperty("actionKind").GetString() == "bank_details").GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.HireUser, $"/api/hrm/checklist-tasks/{bank}/done", new { }, Ct)).Status);
+
+        // G4 (R-3625): the person's own request counts once it waits, as a paper counts once it is handed in; taken back, the details are missing again.
+        var asked = await _h.PostAsync(r.HireUser, "/api/hrm/me/bank-accounts/requests", new { changes = new[] { new { action = "add", paymentMode = "cash", splitKind = "remainder" } } }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        async Task<bool> DoneAsync() => (await PageItemsAsync(r)).Single(i => i.GetProperty("id").GetGuid() == bank).GetProperty("actionDone").GetBoolean();
+        Assert.True(await DoneAsync());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.HireUser, $"/api/hrm/me/bank-accounts/requests/{asked.Json.GetProperty("requestId").GetGuid()}/withdraw", new { }, Ct)).Status);
+        Assert.False(await DoneAsync());
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Hr, $"/api/hrm/checklist-tasks/{bank}/waive", new { note = "TEST: paid in cash" }, Ct)).Status);
     }
 

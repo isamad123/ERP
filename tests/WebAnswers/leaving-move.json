@@ -1,0 +1,23 @@
+{
+  "cluster": "g19-mc1d7ea950",
+  "approvedTo": null,
+  "cutOff": false,
+  "run": {
+    "kind": "move",
+    "code": "mc1d7ea950",
+    "status": "succeeded",
+    "steps": [
+      "move"
+    ],
+    "done": [
+      "move"
+    ],
+    "current": null,
+    "failedStep": null,
+    "error": null,
+    "startedAt": "2026-12-29T13:49:09+00:00",
+    "endedAt": "2026-12-29T13:49:09+00:00",
+    "smoke": null,
+    "places": null
+  }
+}

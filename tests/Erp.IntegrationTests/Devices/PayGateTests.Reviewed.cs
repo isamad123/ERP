@@ -23,7 +23,11 @@ public sealed partial class PayGateTests
             "POST /api/hrm/loan-types", "PUT /api/hrm/loan-types/{id:guid}", "POST /api/hrm/pay-components", "PUT /api/hrm/pay-components/{id:guid}",
             "GET /api/hrm/pay-components/{id:guid}/detail", "POST /api/hrm/pay-components/{id:guid}/versions", "POST /api/hrm/pay-formulas/check", "GET /api/hrm/pay-input-names",
             "GET /api/hrm/pay-periods/{id:guid}/rates", "POST /api/hrm/pay-periods/{id:guid}/rates", "GET /api/hrm/pay-periods/{id:guid}/reference-rates", "GET /api/hrm/pay/tax/rules", "GET /api/hrm/pay/tax/tables",
-            "POST /api/hrm/pay/tax/tables",
+            "POST /api/hrm/pay/tax/tables", "POST /api/hrm/pay/tax/tables/{id:guid}/correct",
+        ],
+        ["Decisions where a rule was overridden (G7, R-3766): when, which run, whose employee number, who decided and the reason typed; the reader never takes an amount from the record."] =
+        [
+            "GET /api/hrm/pay/exceptions",
         ],
         ["What the company spends on hiring, by post and month; nobody's pay."] =
         [
@@ -44,14 +48,14 @@ public sealed partial class PayGateTests
             "POST /api/hrm/loans/{id:guid}/disburse", "POST /api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust", "POST /api/hrm/loans/{id:guid}/receipts",
             "GET /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings/import", "POST /api/hrm/parallel-mappings/{id:guid}/end",
             "POST /api/hrm/parallel-runs/{id:guid}/accept", "POST /api/hrm/parallel-runs/{id:guid}/assign", "POST /api/hrm/parallel-runs/{id:guid}/import",
-            "POST /api/hrm/parallel-runs/{id:guid}/signoff-request", "GET /api/hrm/pay-calendar", "POST /api/hrm/pay-groups/{id:guid}/periods/generate", "POST /api/hrm/pay-inputs",
-            "POST /api/hrm/pay-inputs/{id:guid}/cancel", "PUT /api/hrm/pay-periods/{id:guid}", "GET /api/hrm/pay-periods/{id:guid}/readiness", "GET /api/hrm/pay-result-reversal-views",
+            "POST /api/hrm/parallel-runs/{id:guid}/signoff-request", "GET /api/hrm/pay-calendar", "POST /api/hrm/pay-groups/{id:guid}/periods/generate", "POST /api/hrm/pay-groups/{id:guid}/periods/remove", "POST /api/hrm/pay-inputs",
+            "GET /api/hrm/pay-inputs/waiting", "POST /api/hrm/pay-inputs/waiting/{requestId:guid}/take-back", "POST /api/hrm/pay-inputs/{id:guid}/cancel", "PUT /api/hrm/pay-periods/{id:guid}", "GET /api/hrm/pay-periods/{id:guid}/readiness", "GET /api/hrm/pay-result-reversal-views",
             "POST /api/hrm/pay-results/{id:guid}/reverse", "POST /api/hrm/pay-runs", "POST /api/hrm/pay-runs/{id:guid}/calculate", "POST /api/hrm/pay-runs/{id:guid}/cancel",
             "POST /api/hrm/pay-runs/{id:guid}/cancel-calculation", "POST /api/hrm/pay-runs/{id:guid}/close", "GET /api/hrm/pay-runs/{id:guid}/flags",
             "POST /api/hrm/pay-runs/{id:guid}/flags/resolve", "POST /api/hrm/pay-runs/{id:guid}/holds", "POST /api/hrm/pay-runs/{id:guid}/lock", "POST /api/hrm/pay-runs/{id:guid}/payslips",
             "POST /api/hrm/pay-runs/{id:guid}/recalculate", "POST /api/hrm/pay-runs/{id:guid}/reopen", "POST /api/hrm/pay-runs/{id:guid}/review", "POST /api/hrm/pay-runs/{id:guid}/validate",
             "GET /api/hrm/pay/contributions/missing", "POST /api/hrm/pay/tax/classes/evaluate", "POST /api/hrm/payment-batches/{id:guid}/download",
-            "POST /api/hrm/payment-batches/{id:guid}/status-import", "POST /api/hrm/payment-batches/{id:guid}/validate", "POST /api/hrm/payment-lines/{id:guid}/mark",
+            "POST /api/hrm/payment-batches/{id:guid}/confirm", "POST /api/hrm/payment-batches/{id:guid}/status-import", "POST /api/hrm/payment-batches/{id:guid}/validate", "POST /api/hrm/payment-lines/{id:guid}/mark",
             "GET /api/hrm/payroll-reports", "POST /api/hrm/payslips/{id:guid}/resend", "POST /api/hrm/pf/accounts", "POST /api/hrm/pf/accounts/{id:guid}/close",
             "POST /api/hrm/pf/accounts/{id:guid}/entries", "POST /api/hrm/retro-adjustments/{id:guid}/cancel", "POST /api/hrm/retro-adjustments/{id:guid}/defer",
             "POST /api/hrm/salary-holds/{id:guid}/release", "POST /api/hrm/settlements", "POST /api/hrm/settlements/{id:guid}/assets", "POST /api/hrm/settlements/{id:guid}/cancel",
@@ -60,7 +64,7 @@ public sealed partial class PayGateTests
         ],
         ["Read line by line in S1.74d: a claim, an enrolment, a pay change, a tax paper or a raise answers its id and state; a refusal names the field and never an amount."] =
         [
-            "POST /api/hrm/comp/benefit-claims/{id:guid}/decide", "POST /api/hrm/comp/benefit-claims/{id:guid}/paid", "POST /api/hrm/comp/benefit-enrollments",
+            "POST /api/hrm/comp/benefit-claims/{id:guid}/decide", "POST /api/hrm/comp/benefit-claims/{id:guid}/paid", "POST /api/hrm/comp/benefit-claims/{id:guid}/payment", "POST /api/hrm/comp/benefit-enrollments",
             "POST /api/hrm/comp/benefit-enrollments/{id:guid}/change", "POST /api/hrm/comp/benefit-enrollments/{id:guid}/end", "POST /api/hrm/comp/increment-cycles",
             "PUT /api/hrm/comp/increment-cycles/{id:guid}", "POST /api/hrm/comp/increment-cycles/{id:guid}/apply", "POST /api/hrm/comp/increment-cycles/{id:guid}/exception",
             "POST /api/hrm/comp/increment-cycles/{id:guid}/generate", "POST /api/hrm/comp/increment-cycles/{id:guid}/move", "POST /api/hrm/employments/{id:guid}/compensation",
@@ -104,7 +108,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/recruitment/pipelines/{id:guid}/archive", "GET /api/hrm/recruitment/postings", "POST /api/hrm/recruitment/postings", "GET /api/hrm/recruitment/postings/{id:guid}",
             "PUT /api/hrm/recruitment/postings/{id:guid}", "GET /api/hrm/recruitment/postings/{id:guid}/board", "POST /api/hrm/recruitment/postings/{id:guid}/close",
             "GET /api/hrm/recruitment/postings/{id:guid}/compare", "POST /api/hrm/recruitment/postings/{id:guid}/publish", "PUT /api/hrm/recruitment/postings/{id:guid}/questions",
-            "POST /api/hrm/recruitment/postings/{id:guid}/unpublish", "PUT /api/hrm/recruitment/reference-checks/{id:guid}", "GET /api/hrm/recruitment/requisitions",
+            "POST /api/hrm/recruitment/postings/{id:guid}/unpublish", "PUT /api/hrm/recruitment/reference-checks/{id:guid}", "GET /api/hrm/recruitment/people", "GET /api/hrm/recruitment/requisitions",
             "POST /api/hrm/recruitment/requisitions", "GET /api/hrm/recruitment/requisitions/{id:guid}", "PUT /api/hrm/recruitment/requisitions/{id:guid}",
             "POST /api/hrm/recruitment/requisitions/{id:guid}/cancel", "GET /api/hrm/recruitment/requisitions/{id:guid}/check", "POST /api/hrm/recruitment/requisitions/{id:guid}/close",
             "POST /api/hrm/recruitment/requisitions/{id:guid}/submit", "GET /api/hrm/recruitment/scorecard-templates", "POST /api/hrm/recruitment/scorecard-templates",
@@ -128,14 +132,15 @@ public sealed partial class PayGateTests
             "POST /api/hrm/attendance/device-maps", "POST /api/hrm/attendance/device-maps/{id:guid}/end", "POST /api/hrm/attendance/device-maps/{id:guid}/removal-done",
             "GET /api/hrm/attendance/devices", "POST /api/hrm/attendance/devices", "PUT /api/hrm/attendance/devices/{id:guid}", "POST /api/hrm/attendance/devices/{id:guid}/push",
             "POST /api/hrm/attendance/devices/{id:guid}/sync", "POST /api/hrm/attendance/events", "POST /api/hrm/attendance/fences/check", "POST /api/hrm/attendance/fences/read-file",
-            "POST /api/hrm/attendance/fences/{id:guid}/withdraw", "POST /api/hrm/attendance/kiosk/punch", "GET /api/hrm/attendance/location-evidence/{eventId:guid}",
+            "POST /api/hrm/attendance/fences/{id:guid}/withdraw", "POST /api/hrm/attendance/kiosk/punch", "GET /api/hrm/attendance/kiosk", "POST /api/hrm/attendance/kiosk/pin",
+            "GET /api/hrm/attendance/my-kiosk-pin", "POST /api/hrm/attendance/my-kiosk-pin", "GET /api/hrm/attendance/kiosk-pins", "POST /api/hrm/attendance/kiosk-pins/start-codes", "GET /api/hrm/attendance/location-evidence/{eventId:guid}",
             "POST /api/hrm/attendance/location-exceptions/{id:guid}/decide", "GET /api/hrm/attendance/location-indicators", "GET /api/hrm/attendance/location-map",
             "GET /api/hrm/attendance/location-map/summary", "GET /api/hrm/attendance/location-notices", "POST /api/hrm/attendance/location-notices",
             "POST /api/hrm/attendance/location-notices/publish", "POST /api/hrm/attendance/location-policy/simulate", "GET /api/hrm/attendance/location-purposes/dpia",
             "GET /api/hrm/attendance/location-purposes/register", "POST /api/hrm/attendance/location-purposes/suggested", "PUT /api/hrm/attendance/location-purposes/{id:guid}",
             "GET /api/hrm/attendance/location-use", "POST /api/hrm/attendance/location-use/acknowledge", "GET /api/hrm/attendance/periods", "GET /api/hrm/attendance/periods/{id:guid}",
             "GET /api/hrm/attendance/periods/{id:guid}/late-events", "POST /api/hrm/attendance/periods/{id:guid}/lock-request", "POST /api/hrm/attendance/periods/{id:guid}/reopen-request",
-            "GET /api/hrm/attendance/qr-code", "GET /api/hrm/attendance/reports", "GET /api/hrm/attendance/reports/{code}", "POST /api/hrm/attendance/site-applicability/preview",
+            "GET /api/hrm/attendance/qr-code", "GET /api/hrm/attendance/qr-locations", "GET /api/hrm/attendance/reports", "GET /api/hrm/attendance/reports/{code}", "POST /api/hrm/attendance/site-applicability/preview",
             "POST /api/hrm/attendance/site-applicability/{id:guid}/end", "POST /api/hrm/attendance/site-applicability/{id:guid}/remove", "GET /api/hrm/attendance/sites",
             "POST /api/hrm/attendance/sites", "GET /api/hrm/attendance/sites/address-search", "GET /api/hrm/attendance/sites/{id:guid}", "PUT /api/hrm/attendance/sites/{id:guid}",
             "POST /api/hrm/attendance/sites/{id:guid}/activate", "POST /api/hrm/attendance/sites/{id:guid}/applicability", "POST /api/hrm/attendance/sites/{id:guid}/archive",
@@ -143,7 +148,8 @@ public sealed partial class PayGateTests
             "GET /api/hrm/attendance/unmapped", "POST /api/hrm/attendance/unmapped/{id:guid}/discard", "GET /api/hrm/employments/{id:guid}/weekly-off", "GET /api/hrm/field-duty-assignments",
             "POST /api/hrm/field-duty-assignments", "POST /api/hrm/field-duty-assignments/{id:guid}/cancel", "POST /api/hrm/rosters", "PUT /api/hrm/rosters/{id:guid}",
             "POST /api/hrm/rosters/{id:guid}/assign", "GET /api/hrm/rosters/{id:guid}/checks", "POST /api/hrm/rosters/{id:guid}/copy-forward", "PUT /api/hrm/rosters/{id:guid}/days",
-            "POST /api/hrm/rosters/{id:guid}/publish", "POST /api/hrm/shifts", "PUT /api/hrm/shifts/{id:guid}",
+            "POST /api/hrm/rosters/{id:guid}/publish", "POST /api/hrm/rosters/{id:guid}/ready", "DELETE /api/hrm/rosters/{id:guid}", "GET /api/hrm/shifts/planned", "GET /api/hrm/attendance/duty-places",
+            "GET /api/hrm/field-duty-assignments/sites", "POST /api/hrm/shifts", "PUT /api/hrm/shifts/{id:guid}",
         ],
         ["Work-time trails and field journeys: places, times and notices."] =
         [
@@ -177,7 +183,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/employments/{id:guid}/probation/confirm", "POST /api/hrm/employments/{id:guid}/probation/extend", "POST /api/hrm/employments/{id:guid}/probation/not-confirm",
             "POST /api/hrm/employments/{id:guid}/rehire", "GET /api/hrm/employments/{id:guid}/statutory-registrations", "POST /api/hrm/employments/{id:guid}/statutory-registrations",
             "GET /api/hrm/employments/{id:guid}/task-activity", "POST /api/hrm/employments/{id:guid}/transfer", "POST /api/hrm/employments/{id:guid}/transfer/check",
-            "DELETE /api/hrm/employments/{id:guid}/user", "PUT /api/hrm/employments/{id:guid}/user", "POST /api/hrm/id-cards/{id:guid}/end", "GET /api/hrm/id-cards/{id:guid}/file",
+            "DELETE /api/hrm/employments/{id:guid}/user", "PUT /api/hrm/employments/{id:guid}/user", "PUT /api/hrm/employments/{id:guid}/custom", "POST /api/hrm/id-cards/{id:guid}/end", "GET /api/hrm/id-cards/{id:guid}/file",
             "POST /api/hrm/id-cards/{id:guid}/replace", "GET /api/hrm/person-catalogue", "POST /api/hrm/persons", "PUT /api/hrm/persons/{id:guid}",
             "POST /api/hrm/persons/{id:guid}/addresses", "DELETE /api/hrm/persons/{id:guid}/addresses/{rowId:guid}", "PUT /api/hrm/persons/{id:guid}/addresses/{rowId:guid}",
             "POST /api/hrm/persons/{id:guid}/contacts", "DELETE /api/hrm/persons/{id:guid}/contacts/{rowId:guid}", "PUT /api/hrm/persons/{id:guid}/contacts/{rowId:guid}",
@@ -229,7 +235,7 @@ public sealed partial class PayGateTests
         ],
         ["Cases, helpdesk, announcements, polls, surveys, forms, policies to read: texts and states."] =
         [
-            "GET /api/hrm/case-types", "POST /api/hrm/case-types", "GET /api/hrm/case-types/openable", "GET /api/hrm/case-types/{id:guid}", "POST /api/hrm/case-types/{id:guid}/retire",
+            "GET /api/hrm/case-people", "GET /api/hrm/case-types", "POST /api/hrm/case-types", "GET /api/hrm/case-types/openable", "GET /api/hrm/case-types/{id:guid}", "POST /api/hrm/case-types/{id:guid}/retire",
             "POST /api/hrm/case-types/{id:guid}/versions", "GET /api/hrm/cases", "POST /api/hrm/cases", "GET /api/hrm/cases/{id:guid}", "GET /api/hrm/cases/{id:guid}/actions",
             "POST /api/hrm/cases/{id:guid}/actions/{actionId:guid}/resolve", "POST /api/hrm/cases/{id:guid}/appeal", "POST /api/hrm/cases/{id:guid}/close",
             "POST /api/hrm/cases/{id:guid}/decision", "POST /api/hrm/cases/{id:guid}/declaration", "GET /api/hrm/cases/{id:guid}/exports", "POST /api/hrm/cases/{id:guid}/exports",
@@ -253,6 +259,11 @@ public sealed partial class PayGateTests
             "GET /api/hrm/policy-publications/{id:guid}", "PUT /api/hrm/policy-publications/{id:guid}", "POST /api/hrm/policy-publications/{id:guid}/new-version",
             "POST /api/hrm/policy-publications/{id:guid}/publish", "GET /api/hrm/policy-publications/{id:guid}/report", "POST /api/hrm/policy-publications/{id:guid}/withdraw",
             "GET /api/hrm/service-requests/queue", "POST /api/hrm/service-requests/{id:guid}/status",
+            "PUT /api/hrm/engagement/polls/{id:guid}", "DELETE /api/hrm/engagement/polls/{id:guid}", "PUT /api/hrm/engagement/surveys/{id:guid}", "DELETE /api/hrm/engagement/surveys/{id:guid}",
+        ],
+        ["One's own pages (G14): a changed entry, colleagues' birthdays without a year and how dates show."] =
+        [
+            "GET /api/hrm/me/birthdays", "GET /api/hrm/me/date-display", "PUT /api/hrm/me/change-requests/{id:guid}",
         ],
         ["Things and rooms: tags, dates and states. The recovery value asks the gate."] =
         [

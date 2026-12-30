@@ -78,7 +78,7 @@ internal static class LockedMonths
             join hrm.pay_runs r on r.pay_period_id = p.id and r.kind = {PayRunKinds.Regular} and r.status = any({Final})
             where a.employment_id = any({employmentIds})
               and (not {salaried} or exists (select 1 from hrm.compensation_assignments c where c.employment_id = a.employment_id
-                    and c.valid_from <= p.end_date and (c.valid_to is null or c.valid_to > p.start_date)
+                    and c.valid_from <= p.end_date and (c.valid_to is null or c.valid_to > greatest(p.start_date, c.valid_from))
                     and (a.valid_to is null or c.valid_from < a.valid_to) and (c.valid_to is null or c.valid_to > a.valid_from)))
               and not exists (select 1 from hrm.pay_results x join hrm.pay_runs paid on paid.id = x.pay_run_id
                     where x.employment_id = a.employment_id and paid.pay_period_id = p.id and paid.status = any({Final}) and paid.kind = any({WholeMonth}))

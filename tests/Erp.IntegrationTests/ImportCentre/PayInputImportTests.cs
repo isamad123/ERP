@@ -141,7 +141,14 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("employee_no: You cannot enter inputs to your own pay.", file, StringComparison.Ordinal);
         Assert.Contains("employee_no: This code does not exist.", file, StringComparison.Ordinal);
 
+        // The rows wait for another payroll manager like entries of the page (R-3415), together as one request to look through; they are written with their batch when that person approves.
         await _rig.CommitAsync(id, Ct, skipErrors: true, user: _manager);
+        Assert.Equal(0L, await CountAsync());
+        var request = await _rig.ScalarAsync<Guid>("select (array_agg(r.id))[1] from iam.maker_checker_requests r join hrm.pay_periods p on p.id = r.subject_id where r.action_type = 'hrm.pay_inputs.enter' and r.status = 'pending' and p.pay_group_id = $1 having count(*) = 1", Ct, _groupId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _rig.PostJsonAsync($"/api/iam/maker-checker-requests/{request}/approve", new { reason = "own" }, Ct, _manager)).Status);
+        var colleague = await _rig.Docs.UserAsync(Ct, "payroll_manager", "tenant_admin");
+        var approved = await _rig.PostJsonAsync($"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct, colleague);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Text);
         Assert.Equal(2L, await CountAsync());
         Assert.Equal(2L, await _rig.ScalarAsync<long>("select count(*) from hrm.pay_inputs where import_batch_id = $1 and source_type = 'import' and status = 'pending' and created_by = $2 and currency_code = 'PKR'", Ct, id, _manager));
         Assert.Equal(1250.5075m, await _rig.ScalarAsync<decimal>("select i.amount from hrm.pay_inputs i join hrm.employments e on e.id = i.employment_id where e.employee_no = $1", Ct, _asha)); // to the last digit
@@ -162,13 +169,15 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
         var refused = await _rig.UploadAsync(await _rig.TemplateAsync("hrm.pay_inputs", Ct), Csv, File(Row(_asha, amount: "10")), Ct, _hr);
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
 
-        // A payroll officer reads amounts but may not write them: units go in, an amount does not, exactly as on the page.
+        // A payroll officer's file is taken like their entries: every row waits (R-3415), and the check run asks nobody.
         var officer = await _rig.Docs.UserAsync(Ct, "payroll_officer", "tenant_admin");
-        var (id, batch) = await _rig.UploadAndValidateAsync("hrm.pay_inputs", Csv, File(Row(_asha, amount: "777.25"), Row(_omar, units: "3")), Ct, officer);
+        var (id, batch) = await _rig.UploadAndValidateAsync("hrm.pay_inputs", Csv, File([Row(_asha, amount: "777.25"), Row(_omar, units: "3"), .. Enumerable.Range(1, 99).Select(n => Row(_asha, amount: n.ToString(CultureInfo.InvariantCulture)))]), Ct, officer);
         Assert.True(batch.GetProperty("status").GetString() == "validated", batch + await _rig.Jobs.DumpAsync(Ct, _rig.Code));
-        Assert.Equal(1, batch.GetProperty("okRows").GetInt32());
-        var problem = Assert.Single((await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=100", Ct, officer)).Json.GetProperty("items").EnumerateArray());
-        Assert.Equal("errors.access.field_not_editable", problem.GetProperty("message").GetString());
+        Assert.Equal(101, batch.GetProperty("okRows").GetInt32());
+        Task<long> WaitingAsync() => _rig.ScalarAsync<long>("select count(*) from iam.maker_checker_requests where action_type = 'hrm.pay_inputs.enter' and requested_by = $1", Ct, officer);
+        Assert.Equal(0L, await WaitingAsync());
+        await _rig.CommitAsync(id, Ct, user: officer);
+        Assert.Equal((2L, 0L), (await WaitingAsync(), await CountAsync())); // a request holds at most a hundred rows, as many as one person looks through
 
         // The problem file repeats the rows. Another payroll person reads it; HR, who runs other imports, does not learn that the batch exists.
         Assert.Equal(HttpStatusCode.OK, (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors.csv", Ct, _manager)).Status);

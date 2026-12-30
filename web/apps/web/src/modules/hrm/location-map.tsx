@@ -119,7 +119,7 @@ function MapResult({ data, texts, onOpen }: { data: MapAnswer; texts: MapTexts; 
     for (const p of data.points) {
       const centre = p.siteId ? bySite.get(p.siteId)?.centre ?? null : null;
       const point = p.latitude !== null && p.longitude !== null ? { latitude: p.latitude, longitude: p.longitude } : centre;
-      if (point) list.push({ id: p.eventId, point, label: t('loc.map.pointMarker', { employee: p.employeeNo, result: t(`loc.result.${p.result}` as MessageKey) }), accuracyM: p.accuracyM });
+      if (point) list.push({ id: p.eventId, point, label: t('loc.map.pointMarker', { employee: p.employeeNo, result: t(p.atFieldDuty ? 'loc.result.at_field_duty' : `loc.result.${p.result}` as MessageKey) }), accuracyM: p.accuracyM });
     }
     return list;
   }, [data, bySite, f.lang, t, unknown]);
@@ -130,7 +130,7 @@ function MapResult({ data, texts, onOpen }: { data: MapAnswer; texts: MapTexts; 
       <p role="status" className="erp-muted">{t('loc.map.showing', { period, precision: t(`loc.precision.${data.precision}` as MessageKey) })}</p>
       {data.truncated && <Banner tone="warning" title={t('loc.map.truncated')}>{null}</Banner>}
       <dl className="erp-loc-counts" aria-label={t('loc.map.counts')}>
-        {([['points', c.points], ['people', c.people], ['inside', c.inside], ['outside', c.outside], ['exceptions', c.exceptions], ['openExceptions', c.openExceptions], ['syncedLater', c.syncedLater]] as const).map(([k, n]) => (
+        {([['points', c.points], ['people', c.people], ['inside', c.inside], ['outside', c.outside], ['atFieldDuty', c.atFieldDuty], ['exceptions', c.exceptions], ['openExceptions', c.openExceptions], ['syncedLater', c.syncedLater]] as const).map(([k, n]) => (
           <div key={k} className="erp-card erp-loc-count"><dt>{t(`loc.count.${k}` as MessageKey)}</dt><dd>{f.count(n)}</dd></div>
         ))}
       </dl>
@@ -165,7 +165,7 @@ function PointsTable({ points, sites, evidence, onOpen }: { points: MapPointRow[
             <td>{f.instant(p.capturedAt)}</td>
             <td>{p.direction ? t(`loc.direction.${p.direction}` as MessageKey) : ''}</td>
             <td><bdi>{p.siteId ? siteLabel(sites.get(p.siteId), f.lang, t('loc.site.unknown')) : t('loc.site.none')}</bdi></td>
-            <td><ResultChip result={p.result} /></td>
+            <td><ResultChip result={p.result} atFieldDuty={p.atFieldDuty} /></td>
             {evidence && <td className="erp-num">{f.metres(p.distanceM)}</td>}
             {evidence && <td><PointPlace point={p} /></td>}
             <td>{p.syncedLater ? t('loc.yes') : t('loc.no')}</td>
@@ -202,13 +202,13 @@ function SummaryPanel() {
             <caption>{caption}</caption>
             <thead><tr>
               <th scope="col">{t('loc.col.site')}</th><th scope="col">{t('loc.count.points')}</th><th scope="col">{t('loc.count.people')}</th><th scope="col">{t('loc.count.inside')}</th>
-              <th scope="col">{t('loc.count.outside')}</th><th scope="col">{t('loc.count.exceptions')}</th><th scope="col">{t('loc.count.syncedLater')}</th>
+              <th scope="col">{t('loc.count.outside')}</th><th scope="col">{t('loc.count.atFieldDuty')}</th><th scope="col">{t('loc.count.exceptions')}</th><th scope="col">{t('loc.count.syncedLater')}</th>
             </tr></thead>
             <tbody>{data.bySite.map((row) => (
               <tr key={row.siteId ?? 'none'}>
                 <th scope="row" data-customer-data><bdi>{row.siteId ? siteLabel(sites.get(row.siteId), f.lang, t('loc.site.unknown')) : t('loc.site.none')}</bdi></th>
                 <td className="erp-num">{f.count(row.punches)}</td><td className="erp-num">{f.count(row.people)}</td><td className="erp-num">{f.count(row.inside)}</td>
-                <td className="erp-num">{f.count(row.outside)}</td><td className="erp-num">{f.count(row.exceptions)}</td><td className="erp-num">{f.count(row.sentLater)}</td>
+                <td className="erp-num">{f.count(row.outside)}</td><td className="erp-num">{f.count(row.atFieldDuty)}</td><td className="erp-num">{f.count(row.exceptions)}</td><td className="erp-num">{f.count(row.sentLater)}</td>
               </tr>))}</tbody>
           </table>
         </ScrollRegion>

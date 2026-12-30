@@ -87,7 +87,7 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await page.getByRole('button', { name: /^Readiness of period/ }).first().click();
   const ready = page.getByRole('dialog', { name: /^Readiness of period/ });
   await expect(ready.getByText('Not set up')).toBeVisible();
-  await expect(ready.getByRole('listitem')).toHaveCount(8);
+  await expect(ready.getByRole('listitem')).toHaveCount(9);
   await accessible(page, 'readiness of a period');
   await ready.getByRole('button', { name: 'Close' }).last().click();
 
@@ -212,7 +212,14 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await inbox.getByRole('dialog').getByRole('button', { name: /^Approve/ }).click();
   await expect(inbox.getByRole('button', { name: new RegExp(`Open Payroll .* of ${GROUP},`) })).toHaveCount(0);
   await admin.page.goto('/setup?view=checklist');
+  // G16 (B83): the list is checked against what was just set up on the pages; leave is not set up, so going live asks why.
+  const list = admin.page.getByRole('table', { name: 'Human resources and payroll' });
+  for (const done of ['Pay group set up', 'Pay calendar has a coming period', 'Salary structure set up']) {
+    await expect(list.getByRole('row', { name: new RegExp(done) })).toContainText('Done');
+  }
+  await expect(list.getByRole('row', { name: /Leave types and a leave policy/ })).toContainText('No leave type is in use for this company.');
   await admin.page.getByRole('button', { name: 'Go live: Human resources and payroll' }).click();
+  await admin.page.getByRole('dialog').getByRole('textbox').fill('Leave is set up after the first payroll');
   await admin.page.getByRole('dialog').getByRole('button', { name: 'Go live' }).click();
   await expect(admin.page.getByText(/is now live for this company/)).toBeVisible();
   await page.reload();

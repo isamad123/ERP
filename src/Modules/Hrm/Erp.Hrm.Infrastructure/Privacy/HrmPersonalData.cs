@@ -66,6 +66,9 @@ internal sealed partial class HrmPersonalData(
     /// <summary>The refusal while a person is a party to an open case or one on legal hold (S1.72b).</summary>
     public const string CaseOpen = "privacy.refused.case_open";
     public const string Payroll = "payroll";
+
+    /// <summary>Claims under benefit plans (G8): their receipts and the reason of a decision are health data and go once the payroll records' period is over; the amounts stay, as every payment does.</summary>
+    public const string BenefitClaims = "benefit_claims";
     public const string Talent = "talent";
     public const string Recruitment = "recruitment";
 
@@ -123,7 +126,7 @@ internal sealed partial class HrmPersonalData(
     public static IReadOnlyList<PersonalDataCategory> CategoryList { get; } =
     [
         new(Application.Privacy.PrivacyRules.Identity, PersonalDataActions.Anonymise,
-            ["hrm.persons", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.employment_statutory_registrations", "hrm.payslip_passwords"], Application.Privacy.PrivacyRules.Identity),
+            ["hrm.persons", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.employment_statutory_registrations", "hrm.payslip_passwords", "hrm.kiosk_pins"], Application.Privacy.PrivacyRules.Identity),
         new(Contact, PersonalDataActions.Erase, ["hrm.person_contacts", "hrm.person_addresses"], Contact),
         new(Family, PersonalDataActions.Anonymise, ["hrm.person_relations", "hrm.nominations"], Family),
         new(Qualifications, PersonalDataActions.Erase, ["hrm.person_qualifications"], Qualifications),
@@ -150,6 +153,8 @@ internal sealed partial class HrmPersonalData(
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
              "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
+             // G25 (R-3780): a roster is placed by the user who planned it; the days of the people on it are hrm.roster_lines.
+             "hrm.rosters",
              // S1.81b (CR-199 Part B, R-1944): when a trail ran and when it did not is a time record; where the person was is the category Trails.
              "hrm.trail_sessions", "hrm.trail_gaps",
              // S1.81a (CR-199 Part A): who a field journey assignment names is a record of how the time was watched over, kept with it; the stops are the evidence rows (Location).
@@ -201,6 +206,8 @@ internal sealed partial class HrmPersonalData(
              "hrm.increment_proposals", "hrm.benefit_enrollments", "hrm.provident_fund_accounts", "hrm.liability_accruals", "hrm.statutory_returns", "hrm.parallel_run_lines", "hrm.parallel_run_differences",
              "hrm.company_contribution_workers", "hrm.tax_elections", "hrm.taxpayer_class_records"],
             Payroll, "privacy.keep.payroll", AttributesIdentity: true),
+        // G8: a claim names its person only through the enrolment, so it is exported and cleared by hand (ExportBenefitClaimsAsync, ClaimIds).
+        new(BenefitClaims, PersonalDataActions.Anonymise, ["hrm.benefit_claims"], Payroll),
         new(Talent, PersonalDataActions.Keep,
             ["hrm.form_responses", "hrm.review_participants", "hrm.review_assignments", "hrm.goals", "hrm.session_enrollments", "hrm.learning_records", "hrm.training_requirements",
              "hrm.training_bonds",
@@ -302,6 +309,7 @@ internal sealed partial class HrmPersonalData(
 
         tables.AddRange(await ExportTasksAsync(subject, ct).ConfigureAwait(false));
         tables.AddRange(await ExportCasesAsync(subject, encryptor, ct).ConfigureAwait(false));
+        tables.AddRange(await ExportBenefitClaimsAsync(subject, ct).ConfigureAwait(false));
         return new PersonalDataSection(ModuleCode, tables);
     }
 
@@ -424,6 +432,52 @@ internal sealed partial class HrmPersonalData(
         return [new PersonalDataTable("hrm.cases", Cases, [.. rows.Take(RowLimit)], new Dictionary<string, string>(StringComparer.Ordinal) { ["notes"] = PersonalDataWithheld.Restricted }, rows.Count > RowLimit)];
     }
 
+    /// <summary>
+    /// The person's own claims under benefit plans, as their own page shows them: number, plan, date, amounts, decision with its reason and payment. The covered relative is named by the kind of relation only (another
+    /// person's data), and why payroll moved a payment is withheld (somebody else's words).
+    /// </summary>
+    private async Task<List<PersonalDataTable>> ExportBenefitClaimsAsync(PersonalDataSubject subject, CancellationToken ct)
+    {
+        var employments = subject.EmploymentIds.ToList();
+        var found = await (from c in db.Set<BenefitClaim>().AsNoTracking()
+                           join e in db.Set<BenefitEnrollment>().AsNoTracking() on c.EnrollmentId equals e.Id
+                           join p in db.Set<BenefitPlan>().AsNoTracking() on e.PlanId equals p.Id
+                           where employments.Contains(e.EmploymentId)
+                           orderby c.ClaimDate, c.Id
+                           select new
+                           {
+                               Claim = c, p.Code, p.CurrencyCode,
+                               Relation = db.Set<PersonRelation>().Where(r => r.Id == c.PatientRelationId).Select(r => r.Relation).FirstOrDefault(),
+                           }).Take(RowLimit + 1).ToListAsync(ct).ConfigureAwait(false);
+        if (found.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = found.Take(RowLimit).Select(f => new JsonObject
+        {
+            ["claim_no"] = Application.Compensation.BenefitRules.ClaimNo(f.Claim.Id), ["plan"] = f.Code, ["claim_date"] = f.Claim.ClaimDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["patient"] = f.Claim.PatientRelationId is null ? "self" : f.Relation, ["currency_code"] = f.CurrencyCode.Trim(), ["amount_claimed"] = f.Claim.AmountClaimed, ["amount_approved"] = f.Claim.AmountApproved,
+            ["status"] = f.Claim.Status, ["decided_at"] = f.Claim.DecidedAt, ["decision_reason"] = f.Claim.DecisionReason, ["paid_at"] = f.Claim.PaidAt, ["payment_reference"] = f.Claim.PaymentReference,
+            ["receipts"] = f.Claim.FileIds.Length,
+        }).ToList();
+        return [new PersonalDataTable("hrm.benefit_claims", BenefitClaims, rows, new Dictionary<string, string>(StringComparer.Ordinal) { ["payment_moved_reason"] = PersonalDataWithheld.OtherPerson }, found.Count > RowLimit)];
+    }
+
+    /// <summary>The person's claims under benefit plans: they are found through the enrolment.</summary>
+    private IQueryable<BenefitClaim> ClaimsOf(PersonalDataSubject subject)
+    {
+        var employments = subject.EmploymentIds.ToList();
+        return db.Set<BenefitClaim>().Where(c => db.Set<BenefitEnrollment>().Any(e => e.Id == c.EnrollmentId && employments.Contains(e.EmploymentId)));
+    }
+
+    /// <summary>Every receipt of the person's claims that still exists: attached to a claim, or named by one that was decided.</summary>
+    private async Task<IReadOnlyList<PersonalFile>> ReceiptsAsync(PersonalDataSubject subject, CancellationToken ct)
+    {
+        var claims = await ClaimsOf(subject).AsNoTracking().Select(c => new { c.Id, c.FileIds }).ToListAsync(ct).ConfigureAwait(false);
+        return claims.Count == 0 ? [] : await files.ListAsync([.. claims.Select(c => c.Id)], [.. claims.SelectMany(c => c.FileIds)], ct).ConfigureAwait(false);
+    }
+
     /// <summary>Withholds or decrypts the columns of one exported row (the rules in the class summary).</summary>
     private static void Shape(string table, AuditedTable audit, JsonObject row, HashSet<string> bytea, IFieldEncryptor encryptor, Dictionary<string, string> withheld)
     {
@@ -500,6 +554,7 @@ internal sealed partial class HrmPersonalData(
                     select (select count(*) from hrm.change_requests where employment_id = any($1) and not (proposed ? 'erased'))
                          + (select count(*) from hrm.service_requests where employment_id = any($1) and not (details ? 'erased'))
                     """, ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
+                BenefitClaims => await ClaimsOf(subject).CountAsync(c => c.DecisionReason != null || c.PaymentMovedReason != null, ct).ConfigureAwait(false) + (await ReceiptsAsync(subject, ct).ConfigureAwait(false)).Count,
                 _ => await CountTablesAsync(category.Tables, subject, ct).ConfigureAwait(false),
             };
             if (category.Code == Cases && count > 0
@@ -539,6 +594,7 @@ internal sealed partial class HrmPersonalData(
         // Employments own files too (the vault requests and other HR uploads name the employment) and so do the person rows.
         ids.AddRange(subject.EmploymentIds);
         ids.AddRange(subject.PersonIds);
+        ids.AddRange(await ClaimsOf(subject).Select(c => c.Id).ToListAsync(ct).ConfigureAwait(false)); // the receipts of the person's claims
         var named = await ReadAsync("""
             select photo_file_id from hrm.persons where id = any($1) and photo_file_id is not null
             union all select file_id from hrm.person_identifiers where person_id = any($1) and file_id is not null
@@ -546,6 +602,7 @@ internal sealed partial class HrmPersonalData(
             union all select file_id from hrm.employee_documents where employment_id = any($2) and file_id is not null
             union all select unnest(file_ids) from hrm.change_requests where employment_id = any($2)
             union all select file_id from hrm.id_cards where employment_id = any($2) and file_id is not null
+            union all select unnest(c.file_ids) from hrm.benefit_claims c join hrm.benefit_enrollments e on e.id = c.enrollment_id where e.employment_id = any($2)
             """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray(), subject.EmploymentIds.ToArray()).ConfigureAwait(false);
         return (ids, named);
     }
@@ -563,7 +620,7 @@ internal sealed partial class HrmPersonalData(
         var employments = subject.EmploymentIds.ToArray();
 
         // Files first (each committed on its own by the kernel, held ones left), then the rows: a second run finishes what a failed one left.
-        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Location, Trails, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
+        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Location, Trails, BenefitClaims, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
         {
             var fileIds = code switch
             {
@@ -572,13 +629,20 @@ internal sealed partial class HrmPersonalData(
                         await ReadAsync("select id from hrm.employee_documents where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
                         await ReadAsync("select file_id from hrm.employee_documents where employment_id = any($1) and file_id is not null", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), ct).ConfigureAwait(false))
                     .Select(f => f.Id)],
-                Requests => await ReadAsync("select unnest(file_ids) from hrm.change_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
+                BenefitClaims => [.. (await ReceiptsAsync(subject, ct).ConfigureAwait(false)).Select(f => f.Id)],
+                Requests => [.. (await files.ListAsync( // G14: the files of change and HR requests, also those no row names yet
+                        await ReadAsync("select id from hrm.change_requests where employment_id = any($1) union all select id from hrm.service_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
+                        await ReadAsync("select unnest(file_ids) from hrm.change_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), ct).ConfigureAwait(false))
+                    .Select(f => f.Id)],
                 // The ID-card PDFs print the name and photograph (review S1.73a M3): destroyed with the identity; a held one stays, as every held file does.
-                Application.Privacy.PrivacyRules.Identity => await ReadAsync("""
+                Application.Privacy.PrivacyRules.Identity => [.. await ReadAsync("""
                     select photo_file_id from hrm.persons where id = any($1) and photo_file_id is not null
                     union all select file_id from hrm.person_identifiers where person_id = any($1) and file_id is not null
                     union all select file_id from hrm.id_cards where employment_id = any($2) and file_id is not null
                     """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray(), employments).ConfigureAwait(false),
+                    // G14: a paper attached to a helpdesk ticket names its person; it goes with the identity (the ticket's sealed text is kept, R-1451).
+                    .. (await files.ListAsync(
+                        await ReadAsync("select id from hrm.helpdesk_tickets where requester_employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), [], ct).ConfigureAwait(false)).Select(f => f.Id)],
                 _ => [],
             };
             var destroyed = fileIds.Count == 0 ? [] : await files.DestroyAsync(fileIds, reason, subject.ActorId, ct).ConfigureAwait(false);
@@ -669,6 +733,20 @@ internal sealed partial class HrmPersonalData(
                     }
 
                     break;
+                case BenefitClaims:
+                    // The database rule of claims lets this transaction clear the texts and the list of receipts and nothing else; a receipt under a legal hold stays, and so does its name.
+                    await db.Database.ExecuteSqlInterpolatedAsync($"select set_config('erp.privacy_erasure', 'on', true)", ct).ConfigureAwait(false);
+                    var held = (await ReceiptsAsync(subject, ct).ConfigureAwait(false)).Select(f => f.Id).ToHashSet();
+                    foreach (var c in await ClaimsOf(subject).Where(c => c.DecisionReason != null || c.PaymentMovedReason != null || c.FileIds.Length > 0).ToListAsync(ct).ConfigureAwait(false))
+                    {
+                        c.DecisionReason = null;
+                        c.PaymentMovedReason = null;
+                        c.FileIds = [.. c.FileIds.Where(held.Contains)];
+                        EmploymentApplier.Bump(c, now, actor);
+                        anonymised++;
+                    }
+
+                    break;
                 case Location:
                     // R-980: the kept positions are cleared (database rule hrm.tg_location_evidence_purge: once, nothing else changes); the punch's verdict stays.
                     var ids = employments.ToArray();
@@ -690,7 +768,9 @@ internal sealed partial class HrmPersonalData(
                     anonymised += await EmploymentApplier.EndIdCardsAsync(db, employments, Application.Employments.IdCardEndReasons.IdentityErased, now, actor, ct).ConfigureAwait(false);
                     var passwords = await db.Set<PayslipPassword>().Where(p => employments.Contains(p.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
                     db.RemoveRange(passwords);
-                    deleted = passwords.Count;
+                    var pins = await db.Set<KioskPin>().Where(p => employments.Contains(p.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
+                    db.RemoveRange(pins); // G21 (R-3409)
+                    deleted = passwords.Count + pins.Count;
                     break;
             }
 

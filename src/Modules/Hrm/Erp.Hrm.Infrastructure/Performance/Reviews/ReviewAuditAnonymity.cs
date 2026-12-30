@@ -11,7 +11,7 @@ namespace Erp.Hrm.Infrastructure.Performance.Reviews;
 /// </summary>
 internal sealed class ReviewAuditAnonymity : IAuditAnonymity
 {
-    private static readonly IReadOnlySet<string> AssignmentColumns = new HashSet<string>(StringComparer.Ordinal) { "reviewer_employment_id", "decline_reason", "form_response_id" };
+    private static readonly IReadOnlySet<string> AssignmentColumns = new HashSet<string>(StringComparer.Ordinal) { "reviewer_employment_id", "decline_reason", "form_response_id", "announced_at", "reminder_stage" };
     private static readonly IReadOnlySet<string> ResponseColumns = new HashSet<string>(StringComparer.Ordinal) { "respondent_employment_id", "answers", "score" };
 
     public IReadOnlySet<string> Tables { get; } = new HashSet<string>(StringComparer.Ordinal) { "hrm.review_assignments", "hrm.form_responses" };

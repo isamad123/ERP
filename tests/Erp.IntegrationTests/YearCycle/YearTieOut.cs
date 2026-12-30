@@ -67,6 +67,8 @@ internal static class YearTieOut
             new("set aside for leave", [(Ledger, f.Accruals.Where(a => a.Kind == "leave_encashment" && a.Month == month).Sum(a => a.Movement)), (Journal, Entry("hrm.liability_accrual", "leave_encashment"))]),
             new("claims approved", [(Ledger, f.PartTwo.Claims.Where(k => k.Month == month).Sum(k => k.Approved)), (Journal, facts.Where(x => x.Source == "hrm.expense_claim.approved").Sum(x => x.Amount))]),
             new("claims paid to people", [(Payslips, Slip(Parts.Claim)), (Journal, Run(Parts.Claim)), (Ledger, f.PartTwo.Claims.Where(k => k.Month == month).Sum(k => k.Approved - k.ByCompany - k.ByAdvance))]),
+            new("medical claims approved", [(Ledger, f.PartTwo.Treatments.Where(k => In(k.On)).Sum(k => k.Approved)), (Journal, facts.Where(x => x.Source == "hrm.benefit_claim.approved").Sum(x => x.Amount))]),
+            new("medical claims paid to people", [(Payslips, Slip(Parts.Medical)), (Journal, Run(Parts.Medical)), (Ledger, f.PartTwo.Treatments.Where(k => In(k.On) && k.Payment == "paid").Sum(k => k.Approved))]),
             new("card purchases the company pays", [(Ledger, f.PartTwo.Claims.Where(k => k.Month == month).Sum(k => k.ByCompany)), (Journal, Entry("hrm.expense_claim.company_paid", Offsets.Card))]),
             .. new[] { ("paid", Offsets.AdvancePaid, "paid out"), ("applied", Offsets.AdvanceUsed, "used by claims"), ("returned", Offsets.AdvanceReturned, "given back") }.Select(k =>
                 new TieOutRow("travel advances " + k.Item3, [(Ledger, f.PartTwo.Advances.Where(a => In(a.On) && a.Kind == k.Item1).Sum(a => a.Amount)), (Journal, Entry("hrm.travel_advance.recorded", k.Item2))])),

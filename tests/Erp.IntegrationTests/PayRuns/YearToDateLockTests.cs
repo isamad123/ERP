@@ -348,7 +348,7 @@ public sealed class YearToDateLockTests(TenancyFixture fx) : IAsyncLifetime
             bonusKind = "annual", basis = "percent_of_component", percent = 120, runKind = "off_cycle", componentCode = await CodeOfAsync(bonus), basisComponentCode = await CodeOfAsync(t.Basic),
         }, from, Ct);
         Assert.Equal(HttpStatusCode.OK, (await _h.ActivateSetAsync(t.Rig.Hr, t.Rig.Company, "bonus", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Types }]))).Status);
-        var live = await _h.PostAsync(t.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = t.Rig.Company }, Ct);
+        var live = await _h.PostAsync(t.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = t.Rig.Company, overrideReason = "test company, not fully set up" }, Ct);
         Assert.True(live.Status == HttpStatusCode.OK, live.Body);
         return new Stage(t, policy, await _h.UserAsync(Ct, null, "payroll_manager"));
     }

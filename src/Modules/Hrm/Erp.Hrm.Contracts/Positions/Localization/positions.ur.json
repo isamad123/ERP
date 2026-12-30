@@ -46,6 +46,7 @@
   "errors.hrm.restructure.bad_plan": "مرحلے کا منصوبہ نامکمل یا غلط ہے۔",
   "errors.hrm.restructure.too_many_steps": "تنظیمِ نو میں زیادہ سے زیادہ 200 مراحل ہو سکتے ہیں۔",
   "errors.hrm.restructure.unknown_position": "مؤثر تاریخ پر عہدہ موجود نہیں یا بند ہے۔",
+  "errors.hrm.restructure.position_changed_twice": "ایک پچھلا مرحلہ اس عہدے کو پہلے ہی بدلتا ہے۔ ایک منصوبے میں کوئی عہدہ صرف ایک بار بدلا جا سکتا ہے: دونوں تبدیلیاں ایک مرحلے میں رکھیں، یا بعد کی تاریخ کے دوسرے منصوبے میں۔",
   "errors.hrm.restructure.position_twice": "پچھلے مرحلے نے یہ عہدہ پہلے ہی بند کر دیا۔",
   "errors.hrm.restructure.same_position": "عہدے کو اسی میں ضم نہیں کیا جا سکتا، اور نئے عہدوں کے کوڈ مختلف ہونے چاہییں۔",
   "errors.hrm.restructure.new_code_taken": "اس کوڈ کا عہدہ پہلے سے موجود ہے۔",

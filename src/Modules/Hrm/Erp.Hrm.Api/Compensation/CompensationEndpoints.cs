@@ -76,6 +76,8 @@ public static class CompensationEndpoints
             PersonEndpoints.Answer(await s.DecideClaimAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.benefit_claims", CompensationPermissions.ClaimsDecide);
         Tag(app.MapPost("/api/hrm/comp/benefit-claims/{id:guid}/paid", async (Guid id, IBenefitService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MarkClaimPaidAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.benefit_claims", CompensationPermissions.ClaimsUpdate);
+        Tag(app.MapPost("/api/hrm/comp/benefit-claims/{id:guid}/payment", async (Guid id, BenefitClaimMove body, IBenefitService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MoveClaimAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.benefit_claims", CompensationPermissions.ClaimsUpdate);
         Tag(app.MapGet("/api/hrm/my/benefits", async (IBenefitService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.benefit_enrollments", CompensationPermissions.EnrollmentsRead); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
 

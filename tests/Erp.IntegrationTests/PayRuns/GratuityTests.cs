@@ -3,6 +3,7 @@ using System.Text.Json;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
@@ -264,5 +265,42 @@ public sealed class GratuityTests(TenancyFixture fx) : IAsyncLifetime
         var figure = await FigureAsync(r.Reader, e, r.Pay.Today);
         Assert.Equal(("incomplete", "errors.hrm.pay.fx.wage_other_currency"), (figure.GetProperty("status").GetString(), figure.GetProperty("reasonKey").GetString()));
         Assert.True(!figure.TryGetProperty("amount", out var amount) || amount.ValueKind == JsonValueKind.Null, figure.GetRawText());
+    }
+
+    /// <summary>R-3820: a reason for leaving nobody can record would exclude nobody, and the gratuity would be paid without a word.</summary>
+    [Fact]
+    public async Task G7_R_3820_FR_HRM_PAY_26_a_gratuity_rule_names_only_reasons_for_leaving_the_customer_has()
+    {
+        var r = await RigAsync();
+        async Task<Answer> CreateAsync(params string[] reasons) => await _h.PostAsync(r.Pay.Hr, PolicyTestSupport.Policies, new
+        {
+            companyId = r.Pay.Company, policyType = "gratuity", code = "test_reasons_" + Guid.NewGuid().ToString("N")[..6], name = new { en = "TEST reasons", ur = "ٹیسٹ" }, parameters = With(Parameters(r), reasons),
+        }, Ct);
+
+        var wrong = await CreateAsync("misconduct", "misconduct_typed_wrong");
+        Assert.True(wrong.Status == HttpStatusCode.BadRequest, wrong.Body);
+        Assert.Equal("errors.hrm.policy.exit_reason_unknown", wrong.Json.GetProperty("errors").GetProperty("parameters.entitlement.excludedExitReasons")[0].GetString());
+        var made = await CreateAsync("misconduct");
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+
+        // Changed as a draft: refused in the same words. A wrong one that is in the draft all the same (from a pack, or from before this rule) is refused when it should take effect.
+        var draft = made.Json.GetProperty("versions")[0];
+        var id = draft.GetProperty("id").GetGuid();
+        var edited = await _h.PutAsync(r.Pay.Hr, $"/api/hrm/policy-versions/{id}/parameters", new { parameters = With(Parameters(r), ["nobody_knows"]), rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.Contains("errors.hrm.policy.exit_reason_unknown", edited.Body, StringComparison.Ordinal);
+        await _h.ExecAsync("update hrm.policy_versions set parameters = jsonb_set(parameters, '{entitlement,excludedExitReasons}', '[\"nobody_knows\"]') where id = $1", Ct, id);
+        var from = Iso(r.Pay.Today.AddDays(1));
+        var refused = await _h.PostAsync(r.Pay.Hr, $"/api/hrm/policy-versions/{id}/activate", new { effectiveFrom = from, rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.Equal((HttpStatusCode.BadRequest, true), (refused.Status, refused.Body.Contains("errors.hrm.policy.exit_reason_unknown", StringComparison.Ordinal)));
+        await _h.ExecAsync("update hrm.policy_versions set parameters = jsonb_set(parameters, '{entitlement,excludedExitReasons}', '[\"misconduct\"]') where id = $1", Ct, id);
+        var active = await _h.PostAsync(r.Pay.Hr, $"/api/hrm/policy-versions/{id}/activate", new { effectiveFrom = from, rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(active.Status == HttpStatusCode.OK, active.Body);
+    }
+
+    private static System.Text.Json.Nodes.JsonNode With(object parameters, string[] reasons)
+    {
+        var node = JsonSerializer.SerializeToNode(parameters)!;
+        node["entitlement"]!["excludedExitReasons"] = JsonSerializer.SerializeToNode(reasons);
+        return node;
     }
 }

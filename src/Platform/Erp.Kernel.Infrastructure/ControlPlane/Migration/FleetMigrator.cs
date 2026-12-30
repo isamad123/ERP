@@ -20,6 +20,12 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
     /// <summary>The customer's own roles that hold a permission the shipped role excludes or one reserved to other roles: for its administrator to review (R-1928).</summary>
     public IReadOnlyList<string> RolesHoldingExcluded { get; init; } = [];
 
+    /// <summary>The customer's edited or copied roles that lack a permission the shipped role gained (R-3261), as "code lacks a, b" lines.</summary>
+    public IReadOnlyList<string> RolesLackingAnnounced { get; init; } = [];
+
+    /// <summary>Companies where a switch a new right of a shipped role leans on is off (R-3611).</summary>
+    public IReadOnlyList<string> SwitchesOff { get; init; } = [];
+
     /// <summary>The customer has several companies, and every tenant administrator is one of a single company (S1.94, R-2981): a platform Super Admin gives somebody the role for all with <c>tenant admin-grant</c>.</summary>
     public bool NoAdministratorOfAllCompanies { get; init; }
 
@@ -117,8 +123,8 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
 
             await provisioner.RecordVersionsAsync(actor, tenant, result, cancellationToken).ConfigureAwait(false);
             await SetStatusAsync(tenant, "ready", null, actor, cancellationToken).ConfigureAwait(false);
-            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, import_templates_leaving_out = imports.LeavingOut, document_templates_kept = texts.Kept, choices_kept = choices.Kept, no_administrator_of_all_companies = access.NoAdministratorOfAllCompanies, accounts_past_their_last_day = access.AccountsPastTheirLastDay.Count, all_administrators_ended = access.AllAdministratorsEnded, no_administrator_stays = access.NoAdministratorStays }, cancellationToken).ConfigureAwait(false);
-            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, ImportTemplatesLeavingOut = imports.LeavingOut, DocumentTemplatesKept = texts.Kept, ChoicesKept = choices.Kept, NoAdministratorOfAllCompanies = access.NoAdministratorOfAllCompanies, AccountsPastTheirLastDay = access.AccountsPastTheirLastDay, AllAdministratorsEnded = access.AllAdministratorsEnded, NoAdministratorStays = access.NoAdministratorStays };
+            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, roles_lacking = access.RolesLackingAnnounced, switches_off = access.SwitchesOff, import_templates_leaving_out = imports.LeavingOut, document_templates_kept = texts.Kept, choices_kept = choices.Kept, no_administrator_of_all_companies = access.NoAdministratorOfAllCompanies, accounts_past_their_last_day = access.AccountsPastTheirLastDay.Count, all_administrators_ended = access.AllAdministratorsEnded, no_administrator_stays = access.NoAdministratorStays }, cancellationToken).ConfigureAwait(false);
+            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, RolesLackingAnnounced = access.RolesLackingAnnounced, SwitchesOff = access.SwitchesOff, ImportTemplatesLeavingOut = imports.LeavingOut, DocumentTemplatesKept = texts.Kept, ChoicesKept = choices.Kept, NoAdministratorOfAllCompanies = access.NoAdministratorOfAllCompanies, AccountsPastTheirLastDay = access.AccountsPastTheirLastDay, AllAdministratorsEnded = access.AllAdministratorsEnded, NoAdministratorStays = access.NoAdministratorStays };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -150,7 +156,7 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
         await using (var command = Sql.Command(connection, null, """
             select case when d.env_type = 'production' then t.code else t.code || '-' || d.env_type end
             from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id
-            where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating', 'maintenance')
+            where t.status in ('active', 'suspended', 'offboarding') and d.status in ('ready', 'migrating', 'maintenance')
               and (d.env_type = 'production' or d.masked_at is not null)
               and ($1::text is null or (case when d.env_type = 'production' then t.code else t.code || '-' || d.env_type end) = $1)
             order by t.code, d.env_type

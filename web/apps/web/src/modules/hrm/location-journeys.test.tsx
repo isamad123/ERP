@@ -18,7 +18,7 @@ const HR = [...READ, 'hrm.field_journeys.manage', 'hrm.location_evidence.read'];
 const PERSON = { employmentId: 'e1', employeeNo: 'E-101', name: 'Sana Stop' };
 
 const stop = (extra: Partial<JourneyStop> = {}): JourneyStop => ({
-  eventId: 'v1', kind: 'punch', event: 'in', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', result: 'inside', siteId: 's1', syncedLater: false, taskNo: null, taskTitle: null,
+  eventId: 'v1', kind: 'punch', event: 'in', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', result: 'inside', atFieldDuty: false, siteId: 's1', syncedLater: false, taskNo: null, taskTitle: null,
   distanceM: null, latitude: null, longitude: null, accuracyM: null, cell: null, ...extra,
 });
 const journey = (extra: Partial<Journey> = {}): Journey => ({
@@ -157,6 +157,19 @@ describe('Field journeys', () => {
     await user.click(within(table).getByRole('button', { name: 'End after today' }));
     await waitFor(() => expect(posts().at(-1)).toMatchObject({ url: '/api/hrm/attendance/journey-assignments/j1/end', body: { validTo: '2027-03-11', rowVersion: 3 } }));
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('CR_247_R_3334_R_3335 says how many people the maker would have assigned in all, and who waits since they joined', async () => {
+    server({ assignments: [assignment({ waitingPeople: 2, changeWaiting: true })], preview: { needsSecondPerson: true, inAll: 7 } });
+    show(<FieldJourneysScreen />, shell(HR), '/time/journeys');
+    const user = userEvent.setup();
+    await openAssignments(user);
+    const table = await screen.findByRole('table', { name: 'Who has journeys' });
+    expect(within(table).getByText(/2 people who joined since wait for a second person/)).toBeTruthy();
+    await user.click(within(table).getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change' });
+    await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
+    expect(await within(dialog).findByText('With your other assignments you would have assigned 7 people.')).toBeTruthy();
   });
 
   it('CR_199_R_1995 M3 shows what a rule says in the list and opens the change with its conditions', async () => {

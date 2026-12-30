@@ -1,6 +1,6 @@
 // A hiring request written and changed (G15, CR-245, B48; FR-HRM-REC-01, FR-HRM-POS-02): for a position (then the unit, the grade and the place are the position's) or for a unit with a grade, with the
 // place, the kind of job and the day it is needed by. The server checks everything; a list the person may not read is left out, never shown as empty.
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { grades as gradeApi } from '@erp/generated/api/hrm';
@@ -42,6 +42,7 @@ function RequestForm({ companyId, row, onClose, onSaved }: { companyId: string; 
   const [headcount, setHeadcount] = useState(String(row?.headcount ?? 1));
   const [justification, setJustification] = useState(row?.justification ?? '');
   const [manager, setManager] = useState<Option | null>(null);
+  const colleagues = useCallback((text: string, signal: AbortSignal) => recruitmentApi.people(companyId, text, signal), [companyId]);
   const was: Values = { positionId: row?.positionId ?? '', gradeId: row?.gradeId ?? '', locationId: row?.locationId ?? '', employmentType: row?.employmentType ?? '', neededBy: row?.neededBy ?? '' };
   const [v, setV] = useState<Values>(was);
   const choices = useChoices();
@@ -89,7 +90,7 @@ function RequestForm({ companyId, row, onClose, onSaved }: { companyId: string; 
         {mayPlaces && <SelectField label={t('rec.req.location')} options={named(places.data, v.locationId, row?.names?.location)} value={v.locationId || NONE} onChange={set('locationId')} />}
         <SelectField label={t('rec.req.type')} options={types} value={v.employmentType || NONE} onChange={set('employmentType')} />
         <DateField label={t('rec.req.neededBy')} value={day} onChange={(d) => setV((s) => ({ ...s, neededBy: d ? d.toString() : '' }))} />
-        {!row && can('hrm.employments.read', companyId) && <EmployeePicker label={t('rec.req.manager')} mode="employment" value={manager} onChange={setManager} />}
+        {!row && <EmployeePicker label={t('rec.req.manager')} mode="employment" colleagues={colleagues} value={manager} onChange={setManager} />}
         <TextAreaField label={t('rec.req.justification')} value={justification} onChange={setJustification} maxLength={2000} />
         {save.isError && <Banner tone="danger">{refusal(save.error)}</Banner>}
       </div>

@@ -213,12 +213,14 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Every endpoint has a page or a reviewed reason
+      # G1 (CR-231, R-3267): the same reading of the pages also asks whether every ready-made role that opens a page may do what the page asks.
+      - name: Every endpoint has a page, every page works for the ready-made roles that open it, or a reviewed reason
         run: |
           (cd web && corepack enable && pnpm install --frozen-lockfile)
           node build/endpoint-pages.mjs --self-test
-          ERP_ENDPOINTS_OUT="$GITHUB_WORKSPACE/logs/endpoints.txt" dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-class "Erp.IntegrationTests.Tenancy.Isolation.EndpointPagesTests"
-          node build/endpoint-pages.mjs --endpoints logs/endpoints.txt
+          node build/role-pages.mjs --self-test
+          ERP_ENDPOINTS_OUT="$GITHUB_WORKSPACE/logs/endpoints.txt" ERP_ROLES_OUT="$GITHUB_WORKSPACE/logs/roles.txt" dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-class "Erp.IntegrationTests.Tenancy.Isolation.EndpointPagesTests"
+          node build/endpoint-pages.mjs --endpoints logs/endpoints.txt --roles logs/roles.txt
 
       - name: Upload full logs
         if: always()
@@ -253,6 +255,7 @@ jobs:
     # Sync (5.4), Fleet (1.9) and Location (2.3, all from shard 5), Jobs (2.5) and Audit (2.7, from shard 3) and Packs (4.9, from shard 10) form the new shard 11 (19.7); shard 3 holds 18, 5 holds 19, 10 holds 21.
     # 2026-12-29: shard 14 was stopped at 35 minutes on main with all 115 tests passed (run 52476915291; shards 1 and 6 took 33). Measured from its TRX file: PlatformConsole 25.4,
     # ExportCentre 4.6, Tenancy 4.3. The new shard 15 takes ExportCentre and Tenancy (from shard 14), Workflow and SupportAccess (from shard 6), Org and Views (from shard 1).
+    # The new Offboarding namespace (G19, about 4.5 test minutes) runs in shard 13, the lightest (15 to 16 minutes on that run and the next).
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
@@ -264,33 +267,37 @@ jobs:
           - name: 1
             filter: "--filter-namespace Erp.IntegrationTests.Identity"
           - name: 2
-            filter: "--filter-namespace Erp.IntegrationTests.ImportCentre --filter-namespace Erp.IntegrationTests.Numbering --filter-namespace Erp.IntegrationTests.Metadata --filter-namespace Erp.IntegrationTests.Setup --filter-namespace Erp.IntegrationTests.Sites"
+            filter: "--filter-namespace Erp.IntegrationTests.ImportCentre"
           - name: 3
-            filter: "--filter-namespace Erp.IntegrationTests.Attendance --filter-namespace Erp.IntegrationTests.Api --filter-namespace Erp.IntegrationTests.PayRuns --filter-namespace Erp.IntegrationTests.PaySetup --filter-namespace Erp.IntegrationTests.Learning --filter-namespace Erp.IntegrationTests.Compensation --filter-namespace Erp.IntegrationTests.Tasks --filter-namespace Erp.IntegrationTests.Notifications"
+            filter: "--filter-namespace Erp.IntegrationTests.Api --filter-namespace Erp.IntegrationTests.PayRuns --filter-namespace Erp.IntegrationTests.PaySetup --filter-namespace Erp.IntegrationTests.Compensation"
           - name: 5
-            filter: "--filter-namespace Erp.IntegrationTests.Devices --filter-namespace Erp.IntegrationTests.Leave --filter-namespace Erp.IntegrationTests.Employments --filter-namespace Erp.IntegrationTests.Performance --filter-namespace Erp.IntegrationTests.Sod"
+            filter: "--filter-namespace Erp.IntegrationTests.Devices --filter-namespace Erp.IntegrationTests.Performance --filter-namespace Erp.IntegrationTests.Sod"
           - name: 6
             filter: "--filter-namespace Erp.IntegrationTests.Mobile --filter-namespace Erp.IntegrationTests.OfflineMatrix"
           - name: 7
             filter: "--filter-namespace Erp.IntegrationTests.Documents"
           - name: 8
-            filter: "--filter-namespace Erp.IntegrationTests.Entitlements --filter-namespace Erp.IntegrationTests.Access --filter-namespace Erp.IntegrationTests.Recruitment"
+            filter: "--filter-namespace Erp.IntegrationTests.Access --filter-namespace Erp.IntegrationTests.Recruitment --filter-namespace Erp.IntegrationTests.Offboarding"
           - name: 9
-            filter: "--filter-namespace Erp.IntegrationTests.PortableExports --filter-namespace Erp.IntegrationTests.Settings --filter-namespace Erp.IntegrationTests.Reports --filter-namespace Erp.IntegrationTests.Texts"
+            filter: "--filter-namespace Erp.IntegrationTests.Settings --filter-namespace Erp.IntegrationTests.Reports --filter-namespace Erp.IntegrationTests.Texts --filter-namespace Erp.IntegrationTests.Attendance --filter-namespace Erp.IntegrationTests.Tasks"
           - name: 10
             filter: "--filter-namespace Erp.IntegrationTests.FileExchange"
           - name: 11
-            filter: "--filter-namespace Erp.IntegrationTests.Sync --filter-namespace Erp.IntegrationTests.Fleet --filter-namespace Erp.IntegrationTests.Location --filter-namespace Erp.IntegrationTests.Jobs --filter-namespace Erp.IntegrationTests.Audit --filter-namespace Erp.IntegrationTests.Packs"
+            filter: "--filter-namespace Erp.IntegrationTests.Sync --filter-namespace Erp.IntegrationTests.Location --filter-namespace Erp.IntegrationTests.Jobs --filter-namespace Erp.IntegrationTests.Audit"
           - name: 12
-            filter: "--filter-namespace Erp.IntegrationTests.PushRelay --filter-namespace Erp.IntegrationTests.Relations"
+            filter: "--filter-namespace Erp.IntegrationTests.PushRelay --filter-namespace Erp.IntegrationTests.Relations --filter-namespace Erp.IntegrationTests.Notifications"
           - name: 13
             filter: "--filter-namespace Erp.IntegrationTests.ApiClients --filter-namespace Erp.IntegrationTests.Loans --filter-namespace Erp.IntegrationTests.Web --filter-namespace Erp.IntegrationTests.ReportSchedules --filter-namespace Erp.IntegrationTests.Trails --filter-namespace Erp.IntegrationTests.Drill --filter-namespace Erp.IntegrationTests.Payslips --filter-namespace Erp.IntegrationTests.DataDesign --filter-namespace Erp.IntegrationTests.Webhooks"
           - name: 14
             filter: "--filter-namespace Erp.IntegrationTests.PlatformConsole --filter-namespace Erp.IntegrationTests.Environments"
           - name: 15
-            filter: "--filter-namespace Erp.IntegrationTests.ExportCentre --filter-namespace Erp.IntegrationTests.Tenancy --filter-namespace Erp.IntegrationTests.Workflow --filter-namespace Erp.IntegrationTests.SupportAccess --filter-namespace Erp.IntegrationTests.Org --filter-namespace Erp.IntegrationTests.Views"
+            filter: "--filter-namespace Erp.IntegrationTests.ExportCentre --filter-namespace Erp.IntegrationTests.Tenancy --filter-namespace Erp.IntegrationTests.Workflow --filter-namespace Erp.IntegrationTests.SupportAccess --filter-namespace Erp.IntegrationTests.Org --filter-namespace Erp.IntegrationTests.Views --filter-namespace Erp.IntegrationTests.Entitlements"
+          - name: 16
+            filter: "--filter-namespace Erp.IntegrationTests.PortableExports --filter-namespace Erp.IntegrationTests.Learning"
+          - name: 17
+            filter: "--filter-namespace Erp.IntegrationTests.Fleet --filter-namespace Erp.IntegrationTests.Packs --filter-namespace Erp.IntegrationTests.Setup --filter-namespace Erp.IntegrationTests.Sites --filter-namespace Erp.IntegrationTests.Metadata --filter-namespace Erp.IntegrationTests.Numbering --filter-namespace Erp.IntegrationTests.Leave --filter-namespace Erp.IntegrationTests.Employments"
           - name: 4 (the rest)
-            filter: "--filter-not-namespace Erp.IntegrationTests.OfflineMatrix --filter-not-namespace Erp.IntegrationTests.PortableExports --filter-not-namespace Erp.IntegrationTests.Reports --filter-not-namespace Erp.IntegrationTests.Texts --filter-not-namespace Erp.IntegrationTests.Identity --filter-not-namespace Erp.IntegrationTests.Entitlements --filter-not-namespace Erp.IntegrationTests.Settings --filter-not-namespace Erp.IntegrationTests.Access --filter-not-namespace Erp.IntegrationTests.Org --filter-not-namespace Erp.IntegrationTests.Views --filter-not-namespace Erp.IntegrationTests.ImportCentre --filter-not-namespace Erp.IntegrationTests.Numbering --filter-not-namespace Erp.IntegrationTests.Notifications --filter-not-namespace Erp.IntegrationTests.Packs --filter-not-namespace Erp.IntegrationTests.Metadata --filter-not-namespace Erp.IntegrationTests.Setup --filter-not-namespace Erp.IntegrationTests.Documents --filter-not-namespace Erp.IntegrationTests.Attendance --filter-not-namespace Erp.IntegrationTests.Jobs --filter-not-namespace Erp.IntegrationTests.Api --filter-not-namespace Erp.IntegrationTests.Audit --filter-not-namespace Erp.IntegrationTests.Leave --filter-not-namespace Erp.IntegrationTests.PlatformConsole --filter-not-namespace Erp.IntegrationTests.Fleet --filter-not-namespace Erp.IntegrationTests.PayRuns --filter-not-namespace Erp.IntegrationTests.Environments --filter-not-namespace Erp.IntegrationTests.SupportAccess --filter-not-namespace Erp.IntegrationTests.Sites --filter-not-namespace Erp.IntegrationTests.Workflow --filter-not-namespace Erp.IntegrationTests.Employments --filter-not-namespace Erp.IntegrationTests.Performance --filter-not-namespace Erp.IntegrationTests.Sod --filter-not-namespace Erp.IntegrationTests.PaySetup --filter-not-namespace Erp.IntegrationTests.Learning --filter-not-namespace Erp.IntegrationTests.Compensation --filter-not-namespace Erp.IntegrationTests.Sync --filter-not-namespace Erp.IntegrationTests.Devices --filter-not-namespace Erp.IntegrationTests.Mobile --filter-not-namespace Erp.IntegrationTests.Location --filter-not-namespace Erp.IntegrationTests.Tasks --filter-not-namespace Erp.IntegrationTests.PushRelay --filter-not-namespace Erp.IntegrationTests.Recruitment --filter-not-namespace Erp.IntegrationTests.Relations --filter-not-namespace Erp.IntegrationTests.Tenancy --filter-not-namespace Erp.IntegrationTests.ExportCentre --filter-not-namespace Erp.IntegrationTests.FileExchange --filter-not-namespace Erp.IntegrationTests.ApiClients --filter-not-namespace Erp.IntegrationTests.Loans --filter-not-namespace Erp.IntegrationTests.Web --filter-not-namespace Erp.IntegrationTests.ReportSchedules --filter-not-namespace Erp.IntegrationTests.Trails --filter-not-namespace Erp.IntegrationTests.Drill --filter-not-namespace Erp.IntegrationTests.Payslips --filter-not-namespace Erp.IntegrationTests.DataDesign --filter-not-namespace Erp.IntegrationTests.Webhooks"
+            filter: "--filter-not-namespace Erp.IntegrationTests.OfflineMatrix --filter-not-namespace Erp.IntegrationTests.PortableExports --filter-not-namespace Erp.IntegrationTests.Reports --filter-not-namespace Erp.IntegrationTests.Texts --filter-not-namespace Erp.IntegrationTests.Identity --filter-not-namespace Erp.IntegrationTests.Entitlements --filter-not-namespace Erp.IntegrationTests.Settings --filter-not-namespace Erp.IntegrationTests.Access --filter-not-namespace Erp.IntegrationTests.Org --filter-not-namespace Erp.IntegrationTests.Views --filter-not-namespace Erp.IntegrationTests.ImportCentre --filter-not-namespace Erp.IntegrationTests.Numbering --filter-not-namespace Erp.IntegrationTests.Notifications --filter-not-namespace Erp.IntegrationTests.Packs --filter-not-namespace Erp.IntegrationTests.Metadata --filter-not-namespace Erp.IntegrationTests.Setup --filter-not-namespace Erp.IntegrationTests.Documents --filter-not-namespace Erp.IntegrationTests.Attendance --filter-not-namespace Erp.IntegrationTests.Jobs --filter-not-namespace Erp.IntegrationTests.Api --filter-not-namespace Erp.IntegrationTests.Audit --filter-not-namespace Erp.IntegrationTests.Leave --filter-not-namespace Erp.IntegrationTests.PlatformConsole --filter-not-namespace Erp.IntegrationTests.Fleet --filter-not-namespace Erp.IntegrationTests.PayRuns --filter-not-namespace Erp.IntegrationTests.Environments --filter-not-namespace Erp.IntegrationTests.SupportAccess --filter-not-namespace Erp.IntegrationTests.Sites --filter-not-namespace Erp.IntegrationTests.Workflow --filter-not-namespace Erp.IntegrationTests.Employments --filter-not-namespace Erp.IntegrationTests.Performance --filter-not-namespace Erp.IntegrationTests.Sod --filter-not-namespace Erp.IntegrationTests.PaySetup --filter-not-namespace Erp.IntegrationTests.Learning --filter-not-namespace Erp.IntegrationTests.Compensation --filter-not-namespace Erp.IntegrationTests.Sync --filter-not-namespace Erp.IntegrationTests.Devices --filter-not-namespace Erp.IntegrationTests.Mobile --filter-not-namespace Erp.IntegrationTests.Location --filter-not-namespace Erp.IntegrationTests.Tasks --filter-not-namespace Erp.IntegrationTests.PushRelay --filter-not-namespace Erp.IntegrationTests.Recruitment --filter-not-namespace Erp.IntegrationTests.Relations --filter-not-namespace Erp.IntegrationTests.Tenancy --filter-not-namespace Erp.IntegrationTests.ExportCentre --filter-not-namespace Erp.IntegrationTests.FileExchange --filter-not-namespace Erp.IntegrationTests.ApiClients --filter-not-namespace Erp.IntegrationTests.Offboarding --filter-not-namespace Erp.IntegrationTests.Loans --filter-not-namespace Erp.IntegrationTests.Web --filter-not-namespace Erp.IntegrationTests.ReportSchedules --filter-not-namespace Erp.IntegrationTests.Trails --filter-not-namespace Erp.IntegrationTests.Drill --filter-not-namespace Erp.IntegrationTests.Payslips --filter-not-namespace Erp.IntegrationTests.DataDesign --filter-not-namespace Erp.IntegrationTests.Webhooks"
     name: dotnet-integration (shard ${{ matrix.shard.name }})
 
     services:
@@ -459,6 +466,7 @@ jobs:
           # The access checks of S1.84c send one request more per HR address, so on 2026-12-27 shard 11 took 28 minutes and shard 16 took 25: shard 18 takes the employee-relations
           # case routes from shard 11 and persons from shard 16, and leave moved from shard 16 to shard 9 (minutes of tests, measured from run 52035895271: 11 has 13, 16 has 12, 18 has 14, 9 has 13).
           # Shard 3 (performance, learning) took 26 minutes on main and was cancelled at the limit on 2026-12-29 (PR #514) with no failing test, so shard 19 takes learning.
+          # Shard 2 (pay, 106 cases) was cancelled at the limit on 2026-12-30 (PR #538) with no failing test, so shard 20 takes pay runs, payments, payroll reports and payslips (46).
           # A new HR area lands in shard 5, 13 or 16 by its first letter without any change.
           # Every case runs in exactly one shard.
           - name: 1 (HR, employments)
@@ -468,7 +476,9 @@ jobs:
           - name: 17 (HR, attendance sites and locations; work-time trails)
             args: --filter-display-name "*/api/hrm/attendance/sites*" "*/api/hrm/attendance/fences*" "*/api/hrm/attendance/site-applicability*" "*/api/hrm/attendance/location*" "*/api/hrm/trail*"
           - name: 2 (HR, pay)
-            args: --filter-display-name "*/api/hrm/pay*"
+            args: --filter-display-name "*/api/hrm/pay*" --filter-not-display-name "*/api/hrm/pay-runs*" "*/api/hrm/payment-*" "*/api/hrm/payroll-*" "*/api/hrm/payslips*"
+          - name: 20 (HR, pay runs, payments, payroll reports and payslips; split from shard 2)
+            args: --filter-display-name "*/api/hrm/pay-runs*" "*/api/hrm/payment-*" "*/api/hrm/payroll-*" "*/api/hrm/payslips*"
           - name: 8 (HR, policies, rosters, positions, salary, loans)
             args: --filter-display-name "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*"
           - name: 3 (HR, performance)
@@ -672,11 +682,11 @@ jobs:
           - name: 3
             files: "approvals assets-privacy imports leave-screens numbering-routes ops pay-runs early-salary platform-console self-service tax"
           - name: 4
-            files: "attendance-screens attendance-days branches company-setup expenses language-texts languages learning manager-portal org-chart organization platform-customers settings last-functions"
+            files: "attendance-screens attendance-days kiosk-pin benefits branches company-setup expenses language-texts languages learning manager-portal org-chart organization platform-customers settings last-functions"
           - name: 5
             files: "rtl-sweep"
           - name: 6
-            files: "admin-devices first-payroll journeys parallel periods-width careers sites location cases engagement talent salary hr-pages pickers offer-hire"
+            files: "admin-devices first-payroll journeys parallel payments periods-width careers sites location cases engagement talent salary hr-pages pickers offer-hire shipped-roles"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

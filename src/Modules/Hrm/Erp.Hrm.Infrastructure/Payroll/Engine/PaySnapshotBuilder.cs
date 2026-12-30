@@ -79,7 +79,7 @@ internal sealed class PaySnapshotBuilder(
         var assignments = await db.Set<EmploymentAssignment>().AsNoTracking()
             .Where(a => ids.Contains(a.EmploymentId) && a.ValidFrom <= end && (a.ValidTo == null || a.ValidTo > start))
             .OrderBy(a => a.ValidFrom).ThenBy(a => a.Id).ToListAsync(ct).ConfigureAwait(false);
-        var compensation = await db.Set<CompensationAssignment>().AsNoTracking()
+        var compensation = await CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking())
             .Where(c => ids.Contains(c.EmploymentId) && c.ValidFrom <= end && (c.ValidTo == null || c.ValidTo > start))
             .OrderBy(c => c.ValidFrom).ThenBy(c => c.Id).ToListAsync(ct).ConfigureAwait(false);
         var compensationIds = compensation.Select(c => c.Id).ToList();
@@ -345,7 +345,7 @@ internal sealed class PaySnapshotBuilder(
         var own = await db.Set<EmploymentAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employmentId && a.ValidFrom <= end && (a.ValidTo == null || a.ValidTo > start))
             .OrderBy(a => a.ValidFrom).ThenBy(a => a.Id).ToListAsync(ct).ConfigureAwait(false);
-        var comp = await db.Set<CompensationAssignment>().AsNoTracking()
+        var comp = await CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking())
             .Where(c => c.EmploymentId == employmentId && c.ValidFrom <= end && (c.ValidTo == null || c.ValidTo > start))
             .OrderBy(c => c.ValidFrom).ThenBy(c => c.Id).ToListAsync(ct).ConfigureAwait(false);
         var compensationIds = comp.Select(c => c.Id).ToList();

@@ -58,8 +58,7 @@ internal sealed class AttendanceConsequences(HrmDbContext db, IServiceProvider s
             return known;
         }
 
-        var parameters = await db.Set<PolicyVersion>().AsNoTracking().Where(v => v.Id == versionId).Select(v => v.Parameters).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        var policy = parameters is null ? null : AttendancePolicy.Read(parameters.RootElement);
+        var policy = await PenaltyCorrections.PolicyAsync(db, versionId, ct).ConfigureAwait(false);
         policies[versionId] = policy;
         return policy;
     }
@@ -175,21 +174,20 @@ internal sealed class AttendanceConsequences(HrmDbContext db, IServiceProvider s
 
     // ------------------------------------------------------------------ lateness (Build item 7)
 
+    /// <summary>
+    /// Counts the lateness of a calendar month again after a correction of its closed days (G7, R-3760): the deductions of its open days follow, those of closed days never change. On the caller's
+    /// transaction, under the engine's lock of the person.
+    /// </summary>
+    public async Task ReplanAsync(Employment e, DateOnly month, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.attendance_day:" + e.Id.ToString("D")}, 0))", ct).ConfigureAwait(false);
+        await PenaltiesAsync(e, month, now, actor, ct).ConfigureAwait(false);
+    }
+
     private async Task PenaltiesAsync(Employment e, DateOnly month, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
         var (first, last) = LatenessAndOvertime.Month(month);
-        var rows = await db.Set<AttendanceDay>().AsNoTracking()
-            .Where(d => d.EmploymentId == e.Id && d.WorkDate >= first && d.WorkDate <= last && d.SupersededAt == null && d.PolicyVersionId != null)
-            .Select(d => new { d.Id, d.WorkDate, d.PeriodId, d.PolicyVersionId, d.Result, d.LateMinutes, d.EarlyMinutes })
-            .ToListAsync(ct).ConfigureAwait(false);
-        var days = new List<PenaltyDay>(rows.Count);
-        foreach (var r in rows)
-        {
-            var policy = await PolicyAsync(r.PolicyVersionId!.Value, ct).ConfigureAwait(false);
-            days.Add(new PenaltyDay(r.WorkDate, r.Id, r.PeriodId, r.PolicyVersionId.Value, r.Result, r.LateMinutes, r.EarlyMinutes, policy?.LatePenalty, policy?.EarlyPenalty));
-        }
-
-        var planned = LatenessAndOvertime.Plan(days);
         var existing = await db.Set<AttendancePenalty>()
             .Where(p => p.EmploymentId == e.Id && p.WorkDate >= first && p.WorkDate <= last && p.Status != "cancelled")
             .ToListAsync(ct).ConfigureAwait(false);
@@ -204,6 +202,17 @@ internal sealed class AttendanceConsequences(HrmDbContext db, IServiceProvider s
             return value;
         }
 
+        // Days of a closed period that were corrected count with their corrected result (G7, R-3760); a period opened again counts as it is worked out now.
+        var corrected = await PenaltyCorrections.DaysAsync(db, e.Id, first, last, ct).ConfigureAwait(false);
+        foreach (var date in corrected.Keys.ToList())
+        {
+            if (!await LockedAsync(date).ConfigureAwait(false))
+            {
+                corrected.Remove(date);
+            }
+        }
+
+        var planned = LatenessCorrections.Due(await PenaltyCorrections.RecordedAsync(db, e.Id, first, last, id => PolicyAsync(id, ct), ct).ConfigureAwait(false), corrected);
         foreach (var p in existing.Where(p => p.Status == "applied"))
         {
             if (await LockedAsync(p.WorkDate).ConfigureAwait(false))

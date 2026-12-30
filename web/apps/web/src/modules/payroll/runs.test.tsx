@@ -168,6 +168,29 @@ describe('FR-HRM-PAY-11 flags and their resolution', () => {
     expect(sent.find((c) => c.url.endsWith('/flags/resolve'))!.body).toMatchObject({ action: 'exclude', employmentIds: ['e1'], reason: 'On long leave' });
   });
 
+  it('R-3539 names the claims that wait for this month although the person is left out, says per kind what can be done, counts what the reader may not see, and shows nothing when there are none', async () => {
+    const left = { source: 'benefit_claim', claimNo: 'BEN-1A2B3C4D', employeeNo: 'E-9' };
+    const flags = (claimsLeftOut: unknown) => open('calculated', {}, HR, (method, url) => (url.includes('/flags') && method === 'GET' ? json({ ...FLAGS, claimsLeftOut }) : undefined));
+    const [move, noMove] = [/A benefit claim can be moved/, /An expense claim cannot be moved/];
+    await flags({ total: 4, items: [left, { ...left, source: 'expense_claim', claimNo: 'EXP-7' }] });
+    expect(await screen.findByText('Claims this run does not pay')).toBeTruthy();
+    expect(screen.getByText('Benefit claim BEN-1A2B3C4D, employee E-9')).toBeTruthy();
+    expect(screen.getByText('Expense claim EXP-7, employee E-9')).toBeTruthy();
+    expect([screen.queryByText(move), screen.queryByText(noMove)].every(Boolean)).toBe(true);
+    expect(screen.getByText('2 more claims wait that are not shown to you here.')).toBeTruthy();
+    cleanup();
+    await flags({ total: 1, items: [{ ...left, source: 'expense_claim', claimNo: 'EXP-7' }] }); // moving is named only for a claim that can be moved
+    expect(await screen.findByText(noMove)).toBeTruthy();
+    expect([screen.queryByText(move), screen.queryByText(/not shown to you/)]).toEqual([null, null]);
+    cleanup();
+    await flags({ total: 1, items: [] });
+    expect(await screen.findByText('1 more claim waits that is not shown to you here.')).toBeTruthy();
+    cleanup();
+    await flags({ total: 0, items: [] });
+    await screen.findByRole('region', { name: 'Employees with flags' });
+    expect(screen.queryByText('Claims this run does not pay')).toBeNull();
+  });
+
   it('S1.87 R-2547 names the month payroll locked without the employee and what to do; the warning can be accepted', async () => {
     const item = { ...FLAGS.items[1]!, employeeNo: 'E-7', flags: ['locked_month_unpaid'], open: ['locked_month_unpaid'], lockedMonths: [{ start: '2026-10-01', end: '2026-10-31' }] };
     await open('calculated', {}, HR, (m, url) => (url.includes('/flags') && m === 'GET' ? json({ ...FLAGS, counts: {}, items: [item] }) : undefined));
@@ -276,6 +299,15 @@ describe('FR-HRM-PAY-10 PAY-30 lock, FR-HRM-PAY-14 reopen, close', () => {
     expect(await screen.findByText(/The run was not locked and is back at calculated/)).toBeTruthy();
     expect(screen.getByText('2 one-time inputs of this period are waiting.')).toBeTruthy();
     expect(screen.getByText(/Recalculate it with fresh data/)).toBeTruthy();
+  });
+
+  it('R-3612: a lock refused because an input waits says the run stays approved, names the people and leads to the inputs', async () => {
+    await open('approved', {}, HR, (m, url) => (m === 'POST' && url.endsWith('/lock') ? problem(409, 'errors.hrm.pay.run.inputs_waiting', { status: 'approved', employees: 1, employeeNumbers: ['E-7'] }) : undefined));
+    await userEvent.click(button('Lock the run'));
+    expect(await screen.findByText(/The run was not locked and stays approved/)).toBeTruthy();
+    expect(screen.getByText('1 employee concerned: E-7')).toBeTruthy();
+    expect(screen.queryByText(/back at calculated/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'One-time pay inputs' }).getAttribute('href')).toBe('/payroll/inputs');
   });
 
   it('S1.83b: a lock refused because another run was locked since names the people and asks for fresh data', async () => {

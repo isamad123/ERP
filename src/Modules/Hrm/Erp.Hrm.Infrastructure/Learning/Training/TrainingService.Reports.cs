@@ -82,7 +82,11 @@ internal sealed partial class TrainingService
         });
     }
 
-    /// <summary>Compliance of required training by unit (slice S1.50b Build item 5): the same rows the requirement list shows, counted by status; waived items do not count in the share.</summary>
+    /// <summary>
+    /// Compliance of required training by unit (slice S1.50b Build item 5; G34, B165): each person counts once per rule, by the round in force today (<see cref="TrainingRules.StandOf"/>). Whoever completed the last
+    /// round is trained, also while the next one has begun and is not due; those are counted beside it as well. Waived ones do not count in the share. Only people who work here today count (R-3883): what somebody who
+    /// left did not finish stays in the list, never in the share.
+    /// </summary>
     public async Task<PeopleResult> ComplianceReportAsync(CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(LearningPermissions.ReadRequirements, cancellationToken).ConfigureAwait(false))
@@ -90,25 +94,28 @@ internal sealed partial class TrainingService
             return PeopleResult.Forbidden();
         }
 
-        var all = await (await ScopedRequirementsAsync(cancellationToken).ConfigureAwait(false)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rounds = await (await ScopedRequirementsAsync(cancellationToken).ConfigureAwait(false))
+            .Where(r => db.Set<Employment>().Any(e => e.Id == r.EmploymentId && TrainingEngine.CurrentStatuses.Contains(e.Status))).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var all = rounds.GroupBy(r => (r.RuleId, r.EmploymentId)).Select(g => (g.Key.EmploymentId, g.First().CompanyId, Stand: TrainingRules.StandOf([.. TrainingRules.NewestFirst(g, r => r.RoundNo).Select(r => r.Status)]))).ToList();
         var units = await UnitsAsync([.. all.Select(r => (r.EmploymentId, r.CompanyId)).Distinct()], cancellationToken).ConfigureAwait(false);
         var unitNames = await UnitNamesAsync(units.Values, cancellationToken).ConfigureAwait(false);
-        object Row(IEnumerable<TrainingRequirement> group, Guid? unit, string? name)
+        object Row(IEnumerable<(Guid EmploymentId, Guid CompanyId, string Stand)> group, Guid? unit, string? name)
         {
             var g = group.ToList();
-            int Count(string status) => g.Count(r => r.Status == status);
-            var open = Count(TrainingStatus.Due) + Count(TrainingStatus.Overdue);
+            int Count(string stand) => g.Count(r => r.Stand == stand);
+            var trained = Count(TrainingStatus.Completed) + Count(TrainingRules.RenewalAhead);
             return new
             {
                 unitId = unit,
                 unitName = name,
                 employees = g.Select(r => r.EmploymentId).Distinct().Count(),
-                completed = Count(TrainingStatus.Completed),
+                completed = trained,
+                renewalAhead = Count(TrainingRules.RenewalAhead),
                 due = Count(TrainingStatus.Due),
                 overdue = Count(TrainingStatus.Overdue),
                 waived = Count(TrainingStatus.Waived),
-                overdueEmployees = g.Where(r => r.Status == TrainingStatus.Overdue).Select(r => r.EmploymentId).Distinct().Count(),
-                compliancePct = TrainingRules.CompliancePct(Count(TrainingStatus.Completed), open),
+                overdueEmployees = g.Where(r => r.Stand == TrainingStatus.Overdue).Select(r => r.EmploymentId).Distinct().Count(),
+                compliancePct = TrainingRules.CompliancePct(trained, Count(TrainingStatus.Due) + Count(TrainingStatus.Overdue)),
             };
         }
 

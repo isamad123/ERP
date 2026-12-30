@@ -134,7 +134,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
 
     private async Task GoLiveAsync(Stage s)
     {
-        var live = await _h.PostAsync(s.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = s.Rig.Company }, Ct);
+        var live = await _h.PostAsync(s.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = s.Rig.Company, overrideReason = "test company, not fully set up" }, Ct);
         Assert.True(live.Status == HttpStatusCode.OK, live.Body);
     }
 
@@ -558,6 +558,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         var own = await _h.GetAsync(employee, $"/api/hrm/rewards/{a}/{year}", Ct);
         Assert.True(own.Status == HttpStatusCode.OK, own.Body);
         Assert.Equal(100_000m, own.Json.GetProperty("sections").GetProperty("pay").GetProperty("gross").GetDecimal());
+        Assert.Equal(20_000m, Assert.Single(own.Json.GetProperty("sections").GetProperty("provident_fund").EnumerateArray()).GetProperty("closing").GetDecimal()); // G1 (R-3463): the own fund was always missing here
         var other = await _h.ScalarAsync<Guid>("select id from hrm.employments where company_id = $1 and id <> $2 limit 1", Ct, s.Rig.Company, a);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(employee, $"/api/hrm/rewards/{other}/{year}", Ct)).Status);
         var mine = await _h.GetAsync(employee, "/api/hrm/my/rewards", Ct);

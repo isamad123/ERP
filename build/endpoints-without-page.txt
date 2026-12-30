@@ -50,8 +50,6 @@ POST /api/cfg/custom-objects/
 GET /api/cfg/custom-objects/{code}
 PUT /api/cfg/custom-objects/{code}
 GET /api/cfg/me/settings/{key}
-PUT /api/cfg/me/settings/{key}
-PUT /api/cfg/saved-views/{id:guid}
 GET /api/cfg/status-models/
 GET /api/cfg/status-models/{code}
 PUT /api/cfg/status-models/{code}
@@ -115,7 +113,6 @@ POST /api/itg/webhooks/{id:guid}/test
 DELETE /api/org/companies/{id:guid}
 POST /api/org/org-unit-links/
 PUT /api/org/org-unit-links/{id:guid}
-GET /api/platform/customers/{code}/moves
 POST /api/platform/customers/{code}/smoke-test
 GET /api/public/id-cards/{reference}
 POST /api/wf/versions/{id:guid}/simulate
@@ -361,7 +358,6 @@ GET /api/hrm/provident-fund-ledger/{id:guid}
 GET /api/hrm/regularization-requests/{id:guid}
 GET /api/hrm/requisitions/
 GET /api/hrm/requisitions/{id:guid}
-GET /api/hrm/restructure-steps/
 GET /api/hrm/restructure-steps/{id:guid}
 GET /api/hrm/restructures/{id:guid}
 GET /api/hrm/retro-adjustments/

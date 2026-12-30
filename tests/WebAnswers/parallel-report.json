@@ -1,0 +1,112 @@
+{
+  "run": {
+    "id": "01a2c1d1-a640-7c67-b993-1161f5cf1c91",
+    "companyId": "01a2c1d1-a8c4-7f53-b0c2-83933b654bbe",
+    "payRunId": "01a2c1d1-a640-7d58-ae59-f28a864b2f89",
+    "runNo": "PR-202611-01",
+    "legacyLabel": "Old system March",
+    "periodStart": "2026-11-01",
+    "periodEnd": "2026-11-30",
+    "currencyCode": "SIF",
+    "versionNo": 1,
+    "compareNo": 1,
+    "status": "compared",
+    "current": true,
+    "rowCount": 6,
+    "fileId": "01a2c1d1-a640-7c32-8b71-bb525e97756b",
+    "importedBy": "01a2c1d1-b040-78a5-bf39-f3618e22f8db",
+    "importedAt": "2026-12-29T12:41:12+00:00",
+    "comparedBy": "01a2c1d1-b040-78a5-bf39-f3618e22f8db",
+    "comparedAt": "2026-12-29T12:41:12+00:00",
+    "signedOffBy": null,
+    "signedOffAt": null,
+    "supersededAt": null,
+    "tolerancePercent": 0.001000,
+    "toleranceSet": true,
+    "rowVersion": 3,
+    "tolerance": 5.0000,
+    "summary": {
+      "head": {
+        "byClass": {
+          "match": 2,
+          "rounding": 0,
+          "unmapped": 1,
+          "only_ours": 0,
+          "only_legacy": 0,
+          "within_tolerance": 1,
+          "amount_difference": 1,
+          "unmatched_employee": 1
+        },
+        "accepted": 0,
+        "matching": 1,
+        "differing": 2,
+        "employees": 3,
+        "unexplained": 3,
+        "acceptedRows": 0,
+        "withinTolerance": 0,
+        "matchingFraction": 0.3333,
+        "totalNetDifference": -500.0000,
+        "acceptedNetDifference": null
+      },
+      "compareNo": 1,
+      "roundingUnit": null,
+      "toleranceAmount": 5.0000,
+      "tolerancePercent": 0.001000
+    }
+  },
+  "tolerance": {
+    "tolerancePercent": 0.001000,
+    "toleranceAmount": 5.0000
+  },
+  "head": {
+    "employees": 3,
+    "matching": 1,
+    "withinTolerance": 0,
+    "accepted": 2,
+    "differing": 0,
+    "matchingFraction": 0.3333,
+    "totalNetDifference": -500.0000,
+    "acceptedRows": 3,
+    "acceptedNetDifference": -500.0000,
+    "unexplained": 0,
+    "byClass": {
+      "match": 2,
+      "within_tolerance": 1,
+      "amount_difference": 1,
+      "rounding": 0,
+      "only_legacy": 0,
+      "only_ours": 0,
+      "unmapped": 1,
+      "unmatched_employee": 1
+    }
+  },
+  "byComponent": [
+    {
+      "componentId": null,
+      "code": "BASIC_OLD",
+      "rows": 1,
+      "needAttention": 1,
+      "unexplained": 0,
+      "totalDifference": 0
+    },
+    {
+      "componentId": "01a2c1d1-a640-7c2f-961f-be47cd81d067",
+      "code": "C59083649",
+      "rows": 2,
+      "needAttention": 0,
+      "unexplained": 0,
+      "totalDifference": -3.0000
+    },
+    {
+      "componentId": null,
+      "code": "XTRA",
+      "rows": 1,
+      "needAttention": 1,
+      "unexplained": 0,
+      "totalDifference": 0
+    }
+  ],
+  "byUnit": [],
+  "unexplained": [],
+  "unexplainedShown": 0
+}

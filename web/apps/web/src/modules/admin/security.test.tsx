@@ -116,6 +116,26 @@ describe('FR-ADM-SEC-03 security alerts', () => {
     expect(sent).toEqual([{ method: 'POST', url: '/api/iam/security-alert-rules', body: { code: 'exports', name: 'Big exports', kind: 'bulk_export', threshold: 5000, windowMinutes: null, recipientUserIds: [], recipientRoleCodes: ['payroll_officer'], active: true } }]);
   });
 
+  it('FR-HRM-PRV-05 CR-247 watches many looks at positions and evidence with the number of the customer', async () => {
+    serve({ 'GET /api/iam/security-alert-rules': { items: [rule({ kind: 'evidence_access', name: 'Many looks', threshold: 40, windowMinutes: null })] }, 'POST /api/iam/security-alert-rules': json({ id: 'a9' }, 201) });
+    open(<SecurityAlertsScreen />, all);
+    const user = userEvent.setup();
+    expect(await screen.findByText('One person looks 40 times or more on one day at positions or evidence files of others')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Add an alert' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Code/), 'looks');
+    await user.type(within(dialog).getByLabelText(/^Name/), 'Looks');
+    await user.click(within(dialog).getByRole('button', { name: /What it watches/ }));
+    await user.click(screen.getByRole('option', { name: 'Many looks at positions or evidence' }));
+    await user.type(within(dialog).getByLabelText(/From how many looks a day/), '25');
+    await user.tab();
+    expect(within(dialog).queryByLabelText(/how many minutes/)).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: /Add everyone with a role/ }));
+    await user.click(screen.getByRole('option', { name: /Payroll officer/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]).toMatchObject({ method: 'POST', body: { kind: 'evidence_access', threshold: 25, windowMinutes: null } }));
+  });
+
   it('R-2810 keeps what was typed when the answer is lost, says that it is not known and reads the list again', async () => {
     serve({ 'GET /api/iam/security-alert-rules': { items: [rule()] }, 'PUT /api/iam/security-alert-rules/a1': json({}, 502), 'POST /api/iam/security-alert-rules/a1/end': json({}, 504) });
     open(<SecurityAlertsScreen />, all);

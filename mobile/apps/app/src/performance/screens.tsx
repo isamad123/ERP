@@ -76,7 +76,7 @@ function Goals({ controller, onResult }: { controller: PerformanceController; on
   if (value === null) return <Body muted>{t('prf.loading')}</Body>;
   if (value.kind === 'offline') return <Card title={t('prf.title')}><Body muted>{t('prf.needs_connection')}</Body><Button label={t('prf.retry')} secondary onPress={reload} /></Card>;
   if (value.kind === 'error') return <Body>{performanceReasonText(t, value.code)}</Body>;
-  const cycles = value.value.filter((c) => c.status !== 'draft');
+  const cycles = value.value.filter((c) => c.status !== 'draft' && c.participantId); // the own rounds; the server also names those somebody leads (G34)
   if (cycles.length === 0) return <Card title={t('prf.goals.title')}><Body muted>{t('prf.cycles.none')}</Body></Card>;
   const current = cycles.find((c) => c.cycleId === cycleId) ?? cycles[0] as MyCycle;
   return (
@@ -85,7 +85,7 @@ function Goals({ controller, onResult }: { controller: PerformanceController; on
         {cycles.map((c) => <Button key={c.cycleId} label={c.name} secondary={c.cycleId !== current.cycleId} onPress={() => setCycleId(c.cycleId)} />)}
       </View>
       <Body muted>{`${formatDay(language, current.periodStart.slice(0, 10))} – ${formatDay(language, current.periodEnd.slice(0, 10))}`}</Body>
-      {current.participantId ? <Button label={t('prf.my_result')} secondary onPress={() => onResult(current)} /> : <Body muted>{t('prf.not_in_cycle')}</Body>}
+      <Button label={t('prf.my_result')} secondary onPress={() => onResult(current)} />
       <GoalList controller={controller} cycle={current} key={current.cycleId} />
     </View>
   );
@@ -110,13 +110,15 @@ function GoalLine({ goal, controller, closed, onChanged }: { goal: PerformanceGo
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const chip = goalChip(goal.status);
+  const figure = goal.targetValue !== null;
+  const asked = figure ? t('prf.progress.figure', { target: `${formatNumber(language, goal.targetValue ?? 0)} ${goal.targetUnit ?? ''}`.trim() }) : t('prf.progress.percent');
   const canUpdate = !closed && ['agreed', 'in_progress'].includes(goal.status) && !goal.waiting;
   const send = async () => {
-    const gaps = controller.progressGaps(value, comment);
-    if (gaps.length > 0) { setMessage(t(gaps[0]?.code === 'range' ? 'prf.progress.range' : 'prf.progress.required')); return; }
+    const gap = controller.progressGaps(goal, value)[0];
+    if (gap) { setMessage(t(gap.code === 'required' ? 'prf.progress.required' : figure ? 'prf.progress.number' : 'prf.progress.range')); return; }
     setBusy(true);
     try {
-      const out = await controller.recordProgress(goal.id, value, comment);
+      const out = await controller.recordProgress(goal, value, comment);
       if (out.kind === 'done') { setOpen(false); setValue(''); setComment(''); setMessage(null); onChanged(); }
       else if (out.kind === 'offline') setMessage(t('prf.needs_connection'));
       else if (out.kind === 'refused') setMessage(performanceReasonText(t, out.code));
@@ -136,7 +138,7 @@ function GoalLine({ goal, controller, closed, onChanged }: { goal: PerformanceGo
       {canUpdate && !open ? <Button label={t('prf.progress.update')} secondary onPress={() => setOpen(true)} /> : null}
       {open ? (
         <View style={styles.gap}>
-          <TextInput accessibilityLabel={t('prf.progress.percent')} placeholder={t('prf.progress.percent')} value={value} onChangeText={setValue} keyboardType="decimal-pad" style={[styles.input, { borderColor: c.colorBorder, color: c.colorText }]} />
+          <TextInput accessibilityLabel={asked} placeholder={asked} value={value} onChangeText={setValue} keyboardType="decimal-pad" style={[styles.input, { borderColor: c.colorBorder, color: c.colorText }]} />
           <TextInput accessibilityLabel={t('prf.progress.comment')} placeholder={t('prf.progress.comment')} value={comment} onChangeText={setComment} multiline style={[styles.input, styles.multi, { borderColor: c.colorBorder, color: c.colorText }]} />
           <View style={styles.row}>
             <Button label={t('prf.progress.send')} busy={busy} onPress={() => void send()} />
@@ -172,6 +174,7 @@ function ResultScreen({ controller, cycle, onBack }: { controller: PerformanceCo
   const body = (r: MyReviewResult) => !r.released ? <Body muted>{t('prf.result.not_released')}</Body> : (
     <View style={styles.gap}>
       {r.finalRating ? <Body>{t('prf.result.rating', { rating: r.finalRating })}</Body> : null}
+      {r.ratingInForce ? <Body>{t('prf.result.in_force', { rating: r.ratingInForce })}</Body> : null}
       {r.finalScore !== null ? <Body>{t('prf.result.score', { score: formatNumber(language, r.finalScore) })}</Body> : null}
       {r.signedOffAt ? <Body muted>{t('prf.result.signed', { day: formatDay(language, r.signedOffAt.slice(0, 10)) })}</Body> : null}
       {r.acknowledgedAt ? <Body muted>{t('prf.result.acknowledged', { day: formatDay(language, r.acknowledgedAt.slice(0, 10)) })}</Body> : null}

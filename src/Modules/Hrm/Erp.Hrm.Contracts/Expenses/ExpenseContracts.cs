@@ -76,6 +76,9 @@ public static class ExpenseEvents
     /// <summary>What the company paid to a card issuer for an approved claim (S1.75d, R-2051, R-2059); negative when a match is undone.</summary>
     public const string ClaimCompanyPaid = "hrm.expense_claim.company_paid";
 
+    /// <summary>An approved claim was paid (part G12, B136): {claimId, claim_no, company_id, userId, link}.</summary>
+    public const string ClaimReimbursed = "hrm.expense_claim.reimbursed";
+
     /// <summary>An entry of a travel advance: paid out, applied to a claim or returned (S1.75d, R-2052, R-2059).</summary>
     public const string TravelAdvanceRecorded = "hrm.travel_advance.recorded";
 

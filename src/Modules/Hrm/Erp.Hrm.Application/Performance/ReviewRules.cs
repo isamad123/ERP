@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Erp.Hrm.Application.Checklists;
 using Erp.Hrm.Application.Forms;
 
 namespace Erp.Hrm.Application.Performance;
@@ -63,6 +64,18 @@ public static class ReviewRules
 
     /// <summary>Peer and 360 answers are anonymous; self, manager and skip-level answers are named (the database holds the same rule).</summary>
     public static bool IsAnonymous(string reviewType) => reviewType is "peer" or "360";
+
+    /// <summary>The phase of the round whose deadline is the date of a review of this kind.</summary>
+    public static string PhaseOf(string reviewType) => reviewType == "self" ? "self_review" : "manager_review";
+
+    /// <summary>The reminder days of the setting <c>hrm.prf.reminder_days</c> (1 to 90, the longest first).</summary>
+    public static IReadOnlyList<int> Leads(IEnumerable<string> values) => ChecklistRules.Leads(values);
+
+    /// <summary>The reminder stage a waiting review is in (<c>before:N</c>), or null: none has begun, none is set, or the deadline has come (then the notice of the phase speaks).</summary>
+    public static string? ReminderOn(DateOnly? due, DateOnly today, IEnumerable<int> leads) =>
+        due is { } d && d > today && ChecklistRules.StageOn(d, today, leads) is { } stage && stage.StartsWith("before:", StringComparison.Ordinal) ? stage : null;
+
+    public static bool IsNewReminder(string? stage, string? lastSent, IEnumerable<int> leads) => ChecklistRules.IsNew(stage, lastSent, leads);
 
     /// <summary>The form role whose sections a type answers: the person themself answers the employee sections, every other reviewer the manager sections.</summary>
     public static string RoleOf(string reviewType) => reviewType == "self" ? FormRoles.Employee : FormRoles.Manager;
@@ -202,6 +215,10 @@ public static class ReviewRules
         return step.ToString("0", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Every final rating a scale can give, lowest first (G8, R-3318); none without a scale: a rating is then any whole number.</summary>
+    public static IReadOnlyList<string> Ratings(FormScale? scale) =>
+        scale is null || scale.Max < scale.Min ? [] : [.. Enumerable.Range(scale.Min, scale.Max - scale.Min + 1).Select(n => FinalRating(n, scale))];
+
     /// <summary>The scale of the first weighted competency a form asks the manager (the scale its final rating is read on), or null.</summary>
     public static FormScale? RatingScale(FormSchemaDocument schema)
     {
@@ -254,6 +271,15 @@ public static class ReviewRules
     /// <summary>The suggestion of the band the score falls in, or none (no rule, no suggestion).</summary>
     public static string SuggestionFor(decimal score, IReadOnlyList<OutcomeBand> bands) =>
         bands.FirstOrDefault(b => score >= b.Min && score <= b.Max)?.Suggestion ?? "none";
+
+    /// <summary>
+    /// The suggestion of a review whose rating may have been calibrated (R-3872): the bands are bands of the score, and the score belongs to the review, so another rating in force is read as the score it stands
+    /// for. A rating in force that is no number (a form without a scale) leaves the review's own suggestion.
+    /// </summary>
+    public static string SuggestionInForce(decimal score, string? ownRating, string? ratingInForce, IReadOnlyList<OutcomeBand> bands) =>
+        !string.Equals(ownRating, ratingInForce, StringComparison.Ordinal) && decimal.TryParse(ratingInForce, NumberStyles.Number, CultureInfo.InvariantCulture, out var calibrated)
+            ? SuggestionFor(calibrated, bands)
+            : SuggestionFor(score, bands);
 
     /// <summary>Whether a signed-off person is eligible for what the review suggests: still in service (not on notice) and the review suggests something.</summary>
     public static (bool Eligible, string? Reason) Eligibility(string employmentStatus, string suggestion)

@@ -393,6 +393,13 @@ public static class CSharpEmitter
                 w.Line();
             }
 
+            if (t.OwnOnly is { } owner)
+            {
+                w.Line($"/// <summary>A row is its person's alone, whatever the reach of the caller's roles (design key own_only).</summary>");
+                w.Line($"protected override global::System.Linq.IQueryable<{e}> Shown(global::System.Linq.IQueryable<{e}> rows) => rows.Where(e => e.{N.Property(t, t.Column(owner))} == Actor.UserId);");
+                w.Line();
+            }
+
             w.Open($"public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<{e}>> ListAsync({N.FilterFull(t)} filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)");
             w.Line("global::System.ArgumentNullException.ThrowIfNull(filter);");
             w.Line("var query = await QueryAsync(cancellationToken).ConfigureAwait(false);");

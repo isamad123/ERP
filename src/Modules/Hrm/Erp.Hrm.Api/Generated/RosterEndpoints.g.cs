@@ -22,6 +22,8 @@ public sealed class RosterResponse
     public global::System.DateTimeOffset? PublishedAt { get; init; }
     public global::System.Guid? PublishedBy { get; init; }
     public global::System.Guid? CopiedFromRosterId { get; init; }
+    public global::System.DateTimeOffset? ReadyAt { get; init; }
+    public global::System.Guid? ReadyBy { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -88,6 +90,8 @@ internal static class RosterEndpoints
         PublishedAt = row.PublishedAt,
         PublishedBy = row.PublishedBy,
         CopiedFromRosterId = row.CopiedFromRosterId,
+        ReadyAt = row.ReadyAt,
+        ReadyBy = row.ReadyBy,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

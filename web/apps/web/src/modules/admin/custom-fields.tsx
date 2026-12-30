@@ -301,6 +301,7 @@ function DefinitionDrawer({ entity, entityName, def, canWrite, nextSeq, onClose,
           <TextField label={t('cf.field.section')} help={t('cf.field.section.help')} isReadOnly={!canWrite} value={draft.section} onChange={(v) => set('section', v)} maxLength={60} error={errors.section ?? null} />
           <TextField label={t('cf.field.seq')} help={t('cf.field.seq.help')} isReadOnly={!canWrite} inputMode="numeric" value={draft.seq} onChange={(v) => set('seq', v)} error={errors.seq ?? null} />
           <SwitchField label={t('cf.field.required')} isSelected={draft.isRequired} onChange={(v) => set('isRequired', v)} isDisabled={!canWrite} />
+          {draft.isRequired && <p className="erp-help">{t('cf.field.required.where')}</p>}
           {!NO_UNIQUE.includes(draft.dataType) && <SwitchField label={t('cf.field.unique')} isSelected={draft.isUnique} onChange={(v) => set('isUnique', v)} isDisabled={!canWrite} />}
           {rules.length > 0 && (
             <fieldset className="erp-fieldset">

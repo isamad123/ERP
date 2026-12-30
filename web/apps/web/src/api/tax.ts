@@ -43,6 +43,8 @@ export interface TableRow { seq: number; lowerBound: string | null; upperBound: 
 export interface TableVersion {
   id: string; code: string; kind: string; companyId: string | null; source: 'pack' | 'tenant' | string; packVersion: string | null; validFrom: string; validTo: string | null;
   description: Record<string, string>; fixedReason: null | 'effective' | 'used by a pay run' | string; rows: TableRow[];
+  /** No calculated run reaches the first day of this newest version: it can be corrected or taken away from that day, by two people (G7, R-3764). */
+  correctable: boolean; rowVersion: number;
 }
 export interface TableRowBody { seq: number; lowerBound?: string; upperBound?: string; fixedAmount?: string; rate?: string; key?: string; currencyCode?: string }
 export interface TableBody { code: string; kind: string; companyId?: string; validFrom: string; description: { en: string; ur?: string }; rows: TableRowBody[] }
@@ -104,6 +106,8 @@ export const taxApi = {
   changePrevious: (employmentId: string, body: PreviousIncomeBody) => write<HeldAnswer>('POST', `/api/hrm/employments/${enc(employmentId)}/previous-employer-income`, body),
   tables: (code?: string, signal?: AbortSignal) => get<{ items: TableVersion[] }>(`/api/hrm/pay/tax/tables${query({ code })}`, signal),
   addTable: (body: TableBody) => write<HeldAnswer>('POST', '/api/hrm/pay/tax/tables', body),
+  correctTable: (id: string, body: { reason: string; rowVersion: number } & ({ takeAway: true } | { description: { en: string; ur?: string }; rows: TableRowBody[] })) =>
+    write<HeldAnswer>('POST', `/api/hrm/pay/tax/tables/${enc(id)}/correct`, body),
   /** The versions of the income tax rules by name, for the preview (gap part G2). */
   rules: (signal?: AbortSignal) => get<{ items: { versionId: string; code: string; version: number; status: string; validFrom: string }[] }>('/api/hrm/pay/tax/rules', signal),
   preview: (body: { runId: string; versionIds: string[]; employmentIds?: string[] }) => write<PreviewAnswer>('POST', '/api/hrm/pay/tax/preview', body),

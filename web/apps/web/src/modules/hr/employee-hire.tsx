@@ -13,6 +13,7 @@ import { employeesApi, type PersonMatch } from '../../api/employees';
 import { useShell } from '../../shell/context';
 import { emptyHire, firstProblemStep, fromDraft, stepProblems, STEPS, toBankBody, toHireBody, type HireForm, type Problems, type Step } from './employee-hire-model';
 import { StepBody, useProblemText } from './employee-hire-steps';
+import { useOwnFields } from '../organization/own-fields';
 import { DRAFTS_KEY, EMPLOYEES_PATH } from './employees-common';
 import './employees-messages';
 import './employees.css';
@@ -95,14 +96,20 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
     return () => window.clearTimeout(timer);
   }, [form, save]);
 
+  // The customer's own fields of the new person and the new employment (gap part G16); a move makes neither, and an existing person keeps theirs.
+  const personFields = useOwnFields('hrm.persons', null, { anyCompany: true, enabled: !offer?.move && !form.personId, held: form.personCustom, hold: (personCustom) => set({ personCustom }) });
+  const jobFields = useOwnFields('hrm.employments', form.companyId, { enabled: !offer?.move, held: form.custom, hold: (custom) => set({ custom }) });
+  const ownOf = (s: Step) => (s === 'person' && !form.personId ? personFields : s === 'employment' && !offer?.move ? jobFields : null);
   const steps: readonly Step[] = offer?.steps ?? STEPS;
   const problemsOf = (s: Step): Problems => ({ ...stepProblems(form, s, offer?.move), ...offer?.problems(s) });
   const firstBad = () => firstProblemStep(form, steps, offer?.problems, offer?.move);
   const step = steps[form.step] ?? 'review';
   const stepRef = useRef<HTMLElement>(null);
-  const { numbers } = useLocaleSettings();
+  const { numbers, locale } = useLocaleSettings();
   // S1.79b: the summary at the top names each field as the form does (the server may answer a path such as "person.firstName").
   const fieldLabel = (field: string) => {
+    const custom = field.startsWith('custom.') ? [...jobFields.defined, ...personFields.defined].find((d) => d.fieldKey === field.slice('custom.'.length)) : undefined;
+    if (custom) return custom.label[locale] ?? custom.label.en ?? custom.fieldKey;
     const name = field.replace(/\[\d+\]/g, '').split('.').pop() ?? field;
     return FIELD_LABELS.has(name) ? t(`emp.field.${FIELD_LABEL_KEYS[name] ?? name}` as MessageKey) : field;
   };
@@ -111,10 +118,14 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
   const go = (to: number) => { dirty.current = true; setForm((f) => ({ ...f, step: to })); void save(); };
   const next = () => {
     const found = problemsOf(step);
-    if (Object.keys(found).length) { setOwn(found); return; }
+    const filled = ownOf(step)?.check() ?? true;
+    if (Object.keys(found).length || !filled) { setOwn(found); return; }
     setOwn({});
     go(Math.min(form.step + 1, steps.length - 1));
   };
+
+  /** The form with the own fields as they are sent: only the editable ones with a value, defaults included. */
+  const toSend = (): HireForm => ({ ...form, custom: jobFields.body ?? {}, personCustom: form.personId ? {} : personFields.body ?? {} });
 
   const hire = useMutation({
     mutationFn: async () => {
@@ -123,14 +134,14 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
       if (offer) {
         // After an answer that did not come the offer is read before anything is sent again (R-2810, R-3575).
         if (unsure) taken = await offer.check();
-        try { taken ??= await offer.hire(form); } catch (e) {
+        try { taken ??= await offer.hire(toSend()); } catch (e) {
           if (!unclear(e) && !(e instanceof ApiProblem && e.status === 409)) throw e;
           taken = await offer.check().catch(() => null);
           if (!taken) throw e;
           mine = unclear(e); // a clear "no" and yet carried out: somebody else was faster, and what was typed here is not added to theirs
         }
       }
-      const result = taken ? null : await employeesApi.hire(toHireBody(form));
+      const result = taken ? null : await employeesApi.hire(toHireBody(toSend()));
       const id = taken?.id ?? result?.employment?.id ?? result?.id ?? '';
       const bank = toBankBody(form);
       let bankSaid: MessageKey | null = bank && !mine ? 'emp.hire.bankNotSent' : null;
@@ -158,11 +169,14 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
       if (unclear(e)) { setProblem(null); setUnsure(words(e)); return; }
       setUnsure(null);
       setProblem(refused);
+      if (refused) { personFields.refused(refused); jobFields.refused(refused); }
       const own = firstBad();
       if (refused && Object.keys(refused.fieldErrors).length > 0) {
         const fields = Object.keys(refused.fieldErrors);
         const byStep = steps.findIndex((s) => s !== 'review' && fields.some((f) => STEP_FIELDS[s]?.includes(f.replace(/\[\d+\]/g, '').split('.').pop() ?? '')));
-        go(byStep >= 0 ? byStep : Math.max(own, 0));
+        const custom = fields.find((f) => f.startsWith('custom.'))?.slice('custom.'.length);
+        const ofOwn = custom ? steps.indexOf(personFields.defined.some((d) => d.fieldKey === custom) ? 'person' : 'employment') : -1;
+        go(byStep >= 0 ? byStep : ofOwn >= 0 ? ofOwn : Math.max(own, 0));
       }
     },
   });
@@ -177,6 +191,9 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
   const submit = () => {
     const bad = firstBad();
     if (bad >= 0) { setOwn(problemsOf(steps[bad] ?? 'person')); go(bad); return; }
+    // A compulsory own field left empty (a draft opened at the last step): back to the step that holds it.
+    const empty = (['person', 'employment'] as const).find((s) => ownOf(s)?.check() === false);
+    if (empty) { go(steps.indexOf(empty)); return; }
     setProblem(null);
     send();
   };
@@ -233,11 +250,12 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
       <section ref={stepRef} aria-label={t(`emp.step.${step}` as MessageKey)} className="erp-emp-step">
         <StepBody step={step} props={{ form, set, error: problems, fixed: offer ? (offer.move ? 'move' : 'hire') : undefined, more: offer?.review }} />
         {offer?.part(step, form, problems, set)}
+        {ownOf(step)?.section(writable)}
       </section>
       <div className="erp-row erp-wrap">
         <Button variant="quiet" isDisabled={form.step === 0} onPress={() => go(form.step - 1)}>{t('emp.hire.back')}</Button>
         {step !== 'review' && <Button variant="primary" onPress={next}>{t('emp.hire.next')}</Button>}
-        {step === 'review' && <Button variant="primary" isPending={hire.isPending} isDisabled={!writable} onPress={submit}>{t(offer?.move ? 'emp.offer.move.submit' : 'emp.hire.submit')}</Button>}
+        {step === 'review' && <Button variant="primary" isPending={hire.isPending} isDisabled={!writable || !personFields.ready || !jobFields.ready} onPress={submit}>{t(offer?.move ? 'emp.offer.move.submit' : 'emp.hire.submit')}</Button>}
         <Button variant="quiet" onPress={() => { void save(); void navigate(offer ? `/recruitment?offer=${offer.id}` : EMPLOYEES_PATH); }}>{t(offer ? 'emp.offer.leave' : 'emp.hire.saveLeave')}</Button>
       </div>
     </div>

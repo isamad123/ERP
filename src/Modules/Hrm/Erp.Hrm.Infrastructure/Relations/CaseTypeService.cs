@@ -13,7 +13,6 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Expenses;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Access;
-using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -39,8 +38,6 @@ internal sealed class CaseTypeService(
     IDataScopeFilter scope,
     ISettings settings,
     IHeldChanges held,
-    IFieldAccess fields,
-    IOrgStructure org,
     ISensitiveAccessLog accessLog) : ICaseTypeService
 {
     public const string Duplicate = "errors.hrm.case_type.duplicate";
@@ -83,7 +80,8 @@ internal sealed class CaseTypeService(
 
     /// <summary>
     /// Who the type's intake and committee are (S1.72e, R-1683), so an editor shows people and not ids: the employee number, whether the person still has a current
-    /// employment and a sign-in, and the name as the reader may see it (the person scope and field rules row by row, R-533, R-611; access-logged when shown).
+    /// employment and a sign-in, and the name. Whoever sets up the kinds of case chose these people by name (<c>GET /api/hrm/case-people</c>) and sees them again by name (G1, R-3268, in place of
+    /// the last sentence of R-1683); access-logged.
     /// </summary>
     private async Task<List<object>> RoutingPeopleAsync(CaseType type, CancellationToken ct)
     {
@@ -94,12 +92,15 @@ internal sealed class CaseTypeService(
             return [];
         }
 
-        var rows = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef != null && users.Contains(e.UserRef.Value))
-            .Select(e => new { User = e.UserRef!.Value, e.PersonId, e.EmployeeNo, e.CompanyId, e.Status }).ToListAsync(ct).ConfigureAwait(false);
-        var shown = new SortedSet<string>(StringComparer.Ordinal);
-        var data = new Positions.StrengthData(db, scope, fields, org, accessLog);
-        var cards = await data.CardsAsync([.. rows.Select(r => r.PersonId).Distinct()], shown, ct).ConfigureAwait(false);
-        await data.LogShownAsync(shown, "view", cards.Count, ct).ConfigureAwait(false);
+        var rows = await (from e in db.Set<Employment>().AsNoTracking()
+                          join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
+                          where e.UserRef != null && users.Contains(e.UserRef.Value)
+                          select new { User = e.UserRef!.Value, e.EmployeeNo, e.CompanyId, e.Status, p.FirstName, p.LastName, p.AnonymisedAt }).ToListAsync(ct).ConfigureAwait(false);
+        if (rows.Count > 0)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, ["first_name", "last_name"], "view", rows.Count, ct).ConfigureAwait(false);
+        }
+
         return
         [
             .. users.Select(object (u) =>
@@ -109,7 +110,7 @@ internal sealed class CaseTypeService(
                 {
                     userId = u,
                     employeeNo = who?.EmployeeNo,
-                    name = who is not null && cards.TryGetValue(who.PersonId, out var card) ? card.Name : null,
+                    name = who is null || who.AnonymisedAt is not null ? null : string.IsNullOrWhiteSpace(who.LastName) ? who.FirstName : who.FirstName + " " + who.LastName,
                     available = who is not null && Current.Contains(who.Status),
                 };
             }),

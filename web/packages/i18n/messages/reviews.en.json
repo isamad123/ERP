@@ -122,6 +122,7 @@
   "rev.results.final": "Final result",
   "rev.results.finalRating": "Final rating: {rating}",
   "rev.results.finalScore": "Final score: {score}",
+  "rev.results.inForce": "Rating in force after calibration: {rating}",
   "rev.results.managerScore": "Manager score: {score}",
   "rev.results.byReviewer": "{type} by {name}",
   "rev.results.submittedOn": "Submitted {date}",

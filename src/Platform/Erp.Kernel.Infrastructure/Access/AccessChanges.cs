@@ -306,7 +306,7 @@ internal static class AccessDb
         && r.Value.ValueKind == System.Text.Json.JsonValueKind.True;
 
     /// <summary>The customer-wide effective value of a whole-number setting; <paramref name="fallback"/> when unknown or not above 0.</summary>
-    public static async Task<int> SettingIntAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, int fallback, CancellationToken ct) =>
+    public static async Task<int> SettingIntAsync(NpgsqlConnection c, NpgsqlTransaction? tx, string key, int fallback, CancellationToken ct) =>
         (await Settings.SettingsStore.ResolveAsync(c, tx, [key], null, null, default, ct).ConfigureAwait(false)).TryGetValue(key, out var r)
         && r.Value.ValueKind == System.Text.Json.JsonValueKind.Number && r.Value.TryGetInt32(out var value) && value > 0 ? value : fallback;
 

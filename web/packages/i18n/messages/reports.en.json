@@ -51,6 +51,7 @@
   "audit.tabs": "Audit",
   "audit.tab.changes": "Changes",
   "audit.tab.events": "Security events",
+  "audit.tab.exceptions": "Overridden rules",
   "audit.tab.looks": "Who looked",
   "audit.tab.complete": "Is it complete?",
   "audit.filters": "Audit filters",

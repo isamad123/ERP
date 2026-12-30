@@ -68,7 +68,7 @@ internal sealed class GratuityService(
         var serviceEnd = amount.ServiceEnd ?? day;
         var compensation = await db.Set<CompensationAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= serviceEnd && (a.ValidTo == null || a.ValidTo > serviceEnd)).OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false)
-            ?? await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employment.Id).OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            ?? await CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()).Where(a => a.EmploymentId == employment.Id).OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var salary = false;
         if (compensation is not null && await scope.AllowsActionAsync(compensation, CompensationAssignmentAccess.Scope, GratuityPermissions.Read, Source, ct).ConfigureAwait(false))
         {

@@ -166,6 +166,11 @@ export const attendanceScenarios: Record<string, (w: World) => Promise<void>> = 
     const day = month.days.find((d: { date: string }) => d.date === world.s.yesterday);
     assert.ok(day.flags.includes('request_pending'));
     assert.ok(month.requests.some((r: { id: string; status: string }) => r.id === sent.resultRef && r.status === 'submitted'));
+    // G25: the coming four weeks from today, each day with its plan or `none` (a client older than the function has no such call).
+    if (world.c.fetchPlanned) {
+      const plan = await world.c.fetchPlanned(world.api);
+      assert.deepEqual([plan.of, plan.days.length, plan.days[0].date], [null, 28, world.s.today]); // their own
+    }
   },
 
   // MUX-08 (review S1.68 M1): a correction the server refuses for a field (time out before time in) reaches the phone with that reason, not a generic one.

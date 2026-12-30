@@ -26,7 +26,7 @@ public sealed class TenancyUnitTests
     [InlineData("suspended", "ready", "read_only", TenantAccessMode.Locked)]
     [InlineData("active", "maintenance", "active", TenantAccessMode.Unavailable)]
     [InlineData("provisioning", "creating", "active", TenantAccessMode.Unavailable)]
-    [InlineData("offboarding", "ready", "active", TenantAccessMode.Unavailable)]
+    [InlineData("offboarding", "ready", "active", TenantAccessMode.Locked)] // G19 (R-3372): closed to its people, open for its administrator to take the copy
     [InlineData("deleted", "ready", "active", TenantAccessMode.NotFound)]
     [InlineData("active", "retired", "active", TenantAccessMode.NotFound)]
     [InlineData("something_new", "ready", "active", TenantAccessMode.NotFound)]

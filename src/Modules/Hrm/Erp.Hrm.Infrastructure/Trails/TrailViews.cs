@@ -316,7 +316,7 @@ internal sealed class TrailViews(
 
         var today = await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
         var wanted = day ?? today;
-        var covered = await new TrailCoverage(db, org).PeopleAsync(company, wanted, ct).ConfigureAwait(false);
+        var covered = await new TrailCoverage(db, org).PeopleAsync(company, wanted, await applier.ZoneAsync(company, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         var rows = db.Set<Employment>().AsNoTracking().Where(e => covered.Contains(e.Id));
         var visible = action == "read_team" ? await SupervisedAsync(rows, company, today, ct).ConfigureAwait(false)
             : await scope.ApplyAsync(rows, TrailScopes.People, action, Source, ct).ConfigureAwait(false);

@@ -228,7 +228,8 @@
   "tal.sc.noSuccessors": "No successor named.",
   "tal.sc.successorsOf": "Successors of {role}",
   "tal.sc.readiness": "Readiness",
-  "tal.sc.readiness.help": "A code of your organisation’s readiness list.",
+  "tal.sc.readiness.none": "No readiness ratings are set up yet",
+  "tal.sc.readiness.none.body": "A successor is named with a rating, for example how soon they could take over. An administrator makes the ratings under Settings, Option lists, in the list “Succession readiness”.",
   "tal.sc.ready": "ready",
   "tal.sc.reviewed": "Reviewed on",
   "tal.sc.name": "Name a successor",
@@ -241,5 +242,7 @@
   "tal.sc.followed": "This role is followed",
   "tal.sc.followed.yes": "Yes",
   "tal.sc.followed.no": "No",
-  "tal.sc.followed.help": "The role leaves the overview. Its successors stay recorded and it can be followed again."
+  "tal.sc.followed.help": "The role leaves the overview. Its successors stay recorded and it can be followed again.",
+  "tal.hc.line.vacancy": "Vacancy request",
+  "tal.hc.line.linked": "A vacancy request (not visible to you)"
 }

@@ -402,3 +402,53 @@ export const estateApi = {
   capacity: (signal?: AbortSignal) => call<CapacityView>('/api/platform/capacity', { signal }),
   measure: () => post<{ customer: string; ok: boolean }[]>('/api/platform/capacity/refresh'),
 };
+
+// ---------------------------------------------------------------------------------------------------------------- a customer who leaves, and a move (slice G19)
+
+export interface CopyStatement { state: 'received' | 'declined'; via: 'customer' | 'vendor'; by: string; statement: string | null; at: string; manifestSha256: string | null }
+
+export interface Closing {
+  id: string; status: 'closed' | 'deleting' | 'deleted' | 'cancelled'; closedAt: string; reason: string; contactName: string; contactEmail: string; agreedUntil: string | null; noticeSentAt: string | null;
+  copy: CopyStatement | null; outsideCopiesUntil: string | null; outsideCopiesNote: string | null; outsideConfirmedAt: string | null; outsideConfirmedBy: string | null;
+  deletionStartedAt: string | null; deletionStartedBy: string | null; steps: { step: string; at: string }[]; found: Record<string, number>; errorCode: string | null; places: string[];
+  deletedAt: string | null; cancelledAt: string | null; certificateNo: string | null; repeatsCertificateNo: string | null; otherFiles: string[]; statusBefore: 'active' | 'suspended';
+}
+
+export interface Leaving {
+  customer: string; name: string; customerStatus: string; legalHold: boolean; floorDays: number; legalKeepDays: number | null; firstDay: string | null; filesHeld: number | null; countedAt: string | null;
+  unmet: string[]; request: RequestRow | null; running: boolean; steps: string[]; closing: Closing | null;
+}
+
+export interface CertificateText {
+  number: string; customer: { code: string; name: string }; closed: { at: string; asked_by: string; approved_by: string }; copy: { state: string; by: string } | null;
+  deleted: { asked_by: string; approved_by: string; started_by: string; started_at: string; finished_at: string }; destroyed: Record<string, number>; kept: string[];
+  outside_copies: { until: string | null; note: string }; servers_not_seen: string[]; exchange_folder_known: boolean; other_files_beside_backups: number;
+}
+
+export interface Certificate { number: string; certificate: CertificateText; signature: string; keyId: string; publicKey: string; signedText: string; algorithm: string }
+
+export interface MoveView {
+  cluster: string | null; approvedTo: string | null; cutOff: boolean; run: OperationState | null;
+}
+
+export interface MoveRow { id: string; fromCluster: string; toCluster: string; fromDatabase: string; status: string; failureCode: string | null; startedAt: string; finishedAt: string | null }
+
+const leavingOf = (code: string) => `/api/platform/customers/${encodeURIComponent(code)}/offboarding`;
+export const leavingApi = {
+  get: (code: string, signal?: AbortSignal) => call<Leaving>(leavingOf(code), { signal }),
+  close: (code: string, body: { reason: string; contactName: string; contactEmail: string; agreedUntil: string | null; earlierCertificate: string | null }) => post<Leaving>(`${leavingOf(code)}/close-request`, body),
+  copy: (code: string, state: string, statement: string) => post<Leaving>(`${leavingOf(code)}/copy-statement`, { state, statement }),
+  askDelete: (code: string, body: { reason: string; filesHeld: number | null; holdsSettled: boolean; outsideCopiesUntil: string | null; noOutsideCopies: boolean; outsideCopiesNote: string }) => post<Leaving>(`${leavingOf(code)}/delete-request`, body),
+  start: (code: string, typed: string) => post<Leaving>(`${leavingOf(code)}/delete`, { code: typed }),
+  outsideGone: (code: string, note: string) => post<Leaving>(`${leavingOf(code)}/outside-confirmed`, { note }),
+  certificate: (code: string, signal?: AbortSignal) => call<Certificate>(`${leavingOf(code)}/certificate`, { signal }),
+  count: (code: string) => post<{ customer: string; ok: boolean }[]>(`/api/platform/capacity/refresh?customer=${encodeURIComponent(code)}`),
+};
+
+export const movesApi = {
+  get: (code: string, signal?: AbortSignal) => call<MoveView>(`/api/platform/customers/${encodeURIComponent(code)}/move`, { signal }),
+  list: (code: string, signal?: AbortSignal) => call<MoveRow[]>(`/api/platform/customers/${encodeURIComponent(code)}/moves`, { signal }),
+  ask: (code: string, toCluster: string, reason: string) => post<RequestRow>(`/api/platform/customers/${encodeURIComponent(code)}/move-request`, { toCluster, reason }),
+  start: (code: string) => post<OperationState>(`/api/platform/customers/${encodeURIComponent(code)}/move`),
+  abort: (code: string, reason: string) => post<unknown>(`/api/platform/customers/${encodeURIComponent(code)}/move-abort`, { reason }),
+};

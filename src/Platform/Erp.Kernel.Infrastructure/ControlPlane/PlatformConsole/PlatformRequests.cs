@@ -15,9 +15,10 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 /// entitlements use the services' own login (the second control-plane login, R-099).
 /// </summary>
 /// <remarks>Slice S1.63a: the fleet kinds (<c>fleet_run</c>, <c>tenant_maintenance</c>, <c>fleet_rollback</c>) are carried out by <paramref name="fleet"/> as the approver.</remarks>
+/// <remarks>Slice G19 (R-3372): <paramref name="offboarding"/> closes a customer on approval and judges a deletion before it is approved; the approved deletion is started by itself afterwards.</remarks>
 /// <remarks>Slice S1.77a (R-778): an approved <c>push_relay_unblock</c> is carried out by <paramref name="pushRelay"/> as the approver.</remarks>
 public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock clock, IPlatformUsers users, TenantLifecycle lifecycle, EntitlementApplier entitlements, Fleet.FleetService? fleet = null,
-    PushRelay.PushRelayConsole? pushRelay = null) : IPlatformRequests
+    PushRelay.PushRelayConsole? pushRelay = null, Func<Offboarding.OffboardingService>? offboarding = null) : IPlatformRequests
 {
     public async Task<IReadOnlyList<PlatformRequestRow>> ListAsync(PlatformCaller caller, string? view, string? tenantCode, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
@@ -53,7 +54,8 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
         string? error = kind is not (PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume) ? PlatformErrors.InvalidRequest
             : tenant is null ? PlatformErrors.TenantUnknown
             : string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ? PlatformErrors.ReasonRequired
-            : tenant.Value.Status != (kind == PlatformRequestKinds.TenantSuspend ? "active" : "suspended") ? PlatformErrors.TenantState
+            // G19 (R-3372): a closed customer is opened again by the same request as a suspended one, until the deletion began (judged again when it is approved).
+            : tenant.Value.Status != (kind == PlatformRequestKinds.TenantSuspend ? "active" : "suspended") && !(kind == PlatformRequestKinds.TenantResume && tenant.Value.Status == "offboarding") ? PlatformErrors.TenantState
             : null;
         if (error is null && await PlatformDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from cp.platform_requests where tenant_id = $1 and kind = $2 and status in ('pending', 'approved') and (status = 'approved' or expires_at > $3))",
                 cancellationToken, tenant!.Value.Id, kind, clock.UtcNow).ConfigureAwait(false))
@@ -77,14 +79,37 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
 
     public async Task<PlatformRequestResult> ApproveAsync(PlatformCaller caller, Guid id, string? note, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
+        if (offboarding is not null && await RefusedDeletionAsync(caller, id, request, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            return refused;
+        }
+
         var decided = await DecideAsync(caller, id, note, approve: true, request, cancellationToken).ConfigureAwait(false);
         // S1.74a-r1 (R-1252): an approved tenant move is carried out by the operator's `tenant move`, which needs the database tools and runs for long.
-        if (!decided.Done || decided.Request is not { } row || row.Kind is PlatformRequestKinds.EntitlementChange or PlatformRequestKinds.TenantMove or PlatformRequestKinds.LicenceClockReset)
+        if (!decided.Done || decided.Request is not { } row || row.Kind is PlatformRequestKinds.EntitlementChange || StartedByItself(row.Kind))
         {
             return decided;
         }
 
         return await RunAsync(caller, row, null, request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Kinds whose approval changes nothing: a person starts them afterwards, with the operator's command or on their own page (G19: the deletion of a customer).</summary>
+    private static bool StartedByItself(string kind) => kind is PlatformRequestKinds.TenantMove or PlatformRequestKinds.LicenceClockReset or PlatformRequestKinds.TenantDelete;
+
+    /// <summary>G19 (R-3372): a deletion whose conditions no longer hold is not approved. The request stays: it can be approved once they hold again, or withdrawn.</summary>
+    private async Task<PlatformRequestResult?> RefusedDeletionAsync(PlatformCaller caller, Guid id, PlatformRequestInfo request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
+        var row = await PlatformRequestStore.GetAsync(c, null, id, clock.UtcNow, false, cancellationToken).ConfigureAwait(false);
+        if (row is not { Kind: PlatformRequestKinds.TenantDelete, Status: PlatformRequestStatuses.Pending } || await offboarding!().CheckApprovalAsync(row, cancellationToken).ConfigureAwait(false) is not { } error)
+        {
+            return null;
+        }
+
+        await AuditAsync(c, null, caller.UserId, "platform.request.approve", null, new { request = id, kind = row.Kind, error }, PlatformAudit.Refused, request, cancellationToken).ConfigureAwait(false);
+        return PlatformRequestResult.Refused(error);
     }
 
     public Task<PlatformRequestResult> RejectAsync(PlatformCaller caller, Guid id, string? note, PlatformRequestInfo request, CancellationToken cancellationToken) =>
@@ -128,7 +153,8 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
         }
 
         var allowed = row.Kind == PlatformRequestKinds.EntitlementChange ? PlatformRoles.Allows(caller.Role, PlatformPermissions.EntitlementsManage) : PlatformRequestRules.MayApprove(row.Kind, caller.Role);
-        var error = !allowed ? PlatformErrors.Forbidden : row.Status != PlatformRequestStatuses.Approved ? PlatformRequestErrors.NotApproved : null;
+        var error = !allowed ? PlatformErrors.Forbidden : row.Status != PlatformRequestStatuses.Approved ? PlatformRequestErrors.NotApproved
+            : StartedByItself(row.Kind) ? PlatformErrors.InvalidRequest : null; // G19: not carried out here, and not spoiled by the attempt
         if (error is not null)
         {
             await AuditAsync(c, null, caller.UserId, "platform.request.apply", null, new { request = id, error }, PlatformAudit.Refused, request, cancellationToken).ConfigureAwait(false);
@@ -201,12 +227,19 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
                     {
                         await lifecycle.SuspendAsync(actor, row.TenantCode!, text, cancellationToken).ConfigureAwait(false);
                     }
+                    else if (offboarding is not null && await ClosedAsync(row.TenantCode!, cancellationToken).ConfigureAwait(false))
+                    {
+                        error = await offboarding().CancelAsync(actor, row, cancellationToken).ConfigureAwait(false);
+                    }
                     else
                     {
                         await lifecycle.ResumeAsync(actor, row.TenantCode!, text, cancellationToken).ConfigureAwait(false);
                     }
 
                     result = new { tenant = row.TenantCode };
+                    break;
+                case PlatformRequestKinds.TenantClose when offboarding is not null:
+                    (error, result) = await offboarding().ApplyCloseAsync(new PlatformActor(applier.UserId, applier.Email, applier.Role), row, cancellationToken).ConfigureAwait(false);
                     break;
                 case PlatformRequestKinds.EntitlementChange:
                     (error, result) = await ApplyEntitlementAsync(applier, row, signedJson, cancellationToken).ConfigureAwait(false);
@@ -243,6 +276,12 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
         await AuditAsync(c, null, applier.UserId, "platform.request.apply", about, new { request = row.Id, kind = row.Kind, error }, error is null ? PlatformAudit.Success : PlatformAudit.Failed, request, cancellationToken).ConfigureAwait(false);
         var fresh = await PlatformRequestStore.GetAsync(c, null, row.Id, now, false, cancellationToken).ConfigureAwait(false);
         return error is null ? new PlatformRequestResult(true, Request: fresh) : new PlatformRequestResult(false, error, Request: fresh);
+    }
+
+    private async Task<bool> ClosedAsync(string tenantCode, CancellationToken cancellationToken)
+    {
+        await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
+        return await PlatformDb.ScalarAsync<bool>(c, null, "select exists (select 1 from cp.tenants where code = $1 and status = 'offboarding')", cancellationToken, tenantCode).ConfigureAwait(false);
     }
 
     private async Task<(string? Error, object Result)> ApplyEntitlementAsync(PlatformCaller applier, PlatformRequestRow row, string? signedJson, CancellationToken cancellationToken)

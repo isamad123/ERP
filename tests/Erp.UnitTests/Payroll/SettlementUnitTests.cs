@@ -131,9 +131,10 @@ public sealed partial class SettlementUnitTests
         Assert.Contains(SettlementRules.LineWithoutComponent, SettlementRules.Problems([L("calculated", 5m, false)], [], true));
 
         // Which resolution closes which kind (CR-099 S1.43 detail b): a write-off closes anything; recovery is for money; reassignment for tasks and approval tasks.
+        // A medical claim is the exception (R-3540): HR refuses it or the company pays it.
         foreach (var source in SettlementRules.Sources)
         {
-            Assert.True(SettlementRules.Allows(source, SettlementStatuses.WrittenOff));
+            Assert.Equal(source != "benefit_claims", SettlementRules.Allows(source, SettlementStatuses.WrittenOff));
         }
 
         Assert.True(SettlementRules.Allows("loans", SettlementStatuses.Recovered));

@@ -21,7 +21,7 @@ namespace Erp.IntegrationTests.PayRuns;
 /// request is decided by another person. TEST ONLY amounts; no statutory value (AS-4). Dates are the harness clock's in Asia/Karachi.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class OffCycleTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class OffCycleTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] Permanent = ["permanent"];
@@ -663,7 +663,7 @@ public sealed class OffCycleTests(TenancyFixture fx) : IAsyncLifetime
             order by t.created_at desc limit 1
             """, Ct, run, approver);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
-        await _h.PostAsync(p.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = p.Rig.Company }, Ct);
+        await _h.PostAsync(p.Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = p.Rig.Company, overrideReason = "test company, not fully set up" }, Ct);
     }
 
     private sealed record PaidLine(Guid Result, Guid Employment, Guid SourceRun, decimal Amount);

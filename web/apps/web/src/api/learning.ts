@@ -11,6 +11,9 @@ export type EnrolmentStatus = 'nominated' | 'enrolled' | 'waitlisted' | 'withdra
 export type Outcome = 'passed' | 'failed' | 'completed' | 'attended' | 'no_show';
 export type Names = Record<string, string>;
 
+/** What a participant thought of a session (1 to 5 and a text); read by the person and by who runs the courses. */
+export interface Feedback { rating: number; comment: string | null }
+
 export interface LearningSession {
   id: string; courseId: string; status: SessionStatus; startAt: string; endAt: string; venue: string | null; locationId: string | null; trainer: string | null; capacity: number | null;
   seatsTaken: number; seatsLeft: number | null; waitlisted: number; pending: number; cancelReason: string | null; rowVersion: number;
@@ -22,7 +25,7 @@ export interface CatalogueCourse {
 export interface SessionRow { session: LearningSession; courseCode: string; courseName: Names }
 export interface RosterRow {
   id: string; employmentId: string; employeeNo: string | null; name: string | null; status: EnrolmentStatus; waitlistPosition: number | null; nominated: boolean; overBudget: boolean;
-  attendancePct: string | null; assessmentScore: string | null; endReason: string | null; instanceId: string | null; rowVersion: number;
+  attendancePct: string | null; assessmentScore: string | null; endReason: string | null; feedback: Feedback | null; instanceId: string | null; rowVersion: number;
 }
 export interface SessionView {
   session: LearningSession; course: { id: string; code: string; name: Names | string; durationHours: string | null; delivery: string; url: string | null }; canManage: boolean; roster: RosterRow[];
@@ -35,7 +38,7 @@ export interface EnrolmentCheck {
 export interface Enrolled { id: string; sessionId: string; employmentId: string; status: EnrolmentStatus; instanceId: string | null; overBudget: boolean; onBehalf: boolean }
 export interface MyEnrolment {
   id: string; sessionId: string; courseId: string; courseCode: string; courseName: Names; status: EnrolmentStatus; startAt: string; endAt: string; venue: string | null; url: string | null;
-  sessionStatus: SessionStatus; overBudget: boolean; endReason: string | null; instanceId: string | null; canWithdraw: boolean;
+  sessionStatus: SessionStatus; overBudget: boolean; endReason: string | null; instanceId: string | null; canWithdraw: boolean; feedback: Feedback | null; canGiveFeedback: boolean;
 }
 export interface LearningRecord {
   id: string; courseId: string | null; courseCode: string | null; title: string; completedOn: string; hours: string | null; outcome: Outcome; score: string | null; attendancePct: string | null;
@@ -95,6 +98,7 @@ export const learningApi = {
     get<EnrolmentCheck>(`${base}/sessions/${enc(sessionId)}/enrolment-check${employmentId ? `?employmentId=${enc(employmentId)}` : ''}`, signal),
   enrol: (sessionId: string, employmentId?: string) => post<Enrolled>('POST', `${base}/enrolments`, { sessionId, ...(employmentId ? { employmentId } : {}) }),
   withdraw: (id: string) => post<unknown>('POST', `${base}/enrolments/${enc(id)}/withdraw`, {}),
+  feedback: (id: string, rating: number, comment: string) => post<unknown>('POST', `${base}/enrolments/${enc(id)}/feedback`, { rating, ...(comment ? { comment } : {}) }),
   my: (employmentId?: string, signal?: AbortSignal) => get<MyLearning>(`${base}/my${employmentId ? `?employmentId=${enc(employmentId)}` : ''}`, signal),
   team: (signal?: AbortSignal) => get<TeamView>(`${base}/team?limit=100`, signal),
   addRecord: (body: RecordBody) => post<LearningRecord>('POST', `${base}/records`, body),

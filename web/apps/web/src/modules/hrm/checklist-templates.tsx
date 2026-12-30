@@ -1,5 +1,5 @@
-// HR's checklist templates (slice S1.25a Build item 1; FR-HRM-ONB-01, ONB-04): the onboarding and offboarding templates of each company with the rule that says who gets them (employee types;
-// other conditions of a rule are kept), their order, and their tasks (title in two languages, who does it, the role for the kinds that need one, due days from joining or the last working day,
+// HR's checklist templates (slice S1.25a Build item 1; FR-HRM-ONB-01, ONB-04): the onboarding and offboarding templates of each company with the rule that says who gets them (unit, location, branch, grade, employee type;
+// R-3262), their order, and their tasks (title in two languages, who does it, the role for the kinds that need one, due days from joining or the last working day,
 // the clearance flag). Changing a template does not change checklists already made; a template is retired, never deleted. The server checks every rule and answers with keys.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,14 +7,18 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { access } from '../../api/access';
-import { ACTION_KINDS, ACTION_NEEDS_REF, checklistsApi, OWNER_KINDS, ROLE_KINDS, type TemplateRow } from '../../api/checklists';
+import { ACTION_KINDS, ACTION_NEEDS_REF, checklistsApi, OWNER_KINDS, ROLE_KINDS, type RoleChoice, type RuleCondition, type TemplateRow } from '../../api/checklists';
 import { useShell } from '../../shell/context';
-import { itemWrite, parseTypes, ruleWithTypes, textIn, typesOf } from './checklists-model';
+import type { PolicyType } from '../../api/policies';
+import { RuleEditor } from '../hr/policy-assignments';
+import { useTypes } from '../hr/policies-common';
+import { toInputs, type DraftCondition } from '../hr/policies-model';
+import { itemWrite, textIn, typesOf } from './checklists-model';
 import { useRefusal } from './my-tasks';
 import './checklists-messages';
 
 const TEMPLATES_KEY = ['hrm', 'checklist-templates'] as const;
+const ATTRIBUTES: PolicyType['attributes'] = ['unit', 'location', 'branch', 'grade', 'employee_type'];
 
 export default function ChecklistTemplatesScreen() {
   const { t } = useText();
@@ -33,7 +37,7 @@ export default function ChecklistTemplatesScreen() {
     onError: (e) => toast.error(refusal(e)),
   });
   if (!can('hrm.checklist_templates.read')) return <div className="erp-page"><PageHeader title={t('ck.tpl.title')} /><EmptyState title={t('ck.tpl.denied')} /></div>;
-  const items = list.data ?? [];
+  const items = list.data?.items ?? [];
   return (
     <div className="erp-page">
       <PageHeader title={t('ck.tpl.title')} description={t('ck.tpl.description')}
@@ -68,7 +72,7 @@ export default function ChecklistTemplatesScreen() {
             </table>
           </ScrollRegion>))}
       </div>
-      {editing && <TemplateDialog row={editing === 'new' ? null : editing} onOpenChange={(open) => { if (!open) setEditing(null); }} />}
+      {editing && <TemplateDialog row={editing === 'new' ? null : editing} roles={list.data?.roles ?? []} onOpenChange={(open) => { if (!open) setEditing(null); }} />}
     </div>
   );
 }
@@ -76,7 +80,7 @@ export default function ChecklistTemplatesScreen() {
 interface Row { key: number; id: string | null; titleEn: string; titleUr: string; ownerKind: string; ownerRoleId: string; dueOffsetDays: number; isClearance: boolean; actionKind: string; actionRef: string }
 
 /** Adds a template or changes one (its tasks are loaded with it); a task keeps its id so checklists already made keep pointing at it. */
-function TemplateDialog({ row, onOpenChange }: { row: TemplateRow | null; onOpenChange: (open: boolean) => void }) {
+function TemplateDialog({ row, roles, onOpenChange }: { row: TemplateRow | null; roles: readonly RoleChoice[]; onOpenChange: (open: boolean) => void }) {
   const { t, server } = useText();
   const { writable, me, activeCompany } = useShell();
   const { locale } = useLocaleSettings();
@@ -85,9 +89,8 @@ function TemplateDialog({ row, onOpenChange }: { row: TemplateRow | null; onOpen
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const detail = useQuery({ queryKey: [...TEMPLATES_KEY, row?.id], queryFn: () => checklistsApi.template(row?.id ?? ''), enabled: !!row });
-  const roles = useQuery({ queryKey: ['iam', 'roles', 'options'], queryFn: () => access.roles() });
   if (row && !detail.data) return <Dialog title={t('ck.tpl.form.title.edit')} isOpen onOpenChange={onOpenChange}>{detail.isError ? <Banner tone="danger" title={refusal(detail.error)}>{null}</Banner> : <Skeleton />}</Dialog>;
-  return <Form row={detail.data ?? null} roles={(roles.data ?? []).filter((r) => r.isActive).map((r) => ({ id: r.id, label: textIn(r.nameI18n as Record<string, string>, lang) || r.code }))}
+  return <Form row={detail.data ?? null} roles={roles.map((r) => ({ id: r.id, label: textIn(r.name, lang) || r.code }))}
     company={activeCompany?.id ?? me.companies[0]?.id ?? ''} companies={me.companies.map((c) => ({ id: c.id, label: c.name.en ?? c.code }))}
     writable={writable} t={t} server={server} refusal={refusal} onOpenChange={onOpenChange}
     onSaved={async () => { toast.success(t('ck.tpl.saved')); await queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY }); onOpenChange(false); }} />;
@@ -105,7 +108,8 @@ function Form({ row, roles, company: defaultCompany, companies, writable, t, ser
   const [nameUr, setNameUr] = useState(row?.name.ur ?? '');
   const [kind, setKind] = useState<'onboarding' | 'offboarding'>(row?.kind ?? 'onboarding');
   const [order, setOrder] = useState<number>(row?.seq ?? 100);
-  const [types, setTypes] = useState(typesOf(row?.appliesRule).join(', '));
+  const types = useTypes();
+  const [conditions, setConditions] = useState<DraftCondition[]>(() => (row?.appliesRule.conditions ?? []).map((c) => ({ attribute: c.attribute, field: c.field ?? '', operator: c.operator, values: [...c.values], subUnits: !!c.subUnits }) as DraftCondition));
   const [next, setNext] = useState(1000);
   const [rows, setRows] = useState<Row[]>((row?.items ?? []).map((i, n) => ({ key: n, id: i.id ?? null, titleEn: i.title.en ?? '', titleUr: i.title.ur ?? '', ownerKind: i.ownerKind, ownerRoleId: i.ownerRoleId ?? '', dueOffsetDays: i.dueOffsetDays, isClearance: i.isClearance, actionKind: i.actionKind ?? '', actionRef: i.actionRef ?? '' })));
   const [problem, setProblem] = useState<ApiProblem | null>(null);
@@ -113,7 +117,7 @@ function Form({ row, roles, company: defaultCompany, companies, writable, t, ser
   const save = useMutation({
     mutationFn: () => {
       const body = {
-        name: { en: nameEn.trim(), ...(nameUr.trim() ? { ur: nameUr.trim() } : {}) }, appliesRule: ruleWithTypes(row?.appliesRule, parseTypes(types)), seq: order,
+        name: { en: nameEn.trim(), ...(nameUr.trim() ? { ur: nameUr.trim() } : {}) }, appliesRule: toInputs([{ key: '', policyId: '', precedence: 0, conditions }])[0]?.rule as { conditions: RuleCondition[] }, seq: order,
         items: rows.map((r) => itemWrite(r)),
       };
       return row ? checklistsApi.changeTemplate(row.id, { ...body, rowVersion: row.rowVersion }) : checklistsApi.createTemplate({ ...body, companyId: company, code: code.trim(), kind });
@@ -136,7 +140,10 @@ function Form({ row, roles, company: defaultCompany, companies, writable, t, ser
       <TextField label={t('ck.tpl.form.nameUr')} value={nameUr} onChange={setNameUr} maxLength={200} />
       {!row && <SelectField label={t('ck.tpl.form.kind')} options={[{ id: 'onboarding', label: t('ck.kind.onboarding') }, { id: 'offboarding', label: t('ck.kind.offboarding') }]} value={kind} onChange={(v) => setKind(v === 'offboarding' ? 'offboarding' : 'onboarding')} error={field('kind')} />}
       <NumberField label={t('ck.tpl.form.order')} value={order} onChange={setOrder} minValue={0} maxValue={100000} />
-      <TextField label={t('ck.tpl.form.types')} help={t('ck.tpl.form.types.help')} value={types} onChange={setTypes} error={field('appliesRule')} />
+      <fieldset className="erp-fieldset">
+        <legend className="erp-label">{t('ck.tpl.form.applies')}</legend>
+        <RuleEditor type={{ attributes: ATTRIBUTES }} companyId={company} names={{ records: {}, customFields: [], employeeTypes: types.data?.employeeTypes ?? [] }} conditions={conditions} error={field('appliesRule')} onChange={setConditions} />
+      </fieldset>
       <fieldset className="erp-stack">
         <legend>{t('ck.tpl.form.items')}</legend>
         {field('items') && <span className="erp-error" role="alert">{field('items')}</span>}

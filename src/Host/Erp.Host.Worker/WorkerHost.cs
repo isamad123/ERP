@@ -83,6 +83,8 @@ public static class WorkerHost
         services.AddDbContext<HrmDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp));
         services.AddKernelGeneratedRepositories().AddHrmGeneratedRepositories();
         services.AddKernelImportEngine().AddKernelImportWriters();
+        // G16 (R-3848): nobody types in the worker (imports, jobs, repeating tasks): a compulsory own field is asked for on the web.
+        services.AddScoped<Erp.Kernel.Contracts.Metadata.IOwnFieldDemand>(_ => new Erp.Kernel.Infrastructure.Metadata.OwnFieldDemand(() => false));
         services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders().AddKernelJournals(); // S1.16b, S1.45
         services.AddKernelWebhookWorker(); // S1.74b: webhook consumer and sender
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IEventConsumer, Erp.Kernel.Infrastructure.Workflow.WorkflowActionConsumer>(); // S1.74c: module actions of approval routes
@@ -144,6 +146,7 @@ public static class WorkerHost
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListReader, Erp.Kernel.Infrastructure.Metadata.OptionListReader>(); // CR-122
         services.AddHrmAttendanceWorker(); // S1.27a attendance purge
         services.AddHrmDocumentsWorker(); // S1.24a document expiry and overdue request reminders
+        services.AddHrmCopiedFileOwners(); // G19 (R-3370): the records asked for each file of a copy of all data
         services.AddHrmPublicationsWorker(); // S1.24c daily audience and reminders
         services.AddHrmJournalWorker(); // S1.45 accounting events of finalized runs, loans and claims
         services.AddHrmChecklistsWorker(); // S1.25a onboarding checklist at hire and its reminders

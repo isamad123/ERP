@@ -27,6 +27,10 @@ public static class PortableExportCodes
     public const string Downloaded = "itg.portable_export.downloaded";
 
     public const string Completed = "itg.portable_export.completed";
+
+    /// <summary>What the customer said about the copy when they left (slice G19).</summary>
+    public const string Received = "itg.portable_export.received";
+    public const string Declined = "itg.portable_export.declined";
 }
 
 public sealed record PortableExportPartView(int Number, string Name, long Size, string Sha256);
@@ -47,7 +51,16 @@ public sealed record PortableExportView(Guid Id, string Status, Guid RequestedBy
     string? ManifestSha256, string? ErrorKey, IReadOnlyList<PortableExportPartView> Parts)
 {
     public IReadOnlyList<PortableExportLeftOut> LeftOut { get; init; } = [];
+
+    /// <summary>The attached files of a finished copy; null for a copy made before files were part of it (slice G19, R-3370; additive).</summary>
+    public PortableExportFiles? Files { get; init; }
 }
+
+/// <summary>What a copy holds of the attached files: how many, how large, how many the store could not give any more, and which kinds of record stayed out and why.</summary>
+public sealed record PortableExportFiles(int Count, long Bytes, int Lost, IReadOnlyList<PortableExportFilesLeftOut> LeftOut);
+
+/// <summary>Files of one kind of record that are not in the copy; <paramref name="Whole"/> is false when only some of them are missing.</summary>
+public sealed record PortableExportFilesLeftOut(string OwnerType, string Reason, bool Whole);
 
 /// <summary>The answer to a request: it waits for a second person as this held request.</summary>
 public sealed record PortableExportRequested(Guid RequestId);
@@ -73,6 +86,28 @@ public interface IPortableExportService
 
     /// <summary>One zip part; only the person who asked may download it.</summary>
     Task<PortableExportFile> DownloadAsync(Guid id, int part, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The closing of this customer as their own administrators see it on the page of the copy (slice G19, R-3374). <paramref name="NotBefore"/>: nothing is deleted before this day;
+/// <paramref name="State"/>: what was said about the copy (<c>received</c>, <c>declined</c>, null while nothing was said) and by whom; <paramref name="Receivable"/>: the copies made after the closing of which every file was
+/// downloaded, which can be stated as received; <paramref name="CanState"/> is false once the deletion began.
+/// </summary>
+public sealed record PortableClosing(bool Closed, DateTimeOffset? ClosedAt, DateOnly? NotBefore, string? State, string? StatedBy, DateTimeOffset? StatedAt, IReadOnlyList<Guid> Receivable, bool CanState)
+{
+    public static readonly PortableClosing Open = new(false, null, null, null, null, null, [], false);
+}
+
+/// <summary>What the customer says about the copy of all data when they leave (slice G19, R-3374): without it, or the vendor's own record of it, their data is never deleted.</summary>
+public interface ICustomerClosing
+{
+    Task<PortableClosing> GetAsync(CancellationToken cancellationToken);
+
+    /// <summary>"We have received this copy": <paramref name="leftOutRead"/> is the tick that the person read what the copy does not hold.</summary>
+    Task<PortableClosing> ReceivedAsync(Guid exportId, bool leftOutRead, CancellationToken cancellationToken);
+
+    /// <summary>"We do not want a copy", with the reason in words.</summary>
+    Task<PortableClosing> DeclinedAsync(string? reason, CancellationToken cancellationToken);
 }
 
 public sealed class PortableExportException(string errorKey, int status) : Exception(errorKey)

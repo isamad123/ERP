@@ -40,6 +40,15 @@ beforeAll(async () => { await serverTextsReady; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('FR-HRM-CMP-02 the cycles and the budget', () => {
+  it('G34 (B162) a raise that was decided on says when a calibration has made the rating another one since', async () => {
+    serveCycles({ proposals: [PROPOSAL({ rating: '4', ratingInForce: '3' }), PROPOSAL({ id: 'p2', employeeNo: 'E-002', name: 'Bilal Ali', rating: '5', ratingInForce: null })] });
+    show(<IncrementsScreen />, shell(ALL));
+    await openCycle();
+    const table = screen.getByRole('table', { name: 'Increment proposals' });
+    expect(within(within(table).getByText(/Amna Khan/).closest('tr') as HTMLElement).getByText('Now 3')).toBeTruthy();
+    expect(within(within(table).getByText(/Bilal Ali/).closest('tr') as HTMLElement).queryByText(/^Now /)).toBeNull();
+  });
+
   it('lists the cycles with their status and the budget left, and shows the overrun of a cycle beyond its budget', async () => {
     serveCycles();
     show(<IncrementsScreen />, shell(ALL));

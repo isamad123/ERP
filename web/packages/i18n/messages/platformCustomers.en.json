@@ -102,6 +102,8 @@
   "pcc.tab.overview": "Overview",
   "pcc.tab.entitlements": "Entitlements",
   "pcc.tab.backups": "Backups",
+  "pcc.tab.server": "Server",
+  "pcc.tab.leaving": "Leaving",
   "pcc.action.suspend": "Ask to suspend",
   "pcc.action.resume": "Ask to resume",
   "pcc.action.holdOn": "Put on legal hold",
@@ -345,5 +347,7 @@
   "errors.platform.push_relay.limit_invalid": "Limits are whole numbers above zero, at most 10,000,000, and the limit per minute may not be above the limit per day. Leave a limit empty to use the relay's setting.",
   "errors.platform.push_relay.window_invalid": "Give the licence code (at most 40 characters) and a whole number of hours from 1 to 72.",
   "errors.platform.push_relay.window_not_open": "This registration window is no longer open.",
-  "pcc.kind.licence_clock_reset": "Reset a customer's licence clock after a forward clock jump"
+  "pcc.kind.licence_clock_reset": "Reset a customer's licence clock after a forward clock jump",
+  "pcc.kind.tenant_close": "Close a customer who leaves",
+  "pcc.kind.tenant_delete": "Delete a customer's data for good"
 }

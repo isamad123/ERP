@@ -169,6 +169,10 @@ public sealed partial class OfferTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("\"codeChecked\": true", evidence, StringComparison.Ordinal);
         Assert.Contains("\"qualifiedSignature\": false", evidence, StringComparison.Ordinal);
         Assert.Contains(await _h.ScalarAsync<string>("select document_sha256 from hrm.offers where id = $1", Ct, offer), evidence, StringComparison.Ordinal);
+        // FR-HRM-NTF-02, part G12 (B52): the recruiter and the offer's maker are told the answer, with the posting's title and nothing about the candidate or pay.
+        var told = await OwnerScalarAsync<string>(_h, "select payload::text from hrm.outbox_messages where event_type = 'hrm.rec.offer_answered' and aggregate_id = $1", offer);
+        Assert.Contains("\"decision\": \"accepted\"", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("amount", told, StringComparison.OrdinalIgnoreCase);
 
         // The link answered once: the same link and a second try find nothing, and an accepted offer is immutable in the database.
         Assert.Equal(HttpStatusCode.NotFound, (await PublicAsync(_h, HttpMethod.Get, $"{Pub}/offers/{token}")).Status);

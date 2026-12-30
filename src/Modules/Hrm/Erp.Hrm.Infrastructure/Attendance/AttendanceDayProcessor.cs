@@ -41,6 +41,8 @@ internal sealed class AttendanceDayProcessor(
     HrmDbContext db, IPolicyResolver resolver, IEffectiveShiftReader effective, IApprovedLeaveDays leaves, IApprovedDutyDays duties, IAttendancePeriodLock locks, EmploymentApplier applier,
     AttendanceConsequences consequences)
 {
+    private const int ToldWithinDays = 3;
+
     public const string NoRoster = "hrm.att.skip.no_roster";
     public const string Locked = "hrm.att.skip.locked";
     public const string NotEmployed = "hrm.att.skip.not_employed";
@@ -347,6 +349,9 @@ internal sealed class AttendanceDayProcessor(
             applier.RaiseFor(AttendanceEngineEvents.ExceptionRaised, AttendanceEngineEvents.AggregateType, dayId, now, actor, new
             {
                 exceptionId = id, employmentId = e.Id, companyId = e.CompanyId, workDate = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), kind,
+                // Part G12 (B78, R-3646): the person is told only of a recent day, so working a long past range again sends nothing to anybody.
+                userId = date >= DateOnly.FromDateTime(now.UtcDateTime).AddDays(-ToldWithinDays) ? e.UserRef : null,
+                link = "/time/attendance",
             });
         }
 

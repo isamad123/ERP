@@ -317,6 +317,14 @@ internal sealed class PlanningService(
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["lines"] = ["errors.data.not_found"] });
             }
 
+            // A newly linked vacancy request must be one of the plan's company (gap part G16, B14; R-3852); a link the plan already holds is kept.
+            var kept = await db.Set<HeadcountPlanLine>().AsNoTracking().Where(l => l.PlanId == id && l.RequisitionId != null).Select(l => l.RequisitionId!.Value).ToListAsync(cancellationToken).ConfigureAwait(false);
+            var linked = lines.Where(l => l.RequisitionId is { } r && !kept.Contains(r)).Select(l => l.RequisitionId!.Value).Distinct().ToList();
+            if (linked.Count != await db.Set<Requisition>().AsNoTracking().CountAsync(r => linked.Contains(r.Id) && r.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["lines"] = ["errors.data.not_found"] });
+            }
+
             var now = clock.UtcNow;
             db.RemoveRange(await db.Set<HeadcountPlanLine>().Where(l => l.PlanId == id).ToListAsync(cancellationToken).ConfigureAwait(false));
             for (var i = 0; i < lines.Count; i++)
@@ -552,10 +560,13 @@ internal sealed class PlanningService(
                             join p in db.Set<Domain.Generated.Person>().AsNoTracking() on e.PersonId equals p.Id
                             where ids.Contains(e.Id)
                             select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName }).ToDictionaryAsync(x => x.Id, cancellationToken).ConfigureAwait(false);
+        // R-3263 (gap B54): the customer's ratings with their labels come with the list, so naming a successor needs no right to read option lists. A rating switched off keeps its label for those who hold it.
+        var ratings = await options.ItemsAsync(PlanningEvents.ReadinessList, false, cancellationToken).ConfigureAwait(false);
         string? NameOf(Guid i) => people.TryGetValue(i, out var p) ? string.Join(' ', new[] { p.FirstName, p.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))) : null;
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             asOf = today,
+            readiness = ratings.Select(i => new { code = i.Code, label = i.Label, isActive = i.IsActive }).ToList(),
             items = roles.Select(r =>
             {
                 var mine = candidates.Where(c => c.CriticalRoleId == r.Id).OrderBy(c => c.Readiness, StringComparer.Ordinal).ThenBy(c => c.Id).ToList();

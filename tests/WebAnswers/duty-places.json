@@ -1,0 +1,18 @@
+{
+  "sites": [
+    {
+      "id": "01a2c1db-00c8-72c2-96c5-fc82fa185c7b",
+      "code": "CUS5047afeb",
+      "name": {
+        "en": "Customer"
+      }
+    },
+    {
+      "id": "01a2c1db-00c8-75be-9ab8-7165c12440aa",
+      "code": "LOCfbf35d48",
+      "name": {
+        "en": "Factory"
+      }
+    }
+  ]
+}

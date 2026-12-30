@@ -51,7 +51,8 @@ internal sealed partial class PayRunStageService(
     IEnumerable<IPayInputProvider> providers,
     IOrgStructure org,
     EmploymentApplier applier,
-    PolicyTypeCatalog policyTypes) : IPayRunStageService
+    PolicyTypeCatalog policyTypes,
+    IServiceProvider services) : IPayRunStageService
 {
     public const string NotValidatable = "errors.hrm.pay.run.not_validatable";
     public const string NotResolvable = "errors.hrm.pay.run.not_resolvable";
@@ -168,6 +169,7 @@ internal sealed partial class PayRunStageService(
             ["warningsOpen"] = facts["warningsOpen"],
             ["accepted"] = facts["accepted"],
             ["flags"] = counts,
+            ["claimsLeftOut"] = await Expenses.ClaimInputProvider.LeftOutAsync(db, scope, Source, run, cancellationToken).ConfigureAwait(false),
             ["rowVersion"] = run.RowVersion,
         });
     }
@@ -225,8 +227,10 @@ internal sealed partial class PayRunStageService(
 
         // The same employee and one-time component paid by another run of the period that is not cancelled (ruling Q4; one-time inputs only). A reversed result paid nothing: what it used was given back for the
         // correction run to pay (S1.39b), which this flag would stop for good (S1.83b, R-2143).
-        var oneTime = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed")
-            .Select(i => new { i.EmploymentId, i.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        // Two different claims are two debts, each paid once by its own rule (FR-XM-27): one paid by a payment run and another that comes with the salary through the same component are no duplicate (G8, re-check N4).
+        var used = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed")
+            .Select(i => new { i.EmploymentId, i.ComponentId, i.SourceType, i.SourceId }).ToListAsync(ct).ConfigureAwait(false);
+        var oneTime = used.Select(i => new { i.EmploymentId, i.ComponentId }).Distinct().ToList();
         if (oneTime.Count > 0)
         {
             var employments = oneTime.Select(o => o.EmploymentId).Distinct().ToList();
@@ -237,9 +241,19 @@ internal sealed partial class PayRunStageService(
                                    where other.Id != run.Id && other.PayPeriodId == run.PayPeriodId && other.Status != "cancelled"
                                          && employments.Contains(r.EmploymentId) && componentIds.Contains(l.ComponentId) && l.Amount != 0m
                                          && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
-                                   select new { r.EmploymentId, l.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+                                   select new { r.EmploymentId, l.ComponentId, RunId = other.Id }).Distinct().ToListAsync(ct).ConfigureAwait(false);
             var pairs = oneTime.Select(o => (o.EmploymentId, o.ComponentId)).ToHashSet();
-            duplicates.UnionWith(elsewhere.Where(e => pairs.Contains((e.EmploymentId, e.ComponentId))).Select(e => e.EmploymentId));
+            elsewhere.RemoveAll(e => !pairs.Contains((e.EmploymentId, e.ComponentId)));
+            if (elsewhere.Count > 0)
+            {
+                var (runs, people) = (elsewhere.Select(e => e.RunId).Distinct().ToList(), elsewhere.Select(e => e.EmploymentId).Distinct().ToList());
+                var theirs = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId != null && runs.Contains(i.ConsumedByRunId.Value) && i.Status == "consumed" && people.Contains(i.EmploymentId))
+                    .Select(i => new { RunId = i.ConsumedByRunId!.Value, i.EmploymentId, i.ComponentId, i.SourceType, i.SourceId }).ToListAsync(ct).ConfigureAwait(false);
+                duplicates.UnionWith(elsewhere.Where(e => !PayFlags.DifferentClaims(
+                    [.. used.Where(i => i.EmploymentId == e.EmploymentId && i.ComponentId == e.ComponentId).Select(i => (i.SourceType, i.SourceId))],
+                    [.. theirs.Where(i => i.RunId == e.RunId && i.EmploymentId == e.EmploymentId && i.ComponentId == e.ComponentId).Select(i => (i.SourceType, i.SourceId))],
+                    Expenses.ClaimInputProvider.Sources)).Select(e => e.EmploymentId));
+            }
         }
 
         foreach (var id in duplicates.Where(flags.ContainsKey))
@@ -413,6 +427,12 @@ internal sealed partial class PayRunStageService(
             flags[month.EmploymentId].AddRange([PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(month.RunId)]);
         }
 
+        // R-3612: what still waits for a payroll manager is in no result, and after the lock no run could pay it.
+        foreach (var id in await PayInputsHeld.OfRunAsync(db, services, run, ids, ct).ConfigureAwait(false))
+        {
+            flags[id].Add(PayFlags.InputWaiting);
+        }
+
         // S1.39b: the contribution checks compare a scheme with the period's pay; an off-cycle employee is paid none.
         foreach (var (id, snapshot) in snapshots.Where(x => x.Value.InputsOnly))
         {
@@ -569,6 +589,7 @@ internal sealed partial class PayRunStageService(
             ["counts"] = Counts(rows.Where(r => r.Status != "excluded").Select(r => r.ValidationFlags)),
             ["blocking"] = rows.Count(r => r.Status != "excluded" && PayFlags.Open(r.ValidationFlags).Any(PayFlags.Stops)),
             ["excluded"] = rows.Count(r => r.Status == "excluded"),
+            ["claimsLeftOut"] = await Expenses.ClaimInputProvider.LeftOutAsync(db, scope, Source, run, cancellationToken).ConfigureAwait(false), // R-3539: claims no run of this month will pay
             ["total"] = listed.Count,
             ["outside"] = await OutsideAsync(run, cancellationToken).ConfigureAwait(false), // G6 B27: people no run holds
             ["items"] = listed.Take(FlagsShown).Select(r => new Dictionary<string, object?>

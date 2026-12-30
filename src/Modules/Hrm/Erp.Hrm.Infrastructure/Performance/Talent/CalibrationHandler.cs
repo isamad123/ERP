@@ -7,6 +7,7 @@ using Erp.Hrm.Contracts.Performance;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Expenses;
+using Erp.Hrm.Infrastructure.Performance.Reviews;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 
@@ -47,16 +48,7 @@ internal sealed class CalibrationHandler(IServiceProvider services, IClock clock
             var guideline = TalentRules.ParseGuideline(cycle.CalibrationGuideline?.RootElement);
             if (guideline is { Enforce: true })
             {
-                var participants = await db.Set<ReviewParticipant>().AsNoTracking().Where(p => p.CycleId == row.CycleId && p.SignedOffAt != null && p.FinalRating != null)
-                    .Select(p => new { p.Id, p.FinalRating }).ToListAsync(cancellationToken).ConfigureAwait(false);
-                var approved = await db.Set<CalibrationAdjustment>().AsNoTracking().Where(a => a.CycleId == row.CycleId && a.Status == "approved").OrderBy(a => a.DecidedAt).ThenBy(a => a.Id)
-                    .Select(a => new { a.ParticipantId, a.NewRating }).ToListAsync(cancellationToken).ConfigureAwait(false);
-                var effective = participants.ToDictionary(p => p.Id, p => p.FinalRating!);
-                foreach (var a in approved)
-                {
-                    effective[a.ParticipantId] = a.NewRating;
-                }
-
+                var effective = await RatingsInForce.OfCycleAsync(db, row.CycleId, cancellationToken).ConfigureAwait(false);
                 effective[row.ParticipantId] = row.NewRating;
                 if (TalentRules.Breaches(guideline, TalentRules.Counts(effective.Values)).Count > 0)
                 {

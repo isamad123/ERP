@@ -1,0 +1,79 @@
+{
+  "id": "01a2c530-ee40-79e7-82a5-a6e092d9c917",
+  "companyId": "01a2c530-f19f-7c8f-b638-a653170e87ca",
+  "employmentId": "01a2c530-ee40-7ded-9440-8fd3a01dea97",
+  "employeeNo": "EMP-00001",
+  "periodId": "01a2c530-ee40-7a27-bae1-48dd9f9a9677",
+  "kind": "penalty_waiver",
+  "fromDate": "2026-12-22",
+  "toDate": "2026-12-22",
+  "leaveRequestId": null,
+  "reason": "Flood on the road",
+  "status": "submitted",
+  "instanceId": "01a2c530-ee40-7fa1-9111-52470172aac1",
+  "leaveReversalId": null,
+  "appliedInRunId": null,
+  "targetPayPeriod": {
+    "id": "01a2c530-ee40-75f7-af46-a18f58249bf1",
+    "startDate": "2027-01-01",
+    "endDate": "2027-01-31"
+  },
+  "originalPayPeriod": {
+    "id": "01a2c530-ee40-7b1e-b5e1-3901a0eca64e",
+    "startDate": "2026-12-01",
+    "endDate": "2026-12-31"
+  },
+  "days": [
+    {
+      "date": "2026-12-22",
+      "old": {
+        "result": "late",
+        "workedMinutes": 485,
+        "lateMinutes": 25,
+        "earlyMinutes": 0,
+        "overtimeMinutes": 0,
+        "unpaidLeave": 0,
+        "paidLeave": 0,
+        "lateWaived": false,
+        "earlyWaived": false
+      },
+      "new": {
+        "result": "late",
+        "workedMinutes": 485,
+        "lateMinutes": 25,
+        "earlyMinutes": 0,
+        "overtimeMinutes": 0,
+        "unpaidLeave": 0,
+        "paidLeave": 0,
+        "lateWaived": true,
+        "earlyWaived": false
+      }
+    }
+  ],
+  "givenBack": [
+    {
+      "penaltyId": "01a2c530-ee40-7094-8253-0315e0dbba7d",
+      "workDate": "2026-12-22",
+      "kind": "late",
+      "action": "leave",
+      "minutes": 25,
+      "minutesLeft": 0,
+      "leaveTypeCode": "CLP",
+      "leaveQuantity": 0.500000,
+      "possible": true
+    }
+  ],
+  "ended": false,
+  "takenAgain": [],
+  "history": [
+    {
+      "at": "2026-12-30T04:24:08.000000Z",
+      "by": "01a2c530-f3c4-7adf-9433-a806e09e4b84",
+      "status": "submitted",
+      "comment": null
+    }
+  ],
+  "createdAt": "2026-12-30T04:24:08+00:00",
+  "createdBy": "01a2c530-f3c4-7adf-9433-a806e09e4b84",
+  "rowVersion": 1
+}

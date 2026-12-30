@@ -1,7 +1,7 @@
 // The runtime of the signed-in shell (S1.65c items 13, 16, 17, 18): it owns the encrypted store, the outbox, the sync coordinator, the home widgets and the push registration
 // while the session is open, and closes the database whenever the session locks or ends. It holds no business rule: it asks the server and shows what the server says.
-import { Outbox, SyncCoordinator, outboxStoreOf, registerPush, unregisterPush, readPolicy, offlineLocked, offers } from '@erp/mobile-api-client';
-import type { ApiClient, Clock, KeyValueStore, OfflineStore, OutboxPreparer, PolicyView, PushRegistration, SyncOutcome, SyncStatus, UploadProgress } from '@erp/mobile-api-client';
+import { Outbox, SyncCoordinator, fetchPushChoices, outboxStoreOf, registerPush, unregisterPush, readPolicy, offlineLocked, offers } from '@erp/mobile-api-client';
+import type { ApiClient, Clock, KeyValueStore, OfflineStore, PushChoice, OutboxPreparer, PolicyView, PushRegistration, SyncOutcome, SyncStatus, UploadProgress } from '@erp/mobile-api-client';
 import { UploadTracker } from '@erp/mobile-api-client';
 import type { DatabaseKeeper } from '../offline/keeper';
 import type { SessionController } from '../auth/controller';
@@ -331,12 +331,11 @@ export class ShellRuntime {
     return status;
   }
 
-  /** The alert types (event groups) the person receives by push, from their own notification preferences (`/api/ntf/centre/preferences`, channel `push`). */
-  async pushTypes(): Promise<{ group: string; enabled: boolean; mandatory: boolean }[]> {
+  /** The alert kinds the person receives by push, from their own notification preferences (channel `push`). */
+  async pushTypes(): Promise<PushChoice[]> {
     if (!this.api) return [];
     try {
-      const body = (await this.api.json<{ preferences?: { eventGroup?: string; channel?: string; enabled?: boolean; mandatory?: boolean }[] }>('GET', '/api/ntf/centre/preferences')).body;
-      return (body?.preferences ?? []).filter((p) => p.channel === 'push' && typeof p.eventGroup === 'string').map((p) => ({ group: p.eventGroup as string, enabled: p.enabled === true, mandatory: p.mandatory === true }));
+      return await fetchPushChoices(this.api);
     } catch {
       return [];
     }

@@ -6,7 +6,7 @@ import type { RuleCondition } from './sites';
 
 export interface JourneyPerson { employmentId: string; employeeNo: string; name: string | null }
 export interface JourneyStop {
-  eventId: string; kind: 'punch' | 'task'; event: string | null; workDate: string; capturedAt: string; result: string; siteId: string | null; syncedLater: boolean; taskNo: string | null;
+  eventId: string; kind: 'punch' | 'task'; event: string | null; workDate: string; capturedAt: string; result: string; atFieldDuty: boolean; siteId: string | null; syncedLater: boolean; taskNo: string | null;
   taskTitle: string | null; distanceM: number | null; latitude: number | null; longitude: number | null; accuracyM: number | null; cell: string | null;
 }
 export interface Journey {
@@ -18,14 +18,14 @@ export interface JourneyAssignment {
   id: string; seriesId: string; versionNo: number; targetKind: JourneyTarget; employmentIds: string[]; rule: { conditions: RuleCondition[] } | null;
   ruleWords: { label: string; names: Record<string, string> }[]; orgUnitId: string | null;
   unitName: Record<string, string> | null; includeSubUnits: boolean; peopleCount: number; note: string | null; validFrom: string; validTo: string | null;
-  state: 'planned' | 'active' | 'ended' | 'withdrawn'; current: boolean; changeWaiting: boolean; rowVersion: number;
+  state: 'planned' | 'active' | 'ended' | 'withdrawn'; current: boolean; changeWaiting: boolean; waitingPeople?: number; rowVersion: number;
 }
 export interface JourneyAssignments { today: string; approvalAbove: number | null; truncated: boolean; items: JourneyAssignment[]; people: JourneyPerson[] }
 export interface JourneyWrite {
   companyId: string; targetKind: JourneyTarget; employmentIds?: string[]; rule?: { conditions: RuleCondition[] }; orgUnitId?: string; includeSubUnits?: boolean; validFrom: string | null; validTo: string | null;
   note: string | null; rowVersion?: number;
 }
-export interface JourneyPreview { total: number; notShown: number; includesYou: boolean; needsSecondPerson: boolean; people: JourneyPerson[] }
+export interface JourneyPreview { total: number; inAll?: number; notShown: number; includesYou: boolean; needsSecondPerson: boolean; people: JourneyPerson[] }
 
 const BASE = '/api/hrm/attendance';
 const query = (values: Record<string, string | undefined>) => Object.entries(values).flatMap(([k, v]) => (v ? [`${k}=${encodeURIComponent(v)}`] : [])).join('&');

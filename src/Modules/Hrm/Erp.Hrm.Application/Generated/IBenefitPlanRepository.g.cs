@@ -12,6 +12,7 @@ public sealed record BenefitPlanFilter
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? EmployeePremiumComponentId { get; init; }
     public global::System.Guid? EmployerPremiumComponentId { get; init; }
+    public global::System.Guid? ClaimComponentId { get; init; }
     public bool? IsActive { get; init; }
     /// <summary>Sort key: code; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
@@ -54,6 +55,8 @@ public static class BenefitPlanAccess
         new("employee_premium_component_id", "EmployeePremiumComponentId", null),
         new("employer_premium_component_id", "EmployerPremiumComponentId", null),
         new("currency_code", "CurrencyCode", null),
+        new("claims_paid_via", "ClaimsPaidVia", null),
+        new("claim_component_id", "ClaimComponentId", null),
         new("is_active", "IsActive", null),
         new("is_deleted", "IsDeleted", null),
         new("deleted_at", "DeletedAt", null),

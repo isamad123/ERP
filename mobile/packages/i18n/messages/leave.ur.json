@@ -172,6 +172,7 @@
   "lv.q.answer": "جواب: {text}",
   "lv.q.asked": "آپ کا سوال بھیج دیا گیا۔",
   "lv.q.need": "پہلے خانے میں اپنا سوال لکھیں۔",
+  "notifications.push.approval": "آپ کی منظوری درکار ہے",
   "lv.balance.ahead": "{value} منظور شدہ اور ابھی باقی، اس کے بعد {after} بچے گی",
   "lv.preview.notice": "درکار پیشگی اطلاع کے دن: {value}۔",
   "lv.preview.because": "بتائی گئی وجہ: {reason}",

@@ -954,7 +954,7 @@ public sealed partial class EarlySalaryTests
 
             if (bank)
             {
-                var imported = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{id}/status-import", new { content = reply, fileName = "reply.csv" }, Ct);
+                var imported = await _h.PostAsync(other, $"/api/hrm/payment-batches/{id}/status-import", new { content = reply, fileName = "reply.csv" }, Ct);
                 Assert.True(imported.Status == HttpStatusCode.OK, imported.Body);
             }
         }

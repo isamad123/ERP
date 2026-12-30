@@ -36,9 +36,11 @@ export interface HirePerson {
   contacts?: { kind: string; value: string; isPrimary?: boolean }[];
   addresses?: { kind: string; address: Record<string, string>; validFrom?: string }[];
   duplicates?: 'distinct' | 'review';
+  custom?: Record<string, unknown>;
 }
 export interface HireBody {
   personId?: string; person?: HirePerson; companyId: string; employeeType: string; joiningDate: string; employeeNo?: string; reasonCode?: string; notes?: string;
+  custom?: Record<string, unknown>;
   assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string };
 }
 export interface HireResult { person?: { id: string; personNo: string }; employment?: { id: string; employeeNo: string }; id?: string; employeeNo?: string }
@@ -55,7 +57,8 @@ export interface EmploymentAsOf { id: string; companyId: string; personId: strin
 export interface BankAccountRow {
   id: string; paymentMode: string; bankId?: string | null; accountTitle?: string | null; accountNumber?: string | null; iban?: string | null; splitKind?: string; splitValue?: number | null; priority?: number; validFrom?: string; validTo?: string | null; rowVersion: number;
 }
-export interface BankList { items: BankAccountRow[]; pending: { requestId: string; requestedAt: string; mine: boolean }[] }
+/** `firstDay` is the first day a new account may start (today in the company, or the joining date); `byEmployee` marks the person's own request (G4); `own`: they are the reader's own accounts, which they do not change here (R-3712). */
+export interface BankList { items: BankAccountRow[]; pending: { requestId: string; requestedAt: string; mine: boolean; byEmployee: boolean }[]; own: boolean; firstDay: string; revealSeconds: number }
 export interface StatutoryRow { id: string; scheme: string; isApplicable: boolean; exemptionReason?: string | null; registrationNo?: string | null; validFrom?: string; validTo?: string | null; rowVersion: number }
 
 // Part b (slice S1.21b): timeline, changes, transfers, rehire, duplicates, user link.
@@ -76,7 +79,7 @@ export interface CarryOver { service?: string; leave?: string; loans?: string }
 export interface TransferBody { toCompanyId: string; effectiveDate: string; employeeType?: string; notes?: string; assignment: ChangeAssignment; carryOver?: CarryOver; rowVersion?: number }
 export interface TransferCheck { valid: boolean; needsApproval: boolean; status: string; separationDate: string; carryOver: Required<CarryOver>; serviceStartDate: string; impact: ImpactReport }
 export interface TransferSaved { id: string; companyId?: string; employeeNo: string; status: string; separationEventId?: string; eventId?: string; carryOver?: CarryOver; instanceId?: string; impact?: ImpactReport }
-export interface RehireBody { companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
+export interface RehireBody { custom?: Record<string, unknown>; companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
 export interface DuplicatePerson { id: string; personNo: string; name: string; mergedIntoPersonId?: string | null }
 export interface DuplicateCase { id: string; matchKind: string; source: string; status: string; createdAt: string; decidedAt?: string | null; decisionNote?: string | null; rowVersion: number; person: DuplicatePerson | null; other: DuplicatePerson | null }
 export interface EmploymentRecord { id: string; companyId: string; personId: string; employeeNo: string; status: string; previousEmploymentId: string | null; userRef: string | null; rowVersion: number; joiningDate: string; separationDate: string | null }
@@ -101,6 +104,7 @@ export const employeesApi = {
   },
   bulkCreate: (body: BulkBody) => requestJson<{ id: string }>('POST', '/api/hrm/bulk-updates', { body }),
   bulkAction: (id: string, action: 'submit' | 'cancel' | 'apply' | 'rollback', body: { limit?: number; reasonCode?: string; effectiveDate?: string } = {}) => requestJson<{ status: string; remaining?: number }>('POST', `/api/hrm/bulk-updates/${id}/${action}`, { body }),
+  changeEmploymentCustom: (id: string, custom: Record<string, unknown>, rowVersion: number) => requestJson<{ id: string; rowVersion: number }>('PUT', `/api/hrm/employments/${id}/custom`, { body: { custom, rowVersion } }),
   hire: (body: HireBody) => requestJson<HireResult>('POST', '/api/hrm/employments', { body }),
   personCatalogue: (signal?: AbortSignal) => requestJson<PersonCatalogue>('GET', '/api/hrm/person-catalogue', { signal }),
   employmentCatalogue: (signal?: AbortSignal) => requestJson<EmploymentCatalogue>('GET', '/api/hrm/employment-catalogue', { signal }),
@@ -124,7 +128,7 @@ export const employeesApi = {
 
   /** The full value, once; the server writes it to the access log. */
   revealIdentifier: (personId: string, rowId: string) => requestJson<{ value: string | null }>('GET', `/api/hrm/persons/${personId}/identifiers/${rowId}/value`),
-  revealBank: (accountId: string) => requestJson<{ accountNumber: string | null; iban: string | null }>('GET', `/api/hrm/bank-accounts/${accountId}/reveal`),
+  revealBank: (accountId: string, signal: AbortSignal) => requestJson<{ accountNumber: string | null; iban: string | null }>('GET', `/api/hrm/bank-accounts/${accountId}/reveal`, { signal }),
   revealStatutory: (id: string) => requestJson<{ registrationNo: string | null }>('GET', `/api/hrm/statutory-registrations/${id}/reveal`),
 
   addStatutory: (employmentId: string, body: Record<string, unknown>) => requestJson<unknown>('POST', `/api/hrm/employments/${employmentId}/statutory-registrations`, { body }),
@@ -147,7 +151,7 @@ export const employeesApi = {
   duplicates: (status: string, signal?: AbortSignal) => requestJson<{ items: DuplicateCase[]; next: string | null }>('GET', `/api/hrm/duplicates${query({ status, limit: 100 })}`, { signal }),
   markDistinct: (id: string, rowVersion: number, note: string) => requestJson<unknown>('POST', `/api/hrm/duplicates/${id}/distinct`, { body: { rowVersion, note: note || undefined } }),
   merge: (personId: string, intoPersonId: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/persons/${personId}/merge`, { body: { intoPersonId, reason } }),
-  changeBank: (employmentId: string, body: Record<string, unknown>) => requestJson<{ status: string }>('POST', `/api/hrm/employments/${employmentId}/bank-accounts`, { body }),
+  changeBank: (employmentId: string, body: { changes: Record<string, unknown>[]; reason?: string; duplicates?: string }) => requestJson<{ status: string }>('POST', `/api/hrm/employments/${employmentId}/bank-accounts`, { body }),
 };
 
 export type Section = 'identifiers' | 'contacts' | 'addresses' | 'relations' | 'qualifications';

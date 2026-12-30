@@ -26,6 +26,7 @@ import './employee-changes-messages';
 import { EMPLOYEES_PATH, EmploymentStatus, useRefusal } from './employees-common';
 import { profileTabs } from './profile-tabs';
 import './employee-card-tab';
+import EmploymentOwnFields from './employee-own-fields';
 const BuddyPanel = lazy(() => import('./onboarding-buddy'));
 const LeaveTransferPanel = lazy(() => import('./leave-transfer-tab'));
 const HeldAssets = lazy(() => import('../hrm/assets-held')); // S1.99
@@ -82,7 +83,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     { id: 'timeline', permission: 'hrm.employment_events.read', title: t('chg.timeline.title'), content: <TimelineTab employmentId={employmentId} companyId={companyId} /> },
     { id: 'contracts', permission: 'hrm.contracts.read', title: t('emp.tab.contracts'), content: <ContractsTab employmentId={employmentId} companyId={companyId} /> },
     { id: 'probation', permission: 'hrm.probation_records.read', title: t('emp.tab.probation'), content: <ProbationTab employmentId={employmentId} /> },
-    { id: 'bank', permission: 'hrm.employee_bank_accounts.read', title: t('emp.tab.bank'), content: <BankPanel employmentId={employmentId} canWrite={here('hrm.employee_bank_accounts.create')} /> },
+    { id: 'bank', permission: 'hrm.employee_bank_accounts.read', title: t('emp.tab.bank'), content: <BankPanel employmentId={employmentId} canWrite={here('hrm.employee_bank_accounts.create')} canChange={here('hrm.employee_bank_accounts.update')} /> },
     { id: 'salary', permission: 'hrm.pay.compensation.read', title: t('emp.tab.salary'), content: <Suspense fallback={<Skeleton lines={4} />}><SalaryPanel employmentId={employmentId} companyId={companyId} /></Suspense> },
     { id: 'previousIncome', permission: 'hrm.previous_employer_income.read', title: t('emp.tab.previousIncome'), content: <Suspense fallback={<Skeleton lines={4} />}><PreviousIncomePanel employmentId={employmentId} companyId={companyId} /></Suspense> },
     { id: 'statutory', permission: 'hrm.employment_statutory_registrations.read', title: t('emp.tab.statutory'), content: <SectionPanel def={statutory} ownerKey={employmentId} canWrite={write('hrm.employment_statutory_registrations')} /> },
@@ -92,7 +93,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     // S1.99 (FR-HRM-AST-01): what they hold; either of the two rights of the register opens it, as on the server.
     ...(capabilities.features.includes('hrm.relations') ? [{ id: 'assets', permission: here('hrm.assets.issue') ? 'hrm.assets.issue' : 'hrm.assets.manage', title: t('emp.tab.assets'), content: <Suspense fallback={<Skeleton lines={3} />}><HeldAssets employmentId={employmentId} /></Suspense> }] : []),
     { id: 'custom', permission: 'hrm.persons.read', title: t('emp.tab.custom'), content: <CustomTab personId={personId} companyId={companyId} canWrite={here('hrm.persons.update')} /> },
-    { id: 'history', permission: 'aud.changes.view', title: t('emp.tab.history'), content: <HistoryPanel metadata={personMeta as TableMetadata} id={personId} /> },
+    { id: 'history', permission: 'aud.history.view', title: t('emp.tab.history'), content: <HistoryPanel metadata={personMeta as TableMetadata} id={personId} /> },
     ...profileTabs().map((x) => ({ id: x.id, permission: x.permission, title: x.title(), content: x.render({ employmentId, personId, companyId }) })),
   ].filter((e) => here(e.permission));
   const selected = entries.some((e) => e.id === tab) ? tab : entries[0]?.id;
@@ -180,6 +181,7 @@ function EmploymentTab({ employmentId, companyId, asOf }: { employmentId: string
       {!e.assignment && <Banner tone="info" title={t('emp.employment.noAssignment')}>{null}</Banner>}
       {group === '' && live && <Banner tone="warning">{t('emp.payGroup.warning')}</Banner>}
       <dl className="erp-emp-review">{rows.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>))}</dl>
+      {asOf === '' && <EmploymentOwnFields employmentId={employmentId} companyId={companyId} />}
       {asOf === '' && <EmployeeUserLink employmentId={employmentId} companyId={companyId} />}
     </div>
   );
