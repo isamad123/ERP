@@ -114,6 +114,63 @@ public sealed partial class OfferTests
         Assert.False(await _h.ScalarAsync<bool>("select $2 = any(subject_user_ids) from wf.workflow_instances where id = $1", Ct, instance, applicant));
     }
 
+    /// <summary>The rule is about the vacancy, whichever of its adverts the person applied by; and an administrator who applied does not end the approval of an offer for it (R-3959).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_10_FR_XM_32_X4_R3959_the_vacancy_counts_and_not_the_advert()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var made = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/postings", new { requisitionId = c.Rig.Posting.Requisition, title = "Second advert", description = "<p>The same job.</p>", language = "en" }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var advert = made.Json.GetProperty("id").GetGuid();
+        var published = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/postings/{advert}/publish", new { rowVersion = await c.Rig.VersionAsync("job_postings", advert) }, Ct);
+        Assert.True(published.Status == HttpStatusCode.OK, published.Body);
+        var second = c.Rig.Posting with { Posting = advert };
+        var administrator = await _h.UserAsync(Ct, null, "hr_admin", "tenant_admin");
+        var application = $"{Staff}/applications/{c.Application}";
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(administrator, application, Ct)).Status); // nobody's application yet
+        var (own, candidate, _) = await c.Rig.ApplyAsync(posting: second);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(distinct requisition_id) from hrm.applications where id = any($1)", Ct, new[] { own, c.Application }));
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", c.Rig.Company, new Dictionary<string, object?> { ["user_ref"] = administrator, ["status"] = "active" }, Ct))["id"]!;
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, candidate, employment);
+
+        void Refused(Erp.IntegrationTests.Identity.Answer answer)
+        {
+            Assert.True(answer.Status != HttpStatusCode.OK, answer.Body);
+            Assert.Contains("errors.hrm.recruitment.own_posting", answer.Body, StringComparison.Ordinal);
+        }
+
+        Refused(await _h.GetAsync(administrator, application, Ct));
+        Refused(await _h.GetAsync(administrator, $"{Staff}/offers/{c.Offer}", Ct));
+        var list = await _h.GetAsync(administrator, $"{Staff}/applications?companyId={c.Rig.Company}", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.Equal(0, list.Json.GetProperty("total").GetInt32());
+
+        async Task<Guid> SendAsync()
+        {
+            var sent = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}/submit", new { rowVersion = await VersionAsync(_h, c.Offer) }, Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            return sent.Json.GetProperty("workflowInstanceId").GetGuid();
+        }
+
+        var instance = await SendAsync();
+        Refused(await _h.PostAsync(administrator, $"/api/wf/instances/{instance}/cancel", new { reason = "TEST" }, Ct));
+        Assert.Equal("running", await _h.ScalarAsync<string>("select status from wf.workflow_instances where id = $1", Ct, instance));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(c.Rig.Recruiter, $"/api/wf/instances/{instance}/withdraw", new { reason = "TEST" }, Ct)).Status); // whoever sent it withdraws it as before
+        var again = await SendAsync();
+        var other = await _h.UserAsync(Ct, null, "tenant_admin");
+        var cancelled = await _h.PostAsync(other, $"/api/wf/instances/{again}/cancel", new { reason = "TEST" }, Ct);
+        Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
+
+        // Sent back and then cancelled, a request always ends, whoever cancels it (R-3123).
+        var last = await SendAsync();
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' limit 1", Ct, last);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(c.Rig.Admin, $"/api/wf/tasks/{task}/return", new { comment = "Look at it again" }, Ct)).Status);
+        var ended = await _h.PostAsync(administrator, $"/api/wf/instances/{last}/cancel", new { reason = "TEST" }, Ct);
+        Assert.True(ended.Status == HttpStatusCode.OK, ended.Body);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, c.Offer));
+    }
+
     [Fact]
     public async Task FR_HRM_REC_10_the_link_alone_shows_no_terms_or_amount_and_the_code_opens_them_without_spending_it()
     {

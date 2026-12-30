@@ -16,7 +16,7 @@ namespace Erp.Hrm.Infrastructure.Recruitment;
 /// <summary>
 /// The end of the approval of an offer (document type <c>hrm.offer</c>, slice S1.66 Build item 16; FR-HRM-REC-10, FR-XM-32), on the deciding transaction. Approved: status approved
 /// (the recruiter then sends it). Rejected: rejected, for good (a new version starts again). Returned: back to draft, keeping the request. Withdrawn or cancelled: back to draft without
-/// a request. The creator, hiring manager and recruiter never decide (the kernel excludes them as the requester and subjects). Nor does anybody who applied for the posting themselves, or a delegate of theirs (R-3959): they
+/// a request. The creator, hiring manager and recruiter never decide (the kernel excludes them as the requester and subjects). Nor does anybody who applied for the vacancy themselves, or a delegate of theirs, nor cancel it as an administrator (R-3959): they
 /// are asked here and not named as subjects, who would hear what became of the offer; an administrator hands such a task to somebody else.
 /// </summary>
 internal sealed class OfferHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler, IWorkflowApprovalCheck
@@ -36,13 +36,14 @@ internal sealed class OfferHandler(IServiceProvider services, IClock clock, ICur
         ArgumentNullException.ThrowIfNull(transaction);
         await using var db = await ExpenseOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.offers where id = {outcome.DocumentId} for update", cancellationToken).ConfigureAwait(false);
-        if (outcome.Outcome is WorkflowOutcomes.Approved or WorkflowOutcomes.Rejected or WorkflowOutcomes.Returned)
+        var row = await db.Set<Offer>().FirstOrDefaultAsync(o => o.Id == outcome.DocumentId, cancellationToken).ConfigureAwait(false)
+            ?? throw new WorkflowException("errors.data.not_found");
+        // Whoever sent the offer may always withdraw it, and a request that was sent back always ends (R-3123); every other end is somebody's decision.
+        if (outcome.Outcome != WorkflowOutcomes.Cancelled || !(outcome.WasReturned || outcome.DecidedBy == row.SubmittedBy))
         {
             await RefuseApplicantsAsync(db, outcome.DocumentId, outcome.DecidedBy, outcome.ActingFor, cancellationToken).ConfigureAwait(false);
         }
 
-        var row = await db.Set<Offer>().FirstOrDefaultAsync(o => o.Id == outcome.DocumentId, cancellationToken).ConfigureAwait(false)
-            ?? throw new WorkflowException("errors.data.not_found");
         if (!ReturnedRequests.GoesOn(outcome, row.Status == OfferCodes.Pending, row.Status == OfferCodes.Draft && row.WorkflowInstanceId == outcome.InstanceId, NotPending))
         {
             return;
