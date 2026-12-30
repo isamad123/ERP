@@ -42,9 +42,13 @@ public sealed partial class WorkflowEngine
         .Replace("@delegated", DelegationCovers("t.assignee_user_id", "$1", "$4", "$6", "i.document_type", "i.company_id"), StringComparison.Ordinal)
         .Replace("@not_escalated_from", NotEscalatedFrom("$1", "t.instance_id", "t.step_key"), StringComparison.Ordinal);
 
-    /// <summary>The caller's account and every other one of the same person: a request of, or about, any of them is not theirs to decide.</summary>
-    private async Task<Guid[]> OwnAccountsAsync(WorkflowWork work, CancellationToken ct) =>
-        [.. (await AccountsAsync(work, null, null, [work.Actor], ct).ConfigureAwait(false)).Append(work.Actor).Distinct()];
+    /// <summary>
+    /// The values $1 to $7 of <see cref="InboxSql"/>; whoever adds one of its own starts at $8. The last is the caller's account and every other one of the same person: a request of, or about, any of them
+    /// is not theirs to decide (R-3890).
+    /// </summary>
+    private async Task<object?[]> InboxValuesAsync(WorkflowWork work, string[] types, CancellationToken ct) =>
+        [work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(ct).ConfigureAwait(false),
+            (await AccountsAsync(work, null, null, [work.Actor], ct).ConfigureAwait(false)).Append(work.Actor).Distinct().ToArray()];
 
     public async Task<IReadOnlyList<InboxItem>> InboxAsync(InboxQuery query, CancellationToken cancellationToken)
     {
@@ -63,7 +67,7 @@ public sealed partial class WorkflowEngine
             .Select(t => t.Code).ToArray();
 
         var sql = new StringBuilder(Access.AccessSnapshot.AssignmentsCte).Append(InboxSql);
-        var values = new List<object?> { work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false), await OwnAccountsAsync(work, cancellationToken).ConfigureAwait(false) };
+        var values = new List<object?>(await InboxValuesAsync(work, types, cancellationToken).ConfigureAwait(false));
         void Filter(string clause, object? value)
         {
             values.Add(value);
@@ -165,8 +169,7 @@ public sealed partial class WorkflowEngine
         await using (var command = work.Command(Access.AccessSnapshot.AssignmentsCte + "select q.document_type, count(*)::int, count(*) filter (where q.due_at <= $4)::int from ("
             + InboxSql
             + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) group by q.document_type",
-            work.Actor, ApproverResolution.Today(work), licensed.Select(t => t.Code).ToArray(), work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false),
-            await OwnAccountsAsync(work, cancellationToken).ConfigureAwait(false)))
+            await InboxValuesAsync(work, [.. licensed.Select(t => t.Code)], cancellationToken).ConfigureAwait(false)))
         await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -202,8 +205,7 @@ public sealed partial class WorkflowEngine
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
-        object?[] values = [work.Actor, ApproverResolution.Today(work), new[] { documentType }, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false),
-            await OwnAccountsAsync(work, cancellationToken).ConfigureAwait(false), documentId];
+        object?[] values = [.. await InboxValuesAsync(work, [documentType], cancellationToken).ConfigureAwait(false), documentId]; // $8
         await using var command = IdentityDb.Command(c, tx, Access.AccessSnapshot.AssignmentsCte + InboxSql + " and i.document_id = $8 limit 1", values);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
     }

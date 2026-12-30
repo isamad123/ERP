@@ -265,8 +265,8 @@ public sealed partial class WorkflowEngine
     {
         var types = (await LicensedTypesAsync(ct).ConfigureAwait(false)).Select(t => t.Code).ToArray();
         return await work.ScalarAsync<bool>(Access.AccessSnapshot.AssignmentsCte + "select exists (select 1 from (" + InboxSql
-            + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) where q.instance_id = $7)",
-            ct, work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(ct).ConfigureAwait(false), instanceId).ConfigureAwait(false);
+            + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) where q.instance_id = $8)",
+            ct, [.. await InboxValuesAsync(work, types, ct).ConfigureAwait(false), instanceId]).ConfigureAwait(false);
     }
 
     private static JsonElement Without(JsonElement values, HashSet<string> withheld) => values.ValueKind != JsonValueKind.Object ? values
