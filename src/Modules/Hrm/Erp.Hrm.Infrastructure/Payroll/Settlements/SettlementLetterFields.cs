@@ -20,9 +20,10 @@ internal sealed class SettlementLetterFields(HrmDbContext db) : ILetterFieldSour
 
     public IReadOnlyList<TemplateFieldDefinition> Fields => SettlementLetterCatalog.Fields;
 
-    public async Task<IReadOnlyDictionary<string, object?>> ValuesAsync(Guid employmentId, IReadOnlyCollection<string> paths, DateOnly asOf, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<string, object?>> ValuesAsync(LetterFieldRequest request, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(request);
+        var (employmentId, paths) = (request.EmploymentId, request.Paths);
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
         if (!paths.Any(p => p.StartsWith(Prefix, StringComparison.Ordinal)))
         {

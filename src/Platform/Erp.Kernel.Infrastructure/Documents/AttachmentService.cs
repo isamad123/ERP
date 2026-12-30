@@ -90,6 +90,12 @@ public sealed class AttachmentService(
             upload = upload with { IsSensitive = true };
         }
 
+        // G9 (R-3309): the record says what kind of paper its files are, not whoever uploads one; so the rules of keeping reach them.
+        if (uploadOwner is ITypedFilesOwner typed && await typed.DocumentTypeAsync(upload.OwnerId, cancellationToken).ConfigureAwait(false) is { } paper)
+        {
+            upload = upload with { DocumentType = paper };
+        }
+
         FileRow? previous = null;
         if (upload.ReplacesFileId is { } replaces)
         {
@@ -109,6 +115,11 @@ public sealed class AttachmentService(
             {
                 throw new DocumentException(DocumentErrors.Invalid, 409);
             }
+        }
+
+        if (previous is not null)
+        {
+            await RequireOwnAsync(c, upload.OwnerType, previous.Id, cancellationToken).ConfigureAwait(false);
         }
 
         await EnsureRoomAsync(c, upload.Content.Length, cancellationToken).ConfigureAwait(false);
@@ -227,6 +238,7 @@ public sealed class AttachmentService(
         var source = await ReadableAsync(c, fileId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(DocumentErrors.NotFound, 404);
         var access = await OwnerAccessAsync(source.OwnerType, source.OwnerId, cancellationToken).ConfigureAwait(false);
         Require(access.CanWrite, DocumentErrors.Forbidden, 403);
+        await RequireOwnAsync(c, source.OwnerType, fileId, cancellationToken).ConfigureAwait(false);
         if (source.Status != FileStatuses.Clean || source.StorageKey == FileStatuses.PurgedKey)
         {
             throw new DocumentException(DocumentErrors.NotReady, 409);
@@ -289,6 +301,7 @@ public sealed class AttachmentService(
         var file = await ReadableAsync(c, fileId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(DocumentErrors.NotFound, 404);
         var access = await OwnerAccessAsync(file.OwnerType, file.OwnerId, cancellationToken).ConfigureAwait(false);
         Require(access.CanWrite, DocumentErrors.Forbidden, 403);
+        await RequireOwnAsync(c, file.OwnerType, fileId, cancellationToken).ConfigureAwait(false);
         var chain = (await FileRows.ChainAsync(c, null, fileId, cancellationToken).ConfigureAwait(false)).ToArray();
         if (await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.files where id = any($1) and legal_hold)", cancellationToken, chain).ConfigureAwait(false))
         {
@@ -397,7 +410,14 @@ public sealed class AttachmentService(
         {
             if (await caller.CoversCompanyAsync(DocumentPermissions.RetentionReview, files.Key, cancellationToken).ConfigureAwait(false))
             {
-                items.AddRange(files.Select(d => new RetentionReviewItem(d.File.Id, d.File.OwnerType, d.File.OwnerId, d.File.FileName, d.File.DocumentType!, d.DueOn)));
+                // The name of a file says what is kept about somebody: only files of records the caller may read are listed (R-3526).
+                foreach (var d in files)
+                {
+                    if (await MayReadAsync(d.File, cancellationToken).ConfigureAwait(false))
+                    {
+                        items.Add(new RetentionReviewItem(d.File.Id, d.File.OwnerType, d.File.OwnerId, d.File.FileName, d.File.DocumentType!, d.DueOn, d.RuleOlder));
+                    }
+                }
             }
         }
 
@@ -511,6 +531,19 @@ public sealed class AttachmentService(
 
     /// <summary>The file as it is judged and shown: one stored before its owner's files became sensitive counts as sensitive too, so nothing stored has to be rewritten (S1.84b, R-2295).</summary>
     private FileRow Marked(FileRow file) => !file.IsSensitive && AlwaysSensitive(file.OwnerType) ? file with { IsSensitive = true } : file;
+
+    /// <summary>For an owner of two sides' papers, a change of a file is its author's alone (R-3756).</summary>
+    private async Task RequireOwnAsync(NpgsqlConnection c, string ownerType, Guid fileId, CancellationToken ct)
+    {
+        if (!owners.Any(o => o is IOwnFileChangesOwner && string.Equals(o.OwnerType, ownerType, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        var chain = (await FileRows.ChainAsync(c, null, fileId, ct).ConfigureAwait(false)).ToArray();
+        Require(!await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.files where id = any($1) and created_by <> $2)", ct, chain, actor.UserId).ConfigureAwait(false),
+            DocumentErrors.Forbidden, 403);
+    }
 
     private async Task<AttachmentOwnerAccess> OwnerAccessAsync(string ownerType, Guid ownerId, CancellationToken ct, bool throwUnknown = true)
     {

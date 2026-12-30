@@ -1,0 +1,35 @@
+{
+  "id": "01a2c147-fff8-7edb-be33-a695c403c7e4",
+  "companyId": "01a2c148-3938-73c8-8564-453b6acb7050",
+  "code": "t23efe78b03",
+  "versionNo": 1,
+  "name": {
+    "en": "Site visit t23efe78b03",
+    "ur": "سائٹ کا دورہ t23efe78b03"
+  },
+  "description": null,
+  "locationPolicy": {},
+  "evidenceRules": {
+    "photos": 0,
+    "documents": 0,
+    "signature": false,
+    "summaryRequired": false,
+    "workMinutesRequired": false
+  },
+  "checkpoints": [
+    {
+      "title": "Meter photographed",
+      "required": true,
+      "evidenceKinds": [
+        "photo"
+      ]
+    }
+  ],
+  "checkpointsOrdered": false,
+  "completionMode": "shared",
+  "reviewerRule": "assigner",
+  "fieldDuty": false,
+  "evidenceRetentionMonths": null,
+  "status": "active",
+  "rowVersion": 1
+}

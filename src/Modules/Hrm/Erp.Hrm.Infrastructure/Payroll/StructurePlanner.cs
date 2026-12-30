@@ -107,7 +107,7 @@ internal static class StructurePlanner
         var day = from;
         if (removed.Count > 0
             && await (from l in db.Set<CompensationLine>().AsNoTracking()
-                      join a in db.Set<CompensationAssignment>().AsNoTracking() on l.AssignmentId equals a.Id
+                      join a in CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()) on l.AssignmentId equals a.Id
                       where a.StructureId == plan.StructureId && (a.ValidTo == null || a.ValidTo > day) && removed.Contains(l.ComponentId)
                       select l.Id).AnyAsync(ct).ConfigureAwait(false))
         {

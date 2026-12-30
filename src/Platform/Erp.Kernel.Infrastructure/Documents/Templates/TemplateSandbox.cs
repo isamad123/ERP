@@ -14,7 +14,7 @@ namespace Erp.Kernel.Infrastructure.Documents.Templates;
 /// Scriban in a sandbox (KRN-DOC-05, ruling Q17). A template sees only the values the owning module supplied: no file or include
 /// access, no .NET objects, no clock of its own (<c>now</c> and <c>today</c> come from the injected clock), a loop, recursion,
 /// output and time limit. Text values are HTML-encoded for HTML and PDF output; the template's own markup is trusted (it is
-/// written by an administrator). <c>qr</c> and <c>barcode</c> give images as SVG.
+/// written by an administrator). <c>qr</c> and <c>barcode</c> give images as SVG; <c>csv</c> writes a value as one field of a comma separated file.
 /// </summary>
 public static partial class TemplateSandbox
 {
@@ -51,6 +51,7 @@ public static partial class TemplateSandbox
         model.SetValue("now", now.UtcDateTime, true);
         model.SetValue("today", now.UtcDateTime.Date, true);
         model.Import("qr", new Func<string?, string>(text => Qr.Svg(text ?? string.Empty)));
+        model.Import("csv", new Func<string?, string>(Csv));
         model.Import("barcode", new Func<string?, string>(text => Code128.Svg(text ?? string.Empty)));
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -100,21 +101,46 @@ public static partial class TemplateSandbox
         return names;
     }
 
+    /// <summary>The code blocks of a body: where each starts, how long it is and its code.</summary>
+    internal static IEnumerable<(int Start, int Length, string? Code)> Blocks(string body) => Block().Matches(body).Select(m => (m.Index, m.Length, (string?)m.Groups[1].Value));
+
+    /// <summary>The names a body gives itself: loop variables and assigned names.</summary>
+    internal static IReadOnlySet<string> Bound(string body) =>
+        Block().Matches(body).SelectMany(b => Binding().Matches(b.Groups[1].Value)).Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>
     /// The declared fields a body uses: a mention equal to the field's path or below it; for a field inside a list, also any
-    /// <c>name.leaf</c> mention (the loop variable stands for the list item, so its path cannot be matched exactly).
+    /// <c>name.leaf</c> mention (the loop variable stands for the list item, so its path cannot be matched exactly). An object named as a whole
+    /// (<c>s = salary</c>, <c>with salary</c>; G9, R-3522) is read by another name from there on: its fields whose last word the body mentions count, and all of them when it mentions none.
+    /// A mention that is exactly another declared field outside a list does not count for a list's field (<c>company.iban</c> is not the <c>iban</c> of a line, review G23 R-3797), unless the body
+    /// uses that name for something of its own.
     /// </summary>
-    public static IReadOnlyList<TemplateFieldDefinition> UsedFields(string body, IEnumerable<TemplateFieldDefinition> fields)
+    public static IReadOnlyList<TemplateFieldDefinition> UsedFields(string body, IEnumerable<TemplateFieldDefinition> fields) => UsedFields(body, [.. fields], Bound(body));
+
+    internal static IReadOnlyList<TemplateFieldDefinition> UsedFields(string body, IReadOnlyCollection<TemplateFieldDefinition> fields, IReadOnlySet<string> bound)
     {
         var mentions = Mentions(body);
-        var leaves = mentions.Where(m => m.Contains('.', StringComparison.Ordinal)).Select(m => m[(m.LastIndexOf('.') + 1)..]).ToHashSet(StringComparer.Ordinal);
-        return [.. fields.Where(f =>
+        var single = fields.Where(f => !f.Path.Contains("[]", StringComparison.Ordinal)).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        var leaves = mentions.Where(m => m.Contains('.', StringComparison.Ordinal) && (!single.Contains(m) || bound.Contains(m[..m.IndexOf('.', StringComparison.Ordinal)])))
+            .Select(LastWord).ToHashSet(StringComparer.Ordinal);
+        var words = mentions.Select(LastWord).ToHashSet(StringComparer.Ordinal);
+        var all = fields.ToList();
+        var whole = all.Where(f => f.Path.Contains('.', StringComparison.Ordinal)).GroupBy(f => f.Path[..f.Path.IndexOf('.', StringComparison.Ordinal)], StringComparer.Ordinal).Where(g => mentions.Contains(g.Key))
+            .SelectMany(g => g.Any(f => words.Contains(LastWord(f.Path))) ? g.Where(f => words.Contains(LastWord(f.Path))) : g).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        return [.. all.Where(f =>
         {
             var path = f.Path.Replace("[]", string.Empty, StringComparison.Ordinal);
-            var leaf = path[(path.LastIndexOf('.') + 1)..];
-            return mentions.Any(m => m == path || m.StartsWith(path + ".", StringComparison.Ordinal)) || f.Path.Contains("[]", StringComparison.Ordinal) && leaves.Contains(leaf);
+            return whole.Contains(f.Path) || mentions.Any(m => m == path || m.StartsWith(path + ".", StringComparison.Ordinal)) || f.Path.Contains("[]", StringComparison.Ordinal) && leaves.Contains(LastWord(path));
         })];
     }
+
+    private static string LastWord(string path) => path[(path.LastIndexOf('.') + 1)..];
+
+    private static readonly System.Buffers.SearchValues<char> CsvSigns = System.Buffers.SearchValues.Create(",;|\t\"\r\n");
+
+    /// <summary>One field of a comma separated file: in quotation marks when it holds a sign that divides fields or a quotation mark, which is then written twice.</summary>
+    private static string Csv(string? text) =>
+        text is null ? string.Empty : text.AsSpan().IndexOfAny(CsvSigns) < 0 ? text : $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     /// <summary>Values to try a template with when no sample data is given: a text, number, date or one-item list for every declared field.</summary>
     public static Dictionary<string, object?> SampleValues(IEnumerable<TemplateFieldDefinition> fields)
@@ -237,6 +263,9 @@ public static partial class TemplateSandbox
 
     [GeneratedRegex(@"\{\{-?(.*?)-?\}\}", RegexOptions.Singleline, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Block();
+
+    [GeneratedRegex(@"\bfor\s+([A-Za-z_]\w*)\s+in\b|\b([A-Za-z_]\w*)\s*=(?!=)", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex Binding();
 
     [GeneratedRegex(@"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Name();

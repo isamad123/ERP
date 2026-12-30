@@ -239,7 +239,7 @@ public sealed class JobWorker(
         {
             TenantAccessMode.Full => JobModes.Full,
             TenantAccessMode.ReadOnly => JobModes.ReadOnly,
-            TenantAccessMode.Locked when tenant.Status == "suspended" => JobModes.Suspended,
+            TenantAccessMode.Locked when tenant.Status is "suspended" or "offboarding" => JobModes.Suspended,
             TenantAccessMode.Locked => JobModes.Locked,
             _ => null,
         };

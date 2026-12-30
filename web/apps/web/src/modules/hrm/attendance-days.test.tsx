@@ -9,6 +9,7 @@ import { I18nRoot } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
 import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
+import LEFT from '../../../../../../tests/WebAnswers/penalties-left.json';
 import DaysScreen from './attendance-days';
 import OvertimeScreen from './attendance-overtime';
 import PenaltiesScreen from './attendance-penalties';
@@ -74,7 +75,7 @@ const PENALTY = {
   explanation: { key: 'hrm.att.penalty.warning', params: { kind: 'hrm.att.value.late', minutes: 22, occurrence: 4, allowed: 3 } },
 };
 
-function api({ entries = [] as unknown[], penalties = [] as unknown[], requests = [] as unknown[], post = undefined as undefined | (() => Response) } = {}) {
+function api({ entries = [] as unknown[], penalties = [] as unknown[], requests = [] as unknown[], post = undefined as undefined | (() => Response), left = () => json({ items: [], waiting: [] }) } = {}) {
   serve((method, url) => {
     if (method === 'POST') return post ? post() : json({ id: 'new' }, 202);
     if (url.includes('/me/employments')) return json(MINE);
@@ -82,6 +83,7 @@ function api({ entries = [] as unknown[], penalties = [] as unknown[], requests 
     if (url.includes('/explain')) return json({ current: null, preview: { status: 'skipped', reason: 'hrm.att.skip.no_policy', result: null, explanation: null } });
     if (url.includes('/attendance-days')) return json({ employmentId: 'e1', from: '2026-11-01', to: '2026-11-19', days: [DAY] });
     if (url.includes('/overtime-entries')) return json({ items: entries, next: null });
+    if (url.includes('/attendance-penalties/left')) return left();
     if (url.includes('/attendance-penalties')) return json({ items: penalties, next: null });
     return json({}, 404);
   });
@@ -143,7 +145,7 @@ describe('FR-HRM-ATT-13 deductions', () => {
     api({ penalties: [PENALTY] });
     show(<PenaltiesScreen />, shell(['hrm.attendance_penalties.read', 'hrm.attendance_penalties.waive']), '/time/penalties', '/time/penalties/*');
     await userEvent.click(await screen.findByRole('button', { name: /Why, / }));
-    expect(screen.getByText('Warning: coming late by 22 minutes is number 4 this month, more than the 3 allowed.')).toBeTruthy();
+    expect(await screen.findByText('Warning: coming late by 22 minutes is number 4 this month, more than the 3 allowed.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Ask for a waiver' }));
     await userEvent.type(screen.getByRole('textbox', { name: /Reason/ }), 'Road closed');
     await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
@@ -159,5 +161,25 @@ describe('FR-HRM-ATT-13 deductions', () => {
     expect(await screen.findByText('Waiver waiting for approval')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Ask for a waiver' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Withdraw' })).toBeTruthy();
+  });
+
+  it('G7 FR-HRM-ATT-13 a deduction given back since the month was closed says so and is not asked for again; what is not known is said', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-19T08:00:00Z'));
+    const [given] = LEFT.items;
+    const mine = { ...PENALTY, id: given!.penaltyId };
+    const RIGHTS = shell(['hrm.attendance_penalties.read', 'hrm.attendance_penalties.waive']);
+    api({ penalties: [mine], left: () => json(LEFT) });
+    show(<PenaltiesScreen />, RIGHTS, '/time/penalties', '/time/penalties/*');
+    expect(await screen.findByText('Given back since the month was closed')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask for a waiver' })).toBeNull();
+    cleanup();
+    api({ penalties: [mine], left: () => json({ items: [{ ...given!, minutesLeft: 5 }], waiting: [] }) });
+    show(<PenaltiesScreen />, RIGHTS, '/time/penalties', '/time/penalties/*');
+    expect(await screen.findByText('Lowered to 5 minutes since the month was closed')).toBeTruthy();
+    cleanup();
+    api({ penalties: [mine], left: () => json({ title: 'errors.server' }, 500) });
+    show(<PenaltiesScreen />, RIGHTS, '/time/penalties', '/time/penalties/*');
+    expect(await screen.findByText(/^Whether it was given back since is not known\./)).toBeTruthy();
   });
 });

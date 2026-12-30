@@ -1,27 +1,32 @@
 // The offer, hire and talent-pool screens of staff (slice S1.66c; FR-HRM-REC-10 to -12, BR-12, FR-XM-32): offers with their lines, the approval, sending on the secure link, a new
 // version, the company's countersignature, the hire of an accepted offer, talent pools with their search, and erasing a candidate on request. The server decides every rule; these
 // screens send and show, and show a refusal in the server's words. Amounts appear only for those who may read them.
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { parseDate } from '@internationalized/date';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, ScrollRegion, Link, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { offersApi, type HireOut, type Offer, type OfferRow, type OfferStatus, type OfferWrite } from '../../api/recruitment-offers';
+import { offersApi, type Offer, type OfferRow, type OfferStatus, type OfferWrite } from '../../api/recruitment-offers';
+import { canAskPay } from '../../api/employee-offer';
 import { recruitmentApi } from '../../api/recruitment';
+import { nameOf } from '../hr/employee-pickers';
+import { decimalText } from '../payroll/salary-model';
+import { useChoices } from './recruitment-request';
 import { useShell } from '../../shell/context';
 import { linked } from '../../shell/linked';
 import './recruitment-messages';
 import './recruitment-offers-messages';
 
 const KEY = ['hrm', 'recruitment', 'offers'];
-const EMPLOYEE_TYPES = ['permanent', 'contract', 'probation', 'intern', 'daily_wage', 'consultant', 'part_time'];
+// The request for the pay of a hire, asked again after payroll refused it, loads when it is asked for (G15).
+const AskPayAgain = lazy(() => import('../hr/employee-offer-pay'));
 
 import { AddPoolMember } from './recruitment-changes';
 
 function useRefusal() {
   const { t, server } = useText();
-  return (e: unknown): string => (e instanceof ApiProblem ? server(e.key) ?? t('off.err.other') : t('off.err.other'));
+  return (e: unknown): string => (e instanceof ApiProblem ? server(Object.values(e.fieldErrors)[0]?.[0] ?? e.key) ?? t('off.err.other') : t('off.err.other'));
 }
 
 function useDay() {
@@ -64,7 +69,7 @@ export function OffersTab({ companyId }: { companyId: string }) {
             <tbody>
               {list.data.items.map((o: OfferRow) => (
                 <tr key={o.id}>
-                  <td>{o.candidateName}</td><td>{o.jobTitle}</td><td>{o.version}</td><td>{day(o.startDate)}</td><td>{day(o.expiresAt)}</td>
+                  <td>{o.candidateName}</td><td>{o.jobTitle}</td><td>{o.version}</td><td>{day(o.startDate)}</td><td>{day(o.expiresOn)}</td>
                   <td><StatusChip status={tone(o.status)} label={t(`off.status.${o.status}` as 'off.status.draft')} /></td>
                   <td><Button variant="quiet" onPress={() => setOpen(o.id)}>{t('off.open')}</Button></td>
                 </tr>
@@ -79,10 +84,11 @@ export function OffersTab({ companyId }: { companyId: string }) {
   );
 }
 
-interface LineDraft { componentCode: string; amount: string; currencyCode: string }
+interface LineDraft { componentCode: string; amount: string }
 
 function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string; offerId: string | null; onClose: () => void; onSaved: (id: string) => void }) {
   const { t } = useText();
+  const { locale } = useLocaleSettings();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const existing = useQuery({ queryKey: [...KEY, 'one', offerId], queryFn: ({ signal }) => offersApi.get(offerId ?? '', signal), enabled: offerId !== null });
@@ -92,17 +98,31 @@ function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string
   const [start, setStart] = useState<string | null>(null);
   const [until, setUntil] = useState<string | null>(null);
   const [template, setTemplate] = useState<string | null>(null);
+  const [language, setLanguage] = useState<string | null>(null);
+  const choices = useChoices();
   const [lines, setLines] = useState<LineDraft[] | null>(null);
   const o = existing.data;
   const shownTitle = title ?? o?.jobTitle ?? '';
   const shownStart = start ?? o?.startDate ?? null;
-  const shownUntil = until ?? (o ? o.expiresAt.slice(0, 10) : null);
-  const shownLines: LineDraft[] = lines ?? (o?.lines.map((l) => ({ componentCode: l.componentCode, amount: l.amount ?? '', currencyCode: l.currencyCode })) ?? [{ componentCode: '', amount: '', currencyCode: '' }]);
+  const shownUntil = until ?? o?.expiresOn ?? null;
+  const shownLines: LineDraft[] = lines ?? (o?.lines.map((l) => ({ componentCode: l.componentCode, amount: l.amount ?? '' })) ?? [{ componentCode: '', amount: '' }]);
+  // The pay items of the application's company by name, in its own currency (B51): nobody types a code or a currency.
+  const applied = o?.applicationId ?? application;
+  const pay = useQuery({ queryKey: [...KEY, 'pay-items', applied], queryFn: ({ signal }) => offersApi.payItems(applied ?? '', signal), enabled: !!applied });
+  const currency = pay.data?.currencyCode ?? o?.lines[0]?.currencyCode ?? '';
+  const items = [...(pay.data?.items ?? []).map((x) => ({ id: x.code, label: nameOf(x.name, locale, x.code) })), ...(o?.lines ?? []).filter((l) => !pay.data?.items.some((x) => x.code === l.componentCode)).map((l) => ({ id: l.componentCode, label: nameOf(l.name, locale, l.componentCode) }))];
+  const shownLanguage = language ?? o?.language ?? 'en';
+  const templates = (choices.data?.templates.offer ?? []).filter((x) => x.languages.includes(shownLanguage));
+  const wanted = template ?? o?.termsTemplateCode ?? 'standard';
+  // A draft keeps the text it was made with; when that was switched off or has no words in this language another one is asked for, never taken unasked (R-3579).
+  const picked = templates.find((x) => x.code === wanted)?.code ?? (template === null && o ? null : templates[0]?.code) ?? null;
+  const used = shownLines.filter((l) => l.componentCode);
+  const wrong = used.some((l) => decimalText(l.amount) === null);
   const save = useMutation({
     mutationFn: () => {
       const body: OfferWrite = {
-        ...(offerId ? {} : { applicationId: application ?? '' }), jobTitle: shownTitle, startDate: shownStart ?? '', expiresAt: `${shownUntil ?? ''}T23:59:59Z`, language: 'en', termsTemplateCode: template ?? o?.termsTemplateCode ?? 'standard',
-        lines: shownLines.filter((l) => l.componentCode.trim()).map((l) => ({ componentCode: l.componentCode.trim(), amount: Number(l.amount), currencyCode: l.currencyCode.trim().toUpperCase() })),
+        ...(offerId ? {} : { applicationId: application ?? '' }), jobTitle: shownTitle, startDate: shownStart ?? '', expiresOn: shownUntil ?? '', language: shownLanguage, termsTemplateCode: picked,
+        lines: used.map((l) => ({ componentCode: l.componentCode, amount: decimalText(l.amount) ?? '', currencyCode: currency })),
         ...(o ? { rowVersion: o.rowVersion } : {}),
       };
       return offerId ? offersApi.update(offerId, body) : offersApi.create(body);
@@ -119,21 +139,26 @@ function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string
         <TextField label={t('off.role')} value={shownTitle} onChange={setTitle} maxLength={200} />
         <DateField label={t('off.start')} value={shownStart ? parseDate(shownStart) : null} onChange={(v) => setStart(v ? v.toString() : null)} />
         <DateField label={t('off.until')} value={shownUntil ? parseDate(shownUntil) : null} onChange={(v) => setUntil(v ? v.toString() : null)} />
-        <TextField label={t('off.template')} value={template ?? o?.termsTemplateCode ?? 'standard'} onChange={setTemplate} />
+        <SelectField label={t('off.language')} options={[{ id: 'en', label: t('language.en') }, { id: 'ur', label: t('language.ur') }]} value={shownLanguage} onChange={setLanguage} />
+        {templates.length > 0 ? <SelectField label={t('off.template')} options={templates.map((x) => ({ id: x.code, label: nameOf(x.name, locale, x.code) }))} value={picked} onChange={setTemplate} />
+          : choices.data && <Banner tone="warning">{t('off.noTemplate')}</Banner>}
+        {o && choices.data && templates.length > 0 && !picked && <Banner tone="warning">{t('off.templateGone')}</Banner>}
         <fieldset className="erp-stack">
           <legend>{t('off.lines')}</legend>
           {shownLines.map((l, i) => (
             <div key={i} className="erp-careers-actions">
-              <TextField label={t('off.component')} value={l.componentCode} onChange={(v) => setLine(i, { componentCode: v })} />
-              <TextField label={t('off.amount')} inputMode="numeric" value={l.amount} onChange={(v) => setLine(i, { amount: v })} />
-              <TextField label={t('off.currency')} value={l.currencyCode} onChange={(v) => setLine(i, { currencyCode: v })} maxLength={3} />
+              <SelectField label={t('off.component')} options={items} value={l.componentCode || null} isDisabled={!applied} onChange={(v) => setLine(i, { componentCode: v })} />
+              <TextField label={currency ? t('off.amountIn', { currency }) : t('off.amount')} inputMode="numeric" value={l.amount} onChange={(v) => setLine(i, { amount: v })} error={l.amount.trim() && decimalText(l.amount) === null ? t('off.err.amount') : null} />
+              {shownLines.length > 1 && <Button variant="quiet" aria-label={t('off.removeLineNamed', { n: i + 1 })} onPress={() => setLines(shownLines.filter((_, n) => n !== i))}>{t('off.removeLine')}</Button>}
             </div>
           ))}
-          <div><Button variant="secondary" onPress={() => setLines([...shownLines, { componentCode: '', amount: '', currencyCode: shownLines[0]?.currencyCode ?? '' }])}>{t('off.addLine')}</Button></div>
+          <div><Button variant="secondary" onPress={() => setLines([...shownLines, { componentCode: '', amount: '' }])}>{t('off.addLine')}</Button></div>
         </fieldset>
+        {pay.data && pay.data.items.length === 0 && <Banner tone="warning">{t('off.noItems')}</Banner>}
+        {pay.isError && <Banner tone="danger">{refusal(pay.error)}</Banner>}
         {save.isError && <Banner tone="danger">{refusal(save.error)}</Banner>}
         <div className="erp-careers-actions">
-          <Button variant="primary" isPending={save.isPending} isDisabled={!shownTitle || !shownStart || !shownUntil || (offerId === null && !application)} onPress={() => save.mutate()}>{t('off.save')}</Button>
+          <Button variant="primary" isPending={save.isPending} isDisabled={wrong || !picked || (used.length > 0 && !currency) || !shownTitle || !shownStart || !shownUntil || (offerId === null && !application)} onPress={() => save.mutate()}>{t('off.save')}</Button>
           <Button variant="quiet" onPress={onClose}>{t('off.cancel')}</Button>
         </div>
       </div>
@@ -143,6 +168,7 @@ function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string
 
 function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string; onClose: () => void }) {
   const { t } = useText();
+  const { locale } = useLocaleSettings();
   const { can, writable } = useShell();
   const refusal = useRefusal();
   const day = useDay();
@@ -151,7 +177,6 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
   const row = useQuery({ queryKey: [...KEY, 'one', id], queryFn: ({ signal }) => offersApi.get(id, signal) });
   const [reason, setReason] = useState('');
   const [editing, setEditing] = useState(false);
-  const [hiring, setHiring] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const act = useMutation({
     mutationFn: async (fn: (o: Offer) => Promise<unknown>) => { if (row.data) await fn(row.data); },
@@ -167,7 +192,7 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
       {o && (
         <div className="erp-stack">
           <h3>{o.jobTitle} <StatusChip status={tone(o.status)} label={t(`off.status.${o.status}` as 'off.status.draft')} /></h3>
-          <p className="erp-muted">{t('off.versionOf', { version: o.version })} · {t('off.start')} {day(o.startDate)} · {t('off.until')} {day(o.expiresAt)}</p>
+          <p className="erp-muted">{t('off.versionOf', { version: o.version })} · {t('off.start')} {day(o.startDate)} · {t('off.until')} {day(o.expiresOn)}</p>
           {o.status === 'accepted' && <Banner tone="info">{t('off.acceptedAt', { date: day(o.respondedAt) })} {o.countersignedAt ? t('off.countersigned', { date: day(o.countersignedAt) }) : t('off.needsCountersign')}</Banner>}
           {o.status === 'declined' && o.declineReason && <Banner tone="warning">{o.declineReason}</Banner>}
           {o.endReason && <Banner tone="warning">{o.endReason}</Banner>}
@@ -175,7 +200,7 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
             <table className="erp-table erp-run-table">
               <caption>{t('off.lines')}</caption>
               <thead><tr><th scope="col">{t('off.component')}</th><th scope="col">{t('off.amount')}</th></tr></thead>
-              <tbody>{o.lines.map((l) => <tr key={l.id}><td>{l.componentCode}</td><td>{l.amount === null ? t('off.hidden') : `${l.amount} ${l.currencyCode}`}</td></tr>)}</tbody>
+              <tbody>{o.lines.map((l) => <tr key={l.id}><td>{nameOf(l.name, locale, l.componentCode)}</td><td>{l.amount === null ? t('off.hidden') : `${l.amount} ${l.currencyCode}`}</td></tr>)}</tbody>
             </table>
           </ScrollRegion>
           {o.termsText && <section aria-labelledby="off-terms"><h4 id="off-terms">{t('off.terms')}</h4><p className="erp-careers-terms">{o.termsText}</p></section>}
@@ -195,111 +220,22 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
           {o.status === 'accepted' && !o.countersignedAt && writable && can('hrm.offers.countersign', companyId) && (
             <div><Button variant="primary" isPending={act.isPending} onPress={() => run((x) => offersApi.countersign(x.id, x.rowVersion), t('off.countersignedToast'))}>{t('off.countersign')}</Button></div>
           )}
-          {o.status === 'accepted' && o.countersignedAt && !o.employmentId && writable && can('hrm.offers.hire', companyId) && (
-            <div><Button variant="primary" onPress={() => setHiring(true)}>{t('off.hire')}</Button></div>
+          {o.status === 'accepted' && o.countersignedAt && (!o.employmentId || o.moveState === 'refused') && writable && can('hrm.offers.hire', companyId) && (
+            <p><Link href={`/people/employees/new?offer=${o.id}`}>{t(o.employmentId ? 'off.moveAgain' : 'off.hire')}</Link></p>
           )}
           {o.employmentId && (
-            <Banner tone={o.compensationState === 'failed' ? 'danger' : o.compensationState === 'waiting_for_approval' ? 'warning' : 'success'}>
-              {t('off.hired', { date: day(o.hiredAt) })}{' '}
-              {o.compensationState === 'waiting_for_approval' ? t('off.payWaiting') : o.compensationState === 'failed' ? t('off.payFailed') : o.compensationState === 'none' ? t('off.payNone') : t('off.payAssigned')}
+            <Banner tone={o.moveState === 'refused' || canAskPay(o.compensationState) ? 'danger' : o.moveState === 'waiting' || o.compensationState === 'waiting_for_approval' ? 'warning' : 'success'}>
+              {t(o.moveState ? `off.move.${o.moveState}` : 'off.hired', { date: day(o.hiredAt) })}{' '}
+              {o.compensationState && !(o.moveState === 'refused' && o.compensationState === 'none') && t(`off.pay.${o.compensationState}`)}
             </Banner>
           )}
-          {o.employmentId && o.compensationState === 'failed' && writable && can('hrm.offers.hire', companyId) && (
+          {o.employmentId && canAskPay(o.compensationState) && writable && can('hrm.offers.hire', companyId) && (
             <div><Button variant="primary" onPress={() => setRetrying(true)}>{t('off.payRetry')}</Button></div>
           )}
         </div>
       )}
       {editing && o && <OfferForm companyId={companyId} offerId={o.id} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
-      {hiring && o && <HireDialog offer={o} onClose={() => setHiring(false)} />}
-      {retrying && o && <PayRetryDialog offer={o} onClose={() => setRetrying(false)} />}
-    </Dialog>
-  );
-}
-
-/** The pay step of a hire that failed, tried again with a salary structure and a reason (review S1.66c M5): the hire itself stands, only the pay request is made again. */
-function PayRetryDialog({ offer, onClose }: { offer: Offer; onClose: () => void }) {
-  const { t } = useText();
-  const refusal = useRefusal();
-  const queryClient = useQueryClient();
-  const prefill = useQuery({ queryKey: [...KEY, 'prefill', offer.id], queryFn: ({ signal }) => offersApi.prefill(offer.id, signal) });
-  const companyId = prefill.data?.hire.companyId ?? '';
-  const structures = useQuery({ queryKey: [...KEY, 'structures', companyId], queryFn: () => import('../../api/client').then((c) => c.requestJson<{ items: { id: string; code: string }[] }>('GET', `/api/hrm/salary-structures?companyId=${encodeURIComponent(companyId)}`)), enabled: companyId !== '' });
-  const [structure, setStructure] = useState<string | null>(null);
-  const [reasonCode, setReasonCode] = useState('initial_pay');
-  const retry = useMutation({
-    mutationFn: () => offersApi.retryPay(offer.id, { hire: null, structureId: structure, reasonCode, rowVersion: offer.rowVersion }),
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: KEY }); onClose(); },
-  });
-  return (
-    <Dialog title={t('off.payRetryTitle')} isOpen onOpenChange={(v) => { if (!v) onClose(); }}>
-      <div className="erp-stack">
-        {(prefill.isPending || structures.isPending) && <Loading />}
-        <SelectField label={t('off.structure')} options={(structures.data?.items ?? []).map((x) => ({ id: x.id, label: x.code }))} value={structure} onChange={setStructure} />
-        <TextField label={t('off.payReason')} value={reasonCode} onChange={setReasonCode} />
-        {retry.isError && <Banner tone="danger">{refusal(retry.error)}</Banner>}
-        <div className="erp-careers-actions">
-          <Button variant="primary" isPending={retry.isPending} isDisabled={!structure} onPress={() => retry.mutate()}>{t('off.payRetry')}</Button>
-          <Button variant="quiet" onPress={onClose}>{t('off.cancel')}</Button>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
-
-function HireDialog({ offer, onClose }: { offer: Offer; onClose: () => void }) {
-  const { t } = useText();
-  const refusal = useRefusal();
-  const queryClient = useQueryClient();
-  const prefill = useQuery({ queryKey: [...KEY, 'prefill', offer.id], queryFn: ({ signal }) => offersApi.prefill(offer.id, signal) });
-  const [gender, setGender] = useState<string | null>(null);
-  const [kind, setKind] = useState<string | null>(null);
-  const [branch, setBranch] = useState<string | null>(null);
-  const [structure, setStructure] = useState<string | null>(null);
-  const [reasonCode, setReasonCode] = useState('initial_pay');
-  const companyId = prefill.data?.hire.companyId ?? '';
-  const branches = useQuery({ queryKey: [...KEY, 'branches', companyId], queryFn: () => import('../../api/client').then((c) => c.requestJson<{ items: { id: string; code: string; nameI18n: Record<string, string> }[] }>('GET', `/api/org/branches?companyId=${encodeURIComponent(companyId)}`)), enabled: companyId !== '' });
-  const structures = useQuery({ queryKey: [...KEY, 'structures', companyId], queryFn: () => import('../../api/client').then((c) => c.requestJson<{ items: { id: string; code: string }[] }>('GET', `/api/hrm/salary-structures?companyId=${encodeURIComponent(companyId)}`)), enabled: companyId !== '' && offer.lines.length > 0 });
-  const [done, setDone] = useState<HireOut | null>(null);
-  const hire = useMutation({
-    mutationFn: () => {
-      const p = prefill.data;
-      return offersApi.hire(offer.id, {
-        hire: { person: { ...(p?.hire.person ?? { firstName: '', lastName: '' }), gender }, employeeType: kind ?? p?.hire.employeeType, assignment: { branchId: branch } },
-        structureId: structure, reasonCode: offer.lines.length > 0 ? reasonCode : null, rowVersion: offer.rowVersion,
-      });
-    },
-    onSuccess: async (r) => { setDone(r); await queryClient.invalidateQueries({ queryKey: KEY }); },
-  });
-  return (
-    <Dialog title={t('off.hireTitle')} isOpen onOpenChange={(v) => { if (!v) onClose(); }}>
-      {prefill.isPending && <Loading />}
-      {prefill.isError && <Failed error={prefill.error} retry={() => { void prefill.refetch(); }} />}
-      {prefill.data && !done && (
-        <div className="erp-stack">
-          <p>{t('off.hireIntro', { name: `${prefill.data.hire.person.firstName} ${prefill.data.hire.person.lastName}`.trim() })}</p>
-          <SelectField label={t('off.gender')} options={['female', 'male', 'other'].map((g) => ({ id: g, label: t(`off.gender.${g}` as 'off.gender.female') }))} value={gender} onChange={setGender} />
-          <SelectField label={t('off.employeeType')} options={EMPLOYEE_TYPES.map((k) => ({ id: k, label: k }))} value={kind ?? prefill.data.hire.employeeType} onChange={setKind} />
-          <SelectField label={t('off.branch')} options={(branches.data?.items ?? []).map((b) => ({ id: b.id, label: `${b.nameI18n['en'] ?? b.code}` }))} value={branch} onChange={setBranch} />
-          {offer.lines.length > 0 && (
-            <>
-              <SelectField label={t('off.structure')} options={(structures.data?.items ?? []).map((s) => ({ id: s.id, label: s.code }))} value={structure} onChange={setStructure} />
-              <TextField label={t('off.payReason')} value={reasonCode} onChange={setReasonCode} />
-            </>
-          )}
-          {hire.isError && <Banner tone="danger">{refusal(hire.error)}</Banner>}
-          <div className="erp-careers-actions">
-            <Button variant="primary" isPending={hire.isPending} isDisabled={!gender || !branch || (offer.lines.length > 0 && !structure)} onPress={() => hire.mutate()}>{t('off.hireConfirm')}</Button>
-            <Button variant="quiet" onPress={onClose}>{t('off.cancel')}</Button>
-          </div>
-        </div>
-      )}
-      {done && (
-        <div className="erp-stack">
-          <Banner tone="success">{t('off.hireDone')}</Banner>
-          <p>{done.compensation === 'assigned' ? t('off.payAssigned') : done.compensation === 'waiting_for_approval' ? t('off.payWaiting') : done.compensation === 'failed' ? t('off.payFailed') : t('off.payNone')}</p>
-          <div><Button onPress={onClose}>{t('off.close')}</Button></div>
-        </div>
-      )}
+      {retrying && o && <Suspense fallback={null}><AskPayAgain offerId={o.id} state={o.compensationState} onClose={() => setRetrying(false)} /></Suspense>}
     </Dialog>
   );
 }

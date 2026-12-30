@@ -55,6 +55,28 @@ While a change waits for the second payroll manager, no other change of the same
 that month from their salary: the form warns, and the validation of every later payroll run names the employee and the month under Flags. Pay that month with a one-time input in the next open period, then accept the warning with the
 reason; it is asked again until that run is locked (R-2421, R-2547).
 
+## Putting something right (G7)
+**A salary that was wrong from its first day.** On the Salary tab, "Correct the newest salary". It replaces the newest salary from the same day; the very first salary may also start earlier, but not before the joining day. A second payroll manager approves it. The wrong salary stays in the history, marked "Replaced: was wrong". For months already paid, payroll brings the difference into the next run by itself. A salary that already ended is a record: pay a difference with a one-time input.
+
+**A wrong tax or rate table.** Payroll, Income tax, Statutory tables. "Correct" stands beside a version only while no calculated run reaches its first day.
+- *A run was calculated but is not finished:* cancel it first by asking to reopen its attendance (Time, Attendance periods), correct the table, calculate again.
+- *A finished payroll may have used it:* it stays. Add a **new version from the first day of the first month not calculated**. If the tax rule reads the table on the first day of the tax year, that new version would only count from the next tax year. Then also add a version of the tax rule from the same day that reads tables on the last day of the pay period ("table date": period end). The tax of the year comes right in the months that are left, because it is worked out for the whole year.
+- "Take away" removes a version that should not exist; the one before it goes on. Not for a table of a content pack.
+
+**Pay periods of a wrong year or rhythm.** Payroll calendar, "Take away a year". Possible while every period of the year is still to come and nothing uses them; the page says what does. Afterwards the frequency of the pay group can be changed and the year made again. If the periods are in use, make a new pay group with the right frequency and move the people into it from the first day that is not paid yet.
+
+**Payments of a bonus or correction run that were all taken back.** The run then counts as paid. If it was stuck before the update, open it and choose "Close".
+
+**A pay difference and a company fund.** If a raise for past months stops somebody because their fund does not say how differences count, give the fund's scheme a new version with "in the month it is paid" or "not at all". For EOBI and social security ask your payroll and tax professional first.
+
+**A deduction for lateness of a closed month.** Correct the attendance day (Time, Adjustments), or ask for a waiver on the deductions page. The page says before you send it what comes back: leave on the first day of the next open month, money with the next salary. It makes no difference whether the month was paid already. If the day turns out to have been late after all, correct it again: the leave or money is then taken again, and the page says so first.
+
+**The person has left, or moved to another company of yours.** Leave that moved with the person takes the day given back along, and the person is told. Anything else stays with the old employment: you get a notice, and leave is listed on the tab "Leave at transfer" of the employee page, under what stayed behind. For money, check the open payroll and the final settlement.
+
+**Who overrode a rule?** Payroll reports, tab "Overridden rules": warnings accepted, runs opened again, payslips taken back, tables corrected, with who decided, who asked and why.
+
+**The next pay year.** Payroll is reminded 30 days before the last pay period of a group ends (setting "Reminder to make the next pay periods"), and once more when it has ended. Attendance of days without a pay period has no result; as soon as the periods are made, those days are worked out by themselves.
+
 ## One-time inputs from a file
 "Import from a file" on the inputs page opens the import centre at the right type (Payroll Manager may do this; the rows wait for another payroll manager like inputs typed on the page, in requests of at most 100 rows; HR Admin imports employees the same way, and neither sees the other's files). Columns:
 

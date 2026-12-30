@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Access;
@@ -196,8 +197,9 @@ internal sealed class PayInputCancelHandler(IServiceProvider services, IDataScop
             return new HeldChangeProblem(PayHeldChanges.ApproverCannotSee, Forbidden: true);
         }
 
-        var owner = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        if (owner is { } own && (own == actor.UserId || own == change.RequestedBy))
+        var owner = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == row.EmploymentId, ct).ConfigureAwait(false);
+        var owners = owner is null ? [] : await OwnEmployment.UsersAsync(db, owner, ct).ConfigureAwait(false);
+        if (owners.Contains(actor.UserId) || owners.Contains(change.RequestedBy))
         {
             return new HeldChangeProblem(PayInputService.OwnPay, Forbidden: true);
         }

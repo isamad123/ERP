@@ -295,7 +295,7 @@ describe('S1.62b FR-HRM-EXP-06 claims to pay and FR-HRM-PAY-09 held salaries pai
   it('lists the claims waiting for a payment run, leaves out one a run cannot pay, and makes an expense payment run of the ones chosen', async () => {
     serveAll();
     show(<OffCycleScreen />, shell(ALL), '/?tab=claims');
-    const table = await screen.findByRole('table', { name: 'Expense claims waiting for payment' });
+    const table = await screen.findByRole('table', { name: 'Claims waiting for payment' });
     expect(within(table).getByText(/1,250\.50/)).toBeTruthy();
     expect(within(table).getByText(/Cannot be paid by a run/)).toBeTruthy();
     await userEvent.click(within(table).getByRole('checkbox', { name: 'Pay claim EXP-2026-00002' }));
@@ -306,7 +306,7 @@ describe('S1.62b FR-HRM-EXP-06 claims to pay and FR-HRM-PAY-09 held salaries pai
   it('GHR-06 a claim amount the person may not read is said to be hidden; without the right the tab is not offered', async () => {
     serveAll({ claims: { items: [CLAIM({ approvedTotal: undefined })], hidden: 2 } });
     show(<OffCycleScreen />, shell(ALL), '/?tab=claims');
-    const table = await screen.findByRole('table', { name: 'Expense claims waiting for payment' });
+    const table = await screen.findByRole('table', { name: 'Claims waiting for payment' });
     expect(within(table).getByText('Not shown (salary information)')).toBeTruthy();
     expect(screen.getByText('2 more claims are outside what you may see.')).toBeTruthy();
     cleanup();

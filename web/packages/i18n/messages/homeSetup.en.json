@@ -52,5 +52,6 @@
   "home.card.payslip_notice": "Payslip",
   "home.card.pending_sync": "Waiting to be sent",
   "home.card.last_synced": "Last synchronised",
-  "home.setup.page.allCompanies": "Only somebody who holds this right for all companies can change the set-ups, because a set-up applies in every company."
+  "home.setup.page.allCompanies": "Only somebody who holds this right for all companies can change the set-ups, because a set-up applies in every company.",
+  "home.tile.birthdays": "Birthdays"
 }

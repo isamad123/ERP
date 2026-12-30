@@ -37,8 +37,29 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     /// access, and seeds the first platform admin and the module catalogue. <paramref name="migrated"/> receives the
     /// migration counts.
     /// </summary>
-    public async Task<PlatformActor> BootstrapAsync(MigrationSet migrations, string adminEmail, string adminName, CancellationToken cancellationToken, Action<SchemaMigrationResult>? migrated = null)
+    /// <remarks>
+    /// G31 (R-3471, line A36): <paramref name="second"/> is the second platform admin of an installation. The console holds every new admin and licensing person for a second
+    /// admin, so an installation needs two from the start, two different people. The second is made only while fewer than two admins are active: later admins are added on
+    /// the console, and a person who left does not come back because the settings still name them.
+    /// </remarks>
+    public async Task<PlatformActor> BootstrapAsync(MigrationSet migrations, string adminEmail, string adminName, CancellationToken cancellationToken, Action<SchemaMigrationResult>? migrated = null,
+        (string Email, string Name)? second = null)
     {
+        if (second is { } other)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(other.Email);
+            ArgumentException.ThrowIfNullOrWhiteSpace(other.Name);
+            if (string.Equals(other.Email.Trim(), adminEmail?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("The two platform administrators are the same person; name two different people (nobody approves their own request).");
+            }
+
+            if (!PlatformConsole.PlatformEmails.IsValid(other.Email.Trim().ToLowerInvariant()))
+            {
+                throw new ArgumentException("The second platform administrator's e-mail is not a valid address.");
+            }
+        }
+
         ArgumentNullException.ThrowIfNull(migrations);
         ArgumentException.ThrowIfNullOrWhiteSpace(adminEmail);
         ArgumentException.ThrowIfNullOrWhiteSpace(adminName);
@@ -47,10 +68,10 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         migrated?.Invoke(result);
         await Sql.ExecuteAsync(connection, null,
             "do $do$ begin execute format('revoke connect on database %I from public', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
-        await EnsureApiRoleAsync(connection, cancellationToken).ConfigureAwait(false);
-        await EnsureConsoleRoleAsync(connection, cancellationToken).ConfigureAwait(false);
-        await EnsureWorkerRoleAsync(connection, cancellationToken).ConfigureAwait(false);
-        await EnsureExactRoleAsync(connection, RelayRole, RelayGrants, cancellationToken).ConfigureAwait(false); // S1.77a
+        foreach (var (role, grants) in new[] { (ApiRole, ApiGrants), (ConsoleRole, ConsoleGrants), (WorkerRole, WorkerGrants), (RelayRole, RelayGrants) })
+        {
+            await EnsureExactRoleAsync(connection, role, grants, cancellationToken).ConfigureAwait(false);
+        }
 
         var email = adminEmail.Trim().ToLowerInvariant();
         var now = clock.UtcNow;
@@ -62,6 +83,10 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
             """, cancellationToken, id, email, adminName.Trim(), now).ConfigureAwait(false);
         var actor = await FindActorAsync(connection, email, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Platform user {email} exists but is disabled.");
+        if (second is { } colleague)
+        {
+            await EnsureSecondAdminAsync(connection, actor, colleague.Email.Trim().ToLowerInvariant(), colleague.Name.Trim(), cancellationToken).ConfigureAwait(false);
+        }
 
         foreach (var (moduleId, name, kind, keys) in Modules)
         {
@@ -84,6 +109,57 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         }
 
         return actor;
+    }
+
+    /// <summary>
+    /// Makes the second platform admin (see <see cref="BootstrapAsync"/>), as the first one is made: not yet able to sign in, their link comes from <c>platform admin-link</c>.
+    /// The audit row has an action of its own: the first admin did not create this account, so neither is barred from approving the other's requests.
+    /// </summary>
+    private async Task EnsureSecondAdminAsync(NpgsqlConnection connection, PlatformActor first, string email, string name, CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var id = Guid.CreateVersion7(now);
+        var made = await Sql.ExecuteAsync(connection, transaction, """
+            insert into cp.platform_users (id, email, display_name, role, mfa_enrolled, status, created_at, created_by, updated_at, updated_by)
+            select $1, $2, $3, 'platform_admin', false, 'active', $4, $1, $4, $1
+            where not exists (select 1 from cp.platform_users where email = $2 and not is_deleted)
+              and (select count(*) from cp.platform_users where role = 'platform_admin' and status = 'active' and not is_deleted) < 2
+            """, cancellationToken, id, email, name, now).ConfigureAwait(false);
+        if (made > 0)
+        {
+            await PlatformAudit.WriteAsync(connection, transaction, clock, first, "platform.setup.second_admin", null, new { made = id, email }, cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Why <paramref name="email"/> cannot be the second admin (review G31 L3): the person exists already, with another role or switched off. Null when nobody has this address, or an active admin does.
+    /// </summary>
+    public async Task<string?> SecondAdminHindranceAsync(string email, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        return await Sql.ScalarAsync<string?>(connection, null, """
+            select case when status <> 'active' then 'is switched off on the console' else 'already has the role ' || role end
+            from cp.platform_users where email = $1 and not is_deleted and not (role = 'platform_admin' and status = 'active')
+            """, cancellationToken, email.Trim().ToLowerInvariant()).ConfigureAwait(false);
+    }
+
+    /// <summary>The platform admins who may sign in or still can activate; an installation with fewer than two cannot approve anything (G31).</summary>
+    public async Task<IReadOnlyList<string>> ActiveAdminsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = Sql.Command(connection, null, "select email from cp.platform_users where role = 'platform_admin' and status = 'active' and not is_deleted order by created_at, id", []);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var list = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            list.Add(reader.GetString(0));
+        }
+
+        return list;
     }
 
     /// <summary>Group role (no login) of the API hosts' control-plane login: read access to what the API reads, nothing else.</summary>
@@ -114,6 +190,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.platform_saved_views", "select, insert, update, delete"), // S1.17b: a person's own customer-list filters
         ("cp.fleet_runs", "select"), // S1.63a: the fleet dashboard reads with the sign-in login; the console login writes
         ("cp.fleet_run_tenants", "select"),
+        ("cp.audit_anchors", "select (tenant_id, day, last_hash)"), // G31: the check of a customer's change history compares its daily anchors with the vendor's copies
         ("cp.masking_profiles", "select"), // S1.63b: the environments page reads the profiles and reports
         ("cp.support_grants", "select, insert, update"), // S1.63b (R-760): support grants are asked, decided, used and revoked through the API host
         // S1.77a (R-778): the console's push relay page reads the relay's records and blocks, unblocks, revokes and raises limits; it never sends or deletes.
@@ -122,7 +199,13 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.push_relay_usage", "select"),
         ("cp.push_relay_deliveries", "select"),
         ("cp.push_relay_windows", "select, insert, update (closed_at, closed_by, updated_at, updated_by, row_version)"), // review S1.77 H1
+        // G19 (R-3374): a customer who leaves says on their own page that the copy was received or declined; closing and deleting are written with the console login.
+        ("cp.tenant_offboardings", "select, update (copy_state, copy_stated_via, copy_stated_by, copy_statement, copy_stated_at, copy_export_id, copy_manifest_sha256, updated_at, updated_by, row_version)"),
+        ("cp.tenant_moves", "select"), // G19 (R-3379): the pages of a move and of a customer who leaves
     ];
+
+    /// <summary>Everything the role <see cref="ApiRole"/> may do: <see cref="ApiTables"/> to read, and <see cref="ApiPlatformGrants"/>.</summary>
+    public static readonly IReadOnlyList<(string Table, string Privileges)> ApiGrants = [.. ApiTables.Select(t => (t, "select")), .. ApiPlatformGrants];
 
     /// <summary>
     /// Slice S1.17b (R-099): the second control-plane login of the console. Group role (no login) for the customer actions the console runs in the
@@ -155,6 +238,9 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         // S1.74a-r1 (R-1259): a revoked licence is refused at apply and upload; S1.74a2 (R-1378): on premises the consented online step applies the vendor's signed list
         ("cp.licence_revocations", "select, insert"),
         ("cp.tenant_pack_versions", "select, insert, update, delete"), // S1.74b (R-1512): the tenant report records the packs each customer database runs; a pack taken out has its row removed
+        // G19 (R-3372): the closing, the deletion with its progress and certificate. The approvals stay closed to this login: whoever changes customers can neither read nor write them (R-3372).
+        ("cp.tenant_offboardings", "select, insert, update"),
+        ("cp.tenant_moves", "select, insert, update"), // G19 (R-3379): a move started on the console
     ];
 
     /// <summary>
@@ -215,90 +301,9 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     ];
 
     /// <summary>
-    /// S1.03 review finding 11: the API host need not use the migrator's login. <see cref="ApiRole"/> may connect and read
-    /// <see cref="ApiTables"/> only; the operator gives the API a login that is a member of it (docs/runbooks/tenant-operations.md).
-    /// The role is created only when the migrating login may create roles; otherwise the runbook's statements are run once.
-    /// </summary>
-    private static async Task EnsureApiRoleAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        if (await Sql.ScalarAsync<bool>(connection, null, "select rolsuper or rolcreaterole from pg_roles where rolname = current_user", cancellationToken).ConfigureAwait(false))
-        {
-            await Provisioning.ClusterAdministrator.EnsureNoLoginRolesAsync(connection, [ApiRole], cancellationToken).ConfigureAwait(false);
-        }
-
-        if (!await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_roles where rolname = $1)", cancellationToken, ApiRole).ConfigureAwait(false))
-        {
-            return;
-        }
-
-        // Constant names only (ApiRole, ApiTables); nothing from input.
-        await Sql.ExecuteAsync(connection, null,
-            $"do $do$ begin execute format('grant connect on database %I to {ApiRole}', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
-        await Sql.ExecuteAsync(connection, null, $"grant usage on schema cp to {ApiRole}", cancellationToken).ConfigureAwait(false);
-        await Sql.ExecuteAsync(connection, null, $"grant select on {string.Join(", ", ApiTables)} to {ApiRole}", cancellationToken).ConfigureAwait(false);
-        foreach (var (table, privileges) in ApiPlatformGrants)
-        {
-            await Sql.ExecuteAsync(connection, null, $"grant {privileges} on {table} to {ApiRole}", cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private static async Task EnsureConsoleRoleAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        if (await Sql.ScalarAsync<bool>(connection, null, "select rolsuper or rolcreaterole from pg_roles where rolname = current_user", cancellationToken).ConfigureAwait(false))
-        {
-            await Provisioning.ClusterAdministrator.EnsureNoLoginRolesAsync(connection, [ConsoleRole], cancellationToken).ConfigureAwait(false);
-        }
-
-        if (!await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_roles where rolname = $1)", cancellationToken, ConsoleRole).ConfigureAwait(false))
-        {
-            return;
-        }
-
-        // Constant names only (ConsoleRole, ConsoleGrants); nothing from input.
-        await Sql.ExecuteAsync(connection, null,
-            $"do $do$ begin execute format('grant connect on database %I to {ConsoleRole}', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
-        await Sql.ExecuteAsync(connection, null, $"grant usage on schema cp to {ConsoleRole}", cancellationToken).ConfigureAwait(false);
-        foreach (var (table, privileges) in ConsoleGrants)
-        {
-            await Sql.ExecuteAsync(connection, null, $"grant {privileges} on {table} to {ConsoleRole}", cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// R-578: creates <see cref="WorkerRole"/> when the migrating login may create roles, then makes its rights exactly
-    /// <see cref="WorkerGrants"/>: in one transaction every right of the role on the control-plane schema is taken away and the list is
-    /// granted again, so a right added by hand does not survive the next <c>migrate</c> and the worker never sees a moment without its rights.
-    /// </summary>
-    private static async Task EnsureWorkerRoleAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        if (await Sql.ScalarAsync<bool>(connection, null, "select rolsuper or rolcreaterole from pg_roles where rolname = current_user", cancellationToken).ConfigureAwait(false))
-        {
-            await Provisioning.ClusterAdministrator.EnsureNoLoginRolesAsync(connection, [WorkerRole], cancellationToken).ConfigureAwait(false);
-        }
-
-        if (!await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_roles where rolname = $1)", cancellationToken, WorkerRole).ConfigureAwait(false))
-        {
-            return;
-        }
-
-        // Constant names only (WorkerRole, WorkerGrants); nothing from input. Revoking a table's rights also revokes its column rights.
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await Sql.ExecuteAsync(connection, transaction, $"revoke all on all tables in schema cp from {WorkerRole}", cancellationToken).ConfigureAwait(false);
-        await Sql.ExecuteAsync(connection, transaction, $"revoke all on all sequences in schema cp from {WorkerRole}", cancellationToken).ConfigureAwait(false);
-        await Sql.ExecuteAsync(connection, transaction,
-            $"do $do$ begin execute format('grant connect on database %I to {WorkerRole}', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
-        await Sql.ExecuteAsync(connection, transaction, $"grant usage on schema cp to {WorkerRole}", cancellationToken).ConfigureAwait(false);
-        foreach (var (table, privileges) in WorkerGrants)
-        {
-            await Sql.ExecuteAsync(connection, transaction, $"grant {privileges} on {table} to {WorkerRole}", cancellationToken).ConfigureAwait(false);
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// S1.77a: creates a group role when the migrating login may create roles, then makes its rights on the control-plane schema exactly
-    /// <paramref name="grants"/> in one transaction (the pattern of <see cref="EnsureWorkerRoleAsync"/>): a right added by hand does not survive <c>migrate</c>.
+    /// Creates a group role of the hosts' control-plane logins when the migrating login may create roles (otherwise the runbook's statements are run once; docs/runbooks/tenant-operations.md), then
+    /// makes its rights on the control-plane schema exactly <paramref name="grants"/>: in one transaction every right of the role is taken away and the list is granted again, so a right added by
+    /// hand, or one of an earlier release that is no longer listed, does not survive the next <c>migrate</c> and a host never sees a moment without its rights.
     /// </summary>
     private static async Task EnsureExactRoleAsync(NpgsqlConnection connection, string role, IReadOnlyList<(string Table, string Privileges)> grants, CancellationToken cancellationToken)
     {
@@ -312,7 +317,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
             return;
         }
 
-        // Constant names only (RelayRole, RelayGrants); nothing from input. Revoking a table's rights also revokes its column rights.
+        // Constant names only (the four roles and their lists); nothing from input. Revoking a table's rights also revokes its column rights.
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await Sql.ExecuteAsync(connection, transaction, $"revoke all on all tables in schema cp from {role}", cancellationToken).ConfigureAwait(false);
         await Sql.ExecuteAsync(connection, transaction, $"revoke all on all sequences in schema cp from {role}", cancellationToken).ConfigureAwait(false);

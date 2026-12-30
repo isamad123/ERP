@@ -265,7 +265,7 @@ internal sealed class MyPayService(
         }
 
         var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
-        var rows = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employment.Id && (whole || a.ValidFrom <= today)).OrderByDescending(a => a.ValidFrom).ToListAsync(ct).ConfigureAwait(false);
+        var rows = await CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()).Where(a => a.EmploymentId == employment.Id && (whole || a.ValidFrom <= today)).OrderByDescending(a => a.ValidFrom).ToListAsync(ct).ConfigureAwait(false);
         var plan = whole
             ? await fields.PlanAsync(CompensationAssignmentAccess.Fields, CompensationAssignmentAccess.Scope, "read", Source, ct).ConfigureAwait(false)
             : await fields.PlanAsync(HrmFieldResources.SalaryHistory, CompensationAssignmentAccess.Scope, "read_own", Source, ct).ConfigureAwait(false);

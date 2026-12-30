@@ -12,12 +12,16 @@ namespace Erp.Hrm.Infrastructure.Documents;
 /// restricted, its sensitive files (their downloads are in the access log); whoever may change it (update permission and scope) may add a version while the entry is open.
 /// A removed entry has no files for anyone.
 /// </summary>
-internal sealed class EmployeeDocumentAttachmentOwner(HrmDbContext db, VaultAccess access) : IAttachmentOwner
+internal sealed class EmployeeDocumentAttachmentOwner(HrmDbContext db, VaultAccess access) : IAttachmentOwner, ITypedFilesOwner
 {
     // Files are added only while the entry waits for one (S1.24a review M1): a handed-in or verified paper keeps the file that was checked.
     private static readonly string[] Open = [VaultStatuses.Requested, VaultStatuses.Rejected];
 
     public string OwnerType => VaultEvents.OwnerType;
+
+    /// <summary>The file of a paper has the paper's type (G9, R-3309), so a rule of keeping for <c>national_id</c> reaches the identity cards.</summary>
+    public async Task<string?> DocumentTypeAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.Set<EmployeeDocument>().AsNoTracking().Where(r => r.Id == ownerId).Select(r => r.DocumentType).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

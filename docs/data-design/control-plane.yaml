@@ -80,11 +80,13 @@
     - [jobs_failed_24h, int, opt, "S1.74b: job runs that failed in the 24 hours before the measure"]
     - [oldest_queued_at, ts, opt, "S1.74b: when the oldest queued job run was queued (the queue's backlog age is measured minus this)"]
     - [stats_at, ts, opt, "S1.74b: when size_bytes and the job figures were measured by the tenant report"]
+    - [files_held, int, opt, "S1.138 (part G19, R-3375): files a person of the customer put on hold when the figures were measured; a count, never a name or a reason"]
   unique: [[db_cluster_id, database_name], [tenant_id, env_type]]
   # S1.63b (CR-139): a customer keeps at most one database of each environment that is not retired, so a sandbox can be made again after it was retired.
-  uniques_replaced_in: {S1.63b: [[tenant_id, env_type, "where status <> 'retired'"]]}
+  # S1.131 (part G31, line A37): a retired copy keeps its row as history but no longer its database name, so a copy of the same kind can be made again.
+  uniques_replaced_in: {S1.63b: [[tenant_id, env_type, "where status <> 'retired'"]], S1.131: [[db_cluster_id, database_name, "where status <> 'retired'"]]}
   indexes_added_in: {S1.63b: [[status, expires_at]]}
-  added_in: {S1.63a: [is_canary, maintenance_reason, maintenance_since], S1.63b: [parent_tenant_database_id, source_taken_at, masked_at, masking_profile_version, masking_report, outbound_allowlist, expires_at], S1.74b: [jobs_queued, jobs_failed_24h, oldest_queued_at, stats_at]}
+  added_in: {S1.63a: [is_canary, maintenance_reason, maintenance_since], S1.63b: [parent_tenant_database_id, source_taken_at, masked_at, masking_profile_version, masking_report, outbound_allowlist, expires_at], S1.74b: [jobs_queued, jobs_failed_24h, oldest_queued_at, stats_at], S1.138: [files_held]}
   reqs: [KRN-TEN-02, KRN-TEN-03, ADM-DAT-08]
 
 - table: cp.entitlements
@@ -299,7 +301,7 @@
   traits: [std]
   status: [pending, approved, rejected, withdrawn, expired, applied, failed]
   columns:
-    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume,fleet_run,tenant_maintenance,fleet_rollback,push_relay_unblock,tenant_move,licence_clock_reset)", req]
+    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume,fleet_run,tenant_maintenance,fleet_rollback,push_relay_unblock,tenant_move,licence_clock_reset,tenant_close,tenant_delete)", req]
     - [tenant_id, uuid, opt, fk cp.tenants]
     - [target_user_id, uuid, opt, fk cp.platform_users]
     - [reason, text, req]
@@ -322,9 +324,10 @@
   # S1.77a (CR-140, R-778): unblocking a push relay licence the platform blocked waits for a second platform person.
   # S1.74a (CR-164, R-1252): moving a customer to another database cluster waits for a second platform person.
   # S1.74a2 (review M5, R-1256 as amended): resetting a customer's licence clock marks after a forward clock jump waits for a second platform admin.
-  enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}, S1.77a: {kind: [push_relay_unblock]}, S1.74a: {kind: [tenant_move]}, S1.74a-r1: {kind: [licence_clock_reset]}}
+  enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}, S1.77a: {kind: [push_relay_unblock]}, S1.74a: {kind: [tenant_move]}, S1.74a-r1: {kind: [licence_clock_reset]}, S1.138: {kind: [tenant_close, tenant_delete]}}
   # S1.74a-r1 (CR-164, R-1377): S1.74a's file (0411) sorts before S1.63a's (1400) and S1.77a's (4414), which restate the list without tenant_move on a fresh
   # control plane; this revision's file (placed after them) states the whole list again.
+  # S1.138 (part G19, CR-238, R-3372): closing a customer who leaves and deleting their data wait for a second platform person, each by itself.
   enum_restated_in: {S1.74a-r1: [kind]}
   reqs: [ADM-PLT-03, ADM-PLT-10, ADM-PLT-11]
 
@@ -586,6 +589,55 @@
   checks: ["from_cluster_id <> to_cluster_id"]
   added_in: S1.74a
   reqs: [KRN-TEN-06]
+
+# S1.138 (part G19, CR-238, R-3372 to R-3379; FR-ADM-PLT-11, FR-KRN-TEN-10): a customer who leaves. The row outlives the customer's data: it holds who asked and approved, what was
+# said about the full copy, what was destroyed (counts only) and the signed certificate. No personal data of the customer's employees; the contact is a business contact.
+- table: cp.tenant_offboardings
+  purpose: "A customer who leaves: the closing, the copy handed over or declined, the deletion and its certificate (slice S1.138, part G19, CR-238)"
+  traits: [std]
+  status: [closed, deleting, deleted, cancelled]
+  columns:
+    - [tenant_id, uuid, req, fk cp.tenants]
+    - [close_request_id, uuid, req, "fk cp.platform_requests; the approved tenant_close request"]
+    - [closed_at, ts, req, "the waiting time runs from here"]
+    - [status_before, "enum(active,suspended)", req, "what the customer was when they were closed, and is again if they stay (R-3725)"]
+    - [reason, text, req]
+    - [contact_name, text, req, "the customer's contact for the leaving"]
+    - [contact_email, text, req]
+    - [agreed_until, date, opt, "a day agreed with the customer before which nothing is deleted"]
+    - [notice_sent_at, ts, opt, "when the notice of the closing went to the contact"]
+    - [copy_state, "enum(received,declined)", opt, "empty while nothing was said about the full copy"]
+    - [copy_stated_via, "enum(customer,vendor)", opt, "customer: an administrator of the customer on the page of the copy; vendor: recorded in the console"]
+    - [copy_stated_by, text, opt, "who said it: the user name at the customer, or the platform person who recorded it"]
+    - [copy_statement, text, opt, "the words: the reason for no copy, or how the vendor learned it"]
+    - [copy_stated_at, ts, opt]
+    - [copy_export_id, uuid, opt, "the copy that was received (its id in the customer's database)"]
+    - [copy_manifest_sha256, text, opt, "the checksum of that copy's list of contents, so the customer can prove which copy it was"]
+    - [delete_request_id, uuid, opt, "fk cp.platform_requests; the approved tenant_delete request the deletion was started with"]
+    - [legal_keep_days, int, opt, "the setting of the legal period when the deletion was started"]
+    - [outside_copies_until, date, opt, "the last day on which a copy outside the product's reach (a backup of the whole machine) still exists; empty with a note: there is none"]
+    - [outside_copies_note, text, opt]
+    - [outside_confirmed_at, ts, opt, "when a person confirmed that those copies are gone"]
+    - [outside_confirmed_by, uuid, opt, fk cp.platform_users]
+    - [deletion_started_at, ts, opt]
+    - [deletion_started_by, uuid, opt, fk cp.platform_users]
+    - [progress, json, opt, "the steps done with their counts and times; no customer value"]
+    - [error_code, code, opt, "why the deletion stopped; it goes on when it is started again"]
+    - [deleted_at, ts, opt, "when nothing of the customer was found any more"]
+    - [cancelled_at, ts, opt, "when the closing was taken back"]
+    - [repeats_certificate_no, code, opt, "the certificate of an earlier deletion this one repeats after a backup from before it was restored (R-3378)"]
+    - [certificate_no, code, opt, "unique; D-<year>-<number>"]
+    - [certificate, json, opt, "what the certificate says; the signature is over its canonical form"]
+    - [certificate_signature, text, opt, "base64, ECDSA P-256 with SHA-256"]
+    - [certificate_key_id, code, opt, "the platform key that signed it (cp.signing_keys)"]
+  unique: [[tenant_id, "where status in ('closed', 'deleting')"], [certificate_no, "where certificate_no is not null"]]
+  indexes: [[tenant_id, closed_at]]
+  checks:
+    - "copy_state is null or (copy_stated_via is not null and copy_stated_by is not null and copy_stated_at is not null)"
+    - "status not in ('deleting', 'deleted') or (delete_request_id is not null and deletion_started_at is not null and deletion_started_by is not null)"
+    - "status <> 'deleted' or (deleted_at is not null and certificate is not null and certificate_signature is not null)"
+  added_in: S1.138
+  reqs: [ADM-PLT-11, KRN-TEN-10]
 
 # S1.74a (CR-164, R-1259; FR-KRN-ENT-10): licence ids the vendor revoked. On the vendor's control plane the issuer writes them; on an installation they come
 # from a revocation list whose vendor signature was verified. A revoked licence is refused at apply and upload.

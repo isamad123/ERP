@@ -243,6 +243,41 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty((await _h.GetAsync(rig.Approver, $"{Cycles}?companyId={rig.Company}", Ct)).Json.GetProperty("basisComponents").EnumerateArray());
     }
 
+    /// <summary>B41 (G8, CR-236, R-3318): the page can only send what the server names, so the shipped HR administrator is told the review cycles and the ratings their form can give.</summary>
+    [Fact]
+    public async Task G8_FR_HRM_CMP_02_FR_HRM_PRF_09_the_shipped_HR_administrator_names_who_takes_part_the_review_and_a_percentage_for_each_rating()
+    {
+        var rig = await RigAsync(secondPersonOnPay: false);
+        var reviews = await Performance.ReviewRig.CreateAsync(_h, 0, 0, ["manager"]);
+        var place = await _h.ScalarAsync<Guid>("select org_unit_id from hrm.employment_assignments a join hrm.employments e on e.id = a.employment_id where e.company_id = $1 limit 1", Ct, reviews.Company);
+        var basic = await _h.PostAsync(rig.Officer, "/api/hrm/pay-components", new
+        {
+            companyId = reviews.Company, code = Code("B"), nameI18n = new { en = "Basic", ur = "بنیادی" }, kind = "earning", payslipOrder = 1, isRecurring = true,
+            version = new { validFrom = Iso(Today.AddYears(-2)), method = "fixed", proRataRule = "none", statutoryFlags = new { } },
+        }, Ct);
+        Assert.True(basic.Status == HttpStatusCode.Created, basic.Body);
+
+        var list = await _h.GetAsync(rig.Hr, $"{Cycles}?companyId={reviews.Company}", Ct);
+        var choice = list.Json.GetProperty("reviewCycles").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == reviews.Cycle);
+        Assert.Equal(["id", "name", "ratings"], choice.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)); // nothing of a person or of a review
+        var ratings = choice.GetProperty("ratings").EnumerateArray().Select(x => x.GetString()!).ToList();
+        Assert.Equal(["1", "2", "3", "4", "5"], ratings);
+
+        var made = await _h.PostAsync(rig.Hr, Cycles, new
+        {
+            companyId = reviews.Company, name = "By rating", effectiveDate = Iso(Today), basisComponentId = basic.Json.GetProperty("id").GetGuid(), reviewCycleId = reviews.Cycle,
+            eligibilityRule = new { conditions = new[] { new { attribute = "unit", @operator = "in", values = new[] { place } } } }, guidelines = new { ratings = ratings.Select((x, i) => new { rating = x, percent = i * 2.5m }) },
+        }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var now = (await _h.GetAsync(rig.Hr, $"{Cycles}/{made.Json.GetProperty("id").GetGuid()}", Ct)).Json;
+        Assert.Equal(reviews.Cycle, now.GetProperty("reviewCycleId").GetGuid());
+        Assert.Equal(place.ToString(), now.GetProperty("eligibilityRule").GetProperty("conditions")[0].GetProperty("values")[0].GetString());
+        Assert.Equal(10m, now.GetProperty("guidelines").GetProperty("ratings")[4].GetProperty("percent").GetDecimal());
+
+        // The payroll manager applies rounds but makes none: no choices for them.
+        Assert.Empty((await _h.GetAsync(rig.Approver, $"{Cycles}?companyId={reviews.Company}", Ct)).Json.GetProperty("reviewCycles").EnumerateArray());
+    }
+
     [Fact]
     public async Task FR_HRM_CMP_02_a_cycle_with_budget_100_and_raises_of_110_shows_the_overrun_and_blocks_approval_beyond_it_unless_an_exception_is_recorded()
     {

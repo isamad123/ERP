@@ -91,6 +91,7 @@ public static class PersonEndpoints
             PeopleOutcome.Invalid => Problem(StatusCodes.Status400BadRequest, result),
             PeopleOutcome.Forbidden => Problem(StatusCodes.Status403Forbidden, result),
             PeopleOutcome.NotFound => Problem(StatusCodes.Status404NotFound, result),
+            PeopleOutcome.TooMany => Problem(StatusCodes.Status429TooManyRequests, result),
             _ => Problem(StatusCodes.Status409Conflict, result),
         };
     }

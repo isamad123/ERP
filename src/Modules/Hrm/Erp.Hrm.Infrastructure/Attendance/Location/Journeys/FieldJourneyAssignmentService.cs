@@ -22,7 +22,8 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
 
 /// <summary>
 /// Who has a field journey (slice S1.81a; CR-199 Part A, R-1915 to R-1918, FR-XM-32). The server counts the people an assignment names on its first day; more than the company's number
-/// <c>hrm.att.journey_approval_above</c>, or any number while it is not set, waits for a second person (kind <c>hrm.field_journey.assign</c>). Ending never waits.
+/// <c>hrm.att.journey_approval_above</c>, or any number while it is not set, waits for a second person (kind <c>hrm.field_journey.assign</c>). Counted are all people the same person has assigned and
+/// whose assignment still runs or is planned, not those of one assignment alone (X1, R-3334). Ending never waits.
 /// </summary>
 internal sealed class FieldJourneyAssignmentService(
     HrmDbContext db,
@@ -41,7 +42,7 @@ internal sealed class FieldJourneyAssignmentService(
     /// <summary>The most assignments one list answers, newest first.</summary>
     private const int Listed = 200;
 
-    private readonly FieldJourneyWriter _writer = new(db, org);
+    private readonly FieldJourneyWriter _writer = new(db, org, settings);
     private readonly FieldJourneyPeople _people = new(db, scope, fields, accessLog, org);
     private readonly FieldJourneyRuleWords _words = new(db, org, customFields);
 
@@ -67,7 +68,7 @@ internal sealed class FieldJourneyAssignmentService(
         var series = rows.Select(r => r.SeriesId).Distinct().ToList();
         var newest = await db.Set<FieldJourney>().AsNoTracking().Where(j => series.Contains(j.SeriesId) && j.WithdrawnAt == null)
             .GroupBy(j => j.SeriesId).Select(g => new { g.Key, Version = g.Max(j => j.VersionNo) }).ToDictionaryAsync(g => g.Key, g => g.Version, ct).ConfigureAwait(false);
-        var ids = rows.Select(r => r.Id).ToList();
+        var ids = rows.Where(r => r.TargetKind == FieldJourneyTargets.Employees).Select(r => r.Id).ToList(); // who a rule or a unit named when it was made is not a list of names (R-3335)
         var members = (await db.Set<FieldJourneyMember>().AsNoTracking().Where(m => ids.Contains(m.JourneyId)).Select(m => new { m.JourneyId, m.EmploymentId }).ToListAsync(ct).ConfigureAwait(false))
             .ToLookup(m => m.JourneyId, m => m.EmploymentId);
         var (people, _) = await _people.ListAsync(await _people.ReadableAsync([.. members.SelectMany(m => m).Distinct()], permissions, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
@@ -78,7 +79,8 @@ internal sealed class FieldJourneyAssignmentService(
             var current = r.WithdrawnAt is null && newest.GetValueOrDefault(r.SeriesId) == r.VersionNo && (r.ValidTo is null || r.ValidTo > today);
             var waiting = current ? await held.PendingAsync(LocationNames.JourneyAssignKind, r.SeriesId, ct).ConfigureAwait(false) : [];
             var words = r.TargetKind == FieldJourneyTargets.Rule && FieldJourneyCoverage.RuleOf(r.TargetKind, r.Rule, null, false) is { } rule ? await _words.LinesAsync(rule, ct).ConfigureAwait(false) : [];
-            items.Add(Body(r, today, current, members[r.Id], units.GetValueOrDefault(r.OrgUnitId ?? Guid.Empty), waiting.Count > 0, words));
+            items.Add(Body(r, today, current, members[r.Id], units.GetValueOrDefault(r.OrgUnitId ?? Guid.Empty), waiting.Count > 0, words,
+                current ? await _writer.WaitingAsync(r, today, ct).ConfigureAwait(false) : 0));
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
@@ -102,6 +104,7 @@ internal sealed class FieldJourneyAssignmentService(
         }
 
         var (named, _) = await _writer.CountAsync(plan, actor.UserId, ct).ConfigureAwait(false);
+        var inAll = await _writer.InAllAsync(plan, named, actor.UserId, await applier.TodayAsync(plan.CompanyId, clock.UtcNow, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         var (people, readable) = await _people.ListAsync(await _people.ReadableAsync([.. named.Select(p => p.Id)], permissions, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -109,7 +112,8 @@ internal sealed class FieldJourneyAssignmentService(
             total = named.Count,
             notShown = named.Count - Math.Min(readable, FieldJourneyPeople.Shown),
             includesYou = named.Any(p => p.User == actor.UserId),
-            needsSecondPerson = FieldJourneyRules.NeedsSecondPerson(named.Count, await ThresholdAsync(plan.CompanyId, ct).ConfigureAwait(false)),
+            inAll, // with the other assignments of the same person (R-3334)
+            needsSecondPerson = FieldJourneyRules.NeedsSecondPerson(inAll, await ThresholdAsync(plan.CompanyId, ct).ConfigureAwait(false)),
             people,
         });
     }
@@ -176,6 +180,7 @@ internal sealed class FieldJourneyAssignmentService(
     {
         var now = clock.UtcNow;
         var today = await applier.TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
+        await _writer.OneAtATimeAsync(plan.CompanyId, ct).ConfigureAwait(false);
         List<FieldJourney> series = [];
         if (plan.BasedOn is { } id)
         {
@@ -197,16 +202,17 @@ internal sealed class FieldJourneyAssignmentService(
             return own;
         }
 
-        if (FieldJourneyRules.NeedsSecondPerson(named.Count, await ThresholdAsync(plan.CompanyId, ct).ConfigureAwait(false)))
+        var inAll = await _writer.InAllAsync(plan, named, actor.UserId, today, ct).ConfigureAwait(false);
+        if (FieldJourneyRules.NeedsSecondPerson(inAll, await ThresholdAsync(plan.CompanyId, ct).ConfigureAwait(false)))
         {
             var payload = JsonSerializer.Serialize(plan, JsonSerializerOptions.Web);
             var request = await held.SubmitAsync(new HeldChangeRequest(LocationNames.JourneyAssignKind, FieldJourneyAccess.Scope.Resource, plan.SeriesId, payload, plan.Note),
                 db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
-            return new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId = request, seriesId = plan.SeriesId, peopleCount = named.Count });
+            return new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId = request, seriesId = plan.SeriesId, peopleCount = named.Count, inAll });
         }
 
         await _writer.StopAsync(series, plan.ValidFrom, now, actor.UserId, ct).ConfigureAwait(false);
-        var row = await _writer.AddAsync(plan, series, named.Count, actor.UserId, null, now, ct).ConfigureAwait(false);
+        var row = await _writer.AddAsync(plan, series, named, actor.UserId, null, now, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Created, Body: Body(row, today, true, plan.EmploymentIds, null, false));
     }, Refusal, ct).ConfigureAwait(false);
 
@@ -319,7 +325,7 @@ internal sealed class FieldJourneyAssignmentService(
         _ => null,
     };
 
-    private static object Body(FieldJourney r, DateOnly today, bool current, IEnumerable<Guid> employees, OrgRecord? unit, bool changeWaiting, IReadOnlyList<FieldJourneyRuleLine>? words = null) => new
+    private static object Body(FieldJourney r, DateOnly today, bool current, IEnumerable<Guid> employees, OrgRecord? unit, bool changeWaiting, IReadOnlyList<FieldJourneyRuleLine>? words = null, int waitingPeople = 0) => new
     {
         id = r.Id,
         seriesId = r.SeriesId,
@@ -338,6 +344,7 @@ internal sealed class FieldJourneyAssignmentService(
         state = r.WithdrawnAt is not null ? "withdrawn" : r.ValidFrom > today ? "planned" : r.ValidTo is { } to && to <= today ? "ended" : "active",
         current,
         changeWaiting,
+        waitingPeople, // named by the rule or the unit since, and not covered before a second person approves (R-3335)
         createdBy = r.CreatedBy,
         createdAt = r.CreatedAt,
         approvedBy = r.ApprovedBy,

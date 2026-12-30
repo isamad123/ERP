@@ -32,7 +32,11 @@ export function useShown() {
 /** A refusal in the server's words (its error key is a server text); the plain refusal when the key has no text. */
 export function useRefusal() {
   const { t, server } = useText();
-  return (e: unknown): string => (e instanceof ApiProblem ? server(e.key) ?? t('par.err.other') : t('par.err.other'));
+  return (e: unknown): string => {
+    if (!(e instanceof ApiProblem)) return t('par.err.other');
+    const facts = Object.fromEntries(Object.entries(e.extensions).filter(([, v]) => typeof v === 'string' || typeof v === 'number')) as Record<string, string | number>;
+    return server(e.key, facts) ?? t('par.err.other');
+  };
 }
 
 /** The text of a server key (an import error key, say), else the key itself. */

@@ -7,6 +7,7 @@ import { serverTextsReady } from '@erp/i18n';
 import en from '@erp/i18n/messages/parallel.en.json';
 import ur from '@erp/i18n/messages/parallel.ur.json';
 import { COMPANY, json, posts, problem, sent, serve, shell, show, type Body } from '../hrm/leave-test-kit';
+import REAL_REPORT from '../../../../../../tests/WebAnswers/parallel-report.json';
 import ParallelScreen from './parallel';
 
 const RUN = (o: Record<string, unknown> = {}) => ({
@@ -19,7 +20,7 @@ const DIFF = (o: Record<string, unknown> = {}) => ({
   acceptedAt: null, assignedTo: null, comment: null, currencyCode: 'PKR', rowVersion: 1, legacyAmount: '1000.0000', ourAmount: '1010.0000', difference: '10.0000',
   hints: [{ code: 'unpaid_leave', evidence: { days: 2 } }], ...o,
 });
-const HEAD = { employees: 40, matching: 30, withinTolerance: 5, differing: 5, matchingFraction: 0.75, totalNetDifference: '120.0000', unexplained: 3, byClass: { match: 30, amount_difference: 5 } };
+const HEAD = { employees: 40, matching: 30, withinTolerance: 5, accepted: 0, differing: 5, matchingFraction: 0.75, totalNetDifference: '120.0000', acceptedRows: 0, acceptedNetDifference: null, unexplained: 3, byClass: { match: 30, amount_difference: 5 } };
 const REPORT = {
   run: RUN(), tolerance: { tolerancePercent: '0.0125', toleranceAmount: '5.0000' }, head: HEAD,
   byComponent: [{ componentId: 'c1', code: 'BASIC', rows: 40, needAttention: 5, unexplained: 3, totalDifference: '100.0000' }],
@@ -282,6 +283,29 @@ describe('FR-HRM-PAY-35 the differences', () => {
 });
 
 describe('FR-HRM-PAY-35 the report', () => {
+  it('G23_B95 shows the accepted differences as a figure of their own, from a real answer of the server', async () => {
+    serveRuns({}, (_m, u) => (u.includes('/report') ? json(REAL_REPORT) : undefined));
+    show(<ParallelScreen />, shell(ALL));
+    await openRun();
+    await userEvent.click(await screen.findByRole('button', { name: 'Report' }));
+    const facts = await screen.findByLabelText('Head figures');
+    const value = (name: string) => within(facts).getByText(name).nextElementSibling?.textContent;
+    expect(REAL_REPORT.head).toMatchObject({ employees: 3, matching: 1, withinTolerance: 0, accepted: 2, differing: 0, unexplained: 0 });
+    expect(value('Differing, but accepted with a reason')).toBe('2');
+    expect(value('Within tolerance')).toBe('0');
+    expect(value('Share matching (without the accepted ones)')).toBe('33.3%');
+    expect(value('Net difference accepted')).toMatch(/500/);
+  });
+
+  it('G23_B95 a sign-off asked for too early is refused in words with the number', async () => {
+    serveRuns({}, (m, u) => (m === 'POST' && u.endsWith('/signoff-request')
+      ? new Response(JSON.stringify({ title: 'errors.hrm.parallel.unexplained', status: 409, count: 3 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }) : undefined));
+    show(<ParallelScreen />, shell(ALL));
+    await openRun();
+    await userEvent.click(await screen.findByRole('button', { name: 'Request sign-off' }));
+    expect(await screen.findByText(/Differences not explained yet: 3\./)).toBeTruthy();
+  });
+
   it('shows the head figures and the tables, offers the export and prints through the browser', async () => {
     const print = vi.fn();
     vi.stubGlobal('print', print);

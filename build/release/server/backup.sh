@@ -31,39 +31,29 @@ if [ -n "$SCHEDULE" ]; then
   systemctl daemon-reload; systemctl enable -q --now "erp-backup-$I.timer"; echo "backup of $I every day at $SCHEDULE UTC"; exit 0
 fi
 if [ -z "${ERP_IN_SLICE:-}" ]; then
-  [ -f "$CONF/backup.env" ] || fail "$CONF/backup.env is missing"
-  for other in /etc/erp/*/backup.env; do
-    [ "$other" != "$CONF/backup.env" ] || continue
-    for v in RESTIC_REPOSITORY RESTIC_PASSWORD; do
-      [ "$(. "$other"; echo "${!v:-}")" != "$(. "$CONF/backup.env"; echo "${!v:-}")" ] || [ -z "$(. "$other"; echo "${!v:-}")" ] || fail "$other names the same store or the same password"
-    done
-  done
-  # Inside the installation's own share of the machine, and without a sight of the other installations: what it stores is written by a service user, who could have laid links.
-  hidden=(); for other in /srv/erp-* /etc/erp/*/; do case "${other%/}" in "/srv/erp-$I"|"/etc/erp/$I") ;; *) [ ! -d "$other" ] || hidden+=(-p "InaccessiblePaths=${other%/}") ;; esac; done
-  exec systemd-run -q --pipe --wait --collect --slice="erp_$I.slice" "${hidden[@]}" -E ERP_IN_SLICE=1 -p Nice=10 "$SELF" --instance "$I" --init "$INIT"
+  instance_own_store "$I" RESTIC_REPOSITORY || fail "nothing was copied"
+  instance_apart "$I" "$SELF" --instance "$I" --init "$INIT"; exit
 fi
 
-set -a; . "$CONF/backup.env"; set +a
-[ -n "${RESTIC_REPOSITORY:-}" ] && [ -n "${RESTIC_PASSWORD:-}" ] || fail "RESTIC_REPOSITORY and RESTIC_PASSWORD are not set in $CONF/backup.env"
-export RESTIC_CACHE_DIR="/var/cache/erp-backup-$I" RESTIC_PROGRESS_FPS=0.01
+store() { instance_store "$I" RESTIC_REPOSITORY "$@"; } # the storage's login and password go nowhere else
 STATE="$(instance_state "$I")" WORK="/srv/erp-$I/backup-work" SOCKET="/run/erp-$I-db" PORT="$(instance_cp_field "$I" Port)" CP="$(instance_cp_field "$I" Database)"
 FILES="$(instance_value "$I" Files__Root)"; SECRETS="$(instance_value "$I" ERP_SECRETS_FILE)"
 exec 9> "/run/erp-backup-$I.lock"; flock -n 9 || fail "one is running already"
 cd /
 # Every PostgreSQL program runs as the server's own system user, never as root: what stands in a database can make such a program start others.
-pg() { runuser -u "erp-$I-db" -- "$@"; }
+pg() { instance_as "erp-$I-db" "$@"; }
 export PGHOST="$SOCKET" PGPORT="$PORT" PGUSER=postgres
-if [ "$INIT" = yes ]; then restic cat config > /dev/null 2>&1 || restic init -q; fi
-restic cat config > /dev/null || fail "the store cannot be opened (the first time: --init yes)"
+if [ "$INIT" = yes ]; then store cat config > /dev/null 2>&1 || store init -q; fi
+store cat config > /dev/null || fail "the store cannot be opened (the first time: --init yes)"
+store unlock -q || true # what a run that was cut short left behind; a lock of a program that lives stays
 rm -rf "$WORK"; install -d -m 700 "$WORK"; trap 'rm -rf "$WORK"' EXIT
 
 ROWS="select n.nspname || '.' || c.relname || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from only %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
   from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') order by 1"
-[ "$(pg psql -d postgres -qAtXc "select 1 from pg_database where datname = '$CP'")" = 1 ] || fail "the control database $CP is missing"
+instance_databases "$CP" "" > "$WORK/databases" || fail "nothing was stored"
 bytes="$(pg psql -d postgres -qAtXc "select coalesce(sum(pg_database_size(datname)), 0) from pg_database where not datistemplate")"
 instance_room "/srv/erp-$I" $((bytes / 2)) "the backup"
 for folder in "$FILES" "$(dirname "$SECRETS")"; do [ -d "$folder" ] && [ ! -L "$folder" ] || fail "$folder is not an ordinary folder"; done
-pg psql -d postgres -qAtXc "select datname from pg_database where not datistemplate and datname <> 'postgres' order by datname <> '$CP', datname" > "$WORK/databases"
 while read -r db; do
   # One open transaction gives pg_dump and the count the same moment.
   [[ "$db" =~ ^[a-z_][a-z0-9_]*$ ]] || fail "a database has a name this product does not make: $(printf %q "$db")" # it becomes a file name
@@ -80,9 +70,10 @@ while read -r db; do
 done < "$WORK/databases"
 pg pg_dumpall --globals-only > "$WORK/globals.sql"
 { echo "instance=$I"; echo "taken=$(date -u +%FT%TZ)"; echo "release=$(cat "$(instance_release "$I")/VERSION")"; echo "port=$PORT"; echo "control=$CP"; echo "files=$FILES"; echo "secrets=$SECRETS"; echo "bytes=$bytes"; } > "$WORK/about"
-runuser -u "erp-$I" -- cat "$SECRETS" > "$WORK/secret-store.json" # as its owner: root would follow a link to anywhere
-restic backup -q --host "erp-$I" --tag complete "$WORK" "$FILES"
-restic forget -q --host "erp-$I" --tag complete --keep-daily 14 --keep-weekly 8 --keep-monthly 12
-if [ "$(date -u +%u)" = 7 ]; then restic prune -q; restic check -q --read-data-subset=5%; fi
+instance_secret_store "$I" "$WORK/secret-store.json" || fail "nothing was stored"
+[ "$(instance_value "$I" Files__Store)" != s3 ] || echo "  NOTE  the files of $I lie in the bucket $(instance_value "$I" Files__S3__Bucket) and are not in this backup: let that provider keep versions of them" >&2
+store backup -q --host "erp-$I" --tag complete "$WORK" "$FILES"
+store forget -q --host "erp-$I" --tag complete --keep-daily 14 --keep-weekly 8 --keep-monthly 12
+if [ "$(date -u +%u)" = 7 ]; then store prune -q; store check -q --read-data-subset=5%; fi
 install -d -m 755 /var/lib/erp-backup; date +%s > "/var/lib/erp-backup/$I.last"
 echo "backup of $I done: $(wc -l < "$WORK/databases") databases, $(cat "$WORK"/*.rows | awk -F'|' '{s += $2} END {print s + 0}') rows, $(find "$FILES" -type f | wc -l) files"

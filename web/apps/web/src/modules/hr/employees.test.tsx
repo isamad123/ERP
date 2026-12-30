@@ -146,6 +146,15 @@ describe('FR-ADM-UXA-05 FR-HRM-EMP-18 the hire form', () => {
     expect((sent.filter((c) => c.method === 'POST' && c.url === '/api/hrm/employments')[1]!.body as { person: { duplicates: string } }).person.duplicates).toBe('review');
   });
 
+  it('FR-HRM-EMP-02_G15_a_lost_answer_is_not_told_as_a_refusal_and_says_how_nobody_is_hired_twice', async () => {
+    hireServer(() => { throw new TypeError('connection lost'); });
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Hire' }));
+    expect(await screen.findByText(/it is not known whether this was done/)).toBeTruthy();
+    expect(screen.getByText(/Look for the person in the list of employees before you press again/)).toBeTruthy();
+    expect(screen.queryByText(/not accepted/)).toBeNull();
+  });
+
   it('deletes the unfinished hire once the person is hired, and leaves for the new profile', async () => {
     hireServer(() => json({ person: { id: 'p10' }, employment: { id: 'e6', employeeNo: 'E-6' } }, 201));
     open();
@@ -212,7 +221,7 @@ describe('FR-ADM-UXA-05 unfinished hires', () => {
 describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
   const PERSON = { id: 'p1', personNo: 'P-1', firstName: 'Ali', middleName: null, lastName: 'Khan', nameLocal: 'علی خان', gender: 'male', dateOfBirth: '1990-04-02', maritalStatus: null, rowVersion: 3, custom: {} };
   const company = '00000000-0000-7000-8000-000000000001';
-  const profileServer = (bank: unknown = { items: [], pending: [] }, refuse = false, extra?: (url: string) => Response | undefined) => serve((method, url) => {
+  const profileServer = (bank: unknown = { items: [], pending: [], firstDay: '2026-12-01', revealSeconds: 15 }, refuse = false, extra?: (url: string) => Response | undefined) => serve((method, url) => {
     const answer = extra?.(url);
     if (answer) return answer;
     if (refuse && method === 'PUT' && url === '/api/hrm/persons/p1') return problem('errors.data.invalid_request', 400, { firstName: ['errors.hrm.person.name_required'] });
@@ -270,7 +279,7 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
   });
 
   it('FR-HRM-EMP-06 bank accounts are masked and a change waiting for a second person is marked', async () => {
-    profileServer({ items: [{ id: 'b1', paymentMode: 'bank_transfer', bankId: 'k1', accountTitle: 'Ali Khan', accountNumber: '*****6789', iban: '*****6702', validFrom: '2026-01-01', validTo: null, rowVersion: 1 }], pending: [{ requestId: 'r1', requestedAt: '2026-11-30T00:00:00Z', mine: false }] });
+    profileServer({ items: [{ id: 'b1', paymentMode: 'bank_transfer', bankId: 'k1', accountTitle: 'Ali Khan', accountNumber: '*****6789', iban: '*****6702', validFrom: '2026-01-01', validTo: null, rowVersion: 1 }], pending: [{ requestId: 'r1', requestedAt: '2026-11-30T00:00:00Z', mine: false, byEmployee: false }], firstDay: '2026-12-01', revealSeconds: 15 });
     open([...READ, 'hrm.employee_bank_accounts.read', 'hrm.employee_bank_accounts.create']);
     await userEvent.click(await screen.findByRole('tab', { name: 'Bank accounts' }));
     expect(await screen.findByText('*****6789')).toBeTruthy();

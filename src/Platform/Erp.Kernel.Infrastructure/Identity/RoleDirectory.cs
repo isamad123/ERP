@@ -20,6 +20,28 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
         order by ur.user_id
         """;
 
+    private static readonly string AnybodyElseSql = $"""
+        select u.id from iam.users u
+        where u.id <> $3 and u.status = 'active' and not u.is_deleted and not u.is_system and {AccountEnd.OpenSql("u", "$5")} and exists (
+            select 1 from (
+                select ur.role_id from iam.user_roles ur
+                where ur.user_id = u.id and ur.valid_from <= $4 and (ur.valid_to is null or ur.valid_to > $4) and (ur.company_id is null or ur.company_id = $2)
+                union all
+                select gr.role_id from iam.user_group_roles gr
+                join iam.user_groups g on g.id = gr.group_id and not g.is_deleted and g.is_active
+                join iam.user_group_members m on m.group_id = gr.group_id and m.user_id = u.id
+                where gr.valid_from <= $4 and (gr.valid_to is null or gr.valid_to > $4) and (gr.company_id is null or gr.company_id = $2)
+            ) h join iam.roles r on r.id = h.role_id and r.is_active and not r.is_deleted
+            join iam.role_permissions rp on rp.role_id = r.id
+            join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = $1
+            join lateral (
+                select s.kind, s.definition from iam.role_data_scopes rs join iam.data_scopes s on s.id = rs.data_scope_id and s.is_active
+                where rs.role_id = r.id and rs.resource_type in ($6, '*') order by rs.resource_type = '*' limit 1
+            ) reach on not jsonb_path_exists(reach.definition, '$.conditions[*]')
+                and (reach.kind = 'all' or (reach.kind = 'companies' and reach.definition -> 'company_ids' ? $2::text)))
+        limit 1
+        """;
+
     private const string RolesSql = """
         select distinct ur.role_id, ur.company_id from iam.user_roles ur join iam.roles r on r.id = ur.role_id
         where ur.user_id = $1 and r.is_active and not r.is_deleted
@@ -32,6 +54,10 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
 
     public async Task<IReadOnlyList<Guid>> HoldersAsync(Guid roleId, Guid companyId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
         await ReadAsync(HoldersSql, r => r.GetGuid(0), transaction, cancellationToken, roleId, companyId, at, await TodayAsync(at, transaction, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
+    public async Task<bool> AnybodyElseHoldsAsync(string permission, string resource, Guid companyId, Guid exceptUserId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
+        (await ReadAsync(AnybodyElseSql, r => r.GetGuid(0), transaction, cancellationToken, permission, companyId, exceptUserId, DateOnly.FromDateTime(at.UtcDateTime),
+            await TodayAsync(at, transaction, cancellationToken).ConfigureAwait(false), resource).ConfigureAwait(false)).Count > 0;
 
     private async Task<DateOnly> TodayAsync(DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken)
     {

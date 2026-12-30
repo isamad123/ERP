@@ -4,6 +4,6 @@ import type { AppFeature } from './types';
 
 export const feature: AppFeature = {
   code: 'requests',
-  register: (shell) => void registerRequests(shell),
+  register: (shell, p) => void registerRequests(shell, p.files),
   offline: requestsOfflineFeatures,
 };

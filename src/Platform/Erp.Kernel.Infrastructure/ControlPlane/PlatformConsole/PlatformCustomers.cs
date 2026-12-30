@@ -71,9 +71,9 @@ public sealed class PlatformCustomers(ControlPlaneOptions options, IClock clock)
         var usage = (await PlatformDb.ReadAsync(c, null, """
             select distinct on (meter_key) meter_key, value from cp.usage_meters where tenant_id = $1 order by meter_key, period desc
             """, r => (Key: r.GetString(0), Value: r.GetInt64(1)), cancellationToken, facts.Id).ConfigureAwait(false)).ToDictionary(u => u.Key, u => u.Value, StringComparer.Ordinal);
-        var open = await PlatformDb.ScalarAsync<string>(c, null, """
-            select kind from cp.platform_requests where tenant_id = $1 and (status = 'approved' or (status = 'pending' and expires_at > $2)) order by requested_at desc limit 1
-            """, cancellationToken, facts.Id, clock.UtcNow).ConfigureAwait(false);
+        var open = await PlatformDb.ScalarAsync<string>(c, null, $"""
+            select r.kind from cp.platform_requests r where r.tenant_id = $1 and {PlatformRequestStore.OpenSql("$2", "$3", "$4")} order by r.requested_at desc limit 1
+            """, cancellationToken, facts.Id, clock.UtcNow, PlatformRequestRules.AgingApprovals.ToArray(), clock.UtcNow - PlatformRequestRules.Lifetime).ConfigureAwait(false);
         await PlatformAudit.WriteAsync(c, null, clock, caller.UserId, "platform.customers.view", facts.Id, new { code = row.Code }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
         return new PlatformCustomerDetail(row, facts.Deployment, facts.Country, facts.Size, domains, entitlement, usage, facts.Restore, open);
     }

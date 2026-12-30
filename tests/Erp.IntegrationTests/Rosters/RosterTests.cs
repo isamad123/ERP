@@ -95,6 +95,9 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(set.Status == HttpStatusCode.OK, set.Body);
     }
 
+    /// <summary>The version of the roster with its days as they are now: every change of the days gives a new one (R-3809).</summary>
+    private Task<long> VersionNowAsync(Guid roster) => _h.ScalarAsync<long>("select row_version from hrm.rosters where id = $1", Ct, roster);
+
     private async Task<(Guid Id, long Version)> RosterAsync(Org o, string from, string to, Guid? unit = null, string name = "March")
     {
         var answer = await _h.PostAsync(o.Planner, Rosters, new { companyId = o.Company, name, orgUnitId = unit, periodStart = from, periodEnd = to }, Ct);
@@ -266,7 +269,7 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         // Publication: the checks pass, every person is told once, the lines are published.
         var checks = await ChecksAsync(o, roster.Id);
         Assert.Equal(0, checks.GetProperty("errors").GetInt32());
-        var published = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = roster.Version }, Ct);
+        var published = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = await VersionNowAsync(roster.Id) }, Ct);
         Assert.True(published.Status == HttpStatusCode.OK, published.Body);
         Assert.Equal("published", published.Json.GetProperty("status").GetString());
         Assert.Equal(40, published.Json.GetProperty("people").GetInt32());
@@ -285,7 +288,7 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, noReason.Status);
         Assert.Equal("errors.hrm.roster.reason_required", noReason.Json.GetProperty("errors").GetProperty("changes[0].reason")[0].GetString());
         var assignLate = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/assign", new { shiftId = shift.Id, employmentIds = new[] { someone }, replace = true }, Ct);
-        Assert.Equal("errors.hrm.roster.not_draft", assignLate.Json.GetProperty("title").GetString());
+        Assert.Equal("errors.hrm.roster.reason_required", assignLate.Json.GetProperty("errors").GetProperty("reason")[0].GetString()); // since G25 (R-3781) people come onto a published roster, with a reason like every change of it
         var changed = await _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", new { reason = "Swapped with a colleague", changes = new[] { new { employmentId = someone, workDate = Iso(changeDay), dayType = "weekly_off" } } }, Ct);
         Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
         Assert.Equal("weekly_off", await _h.ScalarAsync<string>("select day_type from hrm.roster_lines where roster_id = $1 and employment_id = $2 and work_date = $3", Ct, roster.Id, someone, changeDay));
@@ -362,7 +365,7 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, checks.GetProperty("warnings").GetInt32());
 
         // Publishing is refused while there are errors, and says which.
-        var refused = await _h.PostAsync(o.Planner, $"{Rosters}/{first.Id}/publish", new { rowVersion = first.Version }, Ct);
+        var refused = await _h.PostAsync(o.Planner, $"{Rosters}/{first.Id}/publish", new { rowVersion = await VersionNowAsync(first.Id) }, Ct);
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
         Assert.Equal("errors.hrm.roster.checks_failed", refused.Json.GetProperty("title").GetString());
         Assert.Equal(2, refused.Json.GetProperty("messages").EnumerateArray().Count(m => m.GetProperty("severity").GetString() == "error"));
@@ -390,7 +393,7 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         var shift = await ShiftAsync(o);
         var roster = await RosterAsync(o, "2026-03-02", "2026-03-03");
         await ChangeAsync(o, roster.Id, (employment, "2026-03-02", "working", shift.Id, null));
-        var published = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = roster.Version }, Ct);
+        var published = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = await VersionNowAsync(roster.Id) }, Ct);
         Assert.True(published.Status == HttpStatusCode.OK, published.Body);
         var update = await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.roster_lines set day_type = 'weekly_off', shift_id = null where roster_id = $1", Ct, roster.Id));
         Assert.Equal("ck_roster_lines_published", update.ConstraintName);
@@ -423,7 +426,7 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.hrm.roster.nothing_to_publish", (await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = roster.Version }, Ct)).Json.GetProperty("title").GetString());
 
         await ChangeAsync(o, roster.Id, (employment, "2026-03-02", "working", shift.Id, null));
-        var published = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = roster.Version }, Ct);
+        var published = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = await VersionNowAsync(roster.Id) }, Ct);
         Assert.True(published.Status == HttpStatusCode.OK, published.Body);
 
         // Changing a published roster needs the amend permission as well as a reason.
@@ -553,7 +556,7 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         var away = await _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", new { changes = new[] { new { employmentId = person, workDate = "2026-06-06", remove = true } } }, Ct);
         Assert.True(away.Status == HttpStatusCode.OK, away.Body);
         Assert.Empty(Codes(await ChecksAsync(o, roster.Id)));
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = version }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = await VersionNowAsync(roster.Id) }, Ct)).Status);
     }
 
     /// <summary>R-3239: nobody plans their own days. A group leaves the planner out and says so, naming oneself is refused in a draft and in a published roster, and another planner does it.</summary>

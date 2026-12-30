@@ -87,6 +87,7 @@ public sealed partial class PrivacyTests
         ["hrm.candidate_verifications.email_hash"] = "keyed hash of the address a one-time code was sent to; the address itself is not stored with the code (S1.66a)",
         ["hrm.candidate_verifications.code_hash"] = "keyed hash of a one-time code, a secret never stored (S1.66a)",
         ["hrm.offers.token_hash"] = "keyed hash of a single-use offer link's random token, a secret never stored (S1.66c, R-1171)",
+        ["hrm.kiosk_pins.start_code_hash"] = "keyed hash of a one-time start code HR hands out for the PIN of the shared check-in screen, a secret never stored (G21, R-3403)",
         ["hrm.public_rate_windows.key_hash"] = "keyed hash of a client address for the careers call limit; the address is never stored (S1.66a, R-692)",
         ["hrm.case_anonymous_reporters.code_hash"] = "keyed hash of an anonymous reporter's random follow-up code, a secret shown once and never stored (S1.72b, R-1292)",
     };
@@ -262,6 +263,8 @@ public sealed partial class PrivacyTests
         "hrm.payment_lines.account_title", "hrm.payment_lines.account_number", "hrm.payment_lines.iban", // the account paid: the original is in hrm.employee_bank_accounts, kept under the person's key
         "wf.workflow_instances.context", // the values of a request, of any kind and about any number of people; frozen in the row itself
         "hrm.benefit_claims.file_ids", "hrm.parallel_runs.file_id", // which files a record has: the claim is located through its enrolment, a comparison is about many people (review S1.84 M2)
+        "hrm.benefit_claims.payment_moved_reason", // why payroll moved the payment of a claim: free text beside a medical claim (R-3539)
+        "hrm.benefit_claims.decision_reason", // health data that stands in the claim only (G8, R-3315): the change log says that it was written, never what
         "iam.maker_checker_requests.payload", // what a held change would write, of any kind; kept in the row itself
     };
 
@@ -274,16 +277,34 @@ public sealed partial class PrivacyTests
         ["hrm.persons.custom"] = CustomFields, ["hrm.leave_requests.custom"] = CustomFields, ["hrm.employments.custom"] = CustomFields, ["hrm.positions.custom"] = CustomFields,
         ["hrm.job_postings.custom"] = CustomFields, ["org.org_units.custom"] = CustomFields,
         ["hrm.privacy_requests.plan"] = "categories, counts and reasons of an erasure; no value of the person", ["hrm.privacy_requests.outcome"] = "categories, counts and reasons of an erasure; no value of the person",
+        ["hrm.pay_runs.stage_log"] = "who moved the run on, when and with which reason, and counts; never an amount (S1.38a)",
         ["hrm.final_settlement_items.title"] = "the label of an open item (a loan, an asset, a task)",
+        ["hrm.payment_batches.confirmations"] = "who confirmed payments as made, when, with which reference and why (G23); no amount, no account and nobody paid",
         ["hrm.service_requests.details"] = "what the person asks HR for; no copy of a classed field",
         ["hrm.person_qualifications.details"] = "degree, institute and year; qualifications have no class (GHR-02)",
         ["hrm.learning_records.feedback"] = "the person's opinion of a course", ["hrm.session_enrollments.feedback"] = "the person's opinion of a course",
         ["hrm.restructure_steps.plan"] = "ids of units, positions and employments", ["hrm.bulk_updates.selection"] = "ids and employee numbers of the people chosen",
+        ["itg.export_jobs.filter"] = "the filter and the search of a list somebody exported, for the readers of the export log (GHR-06)",
+        ["itg.report_schedules.definition"] = "the list, columns and filters of a planned report",
         ["job.runs.parameters"] = "ids, dates and settings of a job",
+        ["cfg.custom_field_defs.help_i18n"] = OwnWords, ["hrm.courses.description_i18n"] = OwnWords, ["hrm.pipeline_stages.message_i18n"] = OwnWords, ["hrm.posting_questions.text_i18n"] = OwnWords,
+        ["hrm.statutory_tables.description_i18n"] = OwnWords, ["iam.roles.description_i18n"] = OwnWords,
+        ["cfg.pack_items.validation"] = "who checked a pack's content professionally, with qualification, date and source: it is there to be read (S1.54d)",
+        ["cfg.setting_value_history.new_value"] = SettingValue, ["cfg.setting_value_history.old_value"] = SettingValue,
         ["wf.workflow_instances.route_values"] = "totals the route tests; withheld from every generated read (api_withheld), so there is no field to hide (R-2690)",
     };
 
+    private const string OwnWords = "the customer's own wording about a thing, for everybody who works with it; replaced in a test copy because somebody can be named in it (review G31 M1)";
+    private const string SettingValue = "a setting is no value of a person; its few written texts are replaced in a test copy (review G31 M1)";
     private const string CustomFields = "a customer's own fields: each may have a rule or a class of its own (custom.<key>, FR-ADM-SEC-05)";
+
+    /// <summary>What stands on the list and not in the profiles, or in the profiles and not on the list.</summary>
+    private static string Difference(IEnumerable<string> listed, IEnumerable<string> found)
+    {
+        var difference = listed.ToHashSet(StringComparer.Ordinal);
+        difference.SymmetricExceptWith(found);
+        return string.Join("\n", difference.Order(StringComparer.Ordinal));
+    }
 
     [Fact]
     public void GHR_02_R2001_every_json_column_that_repeats_what_people_typed_has_a_class_or_a_reviewed_reason()
@@ -296,12 +317,13 @@ public sealed partial class PrivacyTests
             using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(profile));
             foreach (var table in document.RootElement.GetProperty("tables").EnumerateObject().Where(t => served.Contains(t.Name) && t.Value.TryGetProperty("columns", out _)))
             {
-                copies.AddRange(table.Value.GetProperty("columns").EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() == "json_text").Select(c => $"{table.Name}.{c.Name}"));
+                copies.AddRange(table.Value.GetProperty("columns").EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() is "json_text" or "json_keys").Select(c => $"{table.Name}.{c.Name}"));
             }
         }
 
         Assert.True(copies.Count >= 15, $"{copies.Count} json columns read from the masking profiles");
-        Assert.Equal(UnclassedJson.Keys.Order(StringComparer.Ordinal), copies.Where(c => !classed.Contains(c)).Order(StringComparer.Ordinal));
+        var difference = Difference(UnclassedJson.Keys, copies.Where(c => !classed.Contains(c)));
+        Assert.True(difference.Length == 0, difference);
     }
 
     /// <summary>
@@ -341,15 +363,20 @@ public sealed partial class PrivacyTests
     {
         ["aud.archives.verification"] = "counts and problem codes", ["aud.change_log.changes"] = "each value is protected by its own field's class (FR-KRN-AUD-05)",
         ["aud.security_events.details"] = "security administration only; codes and ids",
+        ["cfg.saved_views.definition"] = "the columns, filters and sort of a list: the person's own view, or one they share (cleared in a test copy, G31)",
         ["cfg.custom_records.data"] = "a customer's own object: the role lists of the object decide (R-1700)",
         ["hrm.case_notes.file_ids"] = "the members of the case only", ["hrm.helpdesk_tickets.kb_suggested"] = "article codes",
         ["hrm.location_evidence.risk_flags"] = "yes or no only; read with the location evidence",
+        ["hrm.polls.options"] = "the answers a poll offers, for everybody asked",
         ["hrm.poll_votes.choices"] = "never shown with a name; results as the anonymity rules allow",
         ["hrm.survey_responses.answers"] = "never shown with a name; results as the anonymity rules allow", ["hrm.survey_responses.segment"] = "as the answers",
         ["hrm.task_activity.details"] = "TaskService.HistoryAsync leaves distance_m out for whoever does not read that person's location evidence (R-2284); the rest is codes, counts and ids",
         ["hrm.tasks.custom"] = "a customer's own fields, by the custom-field rules",
         ["hrm.task_recurrences.custom_values"] = "a customer's own fields, as hrm.tasks.custom; read by the person the rule runs as and who manages task templates",
         ["hrm.task_submissions.answers"] = "who may see the evidence of the task", ["hrm.trail_assignments.rule"] = "a rule, no value of a person",
+        ["cfg.home_layouts.welcome"] = OwnWords, ["cfg.setting_values.value"] = SettingValue, ["hrm.checklist_items.title_i18n"] = OwnWords, ["hrm.checklist_template_items.title_i18n"] = OwnWords,
+        ["hrm.helpdesk_canned.body_i18n"] = OwnWords, ["hrm.surveys.questions"] = OwnWords, ["hrm.task_templates.checkpoints"] = OwnWords, ["hrm.task_types.checkpoints"] = OwnWords,
+        ["iam.sod_rules.description_i18n"] = OwnWords,
         ["iam.support_grant_mirrors.scope"] = "module codes", ["itg.file_exchanges.definition"] = "the list, columns and filters of an exchange",
         ["itg.portable_exports.manifest"] = "tables and counts", ["itg.portable_exports.parts"] = "file ids, sizes and check sums", ["itg.upload_sessions.chunk_hashes"] = "check sums",
     };
@@ -366,12 +393,13 @@ public sealed partial class PrivacyTests
             {
                 var cleared = rule.Value.TryGetProperty("action", out var action) && action.GetString() == "clear";
                 var masked = rule.Value.TryGetProperty("columns", out var columns)
-                    ? columns.EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() is "json" or "json_text").Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
+                    ? columns.EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() is "json" or "json_text" or "json_keys").Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
                 copies.AddRange(hand[rule.Name].Columns.Where(c => c.SqlType == "jsonb" && c.FieldClass is null && (cleared || masked.Contains(c.Name))).Select(c => $"{rule.Name}.{c.Name}"));
             }
         }
 
-        Assert.Equal(HandServedJson.Keys.Order(StringComparer.Ordinal), copies.Order(StringComparer.Ordinal));
+        var difference = Difference(HandServedJson.Keys, copies);
+        Assert.True(difference.Length == 0, difference);
     }
 
     [Fact]

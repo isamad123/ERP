@@ -98,6 +98,12 @@ export interface RowDraft { key: string; lowerBound: string; upperBound: string;
 
 export const emptyRow = (n: number): RowDraft => ({ key: `r${n}`, lowerBound: '', upperBound: '', fixedAmount: '', rate: '', rowKey: '', currencyCode: '' });
 
+/** The rows of a version as the form shows them, to be put right (G7, R-3764). */
+const typed = (v: string | null) => (v === null ? '' : v.includes('.') ? v.replace(/\.?0+$/, '') : v);
+export const draftsOfRows = (rows: TableVersion['rows']): RowDraft[] => rows.map((r, i) => ({
+  key: `r${i}`, lowerBound: typed(r.lowerBound), upperBound: typed(r.upperBound), fixedAmount: typed(r.fixedAmount), rate: typed(r.rate), rowKey: r.key ?? '', currencyCode: r.currencyCode ?? '',
+}));
+
 /** What a typed row lacks, by row key; the server checks the same again. */
 export function checkRows(rows: RowDraft[]): Map<string, Set<keyof RowDraft>> {
   const found = new Map<string, Set<keyof RowDraft>>();

@@ -29,6 +29,8 @@ export interface Task {
   id: string; checklistId: string; employmentId: string; employeeNo: string; kind: ChecklistKind; seq: number; title: Record<string, string>; ownerKind: string; ownerUserId: string | null;
   unclaimed: boolean; mine: boolean; dueDate: string; isClearance: boolean; status: TaskStatus; overdue: boolean; notes: string | null; completedAt: string | null; rowVersion: number;
   actionKind?: string | null; actionRef?: string | null;
+  /** G30: whether what the person's own open task asks for is really there; empty for everybody else's tasks. */
+  actionDone?: boolean | null;
 }
 export interface Progress { total: number; closed: number; overdue: number }
 export interface ChecklistRow {

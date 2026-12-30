@@ -140,6 +140,12 @@ public sealed class CompensationRequest
     public string? Reason { get; init; }
 
     /// <summary>
+    /// G7 (R-3768): the salary in force was wrong from its first day and is replaced from that day; the first salary may also start earlier, not before joining. The wrong one stays in the history, in force on no
+    /// day. Always decided by a second person.
+    /// </summary>
+    public bool? Correction { get; init; }
+
+    /// <summary>
     /// The approved increment proposal this revision applies (slice S1.44a). Set only by the increment service in code: a request body can never carry it (<see cref="System.Text.Json.Serialization.JsonIgnoreAttribute"/>).
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -183,9 +189,26 @@ public interface ISalaryStructureService
     Task<PeopleResult> GetAsync(Guid structureId, DateOnly? asOf, CancellationToken cancellationToken);
 }
 
+/// <summary>A salary structure as somebody without rights over salaries may choose it: its name, and why it cannot be used for the pay items at hand.</summary>
+public sealed record StructureChoice(Guid Id, string Code, IReadOnlyDictionary<string, string> Name, string? Problem);
+
 public interface ICompensationService
 {
     Task<PeopleResult> AssignAsync(Guid employmentId, CompensationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The pay of an accepted, countersigned offer for the employment it filled (G15, R-3466, R-3528; FR-HRM-REC-11, FR-HRM-PAY-04, FR-XM-32). Everything about it is read from the approved offer; the
+    /// caller, who holds <c>hrm.offers.hire</c> for the application, gives only the structure and the reason. Whoever may give this person a salary does it under the ordinary rules; whoever may not
+    /// sends a request that always waits for a second person, whatever <c>hrm.pay.change_approval</c> says. The pay of an own employee's promotion or transfer takes effect only with it (R-3572).
+    /// <paramref name="payFrom"/> is another day than the offer's first, possible only when a later salary change is recorded already, and then after it (R-3574).
+    /// </summary>
+    Task<PeopleResult> RequestForOfferAsync(Guid offerId, Guid? structureId, string? reasonCode, DateOnly? payFrom, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The active salary structures of a company by id, code and name, each with the reason why the given pay items do not fit into it on that day (null when they fit). No component and no amount:
+    /// for a caller that has checked its own right (G15, R-3528).
+    /// </summary>
+    Task<IReadOnlyList<StructureChoice>> StructureChoicesAsync(Guid companyId, DateOnly from, string? currency, IReadOnlyCollection<string> componentCodes, CancellationToken cancellationToken);
 
     Task<PeopleResult> GetAsync(Guid employmentId, DateOnly? asOf, CancellationToken cancellationToken);
 }

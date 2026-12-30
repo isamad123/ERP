@@ -1,0 +1,100 @@
+[
+  {
+    "day": "2000-01-01",
+    "method": "umm_al_qura",
+    "year": 1420,
+    "month": 9,
+    "dayOfMonth": 24
+  },
+  {
+    "day": "2025-06-26",
+    "method": "umm_al_qura",
+    "year": 1447,
+    "month": 1,
+    "dayOfMonth": 1
+  },
+  {
+    "day": "2026-01-01",
+    "method": "umm_al_qura",
+    "year": 1447,
+    "month": 7,
+    "dayOfMonth": 12
+  },
+  {
+    "day": "2026-03-20",
+    "method": "umm_al_qura",
+    "year": 1447,
+    "month": 10,
+    "dayOfMonth": 1
+  },
+  {
+    "day": "2027-02-08",
+    "method": "umm_al_qura",
+    "year": 1448,
+    "month": 9,
+    "dayOfMonth": 1
+  },
+  {
+    "day": "2028-05-25",
+    "method": "umm_al_qura",
+    "year": 1450,
+    "month": 1,
+    "dayOfMonth": 1
+  },
+  {
+    "day": "2029-07-01",
+    "method": "umm_al_qura",
+    "year": 1451,
+    "month": 2,
+    "dayOfMonth": 19
+  },
+  {
+    "day": "2000-01-01",
+    "method": "tabular",
+    "year": 1420,
+    "month": 9,
+    "dayOfMonth": 25
+  },
+  {
+    "day": "2025-06-26",
+    "method": "tabular",
+    "year": 1447,
+    "month": 1,
+    "dayOfMonth": 1
+  },
+  {
+    "day": "2026-01-01",
+    "method": "tabular",
+    "year": 1447,
+    "month": 7,
+    "dayOfMonth": 13
+  },
+  {
+    "day": "2026-03-20",
+    "method": "tabular",
+    "year": 1447,
+    "month": 10,
+    "dayOfMonth": 2
+  },
+  {
+    "day": "2027-02-08",
+    "method": "tabular",
+    "year": 1448,
+    "month": 9,
+    "dayOfMonth": 2
+  },
+  {
+    "day": "2028-05-25",
+    "method": "tabular",
+    "year": 1450,
+    "month": 1,
+    "dayOfMonth": 2
+  },
+  {
+    "day": "2029-07-01",
+    "method": "tabular",
+    "year": 1451,
+    "month": 2,
+    "dayOfMonth": 19
+  }
+]

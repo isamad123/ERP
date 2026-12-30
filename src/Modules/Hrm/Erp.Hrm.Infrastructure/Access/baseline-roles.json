@@ -5,53 +5,6 @@
     "hrm.location_evidence.read",
     "hrm.trails.read_person"
   ],
-  "announced": [
-    "ntf.in_app_items.read",
-    "ntf.in_app_items.update",
-    "ntf.preferences.read",
-    "ntf.preferences.update",
-    "itg.exports.run",
-    "hrm.grades.read",
-    "hrm.pay.salary_history.read_own",
-    "org.companies.read",
-    "org.branches.read",
-    "org.locations.read",
-    "org.org_units.read",
-    "hrm.policies.read",
-    "hrm.directory.read",
-    "hrm.leave_types.read",
-    "wf.workflow_instances.read",
-    "iam.delegations.read",
-    "iam.delegations.create",
-    "iam.delegations.update",
-    "hrm.review_cycles.read",
-    "hrm.application_answers.read",
-    "iam.devices.read"
-  ],
-  "announced_rules": [
-    "ntf.in_app_items",
-    "ntf.preferences",
-    "iam.delegations",
-    "wf.workflow_instances",
-    "org.companies",
-    "org.branches",
-    "org.locations",
-    "org.org_units",
-    "hrm.leave_types",
-    "hrm.review_cycles",
-    "hrm.loan_types",
-    "hrm.expense_categories",
-    "hrm.increment_cycles",
-    "hrm.compensation_assignments",
-    "hrm.compensation_lines",
-    "hrm.pay_inputs"
-  ],
-  "announced_switches": [
-    {
-      "setting": "hrm.pay.change_approval",
-      "why": "the payroll officer role now enters salaries and one-time pay inputs, and while this approval is off what they enter is in force at once, without a payroll manager; switch it on (Settings, Payroll) or take the field rules class:salary from the role"
-    }
-  ],
   "roles": [
     {
       "code": "employee",
@@ -327,7 +280,13 @@
         "hrm.feedback_entries.read_team",
         "hrm.check_ins.use",
         "hrm.improvement_plans.read_own",
-        "hrm.improvement_plans.manage"
+        "hrm.improvement_plans.manage",
+        "hrm.field_duty_assignments.manage",
+        "hrm.rosters.read",
+        "hrm.rosters.create",
+        "hrm.rosters.update",
+        "hrm.roster_lines.read",
+        "hrm.shifts.read"
       ],
       "scopes": {
         "*": "direct_team",
@@ -346,7 +305,9 @@
         "iam.delegations": "own",
         "hrm.review_cycles": "all",
         "hrm.expense_categories": "all",
-        "hrm.increment_cycles": "all"
+        "hrm.increment_cycles": "all",
+        "hrm.rosters": "own",
+        "hrm.shifts": "all"
       },
       "fields": [
         {
@@ -513,19 +474,6 @@
         "hrm.executive_dashboard.read",
         "hrm.workspace.hr",
         "iam.self.manage",
-        "ntf.in_app_items.read",
-        "ntf.in_app_items.update",
-        "ntf.preferences.read",
-        "ntf.preferences.update",
-        "iam.delegations.read",
-        "iam.delegations.create",
-        "iam.delegations.update",
-        "org.companies.read",
-        "org.branches.read",
-        "org.locations.read",
-        "org.org_units.read",
-        "ref.*.read",
-        "itg.exports.run",
         "itg.imports.manage",
         "hrm.persons.read",
         "hrm.person_identifiers.read",
@@ -689,10 +637,10 @@
         "hrm.employment_statutory_registrations.delete",
         "hrm.employment_statutory_registrations.reveal",
         "wf.workflow_tasks.read",
-        "wf.workflow_instances.read",
         "wf.workflow_tasks.update",
         "hrm.attendance_events.create",
         "hrm.attendance.kiosk",
+        "hrm.kiosk_pins.manage",
         "hrm.attendance.qr_display",
         "hrm.attendance_devices.create",
         "hrm.attendance_devices.update",
@@ -774,6 +722,7 @@
         "hrm.employee_letters.issue",
         "hrm.employee_letters.cancel",
         "hrm.letter_types.manage",
+        "doc.files.retention_review",
         "doc.generated_documents.create",
         "doc.generated_documents.send",
         "doc.generated_documents.sign",
@@ -843,7 +792,6 @@
         "hrm.posting_questions.read",
         "hrm.candidates.read",
         "hrm.candidates.reveal_id",
-        "hrm.application_answers.read",
         "hrm.applications.read",
         "hrm.applications.manage",
         "hrm.attendance_sites.read",
@@ -930,6 +878,21 @@
         "hrm.critical_roles.update",
         "hrm.succession_candidates.read",
         "hrm.succession_candidates.manage",
+        "ntf.in_app_items.read",
+        "ntf.in_app_items.update",
+        "ntf.preferences.read",
+        "ntf.preferences.update",
+        "iam.delegations.read",
+        "iam.delegations.create",
+        "iam.delegations.update",
+        "org.companies.read",
+        "org.branches.read",
+        "org.locations.read",
+        "org.org_units.read",
+        "ref.*.read",
+        "itg.exports.run",
+        "wf.workflow_instances.read",
+        "hrm.application_answers.read",
         "iam.devices.read"
       ],
       "except": [
@@ -1206,6 +1169,11 @@
       },
       "fields": [
         {
+          "resource": "hrm.employee_letters",
+          "field": "hr_letters",
+          "access": "hidden"
+        },
+        {
           "resource": "*",
           "field": "class:salary",
           "access": "read_only"
@@ -1224,6 +1192,11 @@
           "resource": "hrm.tax_election_years",
           "field": "class:salary",
           "access": "editable"
+        },
+        {
+          "resource": "hrm.benefit_claims",
+          "field": "class:restricted",
+          "access": "hidden"
         },
         {
           "resource": "hrm.compensation_assignments",
@@ -1251,26 +1224,11 @@
       "permissions": [
         "hrm.workspace.payroll",
         "iam.self.manage",
-        "ntf.in_app_items.read",
-        "ntf.in_app_items.update",
-        "ntf.preferences.read",
-        "ntf.preferences.update",
-        "iam.delegations.read",
-        "iam.delegations.create",
-        "iam.delegations.update",
-        "org.companies.read",
-        "org.branches.read",
-        "org.locations.read",
-        "org.org_units.read",
-        "ref.*.read",
-        "itg.exports.run",
         "itg.imports.manage",
         "hrm.employments.read",
         "hrm.employment_assignments.read",
         "hrm.persons.read",
         "hrm.pay_groups.read",
-        "hrm.grades.read",
-        "hrm.policies.read",
         "hrm.pay_periods.read",
         "hrm.pay_period_rates.read",
         "hrm.pay_period_rates.manage",
@@ -1379,6 +1337,7 @@
         "hrm.employee_letters.create",
         "hrm.employee_letters.update",
         "hrm.employee_letters.issue",
+        "hrm.employee_letters.cancel",
         "doc.generated_documents.create",
         "doc.generated_documents.send",
         "doc.generated_documents.sign",
@@ -1456,7 +1415,22 @@
         "hrm.tax_elections.record",
         "hrm.taxpayer_class_records.evaluate",
         "hrm.company_contributions.manage",
-        "hrm.company_contributions.approve"
+        "hrm.company_contributions.approve",
+        "ntf.in_app_items.read",
+        "ntf.in_app_items.update",
+        "ntf.preferences.read",
+        "ntf.preferences.update",
+        "iam.delegations.read",
+        "iam.delegations.create",
+        "iam.delegations.update",
+        "org.companies.read",
+        "org.branches.read",
+        "org.locations.read",
+        "org.org_units.read",
+        "ref.*.read",
+        "itg.exports.run",
+        "hrm.grades.read",
+        "hrm.policies.read"
       ],
       "scopes": {
         "*": "all",
@@ -1467,6 +1441,11 @@
         "iam.delegations": "own"
       },
       "fields": [
+        {
+          "resource": "hrm.employee_letters",
+          "field": "hr_letters",
+          "access": "hidden"
+        },
         {
           "resource": "*",
           "field": "class:salary",
@@ -1481,6 +1460,11 @@
           "resource": "hrm.liability_accruals",
           "field": "class:salary",
           "access": "editable"
+        },
+        {
+          "resource": "hrm.benefit_claims",
+          "field": "class:restricted",
+          "access": "hidden"
         }
       ]
     },
@@ -2023,6 +2007,53 @@
           "access": "hidden"
         }
       ]
+    }
+  ],
+  "announced": [
+    "ntf.in_app_items.read",
+    "ntf.in_app_items.update",
+    "ntf.preferences.read",
+    "ntf.preferences.update",
+    "itg.exports.run",
+    "hrm.grades.read",
+    "hrm.pay.salary_history.read_own",
+    "org.companies.read",
+    "org.branches.read",
+    "org.locations.read",
+    "org.org_units.read",
+    "hrm.policies.read",
+    "hrm.directory.read",
+    "hrm.leave_types.read",
+    "wf.workflow_instances.read",
+    "iam.delegations.read",
+    "iam.delegations.create",
+    "iam.delegations.update",
+    "hrm.review_cycles.read",
+    "hrm.application_answers.read",
+    "iam.devices.read"
+  ],
+  "announced_rules": [
+    "ntf.in_app_items",
+    "ntf.preferences",
+    "iam.delegations",
+    "wf.workflow_instances",
+    "org.companies",
+    "org.branches",
+    "org.locations",
+    "org.org_units",
+    "hrm.leave_types",
+    "hrm.review_cycles",
+    "hrm.loan_types",
+    "hrm.expense_categories",
+    "hrm.increment_cycles",
+    "hrm.compensation_assignments",
+    "hrm.compensation_lines",
+    "hrm.pay_inputs"
+  ],
+  "announced_switches": [
+    {
+      "setting": "hrm.pay.change_approval",
+      "why": "the payroll officer role now enters salaries and one-time pay inputs, and while this approval is off what they enter is in force at once, without a payroll manager; switch it on (Settings, Payroll) or take the field rules class:salary from the role"
     }
   ]
 }

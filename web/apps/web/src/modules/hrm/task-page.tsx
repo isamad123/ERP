@@ -12,7 +12,7 @@ import { useShell } from '../../shell/context';
 import { EvidenceViewer } from './task-evidence';
 import { CannotPerformDialog, CheckpointDialog, ProgressDialog, ReasonDialog, ReassignDialog, SubmitDialog, type ReasonAction } from './task-dialogs';
 import { assigneeActions, checkpointProgress, managerActions, minutesParts, nextCheckpointIds, textOf } from './tasks-model';
-import { isDenied, People, TASKS_KEY, TaskStatusChip, useRefusal, useWhen, WithEngine } from './tasks-parts';
+import { isDenied, People, personLabel, TASKS_KEY, TaskStatusChip, useRefusal, useWhen, WithEngine } from './tasks-parts';
 import { VisibilityPanel } from './task-visibility';
 import './tasks-messages';
 
@@ -37,7 +37,7 @@ function History({ taskId, enabled }: { taskId: string; enabled: boolean }) {
           const m = h.workMinutes ? minutesParts(h.workMinutes) : null;
           return (
             <li key={h.id} className="erp-stack">
-              <span><strong>{line(h)}</strong> · {when.moment(h.capturedAt)}{h.fromPhone && <> · {t('tf.history.phone')}</>}</span>
+              <span><strong>{line(h)}</strong> · {when.moment(h.capturedAt)}{h.actor && <> · <bdi>{personLabel(h.actor)}</bdi></>}{h.fromPhone && <> · {t('tf.history.phone')}</>}</span>
               {h.reason && <span>{t('tf.history.reason', { text: h.reason })}</span>}
               {h.comment && <span>{h.visibility === 'reviewers' && <em>{t('tf.history.reviewersOnly')} </em>}<bdi>{h.comment}</bdi></span>}
               {m && <span>{t('tf.duration', { hours: formatInteger(m.hours, numbers), minutes: formatInteger(m.minutes, numbers) })}</span>}

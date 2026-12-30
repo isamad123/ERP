@@ -56,14 +56,14 @@ function CareersOfferPageBody() {
         <dl className="erp-careers-grid">
           <div><dt>{t('cof.role')}</dt><dd>{o.jobTitle}</dd></div>
           <div><dt>{t('cof.start')}</dt><dd>{day(o.startDate)}</dd></div>
-          <div><dt>{t('cof.until')}</dt><dd>{day(o.expiresAt)}</dd></div>
+          <div><dt>{t('cof.until')}</dt><dd>{day(o.expiresOn)}</dd></div>
         </dl>
         {read.data && read.data.lines.length > 0 && (
           <ScrollRegion label={t('cof.lines')}>
             <table className="erp-table erp-run-table">
               <caption>{t('cof.lines')}</caption>
               <thead><tr><th scope="col">{t('cof.component')}</th><th scope="col">{t('cof.amount')}</th></tr></thead>
-              <tbody>{read.data.lines.map((l) => <tr key={l.componentCode}><td>{l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
+              <tbody>{read.data.lines.map((l) => <tr key={l.componentCode}><td>{l.name ?? l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
             </table>
           </ScrollRegion>
         )}

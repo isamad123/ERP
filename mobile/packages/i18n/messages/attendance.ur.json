@@ -1,6 +1,7 @@
 {
   "_comment": "ایپ میں حاضری کے حصے کی عبارتیں (سلائس S1.68a)۔",
   "att.tab.today": "حاضری لگائیں",
+  "att.tab.shifts": "میری شفٹیں",
   "att.tab.month": "میرا مہینہ",
   "att.tab.exceptions": "استثنائات",
   "att.tab.correct": "درستی کی درخواست",
@@ -35,6 +36,7 @@
   "att.state.rejected": "منظور نہیں ہوئی",
   "att.result.inside": "آپ کی کام کی جگہ کے اندر",
   "att.result.outside": "آپ کی کام کی جگہ سے باہر",
+  "att.result.field_duty": "فیلڈ ڈیوٹی پر",
   "att.result.accuracy_insufficient": "جگہ کافی درست نہیں تھی",
   "att.result.location_unavailable": "کوئی جگہ دستیاب نہیں تھی",
   "att.result.services_disabled": "لوکیشن بند تھی",

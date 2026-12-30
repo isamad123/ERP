@@ -52,9 +52,13 @@ public sealed record ParallelOurResult(Guid EmploymentId, string EmployeeNo, IRe
 public sealed record ParallelDifference(
     Guid? EmploymentId, string? EmployeeKey, Guid? ComponentId, string? ComponentCode, bool IsNet, decimal? LegacyAmount, decimal? OurAmount, decimal? Difference, string Class, IReadOnlyList<ParallelHint> Hints);
 
-/// <summary>The totals of a comparison (the report's head).</summary>
+/// <summary>
+/// The totals of a comparison (the report's head). <paramref name="Accepted"/> (G23, R-3637) are the employees whose differences outside the tolerance somebody accepted with a reason: a figure of
+/// their own, never part of the matching share. <paramref name="AcceptedNetDifference"/> is what those acceptances come to in net pay (none: unknown, never zero).
+/// </summary>
 public sealed record ParallelSummary(
-    int Employees, int Matching, int WithinTolerance, int Differing, decimal? MatchingFraction, decimal? TotalNetDifference, int Unexplained, IReadOnlyDictionary<string, int> ByClass);
+    int Employees, int Matching, int WithinTolerance, int Accepted, int Differing, decimal? MatchingFraction, decimal? TotalNetDifference, int AcceptedRows, decimal? AcceptedNetDifference, int Unexplained,
+    IReadOnlyDictionary<string, int> ByClass);
 
 /// <summary>
 /// The comparison rules of the parallel-run tool (slice S1.62a Build item 3; FR-HRM-PAY-35). Pure: no database, no clock, no statutory value. Everything is exact decimal; a
@@ -254,8 +258,9 @@ public static class ParallelRules
     }
 
     /// <summary>
-    /// The report's head. An employee is <em>differing</em> when any of their rows needs attention and is not accepted, <em>within tolerance</em> when every row is a match
-    /// or at most within tolerance, rounding or accepted and at least one is not an exact match, otherwise <em>matching</em>. The total net difference is taken from net rows
+    /// The report's head. An employee is <em>differing</em> when any of their rows needs attention and is not accepted, <em>accepted</em> when some need it and every one of them was accepted,
+    /// <em>within tolerance</em> when every row is a match, within tolerance or rounding and at least one is not an exact match, otherwise <em>matching</em>. The matching share is matching and within
+    /// tolerance: an accepted difference is still one (G23, R-3637). The total net difference is taken from net rows
     /// where both sides exist (none: unknown, never zero); an unmatched employee row is its own employee.
     /// </summary>
     public static ParallelSummary Summarize(IReadOnlyList<(Guid? EmploymentId, string? Key, string Class, bool Accepted, bool IsNet, decimal? Difference)> rows)
@@ -263,12 +268,16 @@ public static class ParallelRules
         ArgumentNullException.ThrowIfNull(rows);
         var byClass = ParallelClasses.All.ToDictionary(c => c, c => rows.Count(r => r.Class == c), StringComparer.Ordinal);
         var people = rows.GroupBy(r => r.EmploymentId?.ToString() ?? "key:" + r.Key).ToList();
-        int match = 0, within = 0, differing = 0;
+        int match = 0, within = 0, accepted = 0, differing = 0;
         foreach (var p in people)
         {
             if (p.Any(r => ParallelClasses.NeedsAttention(r.Class) && !r.Accepted))
             {
                 differing++;
+            }
+            else if (p.Any(r => ParallelClasses.NeedsAttention(r.Class)))
+            {
+                accepted++;
             }
             else if (p.Any(r => r.Class != ParallelClasses.Match))
             {
@@ -283,8 +292,18 @@ public static class ParallelRules
         var net = rows.Where(r => r.IsNet && r.Difference is not null).ToList();
         decimal? netDifference = net.Count == 0 ? null : Round(net.Sum(r => r.Difference!.Value));
         decimal? fraction = people.Count == 0 ? null : Math.Round((decimal)(match + within) / people.Count, 4, MidpointRounding.ToEven);
+        var acceptedRows = rows.Where(r => ParallelClasses.NeedsAttention(r.Class) && r.Accepted).ToList();
+        var acceptedNet = acceptedRows.Where(r => r.IsNet && r.Difference is not null).ToList();
+        decimal? acceptedNetDifference = acceptedNet.Count == 0 ? null : Round(acceptedNet.Sum(r => r.Difference!.Value));
         var unexplained = rows.Count(r => ParallelClasses.NeedsAttention(r.Class) && !r.Accepted);
-        return new ParallelSummary(people.Count, match, within, differing, fraction, netDifference, unexplained, byClass);
+        return new ParallelSummary(people.Count, match, within, accepted, differing, fraction, netDifference, acceptedRows.Count, acceptedNetDifference, unexplained, byClass);
+    }
+
+    /// <summary>A comparison is signed off only when every difference outside the tolerance is explained, that is accepted with a reason (G23, R-3638); asked at the request and at the approval.</summary>
+    public static bool MaySignOff(ParallelSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        return summary.Unexplained == 0;
     }
 
     /// <summary>

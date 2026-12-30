@@ -58,10 +58,50 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
         }
     }
 
-    public async Task PutAsync(string reference, string value, CancellationToken cancellationToken)
+    public Task PutAsync(string reference, string value, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);
         ArgumentNullException.ThrowIfNull(value);
+        return ChangeAsync(all => { all[reference] = value; return true; }, cancellationToken);
+    }
+
+    public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        CheckFolder(folder);
+        return ChangeAsync(all =>
+        {
+            var gone = all.Keys.Where(k => k.StartsWith(folder, StringComparison.Ordinal)).ToList();
+            gone.ForEach(k => all.Remove(k));
+            return gone.Count > 0;
+        }, cancellationToken);
+    }
+
+    public async Task<int> CountFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        CheckFolder(folder);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return (await LoadAsync(cancellationToken).ConfigureAwait(false)).Keys.Count(k => k.StartsWith(folder, StringComparison.Ordinal));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static void CheckFolder(string folder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        if (folder.Length < 2 || !(folder.EndsWith('/') || folder.EndsWith('.')))
+        {
+            throw new ArgumentException("A folder of the secret store ends with a slash or a full stop.", nameof(folder));
+        }
+    }
+
+    /// <summary>Reads the file as it stands, changes it and writes it back, one writer at a time over all processes; <paramref name="change"/> says whether there is anything to write.</summary>
+    private async Task ChangeAsync(Func<Dictionary<string, string>, bool> change, CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -69,10 +109,12 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
             // The lock file serializes writers in different processes (operator commands, migrator).
             await using var fileLock = await AcquireFileLockAsync(cancellationToken).ConfigureAwait(false);
             _cache = null;
-            var all = new Dictionary<string, string>(await LoadAsync(cancellationToken).ConfigureAwait(false), StringComparer.Ordinal)
+            var all = new Dictionary<string, string>(await LoadAsync(cancellationToken).ConfigureAwait(false), StringComparer.Ordinal);
+            if (!change(all))
             {
-                [reference] = value,
-            };
+                return;
+            }
+
             var temp = _path + ".tmp";
             await File.WriteAllBytesAsync(temp, Encrypt(JsonSerializer.SerializeToUtf8Bytes(all)), cancellationToken).ConfigureAwait(false);
             File.Move(temp, _path, overwrite: true);

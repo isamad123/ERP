@@ -150,6 +150,22 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             return;
         }
 
+        // R-3540: a claim is never written off and paid as well. One that was sent or approved since the write-off was asked for stops it; a draft ends with it, so it is not sent later.
+        if (item.Source == SettlementService.ExpenseSource && Guid.TryParse(item.ItemKey, out var claimId))
+        {
+            var claim = (await db.Set<ExpenseClaim>().FromSqlInterpolated($"select * from hrm.expense_claims where id = {claimId} for update").ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
+            if (await SettlementReadiness.ClaimStillOpenAsync(db, claimId, ct).ConfigureAwait(false))
+            {
+                throw new WorkflowException(SettlementReadiness.ClaimStillPaid);
+            }
+
+            if (claim is { Status: "draft" })
+            {
+                claim.Status = "cancelled";
+                EmploymentApplier.Bump(claim, now, by);
+            }
+        }
+
         var rest = false;
         if (item.Source == "loans" && Guid.TryParse(item.ItemKey, out var loanId))
         {

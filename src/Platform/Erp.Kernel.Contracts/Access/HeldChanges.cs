@@ -42,6 +42,13 @@ public sealed record HeldChangeShown(string Resource, Guid? EntityId, IReadOnlyL
 public sealed record PendingHeldChange(Guid RequestId, DateTimeOffset RequestedAt, bool Mine);
 
 /// <summary>
+/// The last change of one kind asked for about one record, whatever became of it (additive, slice G4, CR-250). <paramref name="Status"/> is <c>pending</c>, <c>approved</c>, <c>rejected</c>,
+/// <c>expired</c> (also when its time is over and the daily job has not been there yet) or <c>withdrawn</c>. <paramref name="Reason"/> is the decision's reason once a second person gave one,
+/// else the reason it was asked for. The payload is the module's own.
+/// </summary>
+public sealed record HeldChangeRecord(Guid RequestId, Guid RequestedBy, string Status, DateTimeOffset RequestedAt, DateTimeOffset ExpiresAt, DateTimeOffset? DecidedAt, string? Reason, string Payload);
+
+/// <summary>
 /// A change of the whole customer asked for while nobody else could decide it for all companies (review S1.94, R-2980): it is refused at once (400) instead of waiting for ever.
 /// <see cref="Exception.Message"/> is the localization key, which says what to do. Raised by <see cref="IHeldChanges.SubmitAsync"/>; the caller's transaction must not commit.
 /// </summary>
@@ -63,6 +70,12 @@ public interface IHeldChanges
     Task<Guid> SubmitAsync(HeldChangeRequest request, DbTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Ends a request nobody decided yet because what it belongs to is no longer going to happen (additive; G15, R-3572): it applies nothing, reads <c>expired</c> and leaves the inbox, in the caller's open
+    /// transaction. A request that was decided meanwhile stays as it is. The caller has decided that it may end it.
+    /// </summary>
+    Task EndAsync(Guid requestId, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The changes of <paramref name="kind"/> on one record that nobody has decided, oldest first, with what the module stored (additive, G1, CR-231): those still waiting (<c>pending</c>), those that
     /// ended by age (<c>expired</c>), and whatever was asked for on the record after one of these ended, in every state, so the module sees whether it was asked again. For the module's own rules, so
     /// that nothing undecided is overlooked (a payroll run is not locked while an entry of its period waits). Never an answer to a person: what a request holds is shown only through its handler's description.
@@ -80,6 +93,15 @@ public interface IHeldChanges
     /// Raises <c>iam.maker_checker_withdrawn</c>. The caller has already checked the module's own permission.
     /// </summary>
     Task<bool> WithdrawAsync(IReadOnlyCollection<string> kinds, Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>The last change of <paramref name="kind"/> asked for about one record, or null (G4). The caller has already checked that the signed-in person may know of it. With a transaction it is read in it, so a caller that holds the record's lock sees the request made just before. <paramref name="requestedBy"/> narrows it to what one sign-in asked for (R-3711).</summary>
+    Task<HeldChangeRecord?> LatestAsync(string kind, Guid subjectId, CancellationToken cancellationToken, DbTransaction? transaction = null, Guid? requestedBy = null);
+
+    /// <summary>
+    /// Takes back a waiting change in the caller's open transaction (G4) and raises <c>iam.maker_checker_withdrawn</c>. False, and nothing is written, unless it is of <paramref name="kind"/> about
+    /// <paramref name="subjectId"/>, was asked for by the signed-in person and still waits: a decision made at the same moment wins.
+    /// </summary>
+    Task<bool> WithdrawAsync(string kind, Guid subjectId, Guid requestId, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -111,6 +133,12 @@ public interface IHeldChangeHandler
     /// about the decider themselves, who then decides neither way (additive, review S1.81 L3, R-1997). Runs in the rejection's transaction.
     /// </summary>
     Task<HeldChangeProblem?> CheckRejectAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult<HeldChangeProblem?>(null);
+
+    /// <summary>
+    /// Who is told of the answer: whoever asked (the default), or the person the change is about when the sign-in that asked is no longer theirs (additive, R-3711). The event of the decision carries it as
+    /// <c>told</c>, with <c>told_as</c> <c>requester</c> or <c>subject</c>.
+    /// </summary>
+    Task<Guid> ToldAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult((change ?? throw new ArgumentNullException(nameof(change))).RequestedBy);
 
     /// <summary>The change in plain words for the approvals inbox.</summary>
     Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken);

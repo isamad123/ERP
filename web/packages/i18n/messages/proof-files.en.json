@@ -1,5 +1,4 @@
 {
-  "_comment": "S1.99 (FR-KRN-DOC-01, R-3048): the versions of an attached file.",
   "pfv.title": "Versions of the file: {name}",
   "pfv.only": "There is only this one version.",
   "pfv.version": "Version {version}",

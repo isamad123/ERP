@@ -79,7 +79,7 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
         var group = await _h.PostAsync(hr, "/api/hrm/pay-groups", new { companyId = company, code, nameI18n = new { en = "Group " + code, ur = "گروپ " + code }, frequency = "monthly", taxYearStartMonth = 1, cutOffDay = 25, paymentDay = 28 }, Ct);
         Assert.True(group.Status == HttpStatusCode.Created, group.Body);
         var payGroup = group.Json.GetProperty("id").GetGuid();
-        foreach (var year in new[] { monday.AddDays(-40).Year, monday.AddDays(20).Year }.Distinct())
+        foreach (var year in new[] { monday.AddDays(-40).Year, monday.AddDays(20).Year, Today.Year }.Distinct())
         {
             var generated = await _h.PostAsync(hr, $"/api/hrm/pay-groups/{payGroup}/periods/generate", new { taxYear = year }, Ct);
             Assert.True(generated.Status == HttpStatusCode.Created, generated.Body);
@@ -398,7 +398,8 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
             ["requested_in"] = null, ["requested_out"] = At(day, "18:00").ToUniversalTime(), ["file_ids"] = Array.Empty<Guid>(),
         }, Ct);
         await PunchAsync(o, e, (At(day, "18:00"), "out"));
-        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.days_requeued' and aggregate_id = $1", e));
+        // Besides the event of the set-up's roster, which is published after its day (G25, R-3782).
+        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.days_requeued' and aggregate_id = $1 and payload->>'reason' <> 'roster_changed'", e));
         await using (var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
         {
             var dispatcher = rig.Provider().GetRequiredService<EventDispatcher>();
@@ -440,7 +441,7 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
         // Today's first punch: yesterday had a shift and a result, so only yesterday is looked at again (it may own the punch); today is not
         // worked out, so no exception and no event appear.
         await PunchAsync(o, e, (_h.Clock.UtcNow.AddMinutes(-1), "in"));
-        var payload = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = 'hrm.attendance.days_requeued' and aggregate_id = $1", Ct, e);
+        var payload = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = 'hrm.attendance.days_requeued' and aggregate_id = $1 and payload->>'reason' <> 'roster_changed'", Ct, e);
         using (var requeued = JsonDocument.Parse(payload))
         {
             Assert.Equal(Iso(yesterday), requeued.RootElement.GetProperty("from").GetString());

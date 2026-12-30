@@ -1,6 +1,9 @@
 using System.Data.Common;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Contracts.Compensation;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
@@ -18,11 +21,82 @@ namespace Erp.Hrm.Infrastructure.Expenses;
 /// payment status <c>pending</c> until the pay run that pays it answers through <see cref="IExpensePaymentReturn"/> (S1.38). The generic provider of
 /// one-time inputs leaves this source to this provider.
 /// </summary>
-internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock, IServiceProvider services) : IPayInputProvider
+internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock, IServiceProvider services) : ClaimInputProvider(db, clock, services, ProviderCode, ExpenseEvents.PayInputSource)
 {
     public const string ProviderCode = "expenses";
+}
 
-    public string Code => ProviderCode;
+/// <summary>
+/// The payroll inputs of approved claims of one source (<c>hrm.pay_inputs.source_type</c>): expense claims (S1.42) and, G8, benefit claims. Both are read, reserved and used in exactly the same way.
+/// </summary>
+internal abstract class ClaimInputProvider(HrmDbContext db, IClock clock, IServiceProvider services, string code, string sourceType) : IPayInputProvider
+{
+    /// <summary>The sources whose inputs belong to a claim: paid with their claim, never by the generic provider of one-time inputs.</summary>
+    public static readonly string[] Sources = [ExpenseEvents.PayInputSource, BenefitClaimEvents.PayInputSource];
+
+    /// <summary>
+    /// The claims the results of a run pay, by employment and source: those whose input the run used, and, for a held salary that a <c>held_release</c> run pays, those whose input the held run used (R-3541). An
+    /// employee whose result is still held in the run is paid nothing by it (review S1.62 finding 2), so the whole run (<paramref name="employmentIds"/> null) never speaks for them. Somebody named is asked about because a
+    /// payment line of their own result says so: a held salary released with the next month's payroll is paid by its original result, whose person keeps the status held (re-check N1). Everything that tells a
+    /// claim about a payment asks here.
+    /// </summary>
+    public static async Task<List<PaidClaim>> PaidByAsync(HrmDbContext db, Guid runId, IReadOnlyCollection<Guid>? employmentIds, CancellationToken ct)
+    {
+        var whole = employmentIds is null;
+        var results = db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && (!whole || e.Status != "held")).Select(e => new { RunId = e.PayRunId, e.EmploymentId })
+            .Concat(db.Set<SalaryHold>().AsNoTracking().Where(h => h.ReleaseRunId == runId).Select(h => new { RunId = h.HeldFromRunId, h.EmploymentId }));
+        var rows = await (from r in results
+                          join i in db.Set<PayInput>().AsNoTracking() on new { RunId = (Guid?)r.RunId, r.EmploymentId } equals new { RunId = i.ConsumedByRunId, i.EmploymentId }
+                          where i.Status == "consumed" && Sources.Contains(i.SourceType) && i.SourceId != null && (employmentIds == null || employmentIds.Contains(i.EmploymentId))
+                          select new { i.EmploymentId, i.SourceType, SourceId = i.SourceId!.Value }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        return [.. rows.OrderBy(r => r.SourceId).Select(r => new PaidClaim(r.EmploymentId, r.SourceType, r.SourceId))];
+    }
+
+    /// <summary>One claim a result pays.</summary>
+    public sealed record PaidClaim(Guid EmploymentId, string SourceType, Guid Id);
+
+    /// <summary>A claim that waits in a pay period for somebody its regular run leaves out.</summary>
+    public sealed record LeftOut(string Source, string ClaimNo, string EmployeeNo);
+
+    /// <summary>How many claims wait although the run leaves the person out, and those the caller may see.</summary>
+    public sealed record LeftOutClaims(int Total, IReadOnlyList<LeftOut> Items);
+
+    private const int LeftOutShown = 200;
+
+    /// <summary>
+    /// The claims that wait for the salary of a regular run's month although the run does not hold the person (left out, another pay group, gone): no run would pay them and the month could not be closed (R-3539).
+    /// Numbers only, never an amount. A claim is named to whoever may read it (a benefit claim through its enrolment); the others are only counted.
+    /// </summary>
+    public static async Task<LeftOutClaims> LeftOutAsync(HrmDbContext db, IDataScopeFilter scope, IScopeQuerySource source, PayRun run, CancellationToken ct)
+    {
+        if (run.Kind != PayRunKinds.Regular)
+        {
+            return new LeftOutClaims(0, []);
+        }
+
+        var rows = await (from i in db.Set<PayInput>().AsNoTracking()
+                          join e in db.Set<Employment>().AsNoTracking() on i.EmploymentId equals e.Id
+                          where i.PayPeriodId == run.PayPeriodId && i.Status == "pending" && i.ForRunId == null && Sources.Contains(i.SourceType) && i.SourceId != null
+                                && !db.Set<PayRunEmployee>().Any(m => m.PayRunId == run.Id && m.EmploymentId == i.EmploymentId && m.Status != "excluded")
+                          select new { i.SourceType, SourceId = i.SourceId!.Value, e.EmployeeNo }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var ids = rows.Where(r => r.SourceType == ExpenseEvents.PayInputSource).Select(r => r.SourceId).ToList();
+        var numbers = ids.Count == 0 ? [] : await (await scope.ApplyAsync(db.Set<ExpenseClaim>().AsNoTracking().Where(c => ids.Contains(c.Id)), ExpenseClaimAccess.Scope, "read", source, ct).ConfigureAwait(false))
+            .ToDictionaryAsync(c => c.Id, c => c.ClaimNo ?? string.Empty, ct).ConfigureAwait(false);
+        ids = [.. rows.Where(r => r.SourceType == BenefitClaimEvents.PayInputSource).Select(r => r.SourceId)];
+        if (ids.Count > 0)
+        {
+            var enrolments = await scope.ApplyAsync(db.Set<BenefitEnrollment>().AsNoTracking(), BenefitEnrollmentAccess.Scope, "read", source, ct).ConfigureAwait(false);
+            foreach (var id in await (from c in db.Set<BenefitClaim>().AsNoTracking() join e in enrolments on c.EnrollmentId equals e.Id where ids.Contains(c.Id) select c.Id).ToListAsync(ct).ConfigureAwait(false))
+            {
+                numbers[id] = Application.Compensation.BenefitRules.ClaimNo(id);
+            }
+        }
+
+        return new LeftOutClaims(rows.Count, [.. rows.Where(r => numbers.ContainsKey(r.SourceId)).Select(r => new LeftOut(r.SourceType, numbers[r.SourceId], r.EmployeeNo))
+            .OrderBy(r => r.EmployeeNo, StringComparer.Ordinal).ThenBy(r => r.ClaimNo, StringComparer.Ordinal).Take(LeftOutShown)]);
+    }
+
+    public string Code => code;
 
     /// <summary>
     /// Employees paid their period in full (S1.42) and, S1.62b, the employees of an <c>expense_payment</c> run, which take only the claim inputs reserved for them
@@ -34,18 +108,18 @@ internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock, IServi
     {
         ArgumentNullException.ThrowIfNull(request);
         var ids = request.EmploymentIds.ToList();
-        var period = db.Set<PayInput>().AsNoTracking().Where(i => i.SourceType == ExpenseEvents.PayInputSource && ids.Contains(i.EmploymentId) && i.PayPeriodId == request.PayPeriodId);
+        var period = db.Set<PayInput>().AsNoTracking().Where(i => i.SourceType == sourceType && ids.Contains(i.EmploymentId) && i.PayPeriodId == request.PayPeriodId);
         var pending = PayInputRowsProvider.Takeable(period.Where(i => i.Status == "pending"), request.PayRunId, request.Full);
         var cancelling = await PayInputsHeld.CancellingAsync(db, services, request.PayPeriodId, cancellationToken).ConfigureAwait(false);
         var rows = await pending.Where(i => !cancelling.Contains(i.Id)).Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))
             .OrderBy(i => i.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.Select(i => new PayInputItem(i.EmploymentId, ProviderCode, ExpenseEvents.PayInputSource, i.Id, ComponentId: i.ComponentId, Amount: i.Amount, Units: i.Units))];
+        return [.. rows.Select(i => new PayInputItem(i.EmploymentId, code, sourceType, i.Id, ComponentId: i.ComponentId, Amount: i.Amount, Units: i.Units))];
     }
 
     public async Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(consumed);
-        var ids = consumed.Items.Where(c => c.Item.Provider == ProviderCode && c.Item.SourceId is not null).Select(c => c.Item.SourceId!.Value).ToList();
+        var ids = consumed.Items.Where(c => c.Item.Provider == code && c.Item.SourceId is not null).Select(c => c.Item.SourceId!.Value).ToList();
         if (ids.Count == 0)
         {
             return;

@@ -3,9 +3,11 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Compensation;
+using Erp.Hrm.Application.Forms;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Performance;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Compensation;
 using Erp.Hrm.Contracts.Performance;
@@ -88,22 +90,48 @@ internal sealed class IncrementService(
             rows.Add(await CycleBodyAsync(c, withBudget: true, cancellationToken).ConfigureAwait(false));
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, cycles = rows, basisComponents = await BasisChoicesAsync(companyId, cancellationToken).ConfigureAwait(false) });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, cycles = rows, basisComponents = await BasisChoicesAsync(companyId, cancellationToken).ConfigureAwait(false), reviewCycles = await ReviewChoicesAsync(companyId, cancellationToken).ConfigureAwait(false) });
     }
 
     /// <summary>
     /// The pay components a cycle may raise, by code (S1.97, R-2944): for whoever may make or change a cycle of the company, who must name one and (HR) holds no right to the list of pay components. No
     /// amount and nothing of the component's rules; empty for everybody else.
     /// </summary>
-    private async Task<List<BasisChoice>> BasisChoicesAsync(Guid companyId, CancellationToken ct)
-    {
-        var probe = new IncrementCycle { CompanyId = companyId, CurrencyCode = string.Empty };
-        return await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "create", Source, ct).ConfigureAwait(false) || await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "update", Source, ct).ConfigureAwait(false)
+    private async Task<List<BasisChoice>> BasisChoicesAsync(Guid companyId, CancellationToken ct) =>
+        await MayMakeAsync(companyId, ct).ConfigureAwait(false)
             ? await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == companyId && c.IsActive && c.Kind == "earning").OrderBy(c => c.Code).Select(c => new BasisChoice(c.Id, c.Code)).ToListAsync(ct).ConfigureAwait(false)
             : [];
-    }
 
     private sealed record BasisChoice(Guid Id, string Code);
+
+    private async Task<bool> MayMakeAsync(Guid companyId, CancellationToken ct)
+    {
+        var probe = new IncrementCycle { CompanyId = companyId, CurrencyCode = string.Empty };
+        return await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "create", Source, ct).ConfigureAwait(false) || await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "update", Source, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The review cycles a round of raises may take its ratings from, by name, with the final ratings their form can give (G8, R-3318): for whoever may make or change a round of the company. A final rating is a whole point
+    /// of the form's scale (<see cref="ReviewRules.FinalRating"/>), so a percentage typed for a word nobody can be given would never suggest anything. Nothing of a person or a review is in it.
+    /// </summary>
+    private async Task<List<ReviewChoice>> ReviewChoicesAsync(Guid companyId, CancellationToken ct)
+    {
+        if (!await MayMakeAsync(companyId, ct).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        var cycles = await db.Set<ReviewCycle>().AsNoTracking().Where(c => c.CompanyId == companyId && c.Status != "draft").OrderByDescending(c => c.PeriodEnd).ThenBy(c => c.Name)
+            .Select(c => new { c.Id, c.Name, c.FormId }).Take(MaxReviewChoices).ToListAsync(ct).ConfigureAwait(false);
+        var forms = cycles.Select(c => c.FormId).Distinct().ToList();
+        var versions = await db.Set<FormVersion>().AsNoTracking().Where(v => forms.Contains(v.FormId) && v.Status != "draft").OrderByDescending(v => v.Version).ToListAsync(ct).ConfigureAwait(false);
+        var ratings = versions.GroupBy(v => v.FormId).ToDictionary(g => g.Key, g => FormRules.ParseSchema(g.First().Schema.RootElement).Schema is { } schema ? ReviewRules.Ratings(ReviewRules.RatingScale(schema)) : []);
+        return [.. cycles.Select(c => new ReviewChoice(c.Id, c.Name, ratings.GetValueOrDefault(c.FormId) ?? []))];
+    }
+
+    private const int MaxReviewChoices = 50;
+
+    private sealed record ReviewChoice(Guid Id, string Name, IReadOnlyList<string> Ratings);
 
     public async Task<PeopleResult> GetCycleAsync(Guid cycleId, CancellationToken cancellationToken)
     {

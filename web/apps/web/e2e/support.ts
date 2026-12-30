@@ -44,6 +44,8 @@ export const server = {
   mail: (event: string, username: string) => call<Record<string, string>>('GET', `/mail/${event}?username=${encodeURIComponent(username)}`),
   totp: async (secret: string) => (await call<{ code: string }>('GET', `/totp?secret=${encodeURIComponent(secret)}`)).code,
   setting: (key: string, json: string) => call<undefined>('POST', '/settings', { key, json }),
+  /** G21 (R-3831): the words on each sheet of a printed page. */
+  pdfText: (pdf: Buffer) => call<{ pages: string[] }>('POST', '/pdf/text', { pdf: pdf.toString('base64') }),
   /** S1.12c: `count` branches coded `<prefix>-001`... in a company (default: the customer's first); every 7th inactive. */
   branches: (prefix: string, count: number, company?: string) => call<undefined>('POST', '/branches', { prefix, count, company: company ?? null }),
   /** S1.14b: a reporting hierarchy with a five-level structure (`<prefix>-ROOT`, `-DIVA`, `-DIVB`, `-DEPT`, `-TEAM`) and a unit in no place (`-LOOSE`). */
@@ -81,12 +83,18 @@ export const server = {
   privacySeed: (username: string) => call<{ name: string; number: string; leaver: string; leaverId: string }>('POST', '/privacy/seed', { username }),
   contacts: async (person: string) => (await call<{ count: number }>('GET', `/privacy/contacts?person=${person}`)).count,
   /** S1.95: an open internal job in the company of the named employee (after `privacySeed`), a work e-mail address for them and the privacy notice in force (clear `hrm.rec.privacy_notice_version` afterwards). */
+  /** G15: an accepted and countersigned offer with pay, and a structure that takes it; `staff` works here already. */
+  offerSeed: () => call<{ offer: string; name: string; structure: string; title: string; job: string; second: string; component: string; staff: string; staffNo: string }>('POST', '/offer/seed', {}),
   internalJob: (username: string) => call<{ title: string; id: string }>('POST', '/internal-jobs/seed', { username }),
   /** S1.100: for the named employee (after `privacySeed`) a sealed bank account and an active loan; and a candidate with consents, one withdrawn. */
   lastFunctionsSeed: (username: string) => call<{ loan: string; loanNo: string; candidate: string; bank: string; iban: string; number: string }>('POST', '/last-functions/seed', { username }),
   payrollSeed: (foreign = false, kind?: 'early_salary') => call<{ company: string; group: string; period: string; run: string }>('POST', `/payroll/seed?foreign=${foreign}${kind ? `&kind=${kind}` : ''}`, {}),
   /** S1.86: a monthly pay group with this month's open period and one employee in it, without a salary; `worker` runs what the screens queued (the host runs no worker). */
+  /** G30: the employee under the line manager, in probation with a review form named by the policy, and leaving with an exit form on the offboarding checklist. */
+  reviewFormSeed: (manager: string, employee: string) => call<{ number: string; form: string; exitForm: string }>('POST', '/review-form/seed', { manager, employee }),
   salarySeed: () => call<{ employment: string; name: string; group: string; start: string; today: string }>('POST', '/salary/seed', {}),
+  /** G23: a locked run whose bank file was sent: one payment made, one refused by the bank, one without an answer. */
+  paymentsSeed: () => call<{ run: string; batch: string; batchNo: string; numbers: string[]; today: string }>('POST', '/payments/seed', {}),
   worker: () => call<undefined>('POST', '/worker/pass', {}),
   /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */
   platformInvite: (role: string, displayName?: string) => call<{ email: string; link: string }>('POST', '/platform/invite', { role, displayName: displayName ?? null }),

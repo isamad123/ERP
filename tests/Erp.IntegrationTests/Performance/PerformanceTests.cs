@@ -654,7 +654,9 @@ public sealed class PerformanceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(e1.User, $"{P}/goals/{goal}/progress", new { actual = "many" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(e1.User, $"{P}/goals/{goal}/progress", new { comment = "nothing" }, Ct)).Status);
 
-        var history = (await _h.GetAsync(manager.User, $"{P}/goals/{goal}/progress", Ct)).Json.GetProperty("items").EnumerateArray().ToList();
+        var answer = await _h.GetAsync(manager.User, $"{P}/goals/{goal}/progress", Ct);
+        Erp.IntegrationTests.Web.WebAnswers.Same("goal-progress", answer.Json); // G33 (B160): the figure is an object {value}, and the page is tested with this very answer
+        var history = answer.Json.GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(3, history.Count);
         Assert.Equal("Second", history[1].GetProperty("comment").GetString()); // newest first
 

@@ -14,7 +14,11 @@ public sealed class BenefitPlanRequest
 
     public string? Kind { get; init; }
 
+    /// <summary>The insurer or provider; an empty text in a change takes it away, null leaves it as it is.</summary>
     public string? Provider { get; init; }
+
+    /// <summary>In a change: take the premium's pay component away (a plan nobody pays a premium in any more). Refused while somebody does.</summary>
+    public bool? NoPremiumComponent { get; init; }
 
     public JsonElement? EligibilityRule { get; init; }
 
@@ -27,6 +31,15 @@ public sealed class BenefitPlanRequest
     public string? CurrencyCode { get; init; }
 
     public bool? IsActive { get; init; }
+
+    /// <summary>G8 (R-3310): how approved claims are paid, one of <see cref="BenefitClaimPayment.Ways"/>; a new plan without it: outside.</summary>
+    public string? ClaimsPaidVia { get; init; }
+
+    /// <summary>G8: the pay component that carries a claim the company pays.</summary>
+    public Guid? ClaimComponentId { get; init; }
+
+    /// <summary>The version a change was made from; another one is refused (409), so nobody overwrites somebody else's change unseen.</summary>
+    public long? RowVersion { get; init; }
 }
 
 /// <summary>Enrol an employee in a plan from a date, with the dependants covered (from the family records) and the premiums per pay period.</summary>
@@ -73,6 +86,27 @@ public sealed class BenefitClaimDecision
     public string? Decision { get; init; }
 
     public decimal? AmountApproved { get; init; }
+
+    /// <summary>Why: required for a refusal and for less than claimed (G8). The person reads it.</summary>
+    public string? Reason { get; init; }
+
+    public const int MaxReason = 1000;
+}
+
+/// <summary>
+/// The way out for an approved claim that waits for a salary which does not come (R-3539): the person was left out of the month's run, changed the pay group or left. <c>way</c> is
+/// <see cref="NextSalary"/> (the next open month of the person's pay group) or <see cref="BenefitClaimPayment.PaymentRun"/>.
+/// </summary>
+public sealed class BenefitClaimMove
+{
+    public const string NextSalary = "next_salary";
+    public const int MaxReason = 1000;
+
+    public static readonly IReadOnlyList<string> Ways = [NextSalary, BenefitClaimPayment.PaymentRun];
+
+    public string? Way { get; init; }
+
+    public string? Reason { get; init; }
 }
 
 public interface IBenefitService
@@ -99,6 +133,9 @@ public interface IBenefitService
     Task<PeopleResult> DecideClaimAsync(Guid id, BenefitClaimDecision request, CancellationToken cancellationToken);
 
     Task<PeopleResult> MarkClaimPaidAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Takes an approved claim out of the month it waits for and gives it to the next salary or to a payment run, while no run has used it (R-3539).</summary>
+    Task<PeopleResult> MoveClaimAsync(Guid id, BenefitClaimMove request, CancellationToken cancellationToken);
 
     /// <summary>The caller's own enrolments and claims (never another person's).</summary>
     Task<PeopleResult> MineAsync(CancellationToken cancellationToken);

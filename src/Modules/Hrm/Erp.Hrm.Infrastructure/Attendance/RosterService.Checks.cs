@@ -61,7 +61,7 @@ internal sealed partial class RosterService
             return PeopleResult.Invalid(PersonService.RowVersionRequired);
         }
 
-        var (roster, refusal) = await LoadAsync(rosterId, "update", cancellationToken).ConfigureAwait(false);
+        var (roster, refusal) = await LoadAsync(rosterId, "publish", cancellationToken).ConfigureAwait(false);
         if (roster is null)
         {
             return refusal!;
@@ -98,10 +98,7 @@ internal sealed partial class RosterService
         if (checks.Any(c => c.Severity == RosterChecks.Error))
         {
             db.ChangeTracker.Clear();
-            return new PeopleResult(PeopleOutcome.Conflict, ChecksFailed, Extensions: new Dictionary<string, object?>
-            {
-                ["messages"] = checks.Select(c => new { code = c.Code, severity = c.Severity, employmentId = c.EmploymentId, date = c.Date, detail = c.Detail }).ToList(),
-            });
+            return Failed(checks);
         }
 
         var now = clock.UtcNow;
@@ -115,7 +112,8 @@ internal sealed partial class RosterService
             EmploymentApplier.Bump(line, now, actor.UserId);
         }
 
-        await RaisePublishedAsync(roster, lines.Select(l => l.EmploymentId).Distinct().ToList(), null, now, cancellationToken).ConfigureAwait(false);
+        await RaisePublishedAsync(roster, lines.GroupBy(l => l.EmploymentId).ToDictionary(g => g.Key, g => g.Min(l => l.WorkDate)), null, now, cancellationToken).ConfigureAwait(false);
+        WorkOutAgain(lines.Select(l => (l.EmploymentId, l.WorkDate)), now, await applier.TodayAsync(roster.CompanyId, now, cancellationToken).ConfigureAwait(false)); // a roster published late
         try
         {
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -138,16 +136,87 @@ internal sealed partial class RosterService
     }
 
     /// <summary>
-    /// One <c>hrm.roster.published</c> per person, in the same transaction as the change: the person's user and the user of the line manager
-    /// on the first day of the period are the audience (a person without a user link is not notified; R-141).
+    /// The planner says the draft is done (G25, R-3780; FR-HRM-ATT-07): who publishes is told once and sees the mark, until the draft changes again. Asked with the right to change the draft, and only when nothing
+    /// stands in the way of publishing it.
     /// </summary>
-    private async Task RaisePublishedAsync(Roster roster, IReadOnlyCollection<Guid> employmentIds, string? reason, DateTimeOffset now, CancellationToken ct)
+    public Task<PeopleResult> ReadyAsync(Guid rosterId, PublishRosterRequest request, CancellationToken cancellationToken)
     {
-        var ids = employmentIds.ToList();
+        ArgumentNullException.ThrowIfNull(request);
+        return LockedAsync(rosterId, () => ReadyLockedAsync(rosterId, request, cancellationToken), cancellationToken);
+    }
+
+    private async Task<PeopleResult> ReadyLockedAsync(Guid rosterId, PublishRosterRequest request, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(ShiftPermissions.RostersUpdate, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (request.RowVersion is not { } expected)
+        {
+            return PeopleResult.Invalid(PersonService.RowVersionRequired);
+        }
+
+        var (roster, refusal) = await LoadAsync(rosterId, "update", ct).ConfigureAwait(false);
+        if (roster is null)
+        {
+            return refusal!;
+        }
+
+        if (roster.Status != "draft" || roster.RowVersion != expected)
+        {
+            return PeopleResult.Conflict(roster.Status != "draft" ? NotDraft : PersonService.Concurrency);
+        }
+
+        if (roster.ReadyAt is not null)
+        {
+            return new PeopleResult(PeopleOutcome.Done, Body: View(roster));
+        }
+
+        if (!await db.Set<RosterLine>().AsNoTracking().AnyAsync(l => l.RosterId == roster.Id, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Invalid(NothingToPublish);
+        }
+
+        var checks = await RunChecksAsync(roster, ct).ConfigureAwait(false);
+        if (checks.Any(c => c.Severity == RosterChecks.Error))
+        {
+            return Failed(checks);
+        }
+
+        var now = clock.UtcNow;
+        (roster.ReadyAt, roster.ReadyBy) = (now, actor.UserId);
+        EmploymentApplier.Bump(roster, now, actor.UserId);
+        applier.RaiseFor(RosterEvents.Ready, RosterEvents.AggregateType, roster.Id, now, actor.UserId, new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["roster_id"] = roster.Id,
+            ["roster_name"] = roster.Name,
+            ["period_start"] = Iso(roster.PeriodStart),
+            ["period_end"] = Iso(roster.PeriodEnd),
+            ["company_id"] = roster.CompanyId,
+            ["ready_by"] = actor.UserId,
+            ["link"] = $"/time/rosters/{roster.Id}",
+        });
+        return await SaveAsync(roster, created: false, ct).ConfigureAwait(false);
+    }
+
+    private static PeopleResult Failed(IReadOnlyList<RosterCheckMessage> checks) => new(PeopleOutcome.Conflict, ChecksFailed, Extensions: new Dictionary<string, object?>
+    {
+        ["messages"] = checks.Select(c => new { code = c.Code, severity = c.Severity, employmentId = c.EmploymentId, date = c.Date, detail = c.Detail }).ToList(),
+    });
+
+    /// <summary>
+    /// One <c>hrm.roster.published</c> per person, in the same transaction as the change: the person's user and the user of the line manager
+    /// on the person's first day concerned (R-3814) are the audience (a person without a user link is not notified; R-141). It opens the person's shifts from their first day concerned (G25, line B104), which both may read.
+    /// </summary>
+    private async Task RaisePublishedAsync(Roster roster, IReadOnlyDictionary<Guid, DateOnly> firstDays, string? reason, DateTimeOffset now, CancellationToken ct)
+    {
+        var ids = firstDays.Keys.ToList();
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id)).ToListAsync(ct).ConfigureAwait(false);
-        var managers = await db.Set<EmploymentAssignment>().AsNoTracking()
-            .Where(a => ids.Contains(a.EmploymentId) && a.ValidFrom <= roster.PeriodStart && (a.ValidTo == null || a.ValidTo > roster.PeriodStart))
-            .Select(a => new { a.EmploymentId, a.ManagerEmploymentId }).ToListAsync(ct).ConfigureAwait(false);
+        var managers = (await db.Set<EmploymentAssignment>().AsNoTracking()
+            .Where(a => ids.Contains(a.EmploymentId) && a.ValidFrom <= roster.PeriodEnd && (a.ValidTo == null || a.ValidTo > roster.PeriodStart))
+            .Select(a => new { a.EmploymentId, a.ManagerEmploymentId, a.ValidFrom, a.ValidTo }).ToListAsync(ct).ConfigureAwait(false))
+            .Where(a => a.ValidFrom <= firstDays[a.EmploymentId] && (a.ValidTo is null || a.ValidTo > firstDays[a.EmploymentId])).ToList();
         var managerIds = managers.Where(m => m.ManagerEmploymentId is not null).Select(m => m.ManagerEmploymentId!.Value).Distinct().ToList();
         var managerUsers = await db.Set<Employment>().AsNoTracking().Where(e => managerIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.UserRef, ct).ConfigureAwait(false);
         var managerOf = managers.GroupBy(m => m.EmploymentId).ToDictionary(g => g.Key, g => g.First().ManagerEmploymentId);
@@ -166,7 +235,7 @@ internal sealed partial class RosterService
                 ["period_end"] = Iso(roster.PeriodEnd),
                 ["reason"] = reason ?? string.Empty,
                 ["company_id"] = roster.CompanyId,
-                ["link"] = $"/time/rosters/{roster.Id}",
+                ["link"] = $"/me/shifts/{e.Id}/{Iso(firstDays[e.Id])}",
             });
         }
     }
@@ -199,14 +268,49 @@ internal sealed partial class RosterService
             rest[id] = policy;
         }
 
-        return RosterChecks.Run(
+        // Before publishing only: a published day of a period locked since then is as it was (G25, R-3782).
+        var today = await applier.TodayAsync(roster.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var locked = roster.Status == "draft" ? await LockedDaysAsync(lines.Where(l => l.WorkDate < today).Select(l => (l.EmploymentId, l.WorkDate)), ct).ConfigureAwait(false) : [];
+        var findings = RosterChecks.Run(
             roster.PeriodStart,
             roster.PeriodEnd,
             [.. lines.Select(l => new RosterDay(l.EmploymentId, l.WorkDate, l.DayType, l.ShiftId, l.Reason))],
-            [.. other.Select(l => new OtherRosterDay(l.RosterId, l.EmploymentId, l.WorkDate, l.DayType, l.ShiftId))],
+            [.. other.Select(l => new OtherRosterDay(l.RosterId, l.EmploymentId, l.WorkDate, l.DayType, l.ShiftId, l.RosterStatus == "published"))],
             shifts,
             (employment, date) => rest.TryGetValue(employment, out var p) ? p.For(date).MinimumRestMinutes : null,
             spans,
-            (employment, date) => rest.TryGetValue(employment, out var p) && p.For(date).IsOff(date));
+            (employment, date) => rest.TryGetValue(employment, out var p) && p.For(date).IsOff(date),
+            (employment, date) => locked.Contains((employment, date)));
+        return [.. await NotYoursAsync(roster, lines, today, ct).ConfigureAwait(false), .. findings, .. await OnLeaveAsync(lines, ct).ConfigureAwait(false)];
+    }
+
+    /// <summary>People of a draft whom the caller, who may change it, may no longer plan (R-3812): once each, on their first day. Their days are taken out, or somebody plans them who may.</summary>
+    private async Task<IEnumerable<RosterCheckMessage>> NotYoursAsync(Roster roster, List<RosterLine> lines, DateOnly today, CancellationToken ct)
+    {
+        if (roster.Status != "draft" || lines.Count == 0 || !await permissions.HasPermissionAsync(ShiftPermissions.RostersUpdate, ct).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        var firstDays = lines.GroupBy(l => l.EmploymentId).ToDictionary(g => g.Key, g => g.Min(l => l.WorkDate));
+        var mine = await PlannedForAsync(roster.CompanyId, firstDays.Keys, ShiftPermissions.RostersUpdate, ct).ConfigureAwait(false);
+        var own = await OwnEmployment.IdsAsync(db, actor.UserId, ct).ConfigureAwait(false); // their own days are somebody else's to plan and no mistake
+        var others = firstDays.Keys.Where(id => !mine.ContainsKey(id) && !own.Contains(id)).ToList();
+        var gone = await db.Set<Employment>().AsNoTracking().Where(e => others.Contains(e.Id) && e.SeparationDate < today).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false); // who left has a finding of their own
+        return others.Except(gone).Order().Select(id => new RosterCheckMessage(RosterChecks.NotYours, RosterChecks.Error, id, firstDays[id]));
+    }
+
+    /// <summary>Approved leave on days of the roster (R-3815): one finding for each leave, from its first to its last day in the roster.</summary>
+    private async Task<IEnumerable<RosterCheckMessage>> OnLeaveAsync(List<RosterLine> lines, CancellationToken ct)
+    {
+        if (lines.Count == 0)
+        {
+            return [];
+        }
+
+        var leave = await LeaveOfAsync([.. lines.Select(l => l.EmploymentId).Distinct()], lines.Min(l => l.WorkDate), lines.Max(l => l.WorkDate), ct).ConfigureAwait(false);
+        var days = lines.ToLookup(l => l.EmploymentId, l => l.WorkDate);
+        return leave.OrderBy(l => l.EmploymentId).ThenBy(l => l.StartDate).Select(l => (Leave: l, Days: days[l.EmploymentId].Where(d => d >= l.StartDate && d <= l.EndDate).ToList())).Where(x => x.Days.Count > 0)
+            .Select(x => new RosterCheckMessage(RosterChecks.ApprovedLeave, RosterChecks.Warning, x.Leave.EmploymentId, x.Days.Min(), new Dictionary<string, object?> { ["until"] = x.Days.Max() }));
     }
 }

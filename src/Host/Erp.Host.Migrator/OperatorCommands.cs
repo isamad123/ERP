@@ -31,7 +31,7 @@ namespace Erp.Host.Migrator;
 /// <summary>
 /// Command line of the migrator host. Settings come from environment variables only (never the repository):
 /// ERP_CONTROL_PLANE (connection string), ERP_SECRETS_FILE, ERP_SECRETS_KEY, ERP_PLATFORM_ADMIN_EMAIL,
-/// ERP_PLATFORM_ADMIN_NAME, ERP_PLATFORM_ACTOR (defaults to the admin), ERP_BACKUP_KEY, ERP_CLUSTER_ADMIN_PASSWORD,
+/// ERP_PLATFORM_ADMIN_NAME, ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME (the second platform admin, G31), ERP_PLATFORM_ACTOR (defaults to the admin), ERP_BACKUP_KEY, ERP_CLUSTER_ADMIN_PASSWORD,
 /// ERP_MIGRATIONS_ROOT (defaults to the copy next to the executable). See docs/runbooks/tenant-operations.md.
 /// </summary>
 public static class OperatorCommands
@@ -41,6 +41,12 @@ public static class OperatorCommands
           migrate [--tenant <code>] [--control-plane-only yes]
                                                          control-plane set-up, then pending migrations for every customer
                                                          (control-plane only: before a fleet release, S1.63a)
+          installation mark [--exchange-folder <path>]   writes this installation's mark into the file store, the backup folder and the exchange folder
+                                                         where there is none and nothing is kept yet (migrate does it too); without it no customer can
+                                                         be deleted (G19)
+          installation mark --take-over yes --reason <text> [--exchange-folder <path>]
+                                                         marks a place that already holds files, or (after a restore on another server) carries the mark
+                                                         of another installation. Never while another installation works with the same place   [as]
           cluster add --name <n> --region <r> --host <h> --port <p> --max-databases <n> --admin-user <u>
                                                          [--change-address yes] (only to re-point a cluster that holds databases)
                                                          (password from ERP_CLUSTER_ADMIN_PASSWORD)
@@ -102,8 +108,9 @@ public static class OperatorCommands
         authenticator code>; the platform user's role must allow the command, and every attempt is in the platform audit. (--code is still
         taken as the authenticator code by the commands that name the customer with --tenant; the tenant commands need --otp, R-541.)
           platform admin-link --email <e> --host <console host> [--recover yes --reason <text>]
-                                                         host-only: activation link of a platform admin while no platform admin
-                                                         can sign in (first set-up); with --recover, of an admin who lost their
+                                                         host-only: activation link of a platform admin made by migrate who has
+                                                         not activated yet (both of them at the first set-up), or of any while no
+                                                         platform admin can sign in; with --recover, of an admin who lost their
                                                          authenticator or password, even while others can sign in (audited)
           tenant provision --code <c> --name <n> --host <h[,h2]> --region <r> --country <CC> --currency <CUR>
                            --size-profile <micro|sme|mid|enterprise> --cluster <n> --legal-name <n>
@@ -132,6 +139,9 @@ public static class OperatorCommands
           tenant domain add|verify|remove --tenant <code> --host <h>
                                                          a custom domain (S1.74a-r1, FR-KRN-TEN-08): pending until verify fetched its token from
                                                          http://<h>/.well-known/erp-domain/<token>; a removed domain is never served again   [as]
+          tenant domain make-first --tenant <code> --host <h>
+                                                         a served domain becomes the first one: links in e-mails and the company code name it; the
+                                                         earlier one stays served   [as]
           tenant domain list --tenant <code>
           tenant suspend|resume --code <c> --reason <text>                                          [as]
           tenant backup --code <c> --out <file>          (key from ERP_BACKUP_KEY)                  [as]
@@ -226,10 +236,11 @@ public static class OperatorCommands
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
                 "tenant report-refresh" => await TenantReportAsync(context, cancellationToken).ConfigureAwait(false), // S1.74b (FR-ADM-PLT-06, -08)
                 "licence online" => await LicenceOnlineAsync(context, cancellationToken).ConfigureAwait(false), // S1.74a2 (FR-KRN-ENT-11)
+                "installation mark" => await InstallationMarkAsync(context, cancellationToken).ConfigureAwait(false),
                 "tenant move-request" or "tenant move" or "tenant move-list" or "tenant move-abort" or "cluster status"
                     => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
-                "tenant domain add" or "tenant domain verify" or "tenant domain remove" or "tenant domain list"
+                "tenant domain add" or "tenant domain verify" or "tenant domain make-first" or "tenant domain remove" or "tenant domain list"
                     => await DomainCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
                 // S1.78d: before any arm that reads ERP_CONTROL_PLANE, because install.sh asks this before there is a control plane.
@@ -350,12 +361,23 @@ public static class OperatorCommands
     {
         SchemaMigrationResult? controlPlane = null;
         var admin = await c.Admin.BootstrapAsync(Context.Migrations, Required(Env("ERP_PLATFORM_ADMIN_EMAIL"), "ERP_PLATFORM_ADMIN_EMAIL"),
-            Required(Env("ERP_PLATFORM_ADMIN_NAME"), "ERP_PLATFORM_ADMIN_NAME"), cancellationToken, r => controlPlane = r).ConfigureAwait(false);
+            Required(Env("ERP_PLATFORM_ADMIN_NAME"), "ERP_PLATFORM_ADMIN_NAME"), cancellationToken, r => controlPlane = r,
+            Env("ERP_PLATFORM_ADMIN2_EMAIL") is { } second ? (second, Required(Env("ERP_PLATFORM_ADMIN2_NAME"), "ERP_PLATFORM_ADMIN2_NAME")) : null).ConfigureAwait(false);
         await TokenSigningKeys.EnsureAsync(c.Secrets, NewTokenKeyId(c.Clock), cancellationToken).ConfigureAwait(false);
         // Slice S1.17a: the platform console's own token key and the platform field key (authenticator secrets of vendor staff).
         await TokenSigningKeys.EnsureAsync(c.Secrets, "ck-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.ConsolePrefix, cancellationToken).ConfigureAwait(false);
         await PlatformFieldKey.EnsureAsync(c.Secrets, cancellationToken).ConfigureAwait(false);
+        // G19 (R-3379): the key of the deletion certificates is made with the installation, so that a restored backup of it can check a certificate made later.
+        await TokenSigningKeys.EnsureAsync(c.Secrets, "dc-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.CertificatePrefix, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing keys present)").ConfigureAwait(false);
+        var admins = await c.Admin.ActiveAdminsAsync(cancellationToken).ConfigureAwait(false);
+        var hindrance = admins.Count < 2 && Env("ERP_PLATFORM_ADMIN2_EMAIL") is { } named ? await c.Admin.SecondAdminHindranceAsync(named, cancellationToken).ConfigureAwait(false) : null;
+        await c.Output.WriteLineAsync(admins.Count >= 2
+            ? $"platform administrators: {admins.Count}"
+            : "platform administrators: 1; WARNING nobody can approve their requests (people, licences, releases): " + (hindrance is null
+                ? "set ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME to a second person and run migrate again"
+                : $"{Env("ERP_PLATFORM_ADMIN2_EMAIL")} (ERP_PLATFORM_ADMIN2_EMAIL) {hindrance}, so no second administrator was made: name another person there and run migrate again")).ConfigureAwait(false);
+        await MarkStoresAsync(c, takeOver: null, cancellationToken).ConfigureAwait(false);
         if (c.OptionalOption("control-plane-only") == "yes")
         {
             // Slice S1.63a: the customers are migrated by a fleet release (fleet plan, fleet start), not all at once.
@@ -419,10 +441,88 @@ public static class OperatorCommands
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW import template {template}: the customer changed this template, so it was not updated; its administrator adds the columns in the template designer").ConfigureAwait(false);
             }
+
+            foreach (var template in o.DocumentTemplatesKept)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW document template {template}: the customer changed this text, so it was not updated; the shipped text also prints these fields, and its administrator decides whether to add them").ConfigureAwait(false);
+            }
+
+            foreach (var choice in o.ChoicesKept)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW choice {choice}: the customer changed this entry, so what the release adds to it was left out; its administrator sets it on the page of the list (for letters: Letters, Letter types)").ConfigureAwait(false);
+            }
         }
 
         await c.Output.WriteLineAsync($"customers: {outcomes.Count(o => o.Succeeded)} migrated, {outcomes.Count(o => !o.Succeeded)} failed").ConfigureAwait(false);
         return outcomes.Any(o => !o.Succeeded) ? 3 : 0;
+    }
+
+    private static async Task<int> InstallationMarkAsync(Context c, CancellationToken cancellationToken)
+    {
+        (PlatformActor, string)? takeOver = null;
+        if (c.OptionalOption("take-over") == "yes")
+        {
+            takeOver = (await c.AuthorizedAsync(PlatformPermissions.TenantsDelete, "installation mark", cancellationToken).ConfigureAwait(false), c.Option("reason"));
+        }
+
+        return await MarkStoresAsync(c, takeOver, cancellationToken).ConfigureAwait(false) ? 0 : 3;
+    }
+
+    /// <summary>
+    /// G19 (R-3721): the mark of this installation in every place customers' data stands outside the databases, as far as this command knows the places (the settings of the hosts as environment variables). It never fails
+    /// `migrate`: a place without the mark only means that no customer can be deleted. True when every place asked for carries it.
+    /// </summary>
+    private static async Task<bool> MarkStoresAsync(Context c, (PlatformActor Actor, string Reason)? takeOver, CancellationToken cancellationToken)
+    {
+        await using var control = new Npgsql.NpgsqlConnection(Context.ControlPlane.ConnectionString);
+        await control.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var id = await InstallationMark.IdAsync(control, cancellationToken).ConfigureAwait(false);
+        var (store, _, s3) = DocumentRegistration.HostSettings(name => Env(name.Replace(":", "__", StringComparison.Ordinal)));
+        var all = true;
+        foreach (var (place, folder, known) in new[]
+        {
+            ("file store", store.Store == "local" ? store.Root : null, store.Store != "local" || store.Root is not null),
+            ("backup folder", Env("ERP_BACKUP_FOLDER"), Env("ERP_BACKUP_FOLDER") is not null),
+            ("exchange folder", c.OptionalOption("exchange-folder"), c.OptionalOption("exchange-folder") is not null),
+        })
+        {
+            if (!known)
+            {
+                continue;
+            }
+
+            string said;
+            try
+            {
+                var kept = folder is not null ? InstallationMark.Folder(folder) : DocumentRegistration.CreateStore(store, s3, c.Secrets);
+                var before = await InstallationMark.EnsureAsync(kept, ct => place == "file store" ? kept.HoldsCustomersAsync(ct) : Task.FromResult(InstallationMark.HoldsFiles(folder!)),
+                    id, c.Clock.UtcNow, takeOver is not null, cancellationToken).ConfigureAwait(false);
+                said = before switch
+                {
+                    MarkState.Own => "carries this installation's mark",
+                    MarkState.None => "marked as this installation's",
+                    MarkState.Unclaimed when takeOver is not null => "marked as this installation's, with the files it already held",
+                    MarkState.Unclaimed => "REVIEW not marked, because it already holds files: whether they are this installation's alone, a platform administrator says with 'installation mark --take-over yes --reason <text>'; until then no customer can be deleted (docs/runbooks/customer-leaves.md)",
+                    _ when takeOver is not null => "taken over from another installation",
+                    _ => "REVIEW it carries the mark of ANOTHER installation, so no customer can be deleted here: give each installation its own; after a restore on another server see docs/runbooks/customer-leaves.md",
+                };
+                var asked = before is MarkState.Foreign or MarkState.Unclaimed;
+                all &= !asked || takeOver is not null;
+                if (asked && takeOver is var (actor, reason))
+                {
+                    await PlatformAudit.WriteAsync(control, null, c.Clock, actor, "installation.mark_take_over", null, new { place, before = before.ToString().ToLowerInvariant(), reason }, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                all = false;
+                said = $"WARNING not marked ({e.GetType().Name}: {e.Message}); until it is, no customer can be deleted";
+            }
+
+            await c.Output.WriteLineAsync($"{place}: {said}").ConfigureAwait(false);
+        }
+
+        return all;
     }
 
     private static async Task<int> ClusterAddAsync(Context c, CancellationToken cancellationToken)

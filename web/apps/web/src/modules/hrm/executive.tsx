@@ -13,7 +13,7 @@ import { executiveApi, type ExecDefinition, type ExecFilter, type ExecGroup, typ
 import { nameOf } from '../../api/workflow';
 import { hrQuery } from '../../api/hr-reports';
 import { ApiProblem } from '../../api/client';
-import { useShell } from '../../shell/context';
+import { companyName, useShell } from '../../shell/context';
 import { useRefusal } from './requests-forms';
 import { isDenied, useCompanyChoice, useNumberText } from './live-parts';
 import { dayOf } from './hr-dashboard-model';
@@ -158,10 +158,17 @@ function TileView({ tile, floor, filter }: { tile: ExecTile; floor: number; filt
       {tile.available && !tile.suppressed && tile.values && (
         <>
           <span className="erp-hrd-big"><bdi>{text.count(tile.people ?? 0)}</bdi> <span className="erp-muted">{t('exec.people')}</span></span>
-          <ValueList entry={tile.definition} values={tile.values} rates={tile.rates} currency={tile.about?.currency} />
-          {tile.about && <p className="erp-muted">{t('exec.currency', { currency: tile.about.currency, dates: tile.about.periodEnds.map((d) => text.date(d)).join(', ') })}</p>}
+          <ValueList entry={tile.definition} values={tile.values} rates={tile.rates} currency={tile.about?.currency ?? undefined} />
         </>
       )}
+      {tile.byCurrency?.map((c) => (
+        <div key={c.currency} role="group" aria-label={c.currency}>
+          <p><strong><bdi>{c.currency}</bdi></strong>: <bdi>{text.count(c.people)}</bdi> <span className="erp-muted">{t('exec.people')}</span></p>
+          <ValueList entry={tile.definition} values={c.values} rates={null} currency={c.currency} />
+        </div>
+      ))}
+      {tile.byCurrency && tile.partial && <p className="erp-muted" role="note">{t('exec.partial', { floor: text.count(floor) })}</p>}
+      {tile.about && <PayAbout about={tile.about} companies={!filter.companyId} />}
       {tile.breakdown && (
         <TableView caption={t('exec.drillCaption', { name, level: levelName(tile.breakdown.level) })} headers={[levelName(tile.breakdown.level), t('exec.people')]} numeric={[1]}
           rows={[...tile.breakdown.groups.map((g, i) => ({ key: g.key ?? `n${i}`, cells: [groupName(g), g.suppressed ? suppressedText : text.count(g.people ?? 0)] })),
@@ -199,9 +206,27 @@ function TileView({ tile, floor, filter }: { tile: ExecTile; floor: number; filt
           ))}
         </div>
       )}
-      {level && <Drill code={tile.code} name={name} level={level} filter={filter} floor={floor} entry={tile.definition} currency={tile.about?.currency} />}
+      {level && <Drill code={tile.code} name={name} level={level} filter={filter} floor={floor} entry={tile.definition} currency={tile.about?.currency ?? undefined} />}
       <p className="erp-muted">{t(tile.cacheable ? 'exec.offline' : 'exec.online')}</p>
     </section>
+  );
+}
+
+/** What a pay figure adds up and what is not in it: the pay periods, several of them said as such, and the pay groups without a finished payroll. */
+function PayAbout({ about, companies }: { about: NonNullable<ExecTile['about']>; companies: boolean }) {
+  const { t } = useText();
+  const { locale } = useLocaleSettings();
+  const { me } = useShell();
+  const text = useNumberText();
+  const company = (id: string) => { const c = companies && me.companies.length > 1 ? me.companies.find((x) => x.id === id) : undefined; return c ? ` (${companyName(c, locale)})` : ''; };
+  const groups = about.notYetPaid.map((g) => `${g.name[locale === 'ur' ? 'ur' : 'en'] || g.name.en || g.code}${company(g.companyId)}`);
+  return (
+    <>
+      {about.currency && <p className="erp-muted">{t('exec.currency', { currency: about.currency })}</p>}
+      {about.periods.length > 0 && <p className="erp-muted">{t('exec.pay.periods', { n: about.periods.length, periods: about.periods.map((p) => t('exec.pay.range', { from: text.date(p.from), to: text.date(p.to) })).join('; ') })}</p>}
+      {groups.length > 0 && <p role="note">{t('exec.pay.missing', { groups: groups.join(', ') })}</p>}
+      {about.smallNotYetPaid > 0 && <p role="note">{t('exec.pay.missingSmall', { n: about.smallNotYetPaid, count: text.count(about.smallNotYetPaid) })}</p>}
+    </>
   );
 }
 
@@ -285,12 +310,12 @@ function MapTile({ companies, eventLevel, preferred }: { companies: string[]; ev
       {summary.isError && <p role="alert" className="erp-muted">{refusal(summary.error)}</p>}
       {summary.data && summary.data.summary.bySite.length === 0 && <p className="erp-muted">{t('exec.map.none')}</p>}
       {summary.data && summary.data.summary.bySite.length > 0 && (
-        <TableView caption={t('exec.map.title')} headers={[t('exec.map.site'), t('exec.map.punches'), t('exec.people'), t('exec.map.inside'), t('exec.map.outside'), t('exec.map.exceptions'), t('exec.map.sentLater')]} numeric={[1, 2, 3, 4, 5, 6]}
+        <TableView caption={t('exec.map.title')} headers={[t('exec.map.site'), t('exec.map.punches'), t('exec.people'), t('exec.map.inside'), t('exec.map.outside'), t('exec.map.atFieldDuty'), t('exec.map.exceptions'), t('exec.map.sentLater')]} numeric={[1, 2, 3, 4, 5, 6, 7]}
           rows={summary.data.summary.bySite.map((s, i) => ({
             key: s.siteId ?? `s${i}`,
             cells: [s.siteId ? names.get(s.siteId) ?? s.siteId : t('exec.notAssigned'), ...(s.suppressed
-              ? [t('exec.suppressedShort', { floor: text.count(summary.data.floor) }), '', '', '', '', '']
-              : [text.count(s.punches ?? 0), text.count(s.people ?? 0), text.count(s.inside ?? 0), text.count(s.outside ?? 0), text.count(s.exceptions ?? 0), text.count(s.sentLater ?? 0)])],
+              ? [t('exec.suppressedShort', { floor: text.count(summary.data.floor) }), '', '', '', '', '', '']
+              : [text.count(s.punches ?? 0), text.count(s.people ?? 0), text.count(s.inside ?? 0), text.count(s.outside ?? 0), text.count(s.atFieldDuty ?? 0), text.count(s.exceptions ?? 0), text.count(s.sentLater ?? 0)])],
           }))} />
       )}
       {eventLevel.includes(company) && <Link href="/time/map">{t('exec.map.eventLevel')}</Link>}

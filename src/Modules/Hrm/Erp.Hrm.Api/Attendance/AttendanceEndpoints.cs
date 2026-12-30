@@ -1,6 +1,7 @@
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
 using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Attendance;
 using Microsoft.AspNetCore.Builder;
@@ -31,7 +32,23 @@ public static class AttendanceEndpoints
         Tag(app.MapPost("/api/hrm/attendance/qr-punch", async (QrPunchRequest body, HttpContext http, IAttendanceCaptureService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.QrPunchAsync(body, Address(http), ct).ConfigureAwait(false))), "create", AttendancePermissions.Punch);
         Tag(app.MapPost("/api/hrm/attendance/kiosk/punch", async (KioskPunchRequest body, HttpContext http, IAttendanceCaptureService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.KioskPunchAsync(body, Address(http), ct).ConfigureAwait(false))), "create", AttendancePermissions.Kiosk);
+        {
+            return Screen(http, await s.KioskPunchAsync(body, Address(http), ct).ConfigureAwait(false));
+        }), "create", AttendancePermissions.Kiosk);
+
+        // G21 (CR-241, R-3403 to R-3408): the PIN of the shared check-in screen. No answer carries a PIN; a start code is shown once, in the answer that makes it, and never kept by anything on the way.
+        Tag(app.MapGet("/api/hrm/attendance/kiosk", async ([FromQuery] Guid companyId, IKioskPinService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.KioskAsync(companyId, ct).ConfigureAwait(false))), "catalog", AttendancePermissions.Kiosk);
+        Tag(app.MapPost("/api/hrm/attendance/kiosk/pin", async (KioskPinChoiceRequest body, HttpContext http, IKioskPinService s, CancellationToken ct) =>
+            Screen(http, await s.KioskChoosePinAsync(body, ct).ConfigureAwait(false))), "create", AttendancePermissions.Kiosk);
+        Tag(app.MapGet("/api/hrm/attendance/my-kiosk-pin", async ([FromQuery] Guid? companyId, IKioskPinService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.OwnAsync(companyId, ct).ConfigureAwait(false))), "catalog", AttendancePermissions.Punch);
+        Tag(app.MapPost("/api/hrm/attendance/my-kiosk-pin", async (OwnKioskPinRequest body, HttpContext http, IKioskPinService s, CancellationToken ct) =>
+            Screen(http, await s.ChooseOwnAsync(body, ct).ConfigureAwait(false))), "create", AttendancePermissions.Punch);
+        Tag(app.MapGet("/api/hrm/attendance/kiosk-pins", async ([FromQuery] Guid companyId, [FromQuery] string? state, [FromQuery] string? search, [FromQuery] int? limit, [FromQuery] int? offset, IKioskPinService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(companyId, state, search, limit, offset, ct).ConfigureAwait(false))), "catalog", KioskPinPermissions.Manage, "hrm.kiosk_pins");
+        Tag(app.MapPost("/api/hrm/attendance/kiosk-pins/start-codes", async (KioskStartCodesRequest body, HttpContext http, IKioskPinService s, CancellationToken ct) =>
+            Screen(http, await s.GiveStartCodesAsync(body, ct).ConfigureAwait(false))), "create", KioskPinPermissions.Manage, "hrm.kiosk_pins");
         Tag(app.MapGet("/api/hrm/attendance/my-day", async ([FromQuery] Guid? companyId, IAttendanceCaptureService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MyDayAsync(companyId, ct).ConfigureAwait(false))), "catalog", AttendancePermissions.Punch);
         Tag(app.MapGet("/api/hrm/attendance/qr-code", async ([FromQuery] Guid companyId, [FromQuery] Guid locationId, IAttendanceCaptureService s, CancellationToken ct) =>
@@ -39,6 +56,18 @@ public static class AttendanceEndpoints
         Tag(app.MapGet("/api/hrm/attendance/qr-locations", async ([FromQuery] Guid companyId, IAttendanceCaptureService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.QrLocationsAsync(companyId, ct).ConfigureAwait(false))), "catalog", AttendancePermissions.QrDisplay, "org.locations"); // G1 (R-3269)
         return app;
+    }
+
+    /// <summary>The answer of a shared screen, or one about a PIN: never kept on the way, and with the time to wait when it says so.</summary>
+    private static IResult Screen(HttpContext http, PeopleResult result)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (result.Extensions?.GetValueOrDefault("retryAfterSeconds") is int wait)
+        {
+            http.Response.Headers.RetryAfter = wait.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return PersonEndpoints.Answer(result);
     }
 
     private static string? Address(HttpContext http) => http.Connection.RemoteIpAddress?.ToString();

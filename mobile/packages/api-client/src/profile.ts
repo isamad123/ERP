@@ -132,14 +132,131 @@ export interface BankAccount {
   accountNumber: string | null;
   iban: string | null;
   validFrom: string | null;
+  validTo: string | null;
+  /** What goes to it: `remainder` (what is left), `percent` or `amount`, with the value as text. */
+  share: string;
+  value: string | null;
+  bankId: string | null;
+  rowVersion: number;
 }
 
-export function readBankAccounts(raw: unknown): BankAccount[] {
-  return list(obj(raw).items).map((a) => ({ id: str(a.id) ?? '', paymentMode: str(a.paymentMode) ?? '', accountTitle: str(a.accountTitle), accountNumber: str(a.accountNumber), iban: str(a.iban), validFrom: str(a.validFrom) }));
+export interface BankRequest {
+  id: string;
+  /** `pending`, `approved`, `rejected`, `expired` or `withdrawn`. */
+  status: string;
+  requestedAt: string | null;
+  reason: string | null;
+  /** The last four characters of the accounts the pay shall go to, never more; not of one that stops. */
+  last4: string[];
+}
+
+/** One's own payment accounts and the request to change them (G4, R-3620): the company says whether one may ask, a request always waits for a second person. */
+export interface OwnBank {
+  accounts: BankAccount[];
+  upcoming: BankAccount[];
+  firstDay: string;
+  mayAsk: boolean;
+  request: BankRequest | null;
+}
+
+const bankAccounts = (raw: unknown): BankAccount[] => list(raw).map((a) => ({
+  id: str(a.id) ?? '', paymentMode: str(a.paymentMode) ?? '', accountTitle: str(a.accountTitle), accountNumber: str(a.accountNumber), iban: str(a.iban), validFrom: str(a.validFrom), validTo: str(a.validTo),
+  share: str(a.splitKind) ?? 'remainder', value: a.splitValue == null ? null : String(a.splitValue), bankId: str(a.bankId), rowVersion: num(a.rowVersion) ?? 0,
+}));
+
+export function readOwnBank(raw: unknown): OwnBank {
+  const body = obj(raw);
+  const r = obj(body.request);
+  return {
+    accounts: bankAccounts(body.items), upcoming: bankAccounts(body.upcoming), firstDay: str(body.firstDay) ?? '', mayAsk: body.mayAsk === true,
+    request: str(r.id) ? { id: str(r.id) ?? '', status: str(r.status) ?? '', requestedAt: str(r.requestedAt), reason: str(r.reason), last4: list(r.changes).filter((c) => c.action !== 'end').map((c) => str(c.last4)).filter((x): x is string => x !== null) } : null,
+  };
+}
+
+export async function fetchOwnBank(api: ApiClient): Promise<OwnBank> {
+  return readOwnBank((await api.json('GET', `${ROOT}/bank-accounts`)).body);
 }
 
 export async function fetchBankAccounts(api: ApiClient): Promise<BankAccount[]> {
-  return readBankAccounts((await api.json('GET', `${ROOT}/bank-accounts`)).body);
+  return (await fetchOwnBank(api)).accounts;
+}
+
+export interface BankName { id: string; name: Record<string, string> }
+
+/** The banks and wallet providers an account can be with. */
+export async function fetchBanks(api: ApiClient): Promise<BankName[]> {
+  return list(obj((await api.json('GET', '/api/ref/banks?limit=200')).body).items).filter((b) => b.isActive !== false).map((b) => ({ id: str(b.id) ?? '', name: { en: str(b.code) ?? '', ...(obj(b.nameI18n) as Record<string, string>) } }));
+}
+
+/** What the form about an account holds. It lives in the open form only: never in the store, a draft, the outbox or a log. */
+export interface BankForm {
+  paymentMode: string; bankId: string; title: string; iban: string; number: string; from: string;
+  /** `remainder`, `percent`, `amount`, or `none`: no more pay to this account. */
+  share: string; value: string;
+  /** What the account that takes the rest so far gets from then on: `none`, `percent` or `amount`. */
+  other: string; otherValue: string;
+}
+
+const withBank = (f: BankForm) => f.paymentMode === 'bank_transfer' || f.paymentMode === 'mobile_wallet';
+const exact = (typed: string): string => typed.trim().replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0)).replace(/٫/g, '.');
+const isShare = (kind: string, typed: string) => (kind !== 'percent' && kind !== 'amount') || (/^\d{1,15}(\.\d{1,4})?$/.test(exact(typed)) && Number(exact(typed)) > 0);
+
+const others = (f: BankForm, target: BankAccount | null, bank: OwnBank) =>
+  (f.share === 'remainder' && target?.share !== 'remainder' ? [...bank.accounts, ...bank.upcoming].filter((a) => a.share === 'remainder' && a.id !== target?.id && (!a.validTo || a.validTo > exact(f.from))) : []);
+
+/** The account that takes the rest of the pay on that day and has to make room, when this one shall take it. */
+export const restNow = (f: BankForm, target: BankAccount | null, bank: OwnBank): BankAccount | null => others(f, target, bank).find((a) => (a.validFrom ?? '') <= exact(f.from)) ?? null;
+
+/** The account that takes the rest from a later day (R-3716): a new one gets it until then, one that stands cannot. The server lists what starts later by its day. */
+export const restPlanned = (f: BankForm, target: BankAccount | null, bank: OwnBank): BankAccount | null => others(f, target, bank).find((a) => (a.validFrom ?? '') > exact(f.from)) ?? null;
+
+/** What is missing before the request can be sent, by the name of the entry. */
+export function bankGaps(f: BankForm, target: BankAccount | null, bank: OwnBank): string[] {
+  const gaps: string[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(exact(f.from))) gaps.push('from');
+  if (f.share === 'none') return gaps;
+  if (target && restPlanned(f, target, bank)) gaps.push('share');
+  if (withBank(f)) {
+    if (!f.bankId) gaps.push('bank');
+    if (!f.title.trim()) gaps.push('title');
+    if (!f.iban.trim() && !f.number.trim() && !(target && target.bankId === f.bankId && target.paymentMode === f.paymentMode)) gaps.push('iban');
+  }
+  if (!isShare(f.share, f.value) || (restNow(f, target, bank) && !isShare(f.other, f.otherValue))) gaps.push('value');
+  return gaps;
+}
+
+/** The changes of one request: this account, and the one that took the rest so far with it. The server checks every rule. */
+export function bankChanges(f: BankForm, target: BankAccount | null, bank: OwnBank): Record<string, unknown>[] {
+  const from = exact(f.from);
+  const at = (a: BankAccount) => ({ id: a.id, rowVersion: a.rowVersion });
+  if (target && f.share === 'none') return [{ action: 'end', ...at(target), validTo: from }];
+  const share = (kind: string, value: string) => ({ splitKind: kind, ...(kind === 'remainder' ? {} : { splitValue: exact(value) }) });
+  const details = (stored: BankAccount | null) => {
+    if (!withBank(f)) return { paymentMode: f.paymentMode };
+    const [iban, accountNumber] = [f.iban.trim(), f.number.trim()];
+    return {
+      paymentMode: f.paymentMode, bankId: f.bankId, accountTitle: f.title.trim(), ...(iban ? { iban } : {}), ...(accountNumber ? { accountNumber } : {}),
+      // An IBAN and a number name one account: one typed alone takes the stored other one away.
+      ...(accountNumber && !iban && stored?.iban ? { clearIban: true } : {}), ...(iban && !accountNumber && stored?.accountNumber ? { clearAccountNumber: true } : {}),
+    };
+  };
+  const now = restNow(f, target, bank);
+  const until = target ? null : restPlanned(f, target, bank)?.validFrom;
+  // Nothing was paid yet by an account that starts that very day: it takes the new details itself.
+  if (!target && now && f.other === 'none' && now.validFrom === from) return [{ action: 'change', ...at(now), effectiveFrom: from, ...details(now) }];
+  return [
+    target ? { action: 'change', ...at(target), effectiveFrom: from, ...details(target), ...share(f.share, f.value) } : { action: 'add', validFrom: from, ...(until ? { validTo: until } : {}), ...details(null), ...share(f.share, f.value) },
+    ...(now ? [f.other === 'none' ? { action: 'end', ...at(now), validTo: from } : { action: 'change', ...at(now), effectiveFrom: from, ...share(f.other, f.otherValue) }] : []),
+  ];
+}
+
+/** Asks for the change: the server wants a fresh proof first, as for the full number, and always holds it for a second person. */
+export async function requestBankChange(api: ApiClient, changes: Record<string, unknown>[]): Promise<void> {
+  await api.json('POST', `${ROOT}/bank-accounts/requests`, { changes });
+}
+
+export async function withdrawBankRequest(api: ApiClient, id: string): Promise<void> {
+  await api.json('POST', `${ROOT}/bank-accounts/requests/${encodeURIComponent(id)}/withdraw`, {});
 }
 
 export interface RevealedAccount {
@@ -185,11 +302,15 @@ export interface ChangeRow {
   instanceId: string | null;
   returned: boolean;
   returnReason: string | null;
+  /** The entry as it was sent, for "correct and send again" (G14); only the person who asked may. */
+  proposed: Record<string, unknown>;
+  canResend: boolean;
+  rowVersion: number;
 }
 
 export function readChangeRows(raw: unknown): ChangeRow[] {
   return list(obj(raw).items).map((r) => ({
-    id: str(r.id) ?? '', kind: str(r.kind) ?? '', status: str(r.status) ?? '', summary: str(r.summary) ?? '', createdAt: str(r.createdAt), instanceId: str(r.instanceId), returned: r.returned === true, returnReason: str(r.returnReason),
+    id: str(r.id) ?? '', kind: str(r.kind) ?? '', status: str(r.status) ?? '', summary: str(r.summary) ?? '', createdAt: str(r.createdAt), instanceId: str(r.instanceId), returned: r.returned === true, returnReason: str(r.returnReason), proposed: obj(r.proposed), canResend: r.canResend === true, rowVersion: typeof r.rowVersion === 'number' ? r.rowVersion : 0,
   }));
 }
 
@@ -267,6 +388,12 @@ export interface ChangeSent {
 /** Sends a change request (a connection is needed: the company checks the value and decides whether it applies at once). */
 export async function sendChange(api: ApiClient, input: ChangeInput): Promise<ChangeSent> {
   const body = obj((await api.json('POST', `${ROOT}/change-requests`, changeBody(input))).body);
+  return { id: str(body.id) ?? '', status: str(body.status) ?? '', instanceId: str(body.instanceId) };
+}
+
+/** A sent-back change, corrected and sent again (needs a connection, like the first send). */
+export async function resendChange(api: ApiClient, id: string, rowVersion: number, input: ChangeInput): Promise<ChangeSent> {
+  const body = obj((await api.json('PUT', `${ROOT}/change-requests/${encodeURIComponent(id)}`, { proposed: changeBody(input).proposed, rowVersion })).body);
   return { id: str(body.id) ?? '', status: str(body.status) ?? '', instanceId: str(body.instanceId) };
 }
 
@@ -400,6 +527,8 @@ export function profileReasonCode(code: string | null): string {
   if (known[code]) return known[code] as string;
   const own = /^errors\.hrm\.ssp\.([a-z_]+)$/.exec(code);
   if (own) return own[1] as string;
+  const bank = /^errors\.hrm\.bank_account\.([a-z_0-9]+)$/.exec(code);
+  if (bank) return `bank_${bank[1]}`;
   const address = /^errors\.hrm\.address\.([a-z_]+)$/.exec(code);
   return address ? (address[1] as string) : 'generic';
 }

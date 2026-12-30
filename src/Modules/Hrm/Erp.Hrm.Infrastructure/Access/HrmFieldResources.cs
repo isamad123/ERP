@@ -20,6 +20,14 @@ public static class HrmFieldResources
     /// <summary>The trace as a field. Its table has no key of its own: a trace belongs to its pay result, whose data scope covers it.</summary>
     public static FieldCatalog PayTrace { get; } = new(PayTraceResource, [new FieldInfo(PayTraceField, "Trace", "restricted")]);
 
+    public const string HrLettersField = "hr_letters";
+
+    /// <summary>
+    /// The letters of a type that states no salary (a warning, a certificate of experience) as one field of the table (G9, R-3526): a role that makes letters shows it unless its field rules hide it, as those of the
+    /// shipped payroll roles do, which hold the rights for the letters that state a salary.
+    /// </summary>
+    public static FieldCatalog HrLetters { get; } = new(EmployeeLetterAccess.Fields.Resource, [new FieldInfo(HrLettersField, "HrLetters", null)]);
+
     /// <summary>The gross of one's own salary history (R-3265): the resource of the permission <c>hrm.pay.salary_history.read_own</c>, over the rows of <c>hrm.compensation_assignments</c>.</summary>
     public static FieldCatalog SalaryHistory { get; } = new("hrm.pay.salary_history", [new FieldInfo("gross_amount", "GrossAmount", "salary")]);
 
@@ -36,7 +44,7 @@ public static class HrmFieldResources
     /// nobody opens for others what is closed to them. A new one is added here (architecture test <c>HandWrittenFieldTests</c>).
     /// </summary>
     public static IReadOnlyList<FieldCatalog> HandWritten { get; } =
-        [.. Documents.RecordFileRules.HandWritten, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields];
+        [.. Documents.RecordFileRules.HandWritten, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields, HrLetters];
 
     private const string Job = "hrm.employment_assignments";
     private const string Post = "hrm.positions";

@@ -131,6 +131,7 @@ public static partial class PlatformEndpoints
         MapEnvironmentEndpoints(api); // S1.63b
         MapSupportEndpoints(api); // S1.63b
         MapPushRelayEndpoints(api); // S1.77a
+        MapOffboardingEndpoints(api); // G19
         return app;
     }
 
@@ -244,7 +245,12 @@ public static partial class PlatformEndpoints
     private static int ErrorStatus(string? error) => error switch
     {
         PlatformErrors.Forbidden or PlatformRequestErrors.OwnRequest or PlatformRequestErrors.MayNotApprove or PlatformRequestErrors.AskerMadeApprover => StatusCodes.Status403Forbidden,
-        PlatformErrors.TenantState or PlatformErrors.BackupBusy or PlatformRequestErrors.NotPending or PlatformRequestErrors.Expired or PlatformRequestErrors.AlreadyOpen or PlatformRequestErrors.NotApproved => StatusCodes.Status409Conflict,
+        PlatformErrors.TenantState or PlatformErrors.BackupBusy or PlatformErrors.EnvironmentBusy or PlatformRequestErrors.NotPending or PlatformRequestErrors.Expired or PlatformRequestErrors.AlreadyOpen or PlatformRequestErrors.NotApproved => StatusCodes.Status409Conflict,
+        // G19: what the state of the customer refuses is a conflict; what the caller typed is a bad request.
+        OffboardingErrors.AtTheCustomers or OffboardingErrors.NoDatabase or OffboardingErrors.NotClosed or OffboardingErrors.Begun or OffboardingErrors.KeepNotSet or OffboardingErrors.TooEarly or OffboardingErrors.LegalHold
+            or OffboardingErrors.CopyMissing or OffboardingErrors.HoldsNotCounted or OffboardingErrors.MoreHolds or OffboardingErrors.Busy or OffboardingErrors.NoApproval or OffboardingErrors.StatementChanged
+            or OffboardingErrors.OutsideNotYet => StatusCodes.Status409Conflict,
+        OffboardingErrors.NotConfigured => StatusCodes.Status503ServiceUnavailable,
         PlatformErrors.BackupNotConfigured => StatusCodes.Status503ServiceUnavailable,
         PlatformErrors.TenantUnknown => StatusCodes.Status404NotFound,
         _ => StatusCodes.Status400BadRequest,

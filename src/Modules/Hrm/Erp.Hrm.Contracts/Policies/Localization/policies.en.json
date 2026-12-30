@@ -131,6 +131,7 @@
   "hrm.policy.param.probation.extension_months_max": "Longest extension (months)",
   "hrm.policy.param.probation.months": "Probation (months)",
   "hrm.policy.param.probation.reviewer": "Who reviews",
+  "hrm.policy.param.probation.review_form": "Review form (code)",
   "hrm.policy.param.seasonal.break_minutes": "Break minutes in this season",
   "hrm.policy.param.seasonal.end_time": "New end time (hh:mm)",
   "hrm.policy.param.seasonal.from": "First day (yyyy-mm-dd)",
@@ -251,6 +252,7 @@
   "hrm.policy.param.contribution_scheme.base_include": "Component flags added to the base",
   "hrm.policy.param.contribution_scheme.base_method": "Base worked out from (component flags or a table)",
   "hrm.policy.param.contribution_scheme.base_pro_rata": "Base pro-rata (none or by paid days)",
+  "hrm.policy.param.contribution_scheme.base_arrears": "A pay difference of an earlier month counts (this_month: in the month it is paid; not_counted: not at all; empty: payroll stops for the person). For a scheme set by law ask your payroll and tax professional",
   "hrm.policy.param.contribution_scheme.base_table": "Base table code (a fixed amount)",
   "hrm.policy.param.contribution_scheme.ceiling": "Ceiling of the base",
   "hrm.policy.param.contribution_scheme.ceiling_method": "Ceiling method",
@@ -279,6 +281,7 @@
   "hrm.policy.param.gratuity.entitlement_method": "Who is entitled (none: this policy grants no gratuity; service: by the rules below)",
   "hrm.policy.param.gratuity.minimum_service_months": "Minimum service (completed months)",
   "hrm.policy.param.gratuity.excluded_separation_kinds": "Leaving kinds that earn no gratuity",
+  "hrm.policy.param.gratuity.excluded_exit_reasons": "Reasons for leaving that earn no gratuity (codes of the list \"Exit reasons\"); a termination then needs a recorded reason",
   "hrm.policy.param.gratuity.entitlement_rule": "Only people who meet this rule are entitled (optional)",
   "hrm.policy.param.gratuity.service": "Service",
   "hrm.policy.param.gratuity.part_year": "How a part of a year counts",
@@ -463,5 +466,7 @@
   "hrm.policy.param.leave.gender.male": "Male",
   "hrm.policy.param.leave.gender.female": "Female",
   "hrm.policy.param.leave.gender.other": "Other",
-  "hrm.policy.param.leave.gender.unspecified": "Not specified"
+  "hrm.policy.param.leave.gender.unspecified": "Not specified",
+  "errors.hrm.policy.review_form_unknown": "There is no published form of this company with this code and the purpose \"Probation review\".",
+  "errors.hrm.policy.exit_reason_unknown": "A reason named here is not on your list \"Exit reasons\". Nobody could leave with it, so it would exclude nobody. Use the codes of that list, or add the reason there first."
 }

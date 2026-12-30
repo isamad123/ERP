@@ -27,5 +27,9 @@
       "source": "mobile",
       "isDuplicate": false
     }
-  ]
+  ],
+  "browser": {
+    "state": "open",
+    "reasonRequired": false
+  }
 }

@@ -24,7 +24,10 @@ export interface ExecTile {
   breakdown?: { level: string; groups: ExecGroup[]; rest: ExecRest | null };
   categories?: { byGrade?: ExecCategory[]; byEmployeeType?: ExecCategory[]; byLeaveType?: ExecLeaveType[] };
   series?: ExecMonth[];
-  about?: { currency: string; periodEnds: string[] };
+  /** What stands behind a pay figure: its pay periods, and the pay groups that have no finished payroll yet (a group under the floor is counted, not named). */
+  about?: { currency: string | null; periods: { from: string; to: string }[]; periodEnds: string[]; notYetPaid: { companyId: string; code: string; name: Record<string, string> }[]; smallNotYetPaid: number } | null;
+  /** One figure for each currency, when there is more than one: they are never added up. */
+  byCurrency?: { currency: string; people: number; values: Record<string, string> }[];
 }
 
 export interface ExecMapTile { offered: boolean; reason?: string; companies?: string[]; eventLevelCompanies?: string[] }
@@ -38,7 +41,7 @@ export interface ExecDrill {
 
 export interface ExecMapAnswer {
   level: 'aggregated' | 'event'; generatedAt: string; floor: number;
-  summary: { companyId: string; date: string; sites: { siteId: string; code: string | null; name: Record<string, string> | null }[]; bySite: { siteId: string | null; suppressed: boolean; punches?: number; people?: number; inside?: number; outside?: number; exceptions?: number; sentLater?: number }[] };
+  summary: { companyId: string; date: string; sites: { siteId: string; code: string | null; name: Record<string, string> | null }[]; bySite: { siteId: string | null; suppressed: boolean; punches?: number; people?: number; inside?: number; outside?: number; atFieldDuty?: number; exceptions?: number; sentLater?: number }[] };
 }
 
 export interface ExecFilter { companyId?: string | undefined; from?: string | undefined; to?: string | undefined; unitId?: string | undefined; locationId?: string | undefined; region?: string | undefined; codes?: string | undefined }

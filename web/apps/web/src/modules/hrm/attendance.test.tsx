@@ -113,6 +113,51 @@ describe('punch screen', () => {
   });
 });
 
+describe('punch screen: what the company takes on this page (CR-247)', () => {
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  const done = (extra: object) => json({ eventId: 'x1', status: 'stored', eventAt: '2026-11-23T04:05:00Z', direction: 'in', source: 'web', isDuplicate: false, ...extra }, 201);
+
+  it('FR-HRM-ATT-36 names the ways that remain when a browser check-in is not taken, and opens the buttons with the code of the gate', async () => {
+    for (const [state, words] of [['phone', /Check in with the phone app/], ['off', /does not take check-ins on this page/]] as const) {
+      serve((method) => (method === 'GET' ? json(day({ browser: { state, reasonRequired: false } })) : done({ source: 'qr' })));
+      show(<PunchScreen />, shell(['hrm.attendance.punch']));
+      expect(await screen.findByText(words)).toBeTruthy();
+      expect([button('Check in').disabled, button('Check out').disabled]).toEqual([true, true]);
+      await userEvent.click(button('Scan to punch'));
+      await userEvent.type(screen.getByRole('textbox'), 'GATE-1');
+      expect(screen.queryByText(words)).toBeNull();
+      await userEvent.click(button('Check in'));
+      await waitFor(() => expect(sent.find((c) => c.method === 'POST')).toMatchObject({ url: '/api/hrm/attendance/qr-punch', body: { code: 'GATE-1', direction: 'in' } }));
+      cleanup();
+    }
+  });
+
+  it('FR-HRM-ATT-36 asks for the reason where the rules want one, sends it and says that somebody looks at it', async () => {
+    serve((method) => (method === 'GET' ? json(day({ browser: { state: 'review', reasonRequired: true } })) : done({ flagged: true, review: true })));
+    show(<PunchScreen />, shell(['hrm.attendance.punch']));
+    const reason = await screen.findByRole('textbox', { name: /Why you check in here/ });
+    expect(button('Check in').disabled).toBe(true);
+    await userEvent.type(reason, ' Phone is broken ');
+    await userEvent.click(button('Check in'));
+    expect(await screen.findByText(/Checked in at.*It was sent for review\./)).toBeTruthy();
+    expect(sent.find((c) => c.method === 'POST')).toMatchObject({ url: '/api/hrm/attendance/punch', body: { direction: 'in', reason: 'Phone is broken' } });
+  });
+
+  it('FR-HRM-ATT-36 leaves the reason to the person where none is asked for, and shows nothing new where the page is open', async () => {
+    serve((method) => (method === 'GET' ? json(day({ browser: { state: 'review', reasonRequired: false } })) : done({ flagged: true, review: false })));
+    show(<PunchScreen />, shell(['hrm.attendance.punch']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Check in' }));
+    expect(await screen.findByText(/It is noted as an exception\./)).toBeTruthy();
+    expect(sent.find((c) => c.method === 'POST')!.body).not.toHaveProperty('reason');
+    cleanup();
+    serve(() => json(day({ browser: { state: 'open', reasonRequired: false } })));
+    show(<PunchScreen />, shell(['hrm.attendance.punch']));
+    await screen.findByRole('button', { name: 'Check in' });
+    expect(screen.queryByText(/phone app/)).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});
+
 describe('punch screen, the real answer of the server', () => {
   it('G22 FR-HRM-SSP-01 FR-HRM-MOB-40 shows the day after a punch from the phone and an approved correction', async () => {
     serve(() => json(MY_DAY));
@@ -124,8 +169,16 @@ describe('punch screen, the real answer of the server', () => {
 });
 
 describe('kiosk screen', () => {
+  it('FR-HRM-ATT-01 says in words that the screen takes no number for a while', async () => {
+    serve(() => json({ title: 'errors.hrm.attendance.kiosk_paused', status: 429, retryAfterSeconds: 300 }, 429));
+    show(<KioskScreen />, shell(['hrm.attendance.kiosk']));
+    await userEvent.type(screen.getByLabelText('Badge or PIN number'), '9');
+    await userEvent.click(screen.getByRole('button', { name: 'Check in' }));
+    expect(await screen.findByText(/This screen takes none for a few minutes/)).toBeTruthy();
+  });
+
   it('FR-HRM-ATT-01 sends the badge number, thanks the person by first name and clears the number', async () => {
-    serve(() => json({ punch: { eventId: 'k1', status: 'stored', eventAt: '2026-11-23T04:05:00Z', direction: 'out', source: 'kiosk', isDuplicate: false }, employeeNo: 'E-1', firstName: 'Ayesha' }, 201));
+    serve(() => json({ punch: { eventId: 'k1', status: 'stored', eventAt: '2026-11-23T04:05:00Z', direction: 'out', source: 'kiosk', isDuplicate: false }, firstName: 'Ayesha' }, 201));
     show(<KioskScreen />, shell(['hrm.attendance.kiosk']));
     await userEvent.type(screen.getByLabelText('Badge or PIN number'), '4711');
     await userEvent.click(screen.getByRole('button', { name: 'Check out' }));

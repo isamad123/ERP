@@ -34,7 +34,8 @@ internal sealed class CandidateService(
     ISensitiveAccessLog accessLog,
     IFieldEncryptorProvider encryptors,
     IRecordFiles files,
-    CandidateRetention retention) : ICandidateService
+    CandidateRetention retention,
+    ApplicationFlow flow) : ICandidateService
 {
     public const string NationalIdPurpose = "hrm.candidates.national_id";
     private const int ReasonLength = 500;
@@ -302,6 +303,7 @@ internal sealed class CandidateService(
             {
                 row.Status = RecruitmentCodes.Rejected;
                 row.DispositionReason = reason;
+                await flow.TellRejectedAsync(row, cancellationToken).ConfigureAwait(false);
             }
             else
             {

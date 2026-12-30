@@ -46,7 +46,8 @@ internal sealed partial class PolicyService(
     ICustomFieldCatalog customFields,
     IPolicyResolver resolver,
     Erp.Kernel.Contracts.Packs.IPackManager packs,
-    Erp.Kernel.Contracts.Audit.IAuditEvents events) : IPolicyService
+    Erp.Kernel.Contracts.Audit.IAuditEvents events,
+    IOptionListReader options) : IPolicyService
 {
     public const string VersionKind = "hrm.policy.version_activation";
     public const string SetKind = "hrm.policy.assignment_activation";
@@ -55,7 +56,7 @@ internal sealed partial class PolicyService(
 
     private DbContextScopeSource Source => new(db);
 
-    private PolicyWriter Writer => new(db, types, org, customFields, events);
+    private PolicyWriter Writer => new(db, types, org, customFields, events, options);
 
     // ================================================================== types and reads
 
@@ -148,6 +149,16 @@ internal sealed partial class PolicyService(
             {
                 errors[path] = keys;
             }
+
+            if (request.CompanyId is { } owner && !errors.ContainsKey("parameters.reviewForm") && await UnknownReviewFormAsync(type.Code, owner, parameters, cancellationToken).ConfigureAwait(false))
+            {
+                errors["parameters.reviewForm"] = [PolicyErrors.ReviewFormUnknown];
+            }
+
+            if (errors.Count == 0 && await PolicyWriter.ExitReasonsUnknownAsync(options, type.Code, parameters, cancellationToken).ConfigureAwait(false))
+            {
+                errors[PolicyWriter.ExitReasonsPath] = [PolicyErrors.ExitReasonUnknown];
+            }
         }
 
         if (errors.Count > 0)
@@ -225,7 +236,8 @@ internal sealed partial class PolicyService(
         // A new draft starts from the latest version unless parameters are given (the form's "start from version n").
         var parameters = request.Parameters is { ValueKind: JsonValueKind.Object } given ? given
             : versions.Count > 0 ? versions[0].Parameters.RootElement.Clone() : JsonSerializer.SerializeToElement(new { });
-        if (Check(policy, parameters) is { } invalid)
+        // A copy of the version in force may name a form that was retired since: the draft is where HR puts that right (G30).
+        if (await CheckAsync(policy, parameters, cancellationToken, copied: request.Parameters is not { ValueKind: JsonValueKind.Object }).ConfigureAwait(false) is { } invalid)
         {
             return invalid;
         }
@@ -255,7 +267,7 @@ internal sealed partial class PolicyService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["parameters"] = [PersonService.ObjectRequired] });
         }
 
-        if (Check(policy!, parameters) is { } invalid)
+        if (await CheckAsync(policy!, parameters, cancellationToken).ConfigureAwait(false) is { } invalid)
         {
             return invalid;
         }
@@ -665,7 +677,12 @@ internal sealed partial class PolicyService(
         return new { c.Attribute, c.Field, c.Operator, c.Values, c.SubUnits, actual, c.Met, hidden = level == FieldAccessLevel.Hidden };
     }
 
-    private PeopleResult? Check(Policy policy, JsonElement parameters)
+    /// <summary>A probation policy names a form of its own company that is published for probation reviews (G30); a pack may name one the company still has to make.</summary>
+    private async Task<bool> UnknownReviewFormAsync(string policyType, Guid companyId, JsonElement parameters, CancellationToken ct) =>
+        policyType == ProbationPolicy.Type && ProbationPolicy.ReviewForm(parameters) is { } code
+        && await Forms.ProbationForms.PublishedAsync(db, companyId, code, ct).ConfigureAwait(false) is null;
+
+    private async Task<PeopleResult?> CheckAsync(Policy policy, JsonElement parameters, CancellationToken ct, bool copied = false)
     {
         var type = types.Find(policy.PolicyType);
         if (type is null)
@@ -674,6 +691,16 @@ internal sealed partial class PolicyService(
         }
 
         var errors = types.Check(type, parameters);
+        if (errors.Count == 0 && !copied && await UnknownReviewFormAsync(type.Code, policy.CompanyId, parameters, ct).ConfigureAwait(false))
+        {
+            errors["parameters.reviewForm"] = [PolicyErrors.ReviewFormUnknown];
+        }
+
+        if (errors.Count == 0 && !copied && await PolicyWriter.ExitReasonsUnknownAsync(options, type.Code, parameters, ct).ConfigureAwait(false))
+        {
+            errors[PolicyWriter.ExitReasonsPath] = [PolicyErrors.ExitReasonUnknown];
+        }
+
         return errors.Count > 0 ? PeopleResult.Fields(errors) : null;
     }
 

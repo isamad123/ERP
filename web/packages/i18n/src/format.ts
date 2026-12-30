@@ -11,7 +11,12 @@ export type Grouping = 'international' | 'lakh_crore';
 export interface NumberPreferences {
   digits: Digits;
   grouping: Grouping;
+  /** Set on a person's own pages when they switched Hijri dates on (G14, R-379): every date shows both. */
+  hijri?: HijriPrefs | null;
 }
+
+/** The company's correction for the moon sighting and the calendar (`umm_al_qura` or `tabular`). */
+export interface HijriPrefs { offsetDays: number; method: string }
 
 export const DEFAULT_NUMBERS: NumberPreferences = { digits: 'western', grouping: 'international' };
 
@@ -103,9 +108,20 @@ export function formatInteger(value: number | bigint, prefs: NumberPreferences =
   return isLeftOut(value) ? LEFT_OUT : formatDecimal(BigInt(value).toString(), prefs);
 }
 
-/** Day, month name and year in the person's language and time zone; digits follow the preference. */
+/** Day, month name and year in the person's language and time zone; digits follow the preference. A day without a time ("2027-01-10") is that day in every time zone. */
 export function formatDate(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
-  return new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(new Date(at));
+  return dated(at, locale, timeZone, prefs, {});
+}
+
+/** The date, and after it the Hijri date where the person switched it on (R-379). */
+function dated(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences, more: Intl.DateTimeFormatOptions): string {
+  const day = new Date(at);
+  const zone = typeof at === 'string' && at.length === 10 ? 'UTC' : timeZone;
+  const show = (tag: string, when: Date, extra: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'long', year: 'numeric', timeZone: zone, ...extra }).format(when);
+  const tag = intlLocale(locale, prefs);
+  const shown = show(tag, day, more);
+  const h = prefs.hijri;
+  return h ? `${shown} (${show(`${tag}-ca-islamic-${h.method === 'tabular' ? 'tbla' : 'umalqura'}`, new Date(day.getTime() + h.offsetDays * 86_400_000), {})})` : shown;
 }
 
 /** The name of a weekday, 0 (Sunday) to 6, in the person's language. */
@@ -120,7 +136,7 @@ export function formatMonth(month: string, locale: Locale, prefs: NumberPreferen
 
 /** Date and time (hours and minutes) in the person's language and time zone. */
 export function formatDateTime(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
-  return new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(at));
+  return dated(at, locale, timeZone, prefs, { hour: '2-digit', minute: '2-digit' });
 }
 
 /** The Intl locale for a language and digit choice (Urdu in Pakistan; Western digits unless chosen otherwise). */

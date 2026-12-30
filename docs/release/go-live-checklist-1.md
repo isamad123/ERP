@@ -12,10 +12,10 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Product owner | A1 to A20 |
 | Payroll and tax professional | B1 to B13 |
 | Accountant | C1 to C5 |
-| Lawyer | D1 to D8 |
+| Lawyer | D1 to D10 |
 | Native Urdu reviewer | E1 to E3 |
 | Outside security tester | F1 |
-| Hosting and operations | G1 to G17 |
+| Hosting and operations | G1 to G19 |
 | Firebase, Google Play, a real phone | H1 to H10 |
 | The customer's own people | I1 to I20 |
 | Build team, final round | J1 to J14 |
@@ -51,7 +51,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | B1 | **Check the Pakistan values** (tax slabs, surcharge, minimum wage, EOBI, social security, gratuity and fund rules) and mark every cell that says "confirm". | R | Signed sheet; their name, qualification and date are inside the signed pack | 1.0: 2; R-460, R-580 |
 | B2 | **Five to ten worked examples** (low earner, high earner above the surcharge line, mid-year joiner, a bonus month; province; filer or not). The build team loads them as tests. | R | All examples give the same figures; run again on the customer's own set-up before its first payroll | 1.0: 2 |
 | B3 | **Confirm the pay conventions** the program had to choose: the 30-day rule for joiners and leavers, arrears and recoveries in one month, how holds and reversals work, gratuity service counting, minimum wage for part months. | R | A yes or a correction per line | R-175, R-242, R-442 to R-449, R-487 to R-500, R-503 to R-508, R-518 |
-| B4 | **Tax treatment of special payments**: bonus and advance runs, correction runs, notice pay, leave paid out, elected arrears, whether arrears count for contributions in the month they are paid, and a locked month paid later to somebody who was not in it (S1.88 waits for this). Until it is given, the program stops such a person instead of guessing. | R | Treatment per kind of payment, entered in the pack | R-245, R-441, R-445, R-446, R-463, R-2421 |
+| B4 | **Tax treatment of special payments**: bonus and advance runs, correction runs, notice pay, leave paid out, elected arrears, whether arrears count for contributions in the month they are paid (the scheme then says `this_month` or `not_counted`; a company decides for its own fund, R-3767), and a locked month paid later to somebody who was not in it (S1.88 waits for this). Until it is given, the program stops such a person instead of guessing. | R | Treatment per kind of payment, entered in the pack | R-245, R-441, R-445, R-446, R-463, R-2421 |
 | B5 | Pay in another currency: how it enters tax and contributions. Until then such an employee cannot be calculated if the pay counts for tax. | C (if foreign pay) | Rule given | R-2057, R-2066 |
 | B6 | Interest when a loan is repaid early, and tax on low-interest loans. Not worked out by the program today. | C (if loans with interest) | Rule given, or handled by hand | R-182, R-2053, R-2054 |
 | B7 | **Official layouts for returns and tax certificates**, one at a time, each with a test file and the expected result. Until then returns are filed outside the program. | C | A signed pack per layout | 1.0: 5; R-560, R-191, R-562 |
@@ -82,6 +82,8 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | D6 | **Work-time trails** (route between check-in and check-out, chosen people with consent): the legal review. The program does not start a trail before HR records who made the review and when. | C (if trails) | The review recorded in the program | CR-199, R-1910 |
 | D7 | Anonymous reports and employee cases: the notice texts of the public report page. | C (if used) | Texts approved | S1.72 |
 | D8 | **Fingerprint and face machines:** is the date on which the employee agreed enough, or is a signed text needed, and how long is it kept? | C (if such machines) | Written opinion | R-280 |
+| D9 | **A customer who leaves:** how many days must their data be kept after the closing before it may be deleted (payroll and tax papers included), and who must keep it, the vendor or the customer? Without this number the program deletes no customer. | R | A number of days in writing, entered as `ERP_LEGAL_KEEP_DAYS` | R-3373, G19 |
+| D10 | **What the vendor keeps after a deletion** (code, name, contract, licence and usage figures, the contact, the vendor's own log, the certificate): for how long, and may the contact's name and address be among it? The program deletes none of it by itself. | R | Written opinion | R-3377, G19 |
 
 ## E. Native Urdu reviewer
 | # | What | When | Done when | Behind it |
@@ -103,19 +105,20 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | G3 | **The caller's address reaches the product**, which limits wrong sign-ins per address itself (60 a minute, R-1801). Name every proxy on another machine in `ERP_TRUSTED_PROXIES`; the outermost one writes `X-Forwarded-For` itself. | C | The two checks of "The proxy in front" (`docs/runbooks/release-and-install.md`): the sign-in log shows the caller's address, also when the caller sends a made-up header | 1.1; R-574, R-1801, R-2311, R-2320 |
 | G4 | The proxy does not log the query text of `/api/hrm/attendance/location-*` (it holds the reason somebody looked). | C (if location is used) | Proxy setting | 1.0: 23 |
 | G5 | Programs on the servers: a browser for PDFs, QPDF, ClamAV, the PostgreSQL 16 tools. | C | `install.sh` prints no tool warning; a test payslip prints; an upload is scanned | 1.0: 13 |
-| G6 | **Backups:** the server-level backup with 15-minute logs, the daily encrypted backup per customer, the file store and the key store. The keys are kept away from the backups. | C | First restore drill passes (`deploy/tenant-restore.sh`), its time written down | 1.0: 14; NFR-17 |
+| G6 | **Backups:** the server-level backup with 15-minute logs, the daily encrypted backup per customer, the file store and the key store. The keys are kept away from the backups. On one server with `deploy/server/`: `continuous.sh` switched on for the production, its alarm too (`single-server-ubuntu.md`, steps 8 and 8a). | C | First restore drill passes (`deploy/tenant-restore.sh`; on one server `restore.sh --trial yes` and `--trial yes --at latest`), its time written down; the alarm's e-mail came once on purpose | 1.0: 14; NFR-17; R-3369 |
 | G7 | **Practise going back to a backup** once with the hosts stopped (`deploy/put-in-service.sh`). | C | The customer opens on the restored copy | R-2394, R-2404 |
 | G8 | Only the operator command uses the owner login of the control database, and the running servers do not hold the database administrator's password. | C | `grep -l erp_cp_owner <settings folder>/*.env` names `migrator.env` only (the settings folder is the one the running servers read: `$ERP_STATE`, or `$ERP_STATE/release-<version>` after an upgrade with `--control-plane-only yes`); `tr '\0' '\n' < /proc/<number of the API or worker process>/environ \| cut -d= -f1` shows no `ERP_PG_ADMIN_PASSWORD` | 1.0: 19; R-578, R-2406, R-2502 |
-| G9 | At least two platform administrators, each with their own authenticator. | C | Console user list | 1.0: 16; R-037 |
+| G9 | At least two platform administrators, each with their own authenticator (a new installation makes both; both open their own link). | C | Console user list | 1.0: 16; R-037 |
 | G10 | Mail: the relay works and the customer's sender address is checked. | C | A test message arrives; the log says "sent" | 1.0: 17 |
 | G11 | The console says which installation it is (production or test). | C | Banner | 1.0: 22; R-766 |
 | G12 | Vendor support access tried once from request to end; only support staff hold the support role; the customer's time limit is set. | C | Entries in both audit logs | 1.0: 21 |
-| G13 | Test copy of a customer: made from the console, masking report attached, a message to an unlisted address shown "not sent". A copy can be refused when a person's name is also an ordinary word in the data; then no copy is made. | C (if the add-on is bought) | Masking report and delivery log | 1.0: 20; R-1815 |
+| G13 | Test copy of a customer: made from the console, masking report attached, a message to an unlisted address shown "not sent". A copy is refused when something in it may still be a real person's; the page then names the places and no copy is kept. | C (if the add-on is bought) | Masking report and delivery log | 1.0: 20; R-1815 |
 | G14 | **Upgrades of many customers: databases first, servers after** (`docs/runbooks/fleet-releases.md`). The new servers cannot serve a customer whose database is not upgraded yet. | every later release | The run page shows every customer upgraded before the servers change | R-2392 |
 | G15 | Measure again on the real servers for a customer above 10,000 people: payroll of everyone, reports, a neighbour customer during payroll, database size. Plan disk by `sizing-guide.md` (70 GB for 50,000 people and 24 months). | C (if above 10,000 people) | Figures added to the load report | 1.0: 6; R-528, R-570 |
 | G16 | A time window for upgrading a large customer (filling the monthly attendance totals took 42 to 49 s for 9 million day rows on a database made before S1.52b). Very large one-step jobs, such as comparing a run of 10,000 people with the old system, are run outside working hours. | C (if large) | Window agreed | 1.0: 7; R-572, R-1816, R-1892 |
 | G17 | **Somebody outside the server watches that the background program lives**: it sends the alerts, so it cannot report its own end. | C | The watch rings when the program is stopped once on purpose | R-025 |
 | G18 | **Production and test on one server** (`docs/runbooks/single-server-ubuntu.md`): the owner knows that one fault stops both (R-3212), has decided how much work may be lost (R-3215), and has the settings and keys in the vault, proved by a trial restore with the copy from there (R-3320). | C (if one server) | Both smoke tests, one trial restore of each, the Monday e-mail of the daily check, the two decisions written down | CR-229 |
+| G19 | **Deleting a customer who left** (`docs/runbooks/customer-leaves.md`): the legal period of D9 is set on the server of the console; the exchange folder is named there too where one is used; a test customer was closed and deleted once and the certificate checked with openssl. | R | The certificate of the test customer; the page of a real customer no longer says "Not set on this server" | R-3373, R-3376 |
 
 ## H. Firebase, Google Play, a real phone
 | # | What | Who | When | Done when | Behind it |

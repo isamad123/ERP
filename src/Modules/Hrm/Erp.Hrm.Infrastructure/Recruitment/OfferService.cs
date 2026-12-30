@@ -97,13 +97,16 @@ internal sealed partial class OfferService(
         // The names follow the candidate field plan of the applications the caller reaches (review S1.66c M2, R-1317): a role that masks candidate names sees them masked here too.
         var names = await ShapedNamesAsync(rows.Select(r => r.CandidateId), cancellationToken).ConfigureAwait(false);
 
+        var applicationIds = rows.Select(r => r.ApplicationId).ToList();
+        var companies = await db.Set<JobApplication>().AsNoTracking().Where(a => applicationIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.CompanyId, cancellationToken).ConfigureAwait(false);
+        var zones = await RecruitmentSupport.ZonesAsync(applier, companies.Values, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             total, page, pageSize = size,
             items = rows.Select(o => new
             {
                 id = o.Id, applicationId = o.ApplicationId, candidateId = o.CandidateId, candidateName = names.GetValueOrDefault(o.CandidateId), version = o.Version, status = o.Status, jobTitle = o.JobTitle,
-                startDate = o.StartDate, expiresAt = o.ExpiresAt, sentAt = o.SentAt, respondedAt = o.RespondedAt, countersignedAt = o.CountersignedAt, hiredAt = o.HiredAt, rowVersion = o.RowVersion,
+                startDate = o.StartDate, expiresAt = o.ExpiresAt, expiresOn = RecruitmentDays.Of(o.ExpiresAt, zones[companies[o.ApplicationId]]), sentAt = o.SentAt, respondedAt = o.RespondedAt, countersignedAt = o.CountersignedAt, hiredAt = o.HiredAt, rowVersion = o.RowVersion,
             }),
         });
     }
@@ -122,6 +125,28 @@ internal sealed partial class OfferService(
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: await BodyAsync(offer, cancellationToken).ConfigureAwait(false));
+    }
+
+    public async Task<PeopleResult> PayItemsAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersManage, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var application = await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken).ConfigureAwait(false);
+        if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.OffersManage, Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var items = await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == application.CompanyId && !c.IsDeleted && c.IsActive && c.Kind == "earning").OrderBy(c => c.PayslipOrder).ThenBy(c => c.Code)
+            .Select(c => new { c.Code, c.NameI18n }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            currencyCode = await CurrencyOfAsync(application.CompanyId, cancellationToken).ConfigureAwait(false),
+            items = items.Select(c => new { code = c.Code, name = c.NameI18n.RootElement }),
+        });
     }
 
     public async Task<PeopleResult> CreateAsync(OfferWrite write, CancellationToken cancellationToken)
@@ -276,7 +301,7 @@ internal sealed partial class OfferService(
                     return PeopleResult.Conflict(CandidateGone);
                 }
 
-                var terms = await RenderTermsAsync(offer, candidateRow, lines, cancellationToken).ConfigureAwait(false);
+                var terms = await RenderTermsAsync(offer, candidateRow, await applier.ZoneAsync(application.CompanyId, cancellationToken).ConfigureAwait(false), lines, cancellationToken).ConfigureAwait(false);
                 if (terms is null)
                 {
                     return PeopleResult.Fields(new Dictionary<string, string[]> { ["termsTemplateCode"] = [TermsMissing] });
@@ -381,7 +406,7 @@ internal sealed partial class OfferService(
             if (string.IsNullOrEmpty(offer.TermsText))
             {
                 // An offer approved before the terms were made at submission: made now, once.
-                offer.TermsText = await RenderTermsAsync(offer, candidate, lines, cancellationToken).ConfigureAwait(false);
+                offer.TermsText = await RenderTermsAsync(offer, candidate, await applier.ZoneAsync(application.CompanyId, cancellationToken).ConfigureAwait(false), lines, cancellationToken).ConfigureAwait(false);
                 if (offer.TermsText is null)
                 {
                     return PeopleResult.Fields(new Dictionary<string, string[]> { ["termsTemplateCode"] = [TermsMissing] });
@@ -460,7 +485,7 @@ internal sealed partial class OfferService(
             new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["posting_title"] = RecruitmentSupport.Json(posting.Title),
-                ["expires"] = RecruitmentSupport.Json(offer.ExpiresAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)),
+                ["expires"] = RecruitmentSupport.Json(OfferText.Moment(offer.ExpiresAt, await applier.ZoneAsync(application.CompanyId, ct).ConfigureAwait(false))),
             },
             new Dictionary<string, string>(StringComparer.Ordinal) { ["link"] = "/careers/offer/" + token }), db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
     }
@@ -660,7 +685,8 @@ internal sealed partial class OfferService(
             errors["startDate"] = [RecruitmentErrors.Required];
         }
 
-        if (write.ExpiresAt is not { } expires)
+        var ends = write.ExpiresAt ?? (write.ExpiresOn is { } last ? RecruitmentDays.End(last, await applier.ZoneAsync(application.CompanyId, ct).ConfigureAwait(false)) : null);
+        if (ends is not { } expires)
         {
             errors["expiresAt"] = [RecruitmentErrors.Required];
         }
@@ -675,9 +701,14 @@ internal sealed partial class OfferService(
             errors["language"] = [RecruitmentErrors.Invalid];
         }
 
-        if (write.TermsTemplateCode is { Length: > 0 } code && await TemplateAsync(code, ct).ConfigureAwait(false) is null)
+        var template = await TemplateAsync(string.IsNullOrEmpty(write.TermsTemplateCode) ? DefaultTemplate : write.TermsTemplateCode, ct).ConfigureAwait(false);
+        if (template is null)
         {
             errors["termsTemplateCode"] = [TemplateUnknown];
+        }
+        else if (language is "en" or "ur" && string.IsNullOrWhiteSpace(template.Terms(language)))
+        {
+            errors["termsTemplateCode"] = [TermsMissing]; // told while the offer is written, not when it is sent for approval (G15)
         }
 
         if (write.Lines is { Count: > 0 } && !errors.Keys.Any(k => k.StartsWith("lines", StringComparison.Ordinal)))
@@ -700,7 +731,7 @@ internal sealed partial class OfferService(
 
         offer.JobTitle = title!;
         offer.StartDate = write.StartDate!.Value;
-        offer.ExpiresAt = write.ExpiresAt!.Value;
+        offer.ExpiresAt = ends!.Value;
         offer.Language = language;
         offer.TermsTemplateCode = string.IsNullOrEmpty(write.TermsTemplateCode) ? null : write.TermsTemplateCode;
         return null;
@@ -731,13 +762,21 @@ internal sealed partial class OfferService(
     }
 
     /// <summary>The terms text of the offer in its language from its template (the shipped <c>standard</c> one when none is named); null when the list has no text for that language.</summary>
-    private async Task<string?> RenderTermsAsync(Offer offer, Candidate candidate, IReadOnlyList<OfferLine> lines, CancellationToken ct)
+    private async Task<string?> RenderTermsAsync(Offer offer, Candidate candidate, TimeZoneInfo zone, IReadOnlyList<OfferLine> lines, CancellationToken ct)
     {
         var template = await TemplateAsync(offer.TermsTemplateCode ?? DefaultTemplate, ct).ConfigureAwait(false);
+        var names = await ComponentNamesAsync(offer.ApplicationId, lines, ct).ConfigureAwait(false);
         return template?.Terms(offer.Language) is { Length: > 0 } text
-            ? OfferText.Terms(text, candidate.FirstName + " " + candidate.LastName, offer.JobTitle, offer.StartDate, offer.ExpiresAt, [.. lines.OrderBy(l => l.ComponentCode, StringComparer.Ordinal).Select(l => (l.ComponentCode, l.Amount, l.CurrencyCode))])
+            ? OfferText.Terms(text, candidate.FirstName + " " + candidate.LastName, offer.JobTitle, offer.StartDate, OfferText.Moment(offer.ExpiresAt, zone), [.. lines.OrderBy(l => l.ComponentCode, StringComparer.Ordinal).Select(l => (Named(names, l.ComponentCode, offer.Language), l.Amount, l.CurrencyCode))])
             : null;
     }
+
+    private static string Named(Dictionary<string, JsonDocument> names, string code, string language) =>
+        names.TryGetValue(code, out var name) ? RecruitmentText.In(name.RootElement, language) ?? code : code;
+
+    /// <summary>The names of the pay items of an offer by their code: a candidate reads "Basic salary", not the code of the pay set-up (G15).</summary>
+    private Task<Dictionary<string, JsonDocument>> ComponentNamesAsync(Guid applicationId, IReadOnlyList<OfferLine> lines, CancellationToken ct) =>
+        RecruitmentText.ComponentNamesAsync(db, applicationId, [.. lines.Select(l => l.ComponentCode)], ct);
 
     private async Task<OfferTemplate?> TemplateAsync(string? code, CancellationToken ct)
     {
@@ -805,8 +844,10 @@ internal sealed partial class OfferService(
 
     private async Task<object> BodyAsync(Offer o, CancellationToken ct)
     {
+        var of = await db.Set<JobApplication>().AsNoTracking().FirstAsync(a => a.Id == o.ApplicationId, ct).ConfigureAwait(false);
+        var zone = await applier.ZoneAsync(of.CompanyId, ct).ConfigureAwait(false);
+        var names = await RecruitmentText.ComponentNamesAsync(db, o.ApplicationId, await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == o.Id).Select(l => l.ComponentCode).ToListAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         var amounts = await permissions.HasPermissionAsync(RecruitmentPermissions.OffersReadAmounts, ct).ConfigureAwait(false)
-            && await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == o.ApplicationId, ct).ConfigureAwait(false) is { } of
             && await scope.HoldsForAsync(of, RecruitmentPermissions.OffersReadAmounts, Source, ct).ConfigureAwait(false); // for this application (S1.84c, R-2600)
         var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == o.Id).OrderBy(l => l.ComponentCode).ToListAsync(ct).ConfigureAwait(false);
         if (amounts)
@@ -826,21 +867,18 @@ internal sealed partial class OfferService(
             }
         }
 
-        var compensation = o.EmploymentId is { } employment
-            && await db.Set<CompensationAssignment>().AsNoTracking().AnyAsync(c => c.EmploymentId == employment, ct).ConfigureAwait(false);
-        // The pay step after a hire is in one of four states, told apart for the screen (review S1.66c M5, R-1325): nothing to assign, assigned, waiting for its second person, or failed and to be tried again.
-        var pending = o.EmploymentId is { } hired && !compensation && lines.Count > 0
-            && (await held.PendingAsync(Payroll.PayHeldChanges.CompensationKind, hired, ct).ConfigureAwait(false)).Count > 0;
-        var compensationState = o.EmploymentId is null ? null : lines.Count == 0 ? "none" : compensation ? "assigned" : pending ? "waiting_for_approval" : "failed";
+        var move = await MoveOfAsync(o, ct).ConfigureAwait(false);
+        var compensationState = await PayStateAsync(o, lines.Count > 0, move, ct).ConfigureAwait(false);
         return new
         {
             id = o.Id, applicationId = o.ApplicationId, candidateId = o.CandidateId, version = o.Version, previousOfferId = o.PreviousOfferId, status = o.Status, jobTitle = o.JobTitle,
-            startDate = o.StartDate, expiresAt = o.ExpiresAt, language = o.Language, termsTemplateCode = o.TermsTemplateCode, termsText = terms, documentSha256 = o.DocumentSha256,
+            startDate = o.StartDate, expiresAt = o.ExpiresAt, expiresOn = RecruitmentDays.Of(o.ExpiresAt, zone), language = o.Language, termsTemplateCode = o.TermsTemplateCode, termsText = terms, documentSha256 = o.DocumentSha256,
             workflowInstanceId = o.WorkflowInstanceId, submittedAt = o.SubmittedAt, decidedAt = o.DecidedAt, endReason = o.EndReason, sentAt = o.SentAt, respondedAt = o.RespondedAt,
             declineReason = o.DeclineReason, acceptedEvidence = o.Evidence is null ? null : new { acceptedAt = o.RespondedAt, documentSha256 = o.DocumentSha256, qualifiedSignature = false },
-            countersignedAt = o.CountersignedAt, countersignedBy = o.CountersignedBy, employmentId = o.EmploymentId, hiredAt = o.HiredAt, compensationAssigned = compensation, compensationState,
+            countersignedAt = o.CountersignedAt, countersignedBy = o.CountersignedBy, employmentId = o.EmploymentId, hiredAt = o.HiredAt, compensationAssigned = compensationState == OfferPayStates.Assigned, compensationState,
+            moveState = move switch { null => null, EventStanding.Waiting => OfferMoveStates.Waiting, EventStanding.Stands => OfferMoveStates.Done, _ => OfferMoveStates.Refused },
             amountsShown = amounts,
-            lines = lines.Select(l => new { id = l.Id, componentCode = l.ComponentCode, amount = amounts ? l.Amount.ToString("0.####", CultureInfo.InvariantCulture) : null, currencyCode = l.CurrencyCode, note = l.Note }),
+            lines = lines.Select(l => new { id = l.Id, componentCode = l.ComponentCode, name = names.GetValueOrDefault(l.ComponentCode)?.RootElement, amount = amounts ? l.Amount.ToString("0.####", CultureInfo.InvariantCulture) : null, currencyCode = l.CurrencyCode, note = l.Note }),
             rowVersion = o.RowVersion,
         };
     }
@@ -860,16 +898,35 @@ internal sealed partial class OfferService(
     }
 }
 
+/// <summary>Names in two languages as recruitment shows them.</summary>
+internal static class RecruitmentText
+{
+    /// <summary>The text in a language, else the English one, else none.</summary>
+    public static string? In(JsonElement names, string language) =>
+        names.ValueKind != JsonValueKind.Object ? null
+        : names.TryGetProperty(language, out var own) && own.GetString() is { Length: > 0 } text ? text
+        : names.TryGetProperty("en", out var en) && en.GetString() is { Length: > 0 } english ? english : null;
+
+    public static async Task<Dictionary<string, JsonDocument>> ComponentNamesAsync(HrmDbContext db, Guid applicationId, IReadOnlyList<string> codes, CancellationToken ct) =>
+        await (from c in db.Set<PayComponent>().AsNoTracking()
+               join a in db.Set<JobApplication>().AsNoTracking() on c.CompanyId equals a.CompanyId
+               where a.Id == applicationId && !c.IsDeleted && codes.Contains(c.Code)
+               select new { c.Code, c.NameI18n }).ToDictionaryAsync(c => c.Code, c => c.NameI18n, StringComparer.Ordinal, ct).ConfigureAwait(false);
+}
+
 /// <summary>The text and the canonical form of an offer: what the candidate reads and what the acceptance's hash covers (R-1172).</summary>
 internal static class OfferText
 {
-    public static string Terms(string template, string candidateName, string jobTitle, DateOnly start, DateTimeOffset expires, IReadOnlyList<(string Code, decimal Amount, string Currency)> lines)
+    /// <summary>The end of an offer as the candidate reads it: the company's own date and time with the name of its time zone (R-3532).</summary>
+    public static string Moment(DateTimeOffset at, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(at, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " (" + zone.Id + ")";
+
+    public static string Terms(string template, string candidateName, string jobTitle, DateOnly start, string expires, IReadOnlyList<(string Code, decimal Amount, string Currency)> lines)
     {
         var text = template
             .Replace("{candidate_name}", candidateName, StringComparison.Ordinal)
             .Replace("{job_title}", jobTitle, StringComparison.Ordinal)
             .Replace("{start_date}", start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{expires}", expires.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{expires}", expires, StringComparison.Ordinal)
             .Replace("{lines}", string.Join("\n", lines.Select(l => l.Code + ": " + l.Amount.ToString("0.####", CultureInfo.InvariantCulture) + " " + l.Currency)), StringComparison.Ordinal);
         return text;
     }

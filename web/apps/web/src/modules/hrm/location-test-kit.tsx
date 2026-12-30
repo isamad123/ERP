@@ -7,19 +7,19 @@ export { COMPANY, json, problem, posts, sent, serve, shell, show } from './expen
 export const SITE = { siteId: 's1', locationId: 'l1', code: 'KHI-F', name: { en: 'Karachi factory', ur: 'کراچی فیکٹری' }, status: 'active', centre: { latitude: 24.8607, longitude: 67.0011 } };
 
 export const point = (extra: Partial<MapPointRow> = {}): MapPointRow => ({
-  eventId: 'ev1', employmentId: 'e1', employeeNo: 'E-101', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', direction: 'in', result: 'outside', siteId: 's1',
+  eventId: 'ev1', employmentId: 'e1', employeeNo: 'E-101', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', direction: 'in', result: 'outside', atFieldDuty: false, siteId: 's1',
   syncedLater: false, exception: { id: 'x1', kind: 'outside_fence', status: 'open' }, distanceM: 420, latitude: 24.865, longitude: 67.015, accuracyM: null, cell: '24.86,67.01', ...extra,
 });
 
 export const mapAnswer = (extra: Partial<MapAnswer> = {}): MapAnswer => ({
   companyId: '00000000-0000-7000-8000-000000000001', from: '2027-03-10', to: '2027-03-10', oneDay: true, precision: 'grid', evidence: true, truncated: false,
   map: { tileUrl: null, attribution: null }, sites: [SITE],
-  counts: { points: 1, people: 1, inside: 0, outside: 1, exceptions: 1, openExceptions: 1, syncedLater: 0 }, points: [point()], ...extra,
+  counts: { points: 1, people: 1, inside: 0, outside: 1, atFieldDuty: 0, exceptions: 1, openExceptions: 1, syncedLater: 0 }, points: [point()], ...extra,
 });
 
 export const evidence = (extra: Partial<Evidence> = {}): Evidence => ({
   eventId: 'ev1', employmentId: 'e1', employeeNo: 'E-101', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', deviceTime: '2027-03-10T04:05:02Z', receivedAt: '2027-03-10T04:05:03Z',
-  direction: 'in', duplicate: false, locationStatus: 'ok', result: 'outside', mode: 'B', policyVersionId: 'p1', siteId: 's1', fenceId: 'f1', distanceM: 420, distanceBand: 'medium',
+  direction: 'in', duplicate: false, locationStatus: 'ok', result: 'outside', atFieldDuty: false, mode: 'B', policyVersionId: 'p1', siteId: 's1', fenceId: 'f1', distanceM: 420, distanceBand: 'medium',
   networkStatus: 'online', syncedLater: false, platform: 'android', appVersion: '1.1.0', riskFlags: { mock_reported: false, clock_skew: true }, reason: 'Gate 2 was closed',
   position: null, cell: '24.86,67.01', retentionUntil: '2027-09-10', purgedAt: null, purgeReason: null,
   exception: { id: 'x1', kind: 'outside_fence', status: 'open', severity: 'medium', review: 'hr', distanceM: 420, decidedAt: null }, ...extra,
@@ -39,7 +39,7 @@ export const notice = (extra: Partial<NoticeVersion> = {}): NoticeVersion => ({
 });
 
 export const ownLocation = (extra: Partial<OwnLocation> = {}): OwnLocation => ({
-  eventId: 'ev1', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', receivedAt: '2027-03-10T06:00:00Z', syncedLater: true, direction: 'in', duplicate: false, result: 'outside',
+  eventId: 'ev1', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', receivedAt: '2027-03-10T06:00:00Z', syncedLater: true, direction: 'in', duplicate: false, result: 'outside', atFieldDuty: false,
   distanceBand: 'medium', distanceM: 420, siteId: 's1', mode: 'B', position: { latitude: 24.865, longitude: 67.015, accuracyM: 12 }, exception: { id: 'x1', kind: 'outside_fence', status: 'open', severity: 'medium', review: 'manager', decidedAt: null },
   ...extra,
 });

@@ -33,13 +33,22 @@ for the customer actions: select, insert and update on the customer, domain, dat
   again, so a disabled person is signed out at once.
 - Passwords: at least 10 characters, three of capital letters, small letters, digits, symbols.
 
-## First platform admin
-1. `M migrate` creates the first platform admin from `ERP_PLATFORM_ADMIN_EMAIL` and `ERP_PLATFORM_ADMIN_NAME` (not yet able to sign in).
+## The two platform admins
+**An installation starts with two, two different people** (R-3471): whatever one asks for (a licensing person, a licence, suspending a customer, a release, a move) another one approves, and there is no way
+round that. `migrate` prints how many are active, and a warning while it is only one.
+1. `M migrate` creates both from `ERP_PLATFORM_ADMIN_EMAIL`, `_NAME` and `ERP_PLATFORM_ADMIN2_EMAIL`, `_NAME` (not yet able to sign in; `install.sh` asks for both). The second one is made only while fewer than two
+   are active, so it never brings back somebody who left. An older installation with one admin: set the two `ERP_PLATFORM_ADMIN2_*` values, run `migrate`, then print the link.
 2. `M platform admin-link --email <that e-mail> --host <console host name>` prints a one-time activation link (72 hours). Give it to the
    person privately. They open it on the console host, scan the QR code with an authenticator app, choose a password and enter the first code.
-3. The command works only while **no** platform admin can sign in. Later admins and every other person are added in the console
+3. The command works without `--recover` while **no** platform admin can sign in, and for an admin `migrate` made who never activated: the second one, also after the first signed in. Give each link only to its
+   owner. Later admins and every other person are added in the console
    (Platform users, "Add platform user"). Since S1.17b the activation link of a person added or reset in the console is **e-mailed to that person** through
    the operator relay and never shown (see "Mail" below); adding or resetting a `platform_admin` or `licensing` person waits for a second admin (Requests).
+
+**Nobody approves a person's requests whose account they made, reset or sent a new link to by that person** (S1.17a, R-360). So the first admin is not offered "Send the link again" for the second one while nobody
+else could approve: a lost or expired link is printed again **on the server** (step 2), which bars nobody (G31, R-3507). If it happened all the same (a link sent before this update), the way back is:
+1. the person whose link was sent again signs in and asks for a **third** platform admin (Platform users, "Add platform user"); the first one approves that. This works, because the bar holds in one direction only;
+2. the third person activates and approves what the first asks for. Keep the third admin: without them the first one's requests would wait for nobody again.
 
 Recovery of an admin who lost their authenticator or password: another platform admin uses "Reset sign-in" in the console. When nobody
 else can (a single admin, or all of them locked out), on the migrator host:
@@ -51,8 +60,8 @@ their own account, and the last platform admin who can sign in cannot be demoted
 ## Roles (one per person, ruling Q3)
 | Role | May |
 | --- | --- |
-| `platform_admin` | platform users and roles, the platform audit, approving requests (people, suspend, resume, entitlement changes), legal hold, customer Super Admin recovery |
-| `provisioning` | create customers (the wizard), **ask** to suspend or resume, first-administrator links, mail connectors, pack publication |
+| `platform_admin` | platform users and roles, the platform audit, approving requests (people, suspend, resume, entitlement changes), legal hold, customer Super Admin recovery, **starting an approved deletion** of a customer who left (`platform.tenants.delete`) |
+| `provisioning` | create customers (the wizard), **ask** to suspend or resume, to close, delete or move a customer, start an approved move, first-administrator links, mail connectors, pack publication |
 | `licensing` | draft and ask for entitlement changes, apply the issuer's signed file, approve **another person's** entitlement change |
 | `support` | the platform audit, backups ("back up now", history) and restores (the command line) |
 | `read_only` | the customer list, a customer's page, the requests and the platform audit |
@@ -85,6 +94,8 @@ The console never shows a customer's business data: everything on these pages is
 | `Backup__Folder`, `ERP_BACKUP_KEY`, `Backup__PostgresBin` (or `ERP_PG_BIN`, as the migrator's) | Where "back up now" writes, the key (base64 of 32 random bytes) and the folder of the PostgreSQL 16 tools (the tools must match the server's major version); without folder and key the console says "backups are not set up". |
 | `Mail__Smtp__Host`, `Mail__Smtp__Port`, `Mail__Smtp__Security`, `Mail__Smtp__Username`, `Mail__Smtp__PasswordRef`, `Mail__From` | The operator relay (as the worker's, docs/runbooks/mail-setup.md): the API host now sends the activation link of a platform person and the first administrator's invitation. |
 | `Platform__OnCallEmail` | S1.63a (R-678): the platform's on-call address. A customer a fleet release put into maintenance, a stopped release and a failed rollback are e-mailed there through the operator relay (codes only, never a customer value). Without it nothing is sent; the fleet page and the audit still show it. |
+| `Platform__Offboarding__LegalKeepDays` | G19 (R-3373): full days the law wants the data of a customer who left to be kept (`ERP_LEGAL_KEEP_DAYS` for `install.sh`). No default: while it is not set, nothing can be deleted. |
+| `FileExchange__Root` | G19: the exchange folder of the worker host, here too, so that a deletion finds the customer's folder. Needed only where customers exchange files through a shared folder. |
 | `Platform__SmokeTest__BaseAddress` | Optional: where the smoke test calls instead of the customer's own address (for a private balancer; the customer's host name is sent in the Host header). |
 
 **Mail.** The activation link of a platform person (added, reset or "send the link again") goes to that person's e-mail address only. If no relay is set up or it
@@ -100,14 +111,15 @@ host name is refused as a customer domain. The run shows each step; when a step 
 administrator's invitation is e-mailed and the smoke test runs (domains reach the customer, database answers, health and sign-in page answer on its address, invitation sent); it can be run again from the API (`POST /api/platform/customers/{code}/smoke-test`).
 
 **Entitlement change** (customer page, Entitlements, role `licensing`): fill only what changes (effective date, modules, limits, add-ons, edition, end date, maintenance date), show the difference, ask. A platform admin or another
-licensing person approves (never the asker). The approved payload is then signed offline by the issuer and the signed file is sent on the Requests page ("Apply the signed file"); it is applied only when it carries exactly the
+licensing person approves (never the asker). The text gets its licence number (`licence_id`) when the change is asked for, so the number is approved too, and `entitlement sign` keeps it (R-3503): sign the
+text of the request, never the text of the preview. The approved payload is then signed offline by the issuer and the signed file is sent on the Requests page ("Apply the signed file"); it is applied only when it carries exactly the
 approved payload and a registered key signed it. A future effective date makes the new version `scheduled`; the hourly licence loop activates it. History lists who asked, approved and applied each version.
 
 **Requests** (`/requests`): the open requests, mine, or all recent ones. A request ends after seven days. Approving needs the role (people and suspend or resume: platform admin; entitlement change: licensing or platform admin), never your own request,
 never one about your own account, and never one asked by the person who created or reset your account. Refusals say which rule applied and are in the audit.
 
 **Lifecycle:** suspend and resume are asked for by `provisioning` with a reason and approved by a platform admin; legal hold on or off is a platform admin's own action with a reason; "back up now" (role `support`) runs in the background and shows in the backup history.
-Offboarding, deleting and moving a customer are not offered in 1.0.
+**Leaving and moving** (G19): the tabs "Leaving" and "Server" of a customer: `docs/runbooks/customer-leaves.md`, and "Moving a customer" in `tenant-operations.md`.
 
 ## Fleet releases (S1.63a)
 The fleet page (`/fleet`, permission `platform.fleet.read`) and its runbook: `docs/runbooks/fleet-releases.md`.

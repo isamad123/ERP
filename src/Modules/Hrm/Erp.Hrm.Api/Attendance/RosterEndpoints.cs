@@ -14,7 +14,7 @@ namespace Erp.Hrm.Api.Attendance;
 /// <summary>
 /// The shift and roster endpoints (slice S1.28a; FR-HRM-ATT-06, ATT-07): create and change a shift (a change from a date is a new version),
 /// the weekly-off days of an employee's shift policy, and a roster's life: create, assign shifts to people or a group, copy forward, edit
-/// single days, check and publish. Reads of the rows stay the generated <c>/api/hrm/shifts</c>, <c>/rosters</c> and <c>/roster-lines</c>
+/// single days, check, say it is ready, publish and throw a draft away. Reads of the rows stay the generated <c>/api/hrm/shifts</c>, <c>/rosters</c> and <c>/roster-lines</c>
 /// (their generated writes are closed). Answers are as for the person endpoints.
 /// </summary>
 public static class RosterEndpoints
@@ -49,6 +49,10 @@ public static class RosterEndpoints
             PersonEndpoints.Answer(await s.ChecksAsync(id, ct).ConfigureAwait(false))), "record_action", Rosters, ShiftPermissions.RostersRead);
         Tag(app.MapPost("/api/hrm/rosters/{id:guid}/publish", async (Guid id, PublishRosterRequest body, IRosterService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PublishAsync(id, body, ct).ConfigureAwait(false))), "record_action", Rosters, ShiftPermissions.RostersPublish);
+        Tag(app.MapPost("/api/hrm/rosters/{id:guid}/ready", async (Guid id, PublishRosterRequest body, IRosterService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ReadyAsync(id, body, ct).ConfigureAwait(false))), "record_action", Rosters, ShiftPermissions.RostersUpdate);
+        Tag(app.MapDelete("/api/hrm/rosters/{id:guid}", async (Guid id, [FromQuery] long? rowVersion, IRosterService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DeleteAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Rosters, ShiftPermissions.RostersUpdate);
         return app;
     }
 

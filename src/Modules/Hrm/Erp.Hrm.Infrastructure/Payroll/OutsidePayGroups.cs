@@ -45,7 +45,7 @@ internal static class OutsidePayGroups
                 group by 1
             )
             select o.id as "EmploymentId", o.employee_no as "EmployeeNo",
-                   exists (select 1 from hrm.compensation_assignments c where c.employment_id = o.id and c.valid_from <= {end} and (c.valid_to is null or c.valid_to > {start})) as "HasSalary",
+                   exists (select 1 from hrm.compensation_assignments c where c.employment_id = o.id and c.valid_from <= {end} and (c.valid_to is null or c.valid_to > greatest({start}, c.valid_from))) as "HasSalary",
                    coalesce(not exists (select 1 from hrm.employment_assignments a where a.employment_id = o.id and a.pay_group_id is not null and (a.valid_to is null or a.valid_to > x.until) and a.valid_from <= {end}), false)
                        and x.employment_id is not null as "Accepted"
             from outside o

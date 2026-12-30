@@ -37,6 +37,9 @@ public sealed class PunchRequest
 
     /// <summary>Only to choose among the signed-in user's own employments (one per company); it never names another person.</summary>
     public Guid? CompanyId { get; init; }
+
+    /// <summary>Why the person checks in here, when their location rules ask for a reason (X1, R-3330).</summary>
+    public string? Reason { get; init; }
 }
 
 /// <summary>A punch by scanning the QR code shown at a gate: the code, the direction, and the signed-in session (Q5).</summary>
@@ -57,9 +60,59 @@ public sealed class KioskPunchRequest
     /// <summary>The badge or PIN number as mapped in <c>hrm.device_user_maps</c> for all devices of the company.</summary>
     public string? BadgeNo { get; init; }
 
+    /// <summary>The person's own PIN, asked while the company has switched it on (G21, R-3403); ignored otherwise.</summary>
+    public string? Pin { get; init; }
+
     public string? Direction { get; init; }
 
     public string? IdempotencyKey { get; init; }
+}
+
+/// <summary>Choosing a PIN at the shared screen: the person's number, the start code HR gave them and the new PIN (G21, R-3403).</summary>
+public sealed class KioskPinChoiceRequest
+{
+    public Guid? CompanyId { get; init; }
+
+    public string? BadgeNo { get; init; }
+
+    public string? StartCode { get; init; }
+
+    public string? Pin { get; init; }
+}
+
+/// <summary>Choosing one's own PIN on one's own page; the company only picks among the signed-in user's own employments.</summary>
+public sealed class OwnKioskPinRequest
+{
+    public Guid? CompanyId { get; init; }
+
+    public string? Pin { get; init; }
+}
+
+/// <summary>The people HR gives a start code to, at most 200 at once; an earlier PIN of theirs ends.</summary>
+public sealed class KioskStartCodesRequest
+{
+    public IReadOnlyList<Guid>? EmploymentIds { get; init; }
+}
+
+/// <summary>The PINs of the shared check-in screen (G21): choosing one at the screen or on one's own page, and HR's list. No member ever answers a PIN.</summary>
+public interface IKioskPinService
+{
+    /// <summary>What the shared screen needs to know: whether a PIN is asked, from which day everybody needs one, and the shortest length (G21, R-3407).</summary>
+    Task<PeopleResult> KioskAsync(Guid companyId, CancellationToken cancellationToken);
+
+    /// <summary>A person chooses their PIN at the shared screen with a start code from HR (G21, R-3403). It registers no time.</summary>
+    Task<PeopleResult> KioskChoosePinAsync(KioskPinChoiceRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Whether the signed-in user needs a PIN at the shared screen, has one, and from which day it is needed.</summary>
+    Task<PeopleResult> OwnAsync(Guid? companyId, CancellationToken cancellationToken);
+
+    Task<PeopleResult> ChooseOwnAsync(OwnKioskPinRequest request, CancellationToken cancellationToken);
+
+    /// <summary>For HR: everybody whose number works at the shared screens of a company, with "has a PIN", "start code given" or "none yet" (R-3408).</summary>
+    Task<PeopleResult> ListAsync(Guid companyId, string? state, string? search, int? limit, int? offset, CancellationToken cancellationToken);
+
+    /// <summary>Hands out start codes, each shown once in this answer; what cannot be given is named per person.</summary>
+    Task<PeopleResult> GiveStartCodesAsync(KioskStartCodesRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>Capture services of slice S1.27a: web, QR and kiosk punches, the employee's own day, and the rotating QR code of a location.</summary>

@@ -25,6 +25,8 @@ internal static class PolicyErrors
     public const string Retired = "errors.hrm.policy.retired";
     public const string NotDraft = "errors.hrm.policy.not_draft";
     public const string DraftExists = "errors.hrm.policy.draft_exists";
+    public const string ReviewFormUnknown = "errors.hrm.policy.review_form_unknown";
+    public const string ExitReasonUnknown = "errors.hrm.policy.exit_reason_unknown";
     public const string ActivateAfter = "errors.hrm.policy.activate_after";
 
     /// <summary>CR-125 (R-415 (1)): a pay policy version may not start inside (or before) a period a pay run of its company has already calculated.</summary>
@@ -56,7 +58,7 @@ internal sealed record UnmatchedEmployee(Guid EmploymentId, string EmployeeNo, s
 /// The checks and writes of policy activations, shared by the policy service and the approval of held activations (so a held change is
 /// checked again exactly as it would be now). Works on the given HR context and its transaction.
 /// </summary>
-internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOrgStructure org, ICustomFieldCatalog customFields, IAuditEvents events)
+internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOrgStructure org, ICustomFieldCatalog customFields, IAuditEvents events, IOptionListReader options)
 {
     public const string EntityType = "hrm.employments";
     public const int MaxAssignments = 200;
@@ -64,6 +66,25 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
 
     /// <summary>Statuses of the employees the activation check looks at (current employments, those waiting to join included).</summary>
     public static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
+
+    public const string ExitReasonsPath = "parameters.entitlement.excludedExitReasons";
+
+    /// <summary>
+    /// Whether a gratuity rule names a reason for leaving that is not on the customer's list <c>hrm.exit_reasons</c> (R-3820; the kinds of leaving beside it are a closed list the schema checks). A reason
+    /// no longer in use counts: somebody may have left with it.
+    /// </summary>
+    public static async Task<bool> ExitReasonsUnknownAsync(IOptionListReader options, string policyType, JsonElement parameters, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (policyType != Erp.Hrm.Application.Payroll.GratuityPolicy.PolicyType || !parameters.TryGetProperty("entitlement", out var e) || e.ValueKind != JsonValueKind.Object
+            || !e.TryGetProperty("excludedExitReasons", out var named) || named.ValueKind != JsonValueKind.Array || named.GetArrayLength() == 0)
+        {
+            return false;
+        }
+
+        var known = (await options.ItemsAsync(Erp.Hrm.Contracts.Separations.SeparationEvents.ExitReasonList, false, ct).ConfigureAwait(false)).Select(i => i.Code).ToHashSet(StringComparer.Ordinal);
+        return named.EnumerateArray().Any(r => r.ValueKind != JsonValueKind.String || !known.Contains(r.GetString()!));
+    }
 
     /// <summary>The policy version activation's refusal, or null. The version must be a valid draft of an active policy, dated after the version in force.</summary>
     public async Task<PeopleResult?> CheckActivationAsync(Policy policy, PolicyVersion version, DateOnly from, CancellationToken ct)
@@ -87,6 +108,19 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
         if (types.Check(type, version.Parameters.RootElement) is { Count: > 0 } errors)
         {
             return PeopleResult.Fields(errors);
+        }
+
+        // G30, R-3708: a draft that names a review form (also one copied from the version before) starts only while that form is in use, else every open review of the company would be refused.
+        if (policy.PolicyType == ProbationPolicy.Type && ProbationPolicy.ReviewForm(version.Parameters.RootElement) is { } reviewForm
+            && await Forms.ProbationForms.PublishedAsync(db, policy.CompanyId, reviewForm, ct).ConfigureAwait(false) is null)
+        {
+            return PeopleResult.Conflict(PolicyErrors.ReviewFormUnknown);
+        }
+
+        // R-3820: a reason for leaving nobody can record would exclude nobody, and the gratuity would be paid without a word.
+        if (await ExitReasonsUnknownAsync(options, policy.PolicyType, version.Parameters.RootElement, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { [ExitReasonsPath] = [PolicyErrors.ExitReasonUnknown] });
         }
 
         // CR-125 (R-415 (1), product owner 2026-12-01): a tax rule or a contribution scheme decides what a run calculates; a version starting inside a period a run of the

@@ -8,7 +8,10 @@ import { Button, EmptyState, ErrorPanel, PageHeader, Skeleton, StatusChip, useTo
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { meApi, type ChangeKind, type ChangeRequest, type Profile } from '../../api/me';
 import { useShell } from '../../shell/context';
-import { ChangeDialog, type ChangeTarget } from './me-change';
+import { PROOF_OWNER } from '../../api/attendance-requests';
+import { ChangeDialog, PROOF_KINDS, type ChangeTarget } from './me-change';
+import { HijriChoice } from './me-dates';
+import { RecordFiles } from './proof-files-record';
 import { MyBankAccounts } from './me-bank';
 import { ME_KEY, useEmployment, useRefusal, FunctionGate } from './me-parts';
 
@@ -29,6 +32,7 @@ function MyProfileScreenInner() {
   return (
     <div className="erp-page">
       <PageHeader title={t('me.profile.title')} description={t('me.profile.description')} />
+      <HijriChoice />
       <div className="erp-stack">
         {picker}
         {(profile.isPending || !ready) && <Skeleton />}
@@ -116,6 +120,8 @@ export function MyChanges({ employmentId }: { employmentId: string | undefined }
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: [...ME_KEY, 'changes', employmentId ?? ''], queryFn: ({ signal }) => meApi.changes(employmentId, signal) });
+  const [resending, setResending] = useState<ChangeRequest | null>(null);
+  const rules = useQuery({ queryKey: [...ME_KEY, 'rules', employmentId ?? ''], queryFn: ({ signal }) => meApi.changeRules(employmentId, signal), enabled: resending !== null });
   const withdraw = useMutation({
     mutationFn: (r: ChangeRequest) => meApi.withdraw(r.instanceId as string, t('me.withdraw.reason')),
     onSuccess: async () => { toast.success(t('me.withdrawn')); await queryClient.invalidateQueries({ queryKey: ME_KEY }); },
@@ -136,8 +142,16 @@ export function MyChanges({ employmentId }: { employmentId: string | undefined }
           </div>
           <span><bdi>{r.summary}</bdi></span>
           {r.returned && r.returnReason && <span role="note">{t('me.returned', { reason: r.returnReason })}</span>}
-          {r.status === 'submitted' && r.instanceId && <div><Button variant="quiet" isDisabled={!writable || withdraw.isPending} onPress={() => withdraw.mutate(r)}>{t('me.withdraw')}</Button></div>}
+          {PROOF_KINDS.includes(r.kind) && <RecordFiles owner={PROOF_OWNER.change} ownerId={r.id} canAdd={r.status === 'submitted'} name={t(`me.kind.${r.kind}` as MessageKey)} />}
+          <div className="erp-row erp-wrap">
+            {r.canResend && r.kind !== 'photo' && <Button variant="secondary" isDisabled={!writable} onPress={() => setResending(r)}>{t('me.resend')}</Button>}
+            {r.status === 'submitted' && r.instanceId && <Button variant="quiet" isDisabled={!writable || withdraw.isPending} onPress={() => withdraw.mutate(r)}>{t('me.withdraw')}</Button>}
+          </div>
         </li>))}</ul>
+      {resending && resending.kind !== 'photo' && rules.data && (
+        <ChangeDialog target={{ kind: resending.kind, resend: { id: resending.id, rowVersion: resending.rowVersion, proposed: resending.proposed } }} rules={rules.data} employmentId={employmentId}
+          onOpenChange={(o) => { if (!o) setResending(null); }} />
+      )}
     </section>
   );
 }

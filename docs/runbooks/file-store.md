@@ -16,6 +16,11 @@ customer's own file key before it is stored, so the store itself never holds rea
 
 Both hosts read these settings the same way (`DocumentRegistration.HostSettings`). For `s3`, `Files:S3:Bucket` is required;
 without `Files:S3:AccessKeyId` and `Files:S3:SecretKeyRef` the S3 client uses its usual credential chain (instance role).
+
+`install.sh` writes these settings for both hosts and the migrator from `ERP_FILES_STORE` (`local` or `s3`), `ERP_FILES_ROOT`, `ERP_FILES_S3_BUCKET`, `_SERVICE_URL`, `_REGION`, `_ACCESS_KEY_ID` and `_SECRET_KEY_REF` of the
+profile. **One bucket for each installation, never one for two**, not even for a test installation: a customer's files are found by the customer's code, and two installations may both have a customer of that code. Two of one machine with the same bucket at the
+same address are refused. The store carries the mark of its installation (`erp-installation.json`; `migrate` writes it into an empty store, a platform admin into one that already holds files); a deletion of a customer stops when it is another's or missing (`customer-leaves.md`).
+A machine copied as a whole gets a bucket or folder of its own **before its first start**: the mark cannot tell it from the original.
 Without a valid choice the API answers uploads and downloads with a server error and logs the missing setting; nothing is lost.
 If `Files:Root` ends with a slash that is fine.
 

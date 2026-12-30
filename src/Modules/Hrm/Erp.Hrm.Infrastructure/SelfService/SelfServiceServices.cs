@@ -3,6 +3,7 @@ using Erp.Hrm.Infrastructure.SelfService.Workspaces;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Erp.Hrm.Infrastructure.SelfService;
 
@@ -26,6 +27,7 @@ public static class SelfServiceServices
         services.AddScoped<IWorkspaceSource, ChangeRequestSource>();
         services.AddScoped<IWorkspaceSource, LeaveRequestSource>(); // S1.69b
         services.AddScoped<IWorkspaceSource, AttendanceExceptionSource>(); // S1.69b
+        services.AddScoped<IWorkspaceSource, LocationNoticeSource>(); // X1 (FR-HRM-PRV-06)
         services.AddScoped<IWorkspaceSource, HelpdeskSource>(); // S1.72c instalment 2 (WSP-17)
         services.AddScoped<IWorkspaceSource, DocumentSource>();
         services.AddScoped<IWorkspaceSource, ContractEndSource>();
@@ -45,6 +47,10 @@ public static class SelfServiceServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IWorkflowOutcomeHandler, ChangeRequestHandler>();
+
+        // G14: files of a change and of a request, in both hosts (the privacy purge in the worker asks every owner).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, ChangeRequestFileOwner>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, ServiceRequestFileOwner>());
         return services;
     }
 }

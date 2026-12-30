@@ -1,7 +1,7 @@
 // The recruitment pipeline screens of staff (slice S1.66b; FR-HRM-REC-04 to -09, BR-13): the board of a posting with a keyboard way to move each card (and dragging as an extra), the
 // application panel (stage actions, history, interviews, scorecards, assessments, checks, resume suggestions, duplicates), the pipeline and scorecard template set-up, and the
 // interview calendar. The server decides every rule (required actions, blind scoring, consent first, the held merge); these screens send and show its refusals in its own words.
-import { useCallback, useMemo, useState, type DragEvent, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState, type DragEvent, type ReactElement } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
@@ -15,6 +15,8 @@ import { CalendarButton } from './recruitment-flow-calendar';
 import './recruitment-flow-messages';
 
 const KEY = ['hrm', 'recruitment', 'flow'];
+// The texts of adverts and offers load with their tab (G15).
+const TextTemplates = lazy(() => import('./recruitment-templates'));
 
 import { decimalText, wholeNumber } from '../payroll/salary-model';
 import { Availability } from './recruitment-changes';
@@ -590,6 +592,7 @@ export function SetupTab({ companyId }: { companyId: string }) {
   const { can } = useShell();
   const tabs = [
     can('hrm.pipelines.read', companyId) && { id: 'pipelines', title: t('flow.setup.pipelines'), content: <Pipelines companyId={companyId} /> },
+    can('hrm.pipelines.manage', companyId) && { id: 'texts', title: t('flow.setup.texts'), content: <Suspense fallback={<Loading />}><TextTemplates /></Suspense> },
     can('hrm.scorecard_templates.read', companyId) && { id: 'templates', title: t('flow.setup.templates'), content: <Templates companyId={companyId} /> },
   ].filter((x): x is { id: string; title: string; content: ReactElement } => !!x);
   return <Tabs label={t('flow.setup.tabs')} tabs={tabs} />;

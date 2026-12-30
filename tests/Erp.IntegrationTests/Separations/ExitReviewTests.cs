@@ -271,6 +271,37 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task G30_R_1752_FR_HRM_ONB_12_the_notice_of_a_proposal_goes_to_HR_and_not_to_the_person_reviewed()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        await _h.ProbationAsync(o.Hr, o.Company, Ct);
+        var (managerEmployment, manager) = await o.HireAsync("line_manager");
+        var (employment, user) = await o.HireAsync("hr_admin", managerEmployment);
+        var (elsewhere, second) = await o.HireAsync("hr_admin"); // the same person, with a second employment and a user of its own
+        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, employment, elsewhere);
+
+        // Numbers of their own: an ordinary one exists in several companies of this customer, whose notices name it too.
+        await _h.ExecAsync("update hrm.employments set employee_no = 'X' || upper(right(replace(id::text, '-', ''), 12)) where id = any($1)", Ct, new[] { employment, elsewhere });
+
+        // Who has a notice that names this employment; with their role of HR both users hear of everybody else.
+        async Task<(bool Hr, bool User, bool Second)> AboutAsync(Guid about, string code)
+        {
+            await ToldAsync(user);
+            var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, about);
+            async Task<bool> HasAsync(Guid who) => await _h.ScalarAsync<bool>("select exists (select 1 from ntf.in_app_items where user_id = $1 and event_code = $2 and (title || ' ' || body) like '%' || $3 || '%')", Ct, who, code, number);
+            return (await HasAsync(o.Approver), await HasAsync(user), await HasAsync(second));
+        }
+
+        var record = await _h.ScalarAsync<Guid>("select id from hrm.probation_records where employment_id = $1", Ct, employment);
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome = "confirm" }, Ct)).Status);
+        Assert.Equal((true, false, false), await AboutAsync(employment, "hrm.probation.proposed"));
+
+        // The same for an exit HR recorded, on either employment.
+        await RecordAsync(o, elsewhere);
+        Assert.Equal((true, false, false), await AboutAsync(elsewhere, "hrm.separation.submitted"));
+    }
+
+    [Fact]
     public async Task S171c_review_C1_the_data_copy_holds_no_word_of_an_exit_or_a_probation_in_the_events_or_the_probation_record_either()
     {
         var o = await ReportOrg.CreateAsync(_h, withPolicy: false);

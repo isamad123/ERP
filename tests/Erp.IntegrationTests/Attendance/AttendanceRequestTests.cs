@@ -70,7 +70,7 @@ public sealed class AttendanceRequestTests(TenancyFixture fx) : IAsyncLifetime
         var group = await _h.PostAsync(hr, "/api/hrm/pay-groups", new { companyId = company, code, nameI18n = new { en = "Group " + code, ur = "گروپ " + code }, frequency = "monthly", taxYearStartMonth = 1, cutOffDay = 25, paymentDay = 28 }, Ct);
         Assert.True(group.Status == HttpStatusCode.Created, group.Body);
         var payGroup = group.Json.GetProperty("id").GetGuid();
-        foreach (var year in new[] { monday.AddDays(-40).Year, monday.AddDays(20).Year }.Distinct())
+        foreach (var year in new[] { monday.AddDays(-40).Year, monday.AddDays(20).Year, Today.Year }.Distinct())
         {
             var generated = await _h.PostAsync(hr, $"/api/hrm/pay-groups/{payGroup}/periods/generate", new { taxYear = year }, Ct);
             Assert.True(generated.Status == HttpStatusCode.Created, generated.Body);
@@ -211,7 +211,7 @@ public sealed class AttendanceRequestTests(TenancyFixture fx) : IAsyncLifetime
         // The correction is a new punch from the request; the original punch is as it was (the database refuses edits of events).
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_events where employment_id = $1 and source = 'regularization' and direction = 'out' and supersedes_event_id is null", employment));
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_events where id = $1 and direction = 'in' and source = 'hr_entry' and not is_duplicate", originalIn));
-        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.days_requeued' and aggregate_id = $1", employment));
+        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.days_requeued' and aggregate_id = $1 and payload->>'reason' <> 'roster_changed'", employment)); // besides the event of the set-up's roster, which is published after its day (G25, R-3782)
 
         await DispatchAsync(async () => await CountAsync("select count(*) from hrm.attendance_days where employment_id = $1", employment) >= 2);
         Assert.Equal("present", await _h.ScalarAsync<string>("select result from hrm.attendance_days where employment_id = $1 and work_date = $2 and superseded_at is null", Ct, employment, day));

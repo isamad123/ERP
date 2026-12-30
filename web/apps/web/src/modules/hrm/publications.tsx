@@ -156,7 +156,7 @@ function PublicationDialog({ entry, onOpenChange }: { entry: PublicationEntry | 
   return (
     <Dialog title={entry ? t('pub.form.titleChange') : t('pub.form.titleNew')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('pub.form.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={save.isPending} isDisabled={!writable || !ready} onPress={() => { setProblem(null); save.mutate(); }}>{t('pub.form.save')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
@@ -197,7 +197,7 @@ function WithdrawDialog({ entry, onOpenChange }: { entry: PublicationEntry; onOp
   return (
     <Dialog title={t('pub.withdraw.title')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('pub.form.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || reason.trim() === ''} onPress={() => send.mutate()}>{t('pub.withdraw.confirm')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
@@ -231,7 +231,7 @@ function ReportDialog({ entry, onOpenChange }: { entry: PublicationEntry; onOpen
     </ScrollRegion>);
   return (
     <Dialog title={`${t('pub.report.title')}: ${titleOf(entry.title, lang, entry.policyCode ?? '')}`} isOpen onOpenChange={onOpenChange}
-      actions={(close) => <Button variant="quiet" onPress={close}>{t('pub.report.close')}</Button>}>
+      actions={(close) => <Button variant="quiet" onPress={close}>{t('common.close')}</Button>}>
       {report.isPending && <Skeleton />}
       {report.isError && <ErrorPanel title={t('pub.loadError')} message={refusal(report.error)} />}
       {data && (

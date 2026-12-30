@@ -76,6 +76,8 @@ public sealed class PlatformOperationRegistry
 
         public string? Error { get; private set; }
 
+        public IReadOnlyList<string>? Places { get; private set; }
+
         public DateTimeOffset? EndedAt { get; private set; }
 
         public JsonElement? Smoke { get; private set; }
@@ -98,13 +100,15 @@ public sealed class PlatformOperationRegistry
             }
         }
 
-        public void Fail(DateTimeOffset at, string error)
+        /// <remarks>G31: <paramref name="places"/> are the tables and columns a refused masking names; never a value.</remarks>
+        public void Fail(DateTimeOffset at, string error, IReadOnlyList<string>? places = null)
         {
             lock (_gate)
             {
                 Status = "failed";
                 EndedAt = at;
                 Error = error;
+                Places = places;
                 FailedStep = Steps.FirstOrDefault(s => !_done.Contains(s, StringComparer.Ordinal));
             }
         }
@@ -114,7 +118,7 @@ public sealed class PlatformOperationRegistry
             lock (_gate)
             {
                 return new PlatformOperationState(Kind, Code, Status, Steps, [.. _done], Status == "running" ? Steps.FirstOrDefault(s => !_done.Contains(s, StringComparer.Ordinal)) : null,
-                    FailedStep, Error, StartedAt, EndedAt, Smoke);
+                    FailedStep, Error, StartedAt, EndedAt, Smoke, Places);
             }
         }
     }
@@ -272,7 +276,7 @@ public sealed class PlatformOperations(PlatformConsoleOptions console, ControlPl
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
         var tenant = (await PlatformDb.ReadAsync(c, null, "select id, status from cp.tenants where code = $1", r => (Id: r.GetGuid(0), Status: r.GetString(1)), cancellationToken, key).ConfigureAwait(false)).Cast<(Guid Id, string Status)?>().FirstOrDefault();
         string? error = tenant is null ? PlatformErrors.TenantUnknown
-            : tenant.Value.Status is not ("active" or "suspended") ? PlatformErrors.TenantState
+            : tenant.Value.Status is not ("active" or "suspended" or "offboarding") ? PlatformErrors.TenantState
             : console.BackupFolder is not { Length: > 0 } || console.BackupKey is not { Length: > 0 } ? PlatformErrors.BackupNotConfigured
             : null;
         if (error is not null)
@@ -316,7 +320,7 @@ public sealed class PlatformOperations(PlatformConsoleOptions console, ControlPl
             return PlatformOperationResult.Refused(PlatformErrors.ReasonRequired);
         }
 
-        await new TenantLifecycle(Customers, clock).SetLegalHoldAsync(new PlatformActor(caller.UserId, caller.Email, caller.Role), key, hold, reason.Trim(), cancellationToken).ConfigureAwait(false);
+        await new TenantLifecycle(Customers, clock, apiOptions).SetLegalHoldAsync(new PlatformActor(caller.UserId, caller.Email, caller.Role), key, hold, reason.Trim(), cancellationToken).ConfigureAwait(false);
         await PlatformAudit.WriteAsync(c, null, clock, caller.UserId, "platform.legal_hold", tenantId, new { code = key, hold }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
         return new PlatformOperationResult(true);
     }

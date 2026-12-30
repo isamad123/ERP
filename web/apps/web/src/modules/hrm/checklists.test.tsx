@@ -2,6 +2,7 @@
 // by employee number), the templates (rule shown, add and change keep the tasks' ids), the denied states, the model's helpers and the texts in both languages.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import TASKS from '../../../../../../tests/WebAnswers/checklist-tasks.json';
+import LEAVER_TASKS from '../../../../../../tests/WebAnswers/leaver-tasks.json';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/checklists.en.json';
@@ -66,6 +67,26 @@ describe('FR-HRM-ONB-01 my checklist tasks', () => {
     await userEvent.click(send);
     await vi.waitFor(() => expect(sent.some((c) => c.url.endsWith('/t1/not-applicable'))).toBe(true));
     expect(sent.find((c) => c.url.endsWith('/not-applicable'))!.body).toEqual({ rowVersion: 2, note: 'Already issued' });
+  });
+
+  it('G30 FR-HRM-ONB-05: somebody who leaves opens the exit form from the task, and "Mark done" is offered once it was sent (real answer of the server)', async () => {
+    const rig = (items: unknown[]) => serve((method, url) => (url.endsWith('/start-form') && method === 'POST' ? json({ responseId: 'r1', started: true }) : json({ items, total: items.length })));
+    rig(LEAVER_TASKS.items);
+    show(<MyTasksScreen />, shell(WORK));
+    const form = await screen.findByRole('listitem', { name: 'Exit form' });
+    expect(within(form).getByText('Fill in a form (not done yet)')).toBeTruthy();
+    expect(within(form).queryByRole('button', { name: 'Mark done' })).toBeNull();
+    // An interview and a handover have nothing to open: they are marked done.
+    expect(within(screen.getByRole('listitem', { name: 'Exit interview' })).getByRole('button', { name: 'Mark done' })).toBeTruthy();
+    await userEvent.click(within(form).getByRole('button', { name: 'Open the form' }));
+    const item = LEAVER_TASKS.items.find((i) => i.actionKind === 'form')!;
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST' && c.url.endsWith(`/api/hrm/checklist-tasks/${item.id}/start-form`))).toBe(true));
+    cleanup();
+    rig([{ ...item, actionDone: true }]);
+    show(<MyTasksScreen />, shell(WORK));
+    expect(await screen.findByText('Fill in a form (done)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mark done' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open the form' })).toBeNull();
   });
 
   it('shows the denied state, the empty state, and a refusal of the server by its key', async () => {

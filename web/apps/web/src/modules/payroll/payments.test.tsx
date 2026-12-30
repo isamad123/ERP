@@ -12,20 +12,27 @@ import { json, posts, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import RunPaymentsPage from './payments';
 import PaymentBatchPage from './payment-batch';
 import FailedPaymentsPage from './payments-failed';
+import REAL_BATCH from '../../../../../../tests/WebAnswers/payment-batch.json';
+import REAL_FAILED from '../../../../../../tests/WebAnswers/payment-failed.json';
+import REPLY_ALONE from '../../../../../../tests/WebAnswers/payment-batch-reply-alone.json';
+import NO_ACCOUNT from '../../../../../../tests/WebAnswers/payment-no-account.json';
+import SAME_ACCOUNT from '../../../../../../tests/WebAnswers/payment-same-account.json';
 
 const problem = (status: number, title: string, extra: Record<string, unknown> = {}) => new Response(JSON.stringify({ title, status, ...extra }), { status, headers: { 'Content-Type': 'application/problem+json' } });
 const BATCH = (o: Record<string, unknown> = {}) => ({
   id: 'b1', batchNo: 'PB-0001', payRunId: 'r1', companyId: 'c', mode: 'bank_transfer', kind: 'regular', status: 'validated', lineCount: 2, currencyCode: 'PKR', valueDate: '2026-11-30',
-  companyBankAccountId: 'acc-1', templateId: null, validatedAt: '2026-11-30T05:00:00Z', downloadedAt: null, downloadedBy: null, fileId: null, fileChecksum: null, cancelledAt: null, cancelReason: null,
+  companyBankAccountId: 'acc-1', templateId: null, validatedAt: '2026-11-30T05:00:00Z', downloadedAt: null, downloadedByName: null, fileId: null, fileChecksum: null, cancelledAt: null, cancelReason: null,
   rowVersion: 2, totalAmount: 250000.5, ...o,
 });
 const LINE = (o: Record<string, unknown> = {}) => ({
   id: 'l1', lineNo: 1, reference: 'PB-0001-0001', employmentId: 'e1', employeeNo: 'E-1', status: 'pending', mode: 'bank_transfer', accountTitle: 'A One', bankId: 'bk', accountNumber: '****1234', iban: 'PK**********9876',
-  bankReference: null, failureReason: null, reissuedInLineId: null, valueDate: null, statusAt: null, splitNote: null, amount: 100000, ...o,
+  bankReference: null, failureReason: null, reissuedInReference: null, valueDate: null, statusAt: null, splitNote: null, amount: 100000, ...o,
 });
 const RUN = { id: 'r1', runNo: 'PR-2026-11-001', companyId: 'c', payGroupId: 'g', payPeriodId: 'p', kind: 'regular', currencyCode: 'PKR', status: 'locked', employeeCount: 2, rowVersion: 1, stageLog: [], employees: {} };
 const COVERAGE = { runId: 'r1', status: 'locked', net: 250000.5, active: 2, covered: true, lines: { pending: 1, failed: 1 }, paid: 0, failed: 1 };
-const DETAIL = (batch: Record<string, unknown> = {}, lines = [LINE()], validation: unknown = null) => ({ batch: BATCH(batch), validation, lines, total: lines.length });
+const DETAIL = (batch: Record<string, unknown> = {}, lines = [LINE()], validation: unknown = null) => ({
+  batch: BATCH(batch), validation, lines, total: lines.length, payAgain: lines.filter((l) => l.status === 'failed').length, confirm: null as unknown, confirmations: [] as unknown[],
+});
 const READ = ['hrm.payment_batches.read'];
 const ALL = [...READ, 'hrm.payment_batches.create', 'hrm.pay.bankfile.download', 'hrm.pay.payment_status.import', 'hrm.payment_lines.reissue', 'hrm.payment_lines.reveal'];
 
@@ -38,7 +45,7 @@ const runPage = (permissions = ALL, handler?: (method: string, url: string, body
     if (custom) return custom;
     if (url.endsWith('/summary')) return json(RUN);
     if (url.includes('/payment-coverage')) return json(COVERAGE);
-    if (url.includes('/payment-batch-views')) return json({ total: 1, items: [BATCH({ status: 'downloaded', downloadedAt: '2026-11-30T06:00:00Z', downloadedBy: 'Hira HR' })] });
+    if (url.includes('/payment-batch-views')) return json({ total: 1, items: [BATCH({ status: 'downloaded', downloadedAt: '2026-11-30T06:00:00Z', downloadedByName: 'Hira HR' })] });
     return json({});
   });
   show(<Routes><Route path="/payroll/runs/:id/payments" element={<RunPaymentsPage />} /></Routes>, shell(permissions), '/payroll/runs/r1/payments');
@@ -156,7 +163,7 @@ describe('FR_HRM_PAY_24 the bank file', () => {
     URL.createObjectURL = vi.fn(() => 'blob:x');
     URL.revokeObjectURL = vi.fn();
     batchPage(DETAIL(), ALL, (method, url) => {
-      if (method === 'POST' && url.endsWith('/download')) return json({ batchId: 'b1', fileId: 'f1', checksum: 'abc123def456', downloadedAt: '2026-11-30T06:00:00Z', downloadedBy: 'Hira HR', first: true });
+      if (method === 'POST' && url.endsWith('/download')) return json({ batchId: 'b1', fileId: 'f1', checksum: 'abc123def456', downloadedAt: '2026-11-30T06:00:00Z', downloadedByName: 'Hira HR', first: true });
       if (url === '/api/doc/attachments/f1/content') return new Response('A,B', { status: 200 });
       return undefined;
     });
@@ -252,17 +259,14 @@ describe('FR_HRM_PAY_25 the bank reply and failed payments', () => {
     expect(link.getAttribute('href')).toBe('/payroll/payment-batches/b2');
   });
 
-  it('FR_HRM_PAY_25 lists the failed payments with the corrected account badge and a link to the batch', async () => {
-    serve(() => json({ total: 2, items: [
-      { lineId: 'l1', batchId: 'b1', batchNo: 'PB-0001', reference: 'PB-0001-0001', payRunId: 'r1', employmentId: 'e1', employeeNo: 'E-1', reason: 'Closed account', bankReference: 'BK-1', failedAt: '2026-11-30T06:00:00Z', mode: 'bank_transfer', accountCorrected: true, amount: 100000 },
-      { lineId: 'l2', batchId: 'b1', batchNo: 'PB-0001', reference: 'PB-0001-0002', payRunId: 'r1', employmentId: 'e2', employeeNo: 'E-2', reason: 'Wrong IBAN', bankReference: null, failedAt: '2026-11-30T06:00:00Z', mode: 'bank_transfer', accountCorrected: false },
-    ] }));
+  it('G23_B93 says of each failed payment whether the account is another one now, from a real answer of the server', async () => {
+    serve(() => json(REAL_FAILED));
     show(<Routes><Route path="/payroll/payments/failed" element={<FailedPaymentsPage />} /></Routes>, shell(READ), '/payroll/payments/failed');
     const table = await screen.findByRole('table', { name: 'Failed payments' });
-    expect(within(table).getByText('E-1')).toBeTruthy();
-    expect(within(table).getByText('Account corrected')).toBeTruthy();
-    expect(within(table).getByText('Not corrected yet')).toBeTruthy();
-    expect(within(table).getAllByRole('link', { name: 'Open batch PB-0001' })[0]?.getAttribute('href')).toBe('/payroll/payment-batches/b1');
+    expect(within(table).getByText('EMP-00001')).toBeTruthy();
+    expect(within(table).getByText('Corrected')).toBeTruthy();
+    expect(within(table).getByText('Still the account the bank refused')).toBeTruthy();
+    expect(within(table).getAllByRole('link', { name: 'Open batch PR-202611-01-B1' })[0]?.getAttribute('href')).toBe(`/payroll/payment-batches/${REAL_FAILED.items[0]?.batchId}`);
   });
 
   it('FR_HRM_PAY_25 shows the empty, denied and error states of the failed queue', async () => {
@@ -277,6 +281,120 @@ describe('FR_HRM_PAY_25 the bank reply and failed payments', () => {
     serve(() => problem(500, 'errors.server'));
     show(<Routes><Route path="/payroll/payments/failed" element={<FailedPaymentsPage />} /></Routes>, shell(READ), '/payroll/payments/failed');
     expect(await screen.findByText('This could not be loaded. Nothing was changed.')).toBeTruthy();
+  });
+});
+
+describe('G23 what a batch still needs from a person', () => {
+  const failed = (o: Record<string, unknown> = {}) => DETAIL({ status: 'partially_paid', ...o }, [LINE({ status: 'failed', failureReason: 'Closed account' })]);
+  const reissues = () => posts().filter((p) => p.url.endsWith('/reissue')).map((p) => p.body);
+
+  it('G23_B93 names who still has the refused account, pays the corrected ones, and the same account only with a reason', async () => {
+    let answers = 0;
+    batchPage(failed(), ALL, (method, url) => (method === 'POST' && url.endsWith('/reissue')
+      ? (answers++ === 0 ? new Response(JSON.stringify(SAME_ACCOUNT), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }) : json({ items: [BATCH({ id: `b${answers}`, batchNo: `PB-000${answers}`, kind: 'repayment' })], reissued: [] })) : undefined));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay failed lines again' }));
+    expect(await screen.findByText(/The bank refused this account, and it is still the same one/)).toBeTruthy();
+    expect(screen.getByText('Line 2: employee EMP-00002')).toBeTruthy();
+    expect((button('Pay again to the same account') as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Why the account is right after all' }), 'Open again');
+    await userEvent.click(button('Pay again to the same account'));
+    expect(await screen.findByRole('link', { name: 'Open the new batch PB-0002' })).toBeTruthy();
+    expect(reissues()).toEqual([{}, { sameAccountReason: 'Open again' }]);
+    cleanup();
+
+    answers = 0;
+    batchPage(failed(), ALL, (method, url) => (method === 'POST' && url.endsWith('/reissue')
+      ? (answers++ === 0 ? new Response(JSON.stringify(SAME_ACCOUNT), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }) : json({ items: [BATCH({ id: 'b9', batchNo: 'PB-0009' })], reissued: [] })) : undefined));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay failed lines again' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay only the corrected ones (1)' }));
+    await screen.findByRole('link', { name: 'Open the new batch PB-0009' });
+    expect(reissues().at(-1)).toEqual({ onlyCorrected: true });
+  });
+
+  it('G23_R_3799 names whoever has no account at all and still offers to pay the corrected ones, from a real answer of the server', async () => {
+    let answers = 0;
+    batchPage({ ...DETAIL({ status: 'partially_paid' }, [LINE({ status: 'failed' })]), payAgain: 2 }, ALL, (method, url) => (method === 'POST' && url.endsWith('/reissue')
+      ? (answers++ === 0 ? new Response(JSON.stringify(NO_ACCOUNT), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }) : json({ items: [BATCH({ id: 'b9', batchNo: 'PB-0009' })], reissued: [] })) : undefined));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pay failed lines again' }));
+    expect(await screen.findByText(/There is no payment account in force to pay to/)).toBeTruthy();
+    expect(screen.getByText('Line 2: employee EMP-00002')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pay again to the same account' })).toBeNull(); // no reason helps where there is no account
+    expect(screen.queryByRole('textbox', { name: 'Why the account is right after all' })).toBeNull();
+    await userEvent.click(button('Pay only the corrected ones (1)'));
+    await screen.findByRole('link', { name: 'Open the new batch PB-0009' });
+    expect(posts().filter((c) => c.url.endsWith('/reissue')).at(-1)?.body).toEqual({ onlyCorrected: true });
+  });
+
+  it('G23_R_3796 says who loads the reply, and shows one that was loaded alone, from a real answer of the server', async () => {
+    batchPage({ ...DETAIL({ status: 'downloaded' }), confirm: { answer: 'somebody_else', waiting: 1 } });
+    expect(await screen.findByText(/Somebody else loads the bank's reply/)).toBeTruthy();
+    expect(screen.queryByLabelText('Bank reply file')).toBeNull();
+    cleanup();
+    batchPage({ ...DETAIL({ status: 'downloaded' }), confirm: { answer: 'alone', waiting: 1 } });
+    expect(await screen.findByText(/nobody else may load the bank's reply/)).toBeTruthy();
+    expect(screen.getByLabelText('Bank reply file')).toBeTruthy();
+    cleanup();
+    batchPage(REPLY_ALONE);
+    const kept = await screen.findByRole('region', { name: "Bank's reply loaded by the person who made the batch" });
+    expect(within(kept).getByText(new RegExp(`${REPLY_ALONE.confirmations[0]!.byName}\\. Payments answered: 2\\.`))).toBeTruthy();
+    expect(within(kept).getByText('Done by one person alone.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Paid without a file from the bank' })).toBeNull();
+  });
+
+  it('G23_B93 a repayment can be cancelled, and what a cancelled one was to pay is paid again from it', async () => {
+    batchPage(DETAIL({ kind: 'repayment' }), ALL, (method, url) => (method === 'POST' && url.endsWith('/cancel') ? json({ cancelled: [] }) : undefined));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel the batch' }));
+    expect(screen.getByText(/can be paid again from here/)).toBeTruthy();
+    cleanup();
+    batchPage({ ...DETAIL({ kind: 'repayment', status: 'cancelled', cancelReason: 'x' }), payAgain: 1 });
+    expect(await screen.findByRole('button', { name: 'Pay failed lines again' })).toBeTruthy();
+  });
+
+  it('G23_B94 shows what was confirmed and by whom from a real answer, and confirms the rest with date, reference and reason, once', async () => {
+    let release: (r: Response) => void = () => undefined;
+    batchPage(REAL_BATCH, ALL, (method, url) => (method === 'POST' && url.endsWith('/confirm') ? (new Promise<Response>((resolve) => { release = resolve; }) as unknown as Response) : undefined));
+    const part = await screen.findByRole('region', { name: 'Paid without a file from the bank' });
+    const said = REAL_BATCH.confirmations[0]!;
+    expect(within(part).getByText(new RegExp(`${said.byName}\\. Payments confirmed: 2\\. Paid on .*, reference Statement 2027/14`))).toBeTruthy();
+    expect(within(part).getByText(said.reason)).toBeTruthy();
+    expect(within(part).queryByText('Done by one person alone.')).toBeNull();
+    await userEvent.click(button('Confirm the payments'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Payments waiting: 1')).toBeTruthy();
+    const send = within(dialog).getByRole('button', { name: 'Confirm as paid' }) as HTMLButtonElement;
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reference of the bank/ }), 'Statement 15');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /How you know/ }), 'Seen on the statement');
+    expect(send.disabled).toBe(true); // the date is missing
+    const [month, day, year] = within(dialog).getAllByRole('spinbutton');
+    await userEvent.click(month!); await userEvent.keyboard('12');
+    await userEvent.click(day!); await userEvent.keyboard('29');
+    await userEvent.click(year!); await userEvent.keyboard('2026');
+    const except = within(dialog).getByRole('textbox', { name: /Lines the bank did not pay/ });
+    await userEvent.type(except, 'x');
+    expect(send.disabled).toBe(true);
+    await userEvent.clear(except);
+    await userEvent.type(except, '3, 17');
+    await userEvent.click(send);
+    await userEvent.click(send);
+    expect(posts().filter((p) => p.url.endsWith('/confirm')).map((p) => p.body)).toEqual([{ valueDate: '2026-12-29', reference: 'Statement 15', reason: 'Seen on the statement', exceptLineNos: [3, 17] }]);
+    release(problem(409, 'errors.hrm.payment.confirmed_by_maker'));
+    expect(await within(dialog).findByText(/somebody else has to confirm its payments/)).toBeTruthy(); // the refusal in words, what was typed stays
+    expect((within(dialog).getByRole('textbox', { name: /How you know/ }) as HTMLTextAreaElement).value).toBe('Seen on the statement');
+  });
+
+  it('G23_B94 the maker reads that somebody else has to, a person alone is told it is recorded, and nobody else sees the part', async () => {
+    batchPage({ ...REAL_BATCH, confirmations: [], confirm: { answer: 'somebody_else', waiting: 3 } });
+    expect(await screen.findByText(/Then somebody else confirms them: you made this batch/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm the payments' })).toBeNull();
+    cleanup();
+    batchPage({ ...REAL_BATCH, confirmations: [{ ...REAL_BATCH.confirmations[0]!, alone: true }], confirm: { answer: 'alone', waiting: 3 } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm the payments' }));
+    expect(within(screen.getByRole('dialog')).getByText(/recorded as done by one person alone/)).toBeTruthy();
+    expect(screen.getByText('Done by one person alone.')).toBeTruthy();
+    cleanup();
+    batchPage({ ...REAL_BATCH, confirmations: [], confirm: null });
+    await screen.findByRole('heading', { name: /Payment batch/ });
+    expect(screen.queryByRole('region', { name: 'Paid without a file from the bank' })).toBeNull();
   });
 });
 

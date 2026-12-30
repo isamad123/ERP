@@ -278,7 +278,7 @@ internal sealed class PayInputRowsProvider(HrmDbContext db, IClock clock, ICurre
         ArgumentNullException.ThrowIfNull(request);
         var ids = request.EmploymentIds.ToList();
         var period = db.Set<PayInput>().AsNoTracking()
-            .Where(i => ids.Contains(i.EmploymentId) && i.PayPeriodId == request.PayPeriodId && i.SourceType != "expense_claim"); // expense claims are read by their own provider (S1.42)
+            .Where(i => ids.Contains(i.EmploymentId) && i.PayPeriodId == request.PayPeriodId && !Expenses.ClaimInputProvider.Sources.Contains(i.SourceType)); // claims are read by their own providers (S1.42, G8)
         var pending = Takeable(period.Where(i => i.Status == "pending"), request.PayRunId, request.Full);
         if (request.RunKind == PayRunKinds.Correction && !request.Full)
         {

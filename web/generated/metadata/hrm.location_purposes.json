@@ -156,6 +156,16 @@
       "labelKey": "fields.hrm.location_purposes.reviewed_at"
     },
     {
+      "column": "changed_at",
+      "field": "changedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.location_purposes.changed_at"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

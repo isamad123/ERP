@@ -64,10 +64,9 @@ public sealed class PakistanPackTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_KRN_CFG_01_FR_KRN_CFG_02_FR_HRM_EMP_06_FR_KRN_LOC_06_the_pack_builds_signs_installs_and_keeps_customer_changes_on_upgrade()
     {
-        var (manifest, built) = PackArchive.Build(Folder, Handlers);
+        var (manifest, _) = PackArchive.Build(Folder, Handlers);
         Assert.Equal("1.1.0", manifest.Version);
-        var signed = PackArchive.Sign(built, (await KeyAsync(fx)).KeyId, (await KeyAsync(fx)).Key.ExportECPrivateKeyPem());
-        await PackCatalog.PublishAsync(fx.Options.ConnectionString, fx.Admin, signed, fx.Clock, Ct);
+        await PublishPakistanAsync(fx);
 
         var code = await _h.ProvisionAsync("pk" + Guid.NewGuid().ToString("N")[..4], Ct);
         var admin = await _h.UserAsync(Ct, code, "tenant_admin");

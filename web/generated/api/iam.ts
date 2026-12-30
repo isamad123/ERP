@@ -107,7 +107,6 @@ export interface MakerCheckerRequest
     actionType: string;
     subjectType: string;
     subjectId: string;
-    payload: unknown;
     requestedBy: string;
     decidedBy: string | null;
     decidedAt: string | null;

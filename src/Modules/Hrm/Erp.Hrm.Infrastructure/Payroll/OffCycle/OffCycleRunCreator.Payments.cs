@@ -34,7 +34,11 @@ internal sealed partial class OffCycleRunCreator
         ownPayOf is { } user && await db.Set<Employment>().AsNoTracking().AnyAsync(e => members.Contains(e.Id) && e.UserRef == user, ct).ConfigureAwait(false);
 
     /// <summary>An approved claim waiting for an expense payment run: its employee, the approved amount per reimbursement component, and the components that cannot take it.</summary>
-    internal sealed record WaitingClaim(Guid ClaimId, string ClaimNo, Guid EmploymentId, IReadOnlyDictionary<Guid, decimal> ByComponent, string? Problem);
+    internal sealed record WaitingClaim(Guid ClaimId, string ClaimNo, Guid EmploymentId, IReadOnlyDictionary<Guid, decimal> ByComponent, string? Problem, bool Benefit = false)
+    {
+        /// <summary>The source type of the inputs that pay it (G8: an expense claim or a claim under a benefit plan).</summary>
+        public string SourceType => Benefit ? Erp.Hrm.Contracts.Compensation.BenefitClaimEvents.PayInputSource : ExpenseEvents.PayInputSource;
+    }
 
     /// <summary>A released hold waiting for a held-salary release run: the held result and its net.</summary>
     internal sealed record WaitingHold(Guid HoldId, Guid EmploymentId, Guid HeldRunId, string HeldRunNo, Guid ResultId, decimal Net, DateOnly PeriodStart);
@@ -78,6 +82,7 @@ internal sealed partial class OffCycleRunCreator
                 // Review S1.75d H1: the claims are held first and the amounts worked out again from the held rows. A card statement being imported, or a decision, that had one of them
                 // is finished by now, and what it left is what is paid. A claim that no longer waits stops the run: somebody looks at the list again.
                 var claims = await db.Set<ExpenseClaim>().FromSqlInterpolated($"select * from hrm.expense_claims where id = any({ids}) order by id for update").ToListAsync(ct).ConfigureAwait(false);
+                await Compensation.BenefitClaimPayments.HoldAsync(db, ids, ct).ConfigureAwait(false); // G8: held for the same reason
                 var held = (await WaitingClaimsAsync(db, payGroup, period, ct).ConfigureAwait(false)).Where(c => ids.Contains(c.ClaimId) && c.Problem is null).ToList();
                 if (held.Count < ids.Length)
                 {
@@ -86,10 +91,9 @@ internal sealed partial class OffCycleRunCreator
 
                 foreach (var c in held)
                 {
-                    var claim = claims.First(x => x.Id == c.ClaimId);
                     foreach (var (componentId, amount) in c.ByComponent.OrderBy(kv => kv.Key))
                     {
-                        db.Add(ExpensePayrollInputs.New(claim, componentId, period.Id, amount, run.Id, now, actor.UserId));
+                        db.Add(ExpensePayrollInputs.New(run.CompanyId, c.EmploymentId, payGroup.CurrencyCode, c.SourceType, c.ClaimId, componentId, period.Id, amount, run.Id, now, actor.UserId));
                     }
                 }
 
@@ -102,6 +106,7 @@ internal sealed partial class OffCycleRunCreator
                 }
 
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                await Compensation.BenefitClaimPayments.ReserveAsync(db, [.. held.Where(c => c.Benefit).Select(c => c.ClaimId)], run, period.Id, now, actor.UserId, ct).ConfigureAwait(false);
                 return null;
             }, ct).ConfigureAwait(false);
         }
@@ -152,7 +157,8 @@ internal sealed partial class OffCycleRunCreator
 
     /// <summary>
     /// The approved claims routed <c>payment_batch</c> that no run pays yet (payment status pending, no payment run), in the pay group's currency, of employees assigned to the pay
-    /// group on some day of the period: the approved amount of each line under its category's reimbursement component on the period's last day, or the reason it has none.
+    /// group on some day of the period: the approved amount of each line under its category's reimbursement component on the period's last day, or the reason it has none. G8 (R-3314): and
+    /// the approved claims of benefit plans paid by a run, after them.
     /// </summary>
     internal static async Task<List<WaitingClaim>> WaitingClaimsAsync(HrmDbContext db, PayGroup payGroup, PayPeriod period, CancellationToken ct)
     {
@@ -178,13 +184,14 @@ internal sealed partial class OffCycleRunCreator
             problems[id ?? Guid.Empty] = await ExpensePayrollInputs.ComponentProblemAsync(db, payGroup.CompanyId, id, period.EndDate, ct).ConfigureAwait(false);
         }
 
+        var benefits = await Compensation.BenefitClaimPayments.WaitingAsync(db, payGroup.CompanyId, currency, inGroup, period.EndDate, ct).ConfigureAwait(false);
         return [.. claims.Select(c =>
         {
             var mine = lines.Where(l => l.ClaimId == c.Id).ToList();
             var problem = mine.Select(l => problems[l.ReimbursementComponentId ?? Guid.Empty]).FirstOrDefault(p => p is not null);
             var byComponent = ClaimPayableRules.ByComponent(mine.Select(l => new PayableLine(l.ReimbursementComponentId, l.Amount, l.CompanyPaid)), c.AdvanceAppliedTotal); // R-2058
             return new WaitingClaim(c.Id, c.ClaimNo, c.EmploymentId, byComponent, mine.Count == 0 ? ExpenseClaimService.NoComponent : problem);
-        })];
+        }), .. benefits];
     }
 
     /// <summary>

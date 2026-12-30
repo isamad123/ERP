@@ -7,6 +7,7 @@ using Erp.Hrm.Contracts.Documents;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Settings;
@@ -198,6 +199,43 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
         }
 
         await job.LogAsync("info", $"{papers} paper and {identifiers} identifier expiry reminders raised.", cancellationToken).ConfigureAwait(false);
+        if (await GiveTypesAsync(job, context, cancellationToken).ConfigureAwait(false) is > 0 and var typed)
+        {
+            await job.LogAsync("info", $"{typed} files of papers handed in earlier were given the type of their paper: the rules of keeping reach them now.", cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Files handed in before a paper's file carried its type (G9, R-3309): each gets the type of its entry, removed entries too, because their files are kept until a rule ends them.</summary>
+    private static async Task<int> GiveTypesAsync(IJobExecution job, DocumentJobContext context, CancellationToken cancellationToken)
+    {
+        var files = job.Services.GetRequiredService<IRecordFiles>();
+        var typed = 0;
+        Guid? after = null;
+        while (true)
+        {
+            var (start, read, given) = (after, 0, 0);
+            await job.CommitChunkAsync(async (connection, transaction, ct) =>
+            {
+                var owners = await files.UntypedAsync(VaultEvents.OwnerType, start, DocumentJobContext.Chunk, transaction, ct).ConfigureAwait(false);
+                (read, given) = (owners.Count, 0);
+                if (read == 0)
+                {
+                    return;
+                }
+
+                after = owners[^1];
+                var (db, _) = context.Open(connection);
+                await using var scoped = db;
+                await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+                var types = await db.Set<EmployeeDocument>().AsNoTracking().Where(d => owners.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.DocumentType, ct).ConfigureAwait(false);
+                given = await files.GiveTypesAsync(VaultEvents.OwnerType, types, transaction, ct).ConfigureAwait(false);
+            }, null, null, cancellationToken).ConfigureAwait(false);
+            typed += given;
+            if (read < DocumentJobContext.Chunk)
+            {
+                return typed;
+            }
+        }
     }
 
     /// <summary>The reminders already sent for a page of papers or identifiers, by subject.</summary>

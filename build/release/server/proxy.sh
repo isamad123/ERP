@@ -36,9 +36,9 @@ place() { # file: standard input goes there when it says something new
   if cmp -s "$new" "$1"; then rm "$new"; else [ ! -e "$1" ] || cp "$1" "$1.before"; mv "$new" "$1"; CHANGED=yes; fi
 }
 
-# names_of <installation>: the addresses of its customers, one a line. No answer of the database = exit code 1, and nothing is changed or deleted.
+# names_of <installation>: the addresses of its customers, one a line. No answer of the database within a minute = not exit code 0, and nothing is changed or deleted.
 names_of() {
-  runuser -u "erp-$1-db" -- env PGCONNECT_TIMEOUT=10 psql -h "/run/erp-$1-db" -p "$(instance_cp_field "$1" Port)" -U postgres -d "$(instance_cp_field "$1" Database)" -qAtX -v ON_ERROR_STOP=1 \
+  timeout -k 5 60 runuser -u "erp-$1-db" -- env PGCONNECT_TIMEOUT=10 psql -h "/run/erp-$1-db" -p "$(instance_cp_field "$1" Port)" -U postgres -d "$(instance_cp_field "$1" Database)" -qAtX -v ON_ERROR_STOP=1 \
     -c "select h.host from cp.tenant_domains h join cp.tenants t on t.id = h.tenant_id where coalesce(h.domain_state, 'active') in ('active', 'pending') and t.status <> 'deleted' order by 1"
 }
 
@@ -183,6 +183,7 @@ if [ "$AUTO" = yes ]; then
       echo "$name"; set +e; (set -e; I="$name"; one); [ $? = 0 ] || bad=1; set -e
     done
   done
+  date +%s > "$NOTES/last" # the run came to its end; what went wrong in it systemd knows
   exit "$bad"
 fi
 [ "$I" != - ] && instance_exists "$I" || fail "there is no installation '$I' on this machine"
@@ -200,9 +201,9 @@ for n in "${!CERTS[@]}"; do
   for f in "${CERTS[$n]}" "${KEYS[$n]}"; do [[ "$f" =~ ^/[A-Za-z0-9._/-]+$ ]] && [ -s "$f" ] || fail "'$f' is not a file with its whole path (letters, digits, . _ - /)"; done
 done
 (umask 077; declare -p CONSOLE_ALLOW CUSTOMERS_ALLOW EMAIL ACME CERTS KEYS > "/etc/erp/$I/proxy.env")
-shared; one
+shared; one; date +%s > "$NOTES/last"
 # A new customer's address, or one of a customer's own that was added, opens without anybody's doing.
-printf '%s\n' "[Unit]" "Description=ERP: addresses and certificates" "[Service]" "Type=oneshot" \
+printf '%s\n' "[Unit]" "Description=ERP: addresses and certificates" "[Service]" "Type=oneshot" "TimeoutStartSec=20min" \
   "ExecStart=/bin/bash -c 'for u in $INSTANCE_UNITS/erp-api-*.service; do exec \"\$(dirname \"\$(sed -n s/^WorkingDirectory=//p \"\$\$u\")\")/deploy/server/proxy.sh\" --auto yes; done'" > "$INSTANCE_UNITS/erp-proxy.service"
 printf '%s\n' "[Unit]" "Description=ERP: addresses and certificates" "[Timer]" "OnCalendar=*:0/15" "RandomizedDelaySec=60" "[Install]" "WantedBy=timers.target" > "$INSTANCE_UNITS/erp-proxy.timer"
 systemctl daemon-reload; systemctl enable -q --now erp-proxy.timer

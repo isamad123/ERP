@@ -18,7 +18,7 @@ namespace Erp.IntegrationTests.Tasks;
 /// removed, and the phone's queued actions with replays and conflicts.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class TaskTests(TenancyFixture fx) : IAsyncLifetime
 {
     private static readonly SemaphoreSlim Licensed = new(1, 1);
     private static readonly HashSet<string> LicensedCodes = [];

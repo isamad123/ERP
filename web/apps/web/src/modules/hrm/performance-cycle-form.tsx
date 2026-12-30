@@ -28,7 +28,7 @@ export function CycleFormScreen() {
   const navigate = useNavigate();
   const message = usePerfMessage();
   const allowed = can('hrm.review_cycles.read');
-  const title = id ? t('perf.cycle.editTitle') : t('perf.cycle.newTitle');
+  const title = id ? t('perf.field.cycle') : t('perf.cycle.newTitle');
   useDocumentTitle(title);
   const back = <Button variant="quiet" onPress={() => { void navigate(`${PERF}/cycles`); }}>{t('perf.cycle.back')}</Button>;
   const heading = <PageHeader title={title} description={t('perf.cycle.description')} actions={back} />;
@@ -48,14 +48,14 @@ export function CycleFormScreen() {
     <div className="erp-page">
       {heading}
       <div className="erp-stack">
-        <CycleForm key={cycle?.rowVersion ?? 'new'} cycle={cycle} />
+        <CycleForm key={cycle?.rowVersion ?? 'new'} cycle={cycle} minRespondents={detail.data?.minRespondents} />
         {cycle && <Participants cycle={cycle} />}
       </div>
     </div>
   );
 }
 
-export function CycleForm({ cycle }: { cycle: Cycle | undefined }) {
+export function CycleForm({ cycle, minRespondents }: { cycle: Cycle | undefined; minRespondents?: number | undefined }) {
   const { t } = useText();
   const { me, can, writable, activeCompany } = useShell();
   const { locale } = useLocaleSettings();
@@ -110,6 +110,8 @@ export function CycleForm({ cycle }: { cycle: Cycle | undefined }) {
     <DateField key={key} label={t(`perf.phase.${key}` as MessageKey)} isRequired isDisabled={!open('phases')} value={draft.phases[key] ? parseDate(draft.phases[key]) : null}
       onChange={(v) => patch({ phases: { ...draft.phases, [key]: v ? v.toString() : '' } })} error={say(key)} />);
   const toggleReview = (type: ReviewType, on: boolean) => patch({ reviewTypes: REVIEW_TYPES.filter((r) => (r === type ? on : draft.reviewTypes.includes(r))) });
+  // B158: without the customer's smallest number the answers of peers and 360 raters are collected and never shown to anybody.
+  const neverShown = !closed && minRespondents === 0 && draft.reviewTypes.some((r) => r === 'peer' || r === '360');
   const actions = cycle && canManage ? cycleActions(cycle.status) : [];
   return (
     <div className="erp-perf-form">
@@ -138,6 +140,7 @@ export function CycleForm({ cycle }: { cycle: Cycle | undefined }) {
           {REVIEW_TYPES.map((r) => <CheckboxField key={r} label={t(`perf.review.${r}` as MessageKey)} isDisabled={!open('other')} isSelected={draft.reviewTypes.includes(r)} onChange={(on) => toggleReview(r, on)} />)}
         </div>
         {say('reviewTypes') && <p role="alert" className="erp-field-error">{say('reviewTypes')}</p>}
+        {neverShown && <Banner tone="warning" title={t('perf.minimum.notSet')}>{t('perf.minimum.notSet.body')}</Banner>}
       </fieldset>
       <fieldset className="erp-fieldset">
         <legend className="erp-label">{t('perf.field.phases')}</legend>
@@ -165,6 +168,7 @@ export function CycleForm({ cycle }: { cycle: Cycle | undefined }) {
             <Button variant={confirming === 'close' ? 'danger' : 'primary'} isPending={act.isPending} onPress={() => act.mutate(confirming)}>{t(`perf.cycle.confirm.${confirming}.ok` as MessageKey)}</Button>
           </>}>
           <p>{t(`perf.cycle.confirm.${confirming}.body` as MessageKey, { name: cycle?.name ?? '' })}</p>
+          {confirming !== 'close' && neverShown && <Banner tone="warning" title={t('perf.minimum.notSet')}>{t('perf.minimum.notSet.body')}</Banner>}
         </Dialog>)}
     </div>
   );

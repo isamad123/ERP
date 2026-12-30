@@ -347,14 +347,18 @@ public sealed class TenantFieldEncryptorProvider(ITenantContext tenant, ISecretS
     {
         var code = tenant.TenantCode;
         var now = Environment.TickCount64;
-        if (cache.Keys.TryGetValue(code, out var cached) && now - cached.LoadedAt < (long)cache.RefreshAfter.TotalMilliseconds)
+
+        // G31: a test copy that is made again has new keys under the same name, so for a copy the kept keys count only while the store still holds the same first key.
+        var first = tenant.EnvironmentType == Application.ControlPlane.Tenancy.EnvironmentTypes.Production ? null
+            : await secrets.GetAsync(TenantFieldKeys.Reference(code), cancellationToken).ConfigureAwait(false);
+        if (cache.Keys.TryGetValue(code, out var cached) && now - cached.LoadedAt < (long)cache.RefreshAfter.TotalMilliseconds && cached.FirstKey == first)
         {
             return cached.Encryptor;
         }
 
         var encryptor = await TenantFieldKeys.LoadAsync(secrets, code, cancellationToken,
             version => cache.Keys.TryGetValue(code, out var fresh) && fresh.Encryptor is VersionedFieldEncryptor v && v.Versions.Contains(version) ? v : null).ConfigureAwait(false);
-        cache.Keys[code] = (encryptor, now);
+        cache.Keys[code] = (encryptor, now, first);
         if (connections is not null)
         {
             await FieldKeyHosts.AcknowledgeAsync(connections.DataSource, encryptor, cancellationToken).ConfigureAwait(false);
@@ -420,7 +424,7 @@ public sealed class FieldKeyCache
 
     public TimeSpan RefreshAfter { get; init; } = DefaultRefresh;
 
-    internal ConcurrentDictionary<string, (IFieldEncryptor Encryptor, long LoadedAt)> Keys { get; } = new(StringComparer.Ordinal);
+    internal ConcurrentDictionary<string, (IFieldEncryptor Encryptor, long LoadedAt, string? FirstKey)> Keys { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Forgets a customer's keys (this process reads them again at the next use).</summary>
     public void Forget(string tenantCode) => Keys.TryRemove(tenantCode, out _);
@@ -441,6 +445,11 @@ public sealed class TokenSigningKeys
 
     /// <summary>Secret-store folder of the platform console's own token keys (slice S1.17a, ruling Q1): never used for customer tokens.</summary>
     public const string ConsolePrefix = "platform/console-token-signing/";
+
+    /// <summary>
+    /// Secret-store folder of the key that signs the certificates of deleted customers (slice G19, R-3379): made by <c>migrate</c>, never renewed by the product, so a certificate can still be checked years later.
+    /// </summary>
+    public const string CertificatePrefix = "platform/deletion-certificate-signing/";
 
     private TokenSigningKeys(SecurityKey current, IReadOnlyList<SecurityKey> validation)
     {

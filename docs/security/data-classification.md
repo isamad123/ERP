@@ -27,7 +27,9 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
+| `hrm.benefit_claims.decision_reason` | restricted | plain | changed only | role rules | generated |
 | `hrm.benefit_claims.file_ids` | restricted | plain | changed only | role rules | generated |
+| `hrm.benefit_claims.payment_moved_reason` | restricted | plain | changed only | role rules | generated |
 | `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employer_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.calibration_adjustments.new_rating` | personal | plain | per person | role rules | generated |
@@ -106,6 +108,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.increment_proposals.proposed_percent` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.rating` | personal | plain | per person | role rules | generated |
 | `hrm.increment_proposals.suggested_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.kiosk_pins.pin_hash` | restricted | plain | not audited | role rules | generated |
 | `hrm.learning_records.certificate_file_id` | personal | plain | not audited | role rules | generated |
 | `hrm.leave_requests.file_ids` | personal | plain | per person | role rules | generated |
 | `hrm.liability_accruals.balance` | salary | plain | not audited | hidden | generated |

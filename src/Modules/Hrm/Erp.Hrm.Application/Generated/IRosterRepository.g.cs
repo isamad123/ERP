@@ -34,6 +34,7 @@ public static class RosterAccess
         {
             [global::Erp.BuildingBlocks.Application.Security.ScopeDimension.Company] = e => e.CompanyId,
             [global::Erp.BuildingBlocks.Application.Security.ScopeDimension.OrgUnit] = e => e.OrgUnitId,
+            [global::Erp.BuildingBlocks.Application.Security.ScopeDimension.User] = e => e.CreatedBy,
         },
         new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.Roster, string?>>>());
 
@@ -48,6 +49,8 @@ public static class RosterAccess
         new("published_at", "PublishedAt", null),
         new("published_by", "PublishedBy", null),
         new("copied_from_roster_id", "CopiedFromRosterId", null),
+        new("ready_at", "ReadyAt", null),
+        new("ready_by", "ReadyBy", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

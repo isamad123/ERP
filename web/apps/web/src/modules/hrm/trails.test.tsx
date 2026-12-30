@@ -159,6 +159,18 @@ describe('Work trails: setting up', () => {
     expect(posts()[1]!.body).toEqual({ companyId: COMPANY, targetKind: 'employees', employmentIds: ['e2'], validFrom: '2027-03-11', validTo: '2027-05-01', reason: 'Meter round' });
   });
 
+  it('CR_247_R_3334_R_3335 says how many people the maker would have assigned in all, and who waits since they joined', async () => {
+    server({ assignments: [assignment({ waitingPeople: 1 })], preview: { needsSecondPerson: true, inAll: 6 } });
+    const user = userEvent.setup();
+    show(<TrailsScreen />, shell(['hrm.trails.assign']), '/time/trails');
+    expect(await screen.findByText('Not approved yet: 1')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Check who this covers' }).hasAttribute('disabled')).toBe(false));
+    await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
+    expect(await within(dialog).findByText('All your assignments: 6')).toBeTruthy();
+  });
+
   it('CR_199_R_1932 does not let a person save an assignment that names them', async () => {
     server({ preview: { includesYou: true }, assignments: [assignment()] });
     const user = userEvent.setup();

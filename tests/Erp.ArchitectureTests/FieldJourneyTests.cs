@@ -33,7 +33,8 @@ public sealed partial class FieldJourneyTests
         // A report view could carry a journey into pay or a case without either naming the table: nothing in the database but the table's own guard names it.
         var migrations = Path.Combine(RepositoryLayout.Src, "Modules", "Hrm", "Erp.Hrm.Infrastructure", "Migrations");
         var naming = Directory.GetFiles(migrations, "*.sql").Where(f => Journey().IsMatch(File.ReadAllText(f))).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(["V202612240418__hrm__design_s1_81a.sql", "V202612240448__hrm__functions_s1_81a.sql"], naming);
+        Assert.Equal(["V202612240418__hrm__design_s1_81a.sql", "V202612240448__hrm__functions_s1_81a.sql", "V202612241458__hrm__design_s1_121b.sql"], naming); // the last adds a column only (X1)
+        Assert.DoesNotContain("create or replace", File.ReadAllText(Path.Combine(migrations, naming[^1]!)), StringComparison.OrdinalIgnoreCase);
     }
 
     [GeneratedRegex(@"field_journey|FieldJourney", RegexOptions.CultureInvariant)]

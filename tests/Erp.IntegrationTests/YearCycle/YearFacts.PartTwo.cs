@@ -8,6 +8,9 @@ internal sealed record StoredAdvance(string Person, DateOnly On, string Kind, de
 /// <summary>An expense claim as it stands: the month its expense is of, and what is approved, paid by the company, and covered by the advance.</summary>
 internal sealed record StoredClaim(string Person, DateOnly Month, decimal Approved, decimal ByCompany, decimal ByAdvance, string Status, string Payment);
 
+/// <summary>A medical claim as it stands (G8): the day of the treatment, the bill, what is approved and how it is paid.</summary>
+internal sealed record StoredTreatment(Guid Id, string Person, DateOnly On, decimal Billed, decimal Approved, string Way, string Status, string Payment);
+
 /// <summary>A line of a card statement: whether it found its claim line, and whether it came after the money was paid.</summary>
 internal sealed record StoredCardLine(string Person, DateOnly On, decimal Amount, string PaidBy, string Match, bool TooLate);
 
@@ -18,9 +21,9 @@ internal sealed record StoredHold(string Person, DateOnly Month, string Status);
 internal sealed record StoredRate(DateOnly Month, decimal Rate, bool Replaced);
 
 /// <summary>The rows of the second part (slice S1.83c), read as the others are.</summary>
-internal sealed record PartTwoFacts(IReadOnlyList<StoredAdvance> Advances, IReadOnlyList<StoredClaim> Claims, IReadOnlyList<StoredCardLine> CardLines, IReadOnlyList<StoredHold> Holds, IReadOnlyList<StoredRate> Rates)
+internal sealed record PartTwoFacts(IReadOnlyList<StoredAdvance> Advances, IReadOnlyList<StoredClaim> Claims, IReadOnlyList<StoredCardLine> CardLines, IReadOnlyList<StoredHold> Holds, IReadOnlyList<StoredRate> Rates, IReadOnlyList<StoredTreatment> Treatments)
 {
-    public static PartTwoFacts Nothing { get; } = new([], [], [], [], []);
+    public static PartTwoFacts Nothing { get; } = new([], [], [], [], [], []);
 
     public static async Task<PartTwoFacts> ReadAsync(NpgsqlConnection c, Guid company, Func<object, string> who)
     {
@@ -40,6 +43,10 @@ internal sealed record PartTwoFacts(IReadOnlyList<StoredAdvance> Advances, IRead
                 select h.employment_id, p.start_date, h.status from hrm.salary_holds h join hrm.pay_runs r on r.id = h.held_from_run_id join hrm.pay_periods p on p.id = r.pay_period_id where h.company_id = $1
                 """, company)).Select(r => new StoredHold(who(r[0]!), Day(r[1]), (string)r[2]!))],
             [.. (await YearFacts.RowsAsync(c, "select p.start_date, x.rate, x.superseded_at is not null from hrm.pay_period_rates x join hrm.pay_periods p on p.id = x.pay_period_id where x.company_id = $1 order by p.start_date, x.created_at", company))
-                .Select(r => new StoredRate(Day(r[0]), (decimal)r[1]!, (bool)r[2]!))]);
+                .Select(r => new StoredRate(Day(r[0]), (decimal)r[1]!, (bool)r[2]!))],
+            [.. (await YearFacts.RowsAsync(c, """
+                select k.id, e.employment_id, k.claim_date, k.amount_claimed, coalesce(k.amount_approved, 0), coalesce(k.paid_via, ''), k.status, k.payment_status from hrm.benefit_claims k
+                join hrm.benefit_enrollments e on e.id = k.enrollment_id where k.company_id = $1 order by k.claim_date, k.id
+                """, company)).Select(r => new StoredTreatment((Guid)r[0]!, who(r[1]!), Day(r[2]), (decimal)r[3]!, (decimal)r[4]!, (string)r[5]!, (string)r[6]!, (string)r[7]!))]);
     }
 }

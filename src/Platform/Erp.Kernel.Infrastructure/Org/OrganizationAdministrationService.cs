@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.BuildingBlocks.Domain.Texts;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Application.Generated.Org;
@@ -47,6 +48,7 @@ public sealed class OrganizationAdministrationService(
     public const string BankUnknown = "errors.org.bank_unknown";
     public const string CurrencyUnknown = "errors.org.currency_unknown";
     public const string TitleRequired = "errors.org.account_title_required";
+    public const string AccountText = "errors.org.account_text";
     public const string AccountNumberRequired = "errors.org.account_number_required";
     public const string IbanInvalid = "errors.org.iban_invalid";
     public const string YearInvalid = "errors.org.year_invalid";
@@ -331,6 +333,11 @@ public sealed class OrganizationAdministrationService(
         if (creating && string.IsNullOrEmpty(title) || title is { Length: > MaxTitleLength } || (title is not null && title.Length == 0))
         {
             return AccessResult.Invalid(TitleRequired);
+        }
+
+        if (!OneLineText.Holds(title) || !OneLineText.Holds(number))
+        {
+            return AccessResult.Invalid(AccountText);
         }
 
         if (iban is not null && !IsValidIban(iban))

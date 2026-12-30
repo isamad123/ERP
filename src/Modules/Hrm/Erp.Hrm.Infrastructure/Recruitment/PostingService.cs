@@ -34,7 +34,8 @@ internal sealed class PostingService(
     IFieldAccess fields,
     ICustomFieldValidator customFields,
     IOptionListReader options,
-    IOrgStructure org) : IPostingService
+    IOrgStructure org,
+    EmploymentApplier applier) : IPostingService
 {
     public const string TemplateList = "hrm.posting_templates";
     private const int TitleLength = 200;
@@ -70,6 +71,7 @@ internal sealed class PostingService(
         var total = await rows.CountAsync(cancellationToken).ConfigureAwait(false);
         var items = await rows.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = items.Select(p => p.Id).ToList();
+        var zones = await RecruitmentSupport.ZonesAsync(applier, items.Select(p => p.CompanyId), cancellationToken).ConfigureAwait(false);
         var counts = await db.Set<JobApplication>().AsNoTracking().Where(a => ids.Contains(a.PostingId)).GroupBy(a => a.PostingId)
             .Select(g => new { g.Key, Count = g.Count(), Review = g.Count(a => a.ReviewNeeded && a.ReviewedAt == null && a.Status == RecruitmentCodes.Active) })
             .ToDictionaryAsync(x => x.Key, cancellationToken).ConfigureAwait(false);
@@ -79,7 +81,8 @@ internal sealed class PostingService(
             items = items.Select(p => new
             {
                 id = p.Id, companyId = p.CompanyId, requisitionId = p.RequisitionId, publicId = p.PublicId, title = p.Title, status = p.Status, language = p.Language,
-                opensAt = p.OpensAt, closesAt = p.ClosesAt, publishedAt = p.PublishedAt, rowVersion = p.RowVersion,
+                opensAt = p.OpensAt, closesAt = p.ClosesAt, closesOn = RecruitmentDays.Of(p.ClosesAt, zones[p.CompanyId]), publishedAt = p.PublishedAt, rowVersion = p.RowVersion,
+                audience = PostingAudience.Of(p.InternalOnly, p.PublicFrom), publicOn = RecruitmentDays.Of(p.PublicFrom, zones[p.CompanyId]),
                 applications = counts.TryGetValue(p.Id, out var c) ? c.Count : 0, toReview = counts.TryGetValue(p.Id, out var r) ? r.Review : 0,
             }),
         });
@@ -208,21 +211,29 @@ internal sealed class PostingService(
                 return refused;
             }
 
-            if (row!.Status == RecruitmentCodes.Published)
+            var zone = await applier.ZoneAsync(row!.CompanyId, cancellationToken).ConfigureAwait(false);
+            var closesOn = write.ClosesOn is { } last ? RecruitmentDays.End(last, zone) : (DateTimeOffset?)null;
+            if (row.Status == RecruitmentCodes.Published)
             {
-                // Once people can apply, only the closing date moves (what they applied to stays as it was).
+                // Once people can apply, only the closing date moves (what they applied to stays as it was) and, while a job is still for own people only, the day it goes on the careers page.
                 if (write.Title is not null || write.Description is not null || write.LocationId is not null || write.EmploymentType is not null || write.Language is not null
-                    || write.OpensAt is not null || write.Custom is not null || write.ClosesAt is null)
+                    || write.OpensAt is not null || write.Custom is not null || (write.ClosesAt ?? closesOn) is null && write.Audience is null && write.PublicOn is null)
                 {
                     return PeopleResult.Conflict(RecruitmentErrors.NotDraft);
                 }
 
-                if (write.ClosesAt <= (row.OpensAt ?? row.PublishedAt))
+                var closes = write.ClosesAt ?? closesOn ?? row.ClosesAt;
+                if (closes <= (row.OpensAt ?? row.PublishedAt))
                 {
                     return PeopleResult.Fields(new Dictionary<string, string[]> { ["closesAt"] = [RecruitmentErrors.ClosesBeforeOpens] });
                 }
 
-                row.ClosesAt = write.ClosesAt;
+                if (Audience(row, write, closes, zone, clock.UtcNow, published: true) is { } refusedAudience)
+                {
+                    return refusedAudience;
+                }
+
+                row.ClosesAt = closes;
             }
             else if (row.Status == RecruitmentCodes.Draft)
             {
@@ -496,7 +507,8 @@ internal sealed class PostingService(
         }
 
         var opens = write.OpensAt ?? row.OpensAt;
-        var closes = write.ClosesAt ?? row.ClosesAt;
+        var zone = await applier.ZoneAsync(row.CompanyId, ct).ConfigureAwait(false);
+        var closes = write.ClosesAt ?? (write.ClosesOn is { } last ? RecruitmentDays.End(last, zone) : row.ClosesAt);
         if (opens is not null && closes is not null && closes <= opens)
         {
             errors["closesAt"] = [RecruitmentErrors.ClosesBeforeOpens];
@@ -517,6 +529,11 @@ internal sealed class PostingService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["locationId"] = [RecruitmentErrors.NotInCompany] });
         }
 
+        if (Audience(row, write, closes, zone, clock.UtcNow, published: false) is { } refused)
+        {
+            return refused;
+        }
+
         row.Title = title;
         row.Description = description;
         row.Language = language;
@@ -525,6 +542,49 @@ internal sealed class PostingService(
         row.OpensAt = opens;
         row.ClosesAt = closes;
         row.TemplateCode = creating ? write.TemplateCode : write.TemplateCode ?? row.TemplateCode;
+        return null;
+    }
+
+    /// <summary>
+    /// For whom the job is (R-3530): written on a draft; on a published job only the day it goes on the careers page changes, and only while it has not come. A job is never taken back from the
+    /// public. Null when nothing is wrong; the row then holds what was asked for.
+    /// </summary>
+    private static PeopleResult? Audience(JobPosting row, PostingWrite write, DateTimeOffset? closes, TimeZoneInfo zone, DateTimeOffset now, bool published)
+    {
+        if (write.Audience is null && write.PublicOn is null)
+        {
+            // A closing day moved before the public day would leave the careers page without the job it was promised.
+            return row.PublicFrom is { } kept && closes <= kept ? PeopleResult.Fields(new Dictionary<string, string[]> { ["closesAt"] = [RecruitmentErrors.PublicAfterClosing] }) : null;
+        }
+
+        var audience = write.Audience ?? (row.InternalOnly ? PostingAudience.OwnPeopleFirst : PostingAudience.Everybody);
+        if (!PostingAudience.All.Contains(audience, StringComparer.Ordinal))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["audience"] = [RecruitmentErrors.Invalid] });
+        }
+
+        if (published && (PostingAudience.IsPublic(row.InternalOnly, row.PublicFrom, now) || audience == PostingAudience.Everybody))
+        {
+            return audience == PostingAudience.Of(row.InternalOnly, row.PublicFrom) && write.PublicOn is null ? null : PeopleResult.Conflict(RecruitmentErrors.AudienceFixed);
+        }
+
+        DateTimeOffset? from = null;
+        if (audience == PostingAudience.OwnPeopleFirst)
+        {
+            from = write.PublicOn is { } day ? RecruitmentDays.Start(day, zone) : row.PublicFrom;
+            if (from is null || (write.PublicOn is { } asked && asked < RecruitmentDays.Of(now, zone)))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["publicOn"] = [from is null ? RecruitmentErrors.Required : RecruitmentErrors.PublicInPast] });
+            }
+
+            if (closes <= from)
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["publicOn"] = [RecruitmentErrors.PublicAfterClosing] });
+            }
+        }
+
+        row.InternalOnly = audience != PostingAudience.Everybody;
+        row.PublicFrom = from;
         return null;
     }
 
@@ -571,6 +631,7 @@ internal sealed class PostingService(
     {
         var questions = await db.Set<PostingQuestion>().AsNoTracking().Where(q => q.PostingId == p.Id).OrderBy(q => q.SortOrder).ToListAsync(ct).ConfigureAwait(false);
         var applications = await db.Set<JobApplication>().AsNoTracking().CountAsync(a => a.PostingId == p.Id, ct).ConfigureAwait(false);
+        var zone = await applier.ZoneAsync(p.CompanyId, ct).ConfigureAwait(false);
         return new
         {
             id = p.Id,
@@ -586,7 +647,11 @@ internal sealed class PostingService(
             language = p.Language,
             opensAt = p.OpensAt,
             closesAt = p.ClosesAt,
+            closesOn = RecruitmentDays.Of(p.ClosesAt, zone),
             internalOnly = p.InternalOnly,
+            audience = PostingAudience.Of(p.InternalOnly, p.PublicFrom),
+            publicOn = RecruitmentDays.Of(p.PublicFrom, zone),
+            isPublic = PostingAudience.IsPublic(p.InternalOnly, p.PublicFrom, clock.UtcNow),
             publishedAt = p.PublishedAt,
             closedAt = p.ClosedAt,
             status = p.Status,

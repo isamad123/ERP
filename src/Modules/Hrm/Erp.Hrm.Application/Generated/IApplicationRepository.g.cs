@@ -75,6 +75,7 @@ public static class ApplicationAccess
         new("reject_reason_code", "RejectReasonCode", null),
         new("parsed", "Parsed", "personal"),
         new("score_summary", "ScoreSummary", null),
+        new("rejection_told_at", "RejectionToldAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

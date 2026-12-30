@@ -29,6 +29,8 @@ public static class BenefitRules
     public const string LevelUnknown = "errors.hrm.benefit.level_unknown";
     public const string AmountInvalid = "errors.hrm.benefit.amount_invalid";
     public const string OverClaimed = "errors.hrm.benefit.approved_over_claimed";
+    public const string ReasonRequired = "errors.hrm.benefit.reason_required";
+    public const string ReasonTooLong = "errors.hrm.benefit.reason_too_long";
 
     /// <summary>The coverage object of a plan: an object whose known keys have the right types. Other keys are the customer's own and are kept.</summary>
     public static string? CheckCoverage(JsonElement coverage)
@@ -49,7 +51,7 @@ public static class BenefitRules
             }
         }
 
-        return null;
+        return BenefitLimits.Check(coverage);
     }
 
     /// <summary>The checks of an enrolment against its plan's coverage: dependants only where allowed and not more than the limit, and a level the plan lists (when it lists any).</summary>
@@ -80,16 +82,25 @@ public static class BenefitRules
     /// <summary>A premium or claim amount: not negative, four places. Null stays null.</summary>
     public static decimal? Money(decimal? value) => value is null ? null : decimal.Round(value.Value, 4, MidpointRounding.AwayFromZero);
 
+    /// <summary>Whether an amount can be paid in a currency with so many decimals: 12.345 of a currency with two has no coin (R-3545).</summary>
+    public static bool Payable(decimal amount, int decimals) => decimal.Round(amount, Math.Clamp(decimals, 0, 4)) == amount;
+
     /// <summary>
     /// Whether an enrolment's premium is taken by a run (R-187): the enrolment is in force on the last day of the run's pay period (the same day the contribution
     /// engine freezes), with the end date excluded as everywhere else. An enrolment that starts or ends inside a period is therefore taken by exactly one period.
     /// </summary>
     public static bool PremiumDue(DateOnly validFrom, DateOnly? validTo, DateOnly periodEnd) => validFrom <= periodEnd && (validTo is null || validTo > periodEnd);
 
-    /// <summary>A claim decision: approve with an amount that is not above the claim, or reject.</summary>
+    /// <summary>The short number of a claim (G8, R-3317): the same on every page, in the notice and in the journal; it names nobody.</summary>
+    public static string ClaimNo(Guid claimId) => "BEN-" + claimId.ToString("N")[^8..].ToUpperInvariant();
+
+    /// <summary>Whether a decision needs its reason (G8): a refusal, and less than was claimed.</summary>
+    public static bool NeedsReason(string decision, decimal claimed, decimal? approved) => decision == "reject" || approved < claimed;
+
+    /// <summary>A claim decision: approve with an amount above zero that is not above the claim, or reject.</summary>
     public static string? CheckDecision(string decision, decimal claimed, decimal? approved) => decision switch
     {
-        "approve" => approved is null or < 0m ? AmountInvalid : approved > claimed ? OverClaimed : null,
+        "approve" => approved is null or <= 0m ? AmountInvalid : approved > claimed ? OverClaimed : null,
         "reject" => null,
         _ => AmountInvalid,
     };

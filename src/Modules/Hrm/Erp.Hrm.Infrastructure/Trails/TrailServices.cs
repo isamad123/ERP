@@ -53,6 +53,7 @@ public static class TrailServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IHeldChangeHandler, TrailAssignmentChangeHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExportRowReader, TrailDayExportReader>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventConsumer, TrailDeviceEndsConsumer>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IEventConsumer, TrailCoverEndsConsumer>()); // R-3336
         return services;
     }
 

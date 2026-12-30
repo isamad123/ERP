@@ -25,6 +25,7 @@ internal sealed class DutyRequestConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.Purpose).HasColumnName("purpose").HasColumnType("text").IsRequired();
         builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");
         builder.Property(e => e.FileIds).HasColumnName("file_ids").HasColumnType("uuid[]");
+        builder.Property(e => e.SiteId).HasColumnName("site_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
