@@ -54,6 +54,14 @@ internal sealed class EmploymentTermsService(
 
     public const string EndDateReason = "contract";
 
+    /// <summary>A change that holds a contract's end date and nothing else. The reason alone does not say so: a person may choose it for any data correction (R-3951).</summary>
+    public static bool IsEndDateOnly(EmploymentEvent e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        return e.ReasonCode == EndDateReason && e.Changes?.RootElement is { ValueKind: System.Text.Json.JsonValueKind.Object } changes && !changes.TryGetProperty("assignment", out _)
+            && changes.TryGetProperty("employment", out var fields) && fields.EnumerateObject().All(f => f.NameEquals("expected_end_date"));
+    }
+
     private const int TermsLength = 16_384;
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];

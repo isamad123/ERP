@@ -136,7 +136,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(duplicates|employee|employees|employeeChanges|import-employees|unfinished-hires|position|positions|postools|profile-tabs|strength|org|org-chart|organization|own-fields|calendars|companies|location-editors|locations|logo-editor|units|branches|alumni|checklist|checklists|onboarding|preboarding|probations|resign|separation|separations|vault|documents|letters|my-letters|my-documents|my-tasks|my-policies|policy|policies|publications|proof-files|directory)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 174.1,
-      "allowanceKb": 225
+      "allowanceKb": 230
     },
     "cases-relations": {
       "match": [

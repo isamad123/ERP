@@ -195,6 +195,35 @@ public sealed class EmploymentRecordTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R_3951_FR_XM_30_a_transfer_passes_over_a_contract_end_and_stops_at_any_other_correction_of_that_day()
+    {
+        var (user, company, place) = await SetUpAsync();
+        var there = await _h.CompanyAsync(Ct);
+        var therePlace = await _h.PlaceAsync(there, Ct);
+        async Task<Answer> TransferAsync(Guid id) => await _h.PostAsync(user, $"{Employments}/{id}/transfer", new
+        {
+            toCompanyId = there, effectiveDate = Iso(Today), rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, id),
+            assignment = new { orgUnitId = therePlace.OrgUnit, branchId = therePlace.Branch, title = "Analyst" },
+        }, Ct);
+
+        var contracted = await HireAsync(user, company, place);
+        Assert.Equal("recorded", (await ContractAsync(user, contracted, Today, Today.AddDays(90))).Text("expectedEnd"));
+        var passed = await TransferAsync(contracted);
+        Assert.True(passed.Status == HttpStatusCode.Accepted, passed.Body);
+
+        var corrected = await HireAsync(user, company, place);
+        var change = await _h.PostAsync(user, $"{Employments}/{corrected}/events", new
+        {
+            kind = "data_correction", reasonCode = "contract", effectiveDate = Iso(Today), employment = new { employeeType = "contract" },
+            rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, corrected),
+        }, Ct);
+        Assert.True(change.Status == HttpStatusCode.Created, change.Body);
+        var stopped = await TransferAsync(corrected);
+        Assert.True(stopped.Status == HttpStatusCode.Conflict, stopped.Body);
+        Assert.Contains("transfer", stopped.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task G3_A2_FR_XM_30_a_transfer_takes_an_expected_end_in_the_receiving_company()
     {
         var (user, company, place) = await SetUpAsync();
