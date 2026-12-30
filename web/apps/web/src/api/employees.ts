@@ -24,6 +24,7 @@ export interface EmployeeQuery {
   joinedFrom?: string; joinedTo?: string; asOf?: string; sort?: string; after?: string; limit?: number; userId?: string;
 }
 
+import type { CostShare } from '../modules/hr/employee-cost-model';
 export interface Named { code: string; name: Record<string, string> }
 export interface IdentifierKind extends Named { country: string; pattern: string; example: string; hasExpiry: boolean; status: string }
 export interface PersonCatalogue { identifierKinds: IdentifierKind[]; maritalStatuses: Named[]; relations: Named[] }
@@ -38,8 +39,8 @@ export interface HirePerson {
   duplicates?: 'distinct' | 'review';
 }
 export interface HireBody {
-  personId?: string; person?: HirePerson; companyId: string; employeeType: string; joiningDate: string; employeeNo?: string; reasonCode?: string; notes?: string;
-  assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string };
+  personId?: string; person?: HirePerson; companyId: string; employeeType: string; joiningDate: string; employeeNo?: string; reasonCode?: string; notes?: string; expectedEndDate?: string;
+  assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string; locationId?: string; positionId?: string; gradeId?: string; costAllocation?: CostShare[] };
 }
 export interface HireResult { person?: { id: string; personNo: string }; employment?: { id: string; employeeNo: string }; id?: string; employeeNo?: string }
 
@@ -50,7 +51,7 @@ export interface AssignmentView {
   orgUnitId?: string | null; branchId?: string | null; locationId?: string | null; positionId?: string | null; gradeId?: string | null; title?: string | null; payGroupId?: string | null;
   managerEmploymentId?: string | null; fte?: number | null; workSchedule?: string | null; isActing?: boolean; validFrom?: string; [key: string]: unknown;
 }
-export interface EmploymentAsOf { id: string; companyId: string; personId: string; employeeNo: string; employeeType: string; joiningDate: string; separationDate?: string | null; status: string; asOf: string; rowVersion: number; assignment: AssignmentView | null }
+export interface EmploymentAsOf { id: string; companyId: string; personId: string; employeeNo: string; employeeType: string; joiningDate: string; serviceStartDate?: string; expectedEndDate?: string | null; separationDate?: string | null; status: string; asOf: string; rowVersion: number; assignment: AssignmentView | null }
 
 export interface BankAccountRow {
   id: string; paymentMode: string; bankId?: string | null; accountTitle?: string | null; accountNumber?: string | null; iban?: string | null; splitKind?: string; splitValue?: number | null; priority?: number; validFrom?: string; validTo?: string | null; rowVersion: number;
@@ -67,16 +68,16 @@ export interface AffectedPeriod { kind: string; from: string; to: string; locked
 export interface ImpactAnswer { module: string; periods: AffectedPeriod[]; lastAttendanceDate?: string | null; notes: string[]; openItems?: string[] | null }
 export interface ImpactReport { backdated: boolean; earliestDate: string; answers: ImpactAnswer[]; flagged: AffectedPeriod[]; terminationNeedsOverride: boolean; summary: string; openItems?: string[] | null }
 export interface ChangeAssignment {
-  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string; fte?: number; workSchedule?: string; isActing?: boolean; clear?: string[];
+  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string; fte?: number; workSchedule?: string; isActing?: boolean; costAllocation?: CostShare[]; clear?: string[];
 }
 export interface ChangeBody { kind: string; reasonCode: string; effectiveDate: string; notes?: string; correctsEventId?: string; assignment?: ChangeAssignment; employment?: { employeeType?: string; expectedEndDate?: string; clear?: string[] }; rowVersion?: number }
 export interface ChangeCheck { valid: boolean; needsApproval: boolean; status: string; impact: ImpactReport }
 export interface ChangeSaved { eventId: string; status: string; rowVersion: number; impact: ImpactReport }
 export interface CarryOver { service?: string; leave?: string; loans?: string }
-export interface TransferBody { toCompanyId: string; effectiveDate: string; employeeType?: string; notes?: string; assignment: ChangeAssignment; carryOver?: CarryOver; rowVersion?: number }
+export interface TransferBody { toCompanyId: string; effectiveDate: string; expectedEndDate?: string; employeeType?: string; notes?: string; assignment: ChangeAssignment; carryOver?: CarryOver; rowVersion?: number }
 export interface TransferCheck { valid: boolean; needsApproval: boolean; status: string; separationDate: string; carryOver: Required<CarryOver>; serviceStartDate: string; impact: ImpactReport }
 export interface TransferSaved { id: string; companyId?: string; employeeNo: string; status: string; separationEventId?: string; eventId?: string; carryOver?: CarryOver; instanceId?: string; impact?: ImpactReport }
-export interface RehireBody { companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
+export interface RehireBody { companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; expectedEndDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
 export interface DuplicatePerson { id: string; personNo: string; name: string; mergedIntoPersonId?: string | null }
 export interface DuplicateCase { id: string; matchKind: string; source: string; status: string; createdAt: string; decidedAt?: string | null; decisionNote?: string | null; rowVersion: number; person: DuplicatePerson | null; other: DuplicatePerson | null }
 export interface EmploymentRecord { id: string; companyId: string; personId: string; employeeNo: string; status: string; previousEmploymentId: string | null; userRef: string | null; rowVersion: number; joiningDate: string; separationDate: string | null }

@@ -9,7 +9,7 @@ import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type CarryOver, type EmploymentAsOf, type RehireBody, type TransferBody, type TransferCheck } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
-import { AssignmentFields, emptyAssignment, fieldError, ImpactPanel, ProblemBanner, toAssignment, type AssignmentDraft } from './employee-change-parts';
+import { AssignmentFields, emptyAssignment, fieldError, ImpactPanel, ProblemBanner, sharesComplete, toAssignment, type AssignmentDraft } from './employee-change-parts';
 import { CatalogueSelect, IsoDateField, usePayGroups } from './employee-pickers';
 import { EMPLOYEES_PATH, useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
@@ -37,12 +37,13 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
   const [date, setDate] = useState('');
   const [employeeType, setEmployeeType] = useState(employment.employeeType);
   const [draft, setDraft] = useState<AssignmentDraft>(emptyAssignment());
+  const [endDate, setEndDate] = useState('');
   const [carry, setCarry] = useState<CarryOver>({});
   const [checked, setChecked] = useState<TransferCheck | null>(null);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [missing, setMissing] = useState<Record<string, boolean>>({});
   const body = (withCarry: boolean): TransferBody => ({
-    toCompanyId, effectiveDate: date, ...(employeeType ? { employeeType } : {}), assignment: toAssignment(draft), ...(withCarry ? { carryOver: carry } : {}), rowVersion: employment.rowVersion,
+    toCompanyId, effectiveDate: date, ...(endDate ? { expectedEndDate: endDate } : {}), ...(employeeType ? { employeeType } : {}), assignment: toAssignment(draft), ...(withCarry ? { carryOver: carry } : {}), rowVersion: employment.rowVersion,
   });
   const check = useMutation({
     mutationFn: ({ withCarry }: { withCarry: boolean; next: Step }) => employeesApi.checkTransfer(employment.id, body(withCarry)),
@@ -63,7 +64,7 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
   const need = (flags: Record<string, boolean>) => { setMissing(flags); return !Object.values(flags).some(Boolean); };
   const next = () => {
     if (step === 'where' && need({ company: toCompanyId === '', date: date === '' })) setStep('job');
-    if (step === 'job' && need({ unit: draft.orgUnitId === '', branch: draft.branchId === '', title: draft.title.trim() === '' })) check.mutate({ withCarry: false, next: 'carry' });
+    if (step === 'job' && need({ unit: draft.orgUnitId === '', branch: draft.branchId === '', title: draft.title.trim() === '', shares: !sharesComplete(draft) })) check.mutate({ withCarry: false, next: 'carry' });
     if (step === 'carry') check.mutate({ withCarry: true, next: 'summary' });
   };
   const day = useDay();
@@ -92,6 +93,7 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
             <SelectField label={t('chg.transfer.company')} isRequired options={companies} value={toCompanyId} onChange={(v) => { if (v !== toCompanyId) setDraft(emptyAssignment()); setToCompanyId(v); }} error={err('company') ?? fieldError(problem, 'toCompanyId', server)} help={companies.length === 0 ? t('chg.transfer.noCompany') : undefined} />
             <IsoDateField label={t('chg.transfer.date')} isRequired value={date} onChange={setDate} error={err('date') ?? fieldError(problem, 'effectiveDate', server)} />
             <CatalogueSelect label={t('emp.field.employeeType')} items={catalogue.data?.employeeTypes ?? []} value={employeeType} onChange={setEmployeeType} error={fieldError(problem, 'employeeType', server)} />
+            <IsoDateField label={t('emp.field.expectedEndDate')} value={endDate} onChange={setEndDate} error={fieldError(problem, 'expectedEndDate', server)} />
           </div>
         )}
         {step === 'job' && (
@@ -99,6 +101,7 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
             <p className="erp-muted">{t('chg.transfer.job.help')}</p>
             <AssignmentFields companyId={toCompanyId} draft={draft} onChange={setDraft} problem={problem} asOf={date} />
             {(missing.unit || missing.branch || missing.title) && <Banner tone="danger" title={t('chg.transfer.job.required')}>{null}</Banner>}
+            {missing.shares && <Banner tone="danger" title={t('emp.cost.incomplete')}>{null}</Banner>}
           </>
         )}
         {step === 'carry' && checked && (
@@ -125,6 +128,7 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
                   <div><dt>{t('chg.transfer.date')}</dt><dd>{day(date)}</dd></div>
                   <div><dt>{t('chg.transfer.serviceStart')}</dt><dd>{day(checked.serviceStartDate)}</dd></div>
                   <div><dt>{t('emp.field.title')}</dt><dd>{draft.title}</dd></div>
+                  {endDate && <div><dt>{t('emp.field.expectedEndDate')}</dt><dd>{day(endDate)}</dd></div>}
                   {groups.may && <div><dt>{t('emp.field.payGroup')}</dt><dd>{draft.payGroupId ? groups.nameOfGroup(draft.payGroupId) : t('emp.payGroup.warning')}</dd></div>}
                 </dl>
               </section>
@@ -149,6 +153,7 @@ export function RehireDialog({ former, onClose }: { former: EmploymentAsOf; onCl
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
   const [joining, setJoining] = useState('');
   const [service, setService] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('rejoining');
   const [employeeType, setEmployeeType] = useState(former.employeeType);
   const [notes, setNotes] = useState('');
@@ -158,14 +163,14 @@ export function RehireDialog({ former, onClose }: { former: EmploymentAsOf; onCl
   const reasons = catalogue.data?.kinds.find((k) => k.code === 'rehire')?.reasons ?? [];
   const save = useMutation({
     mutationFn: () => {
-      const body: RehireBody = { companyId: former.companyId, joiningDate: joining, ...(employeeType ? { employeeType } : {}), reasonCode: reason, ...(service ? { serviceStartDate: service } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}), assignment: toAssignment(draft) };
+      const body: RehireBody = { companyId: former.companyId, joiningDate: joining, ...(employeeType ? { employeeType } : {}), reasonCode: reason, ...(service ? { serviceStartDate: service } : {}), ...(endDate ? { expectedEndDate: endDate } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}), assignment: toAssignment(draft) };
       return employeesApi.rehire(former.id, body);
     },
     onSuccess: async (r) => { toast.success(t('chg.rehire.done')); await queryClient.invalidateQueries({ queryKey: ['hrm'] }); onClose(); void navigate(`${EMPLOYEES_PATH}/${r.id}`); },
     onError: (e) => { setProblem(e instanceof ApiProblem ? e : null); if (!(e instanceof ApiProblem)) toast.error(refusal(e)); },
   });
   const submit = () => {
-    const bad = { joining: joining === '', unit: draft.orgUnitId === '', branch: draft.branchId === '', title: draft.title.trim() === '' };
+    const bad = { joining: joining === '', unit: draft.orgUnitId === '', branch: draft.branchId === '', title: draft.title.trim() === '', shares: !sharesComplete(draft) };
     setMissing(bad);
     if (!Object.values(bad).some(Boolean)) { setProblem(null); save.mutate(); }
   };
@@ -178,11 +183,13 @@ export function RehireDialog({ former, onClose }: { former: EmploymentAsOf; onCl
         <div className="erp-emp-grid">
           <IsoDateField label={t('emp.field.joiningDate')} isRequired value={joining} onChange={setJoining} error={missing.joining ? t('emp.error.required') : fieldError(problem, 'joiningDate', server)} />
           <IsoDateField label={t('chg.rehire.serviceStart')} value={service} onChange={setService} error={fieldError(problem, 'serviceStartDate', server)} />
+          <IsoDateField label={t('emp.field.expectedEndDate')} value={endDate} onChange={setEndDate} error={fieldError(problem, 'expectedEndDate', server)} />
           <CatalogueSelect label={t('chg.field.reason')} items={reasons} value={reason} onChange={setReason} error={fieldError(problem, 'reasonCode', server)} />
           <CatalogueSelect label={t('emp.field.employeeType')} items={catalogue.data?.employeeTypes ?? []} value={employeeType} onChange={setEmployeeType} error={fieldError(problem, 'employeeType', server)} />
         </div>
         <AssignmentFields companyId={former.companyId} draft={draft} onChange={setDraft} problem={problem} asOf={joining} />
         {(missing.unit || missing.branch || missing.title) && <Banner tone="danger" title={t('chg.transfer.job.required')}>{null}</Banner>}
+        {missing.shares && <Banner tone="danger" title={t('emp.cost.incomplete')}>{null}</Banner>}
         <TextAreaField label={t('chg.field.notes')} value={notes} onChange={setNotes} />
       </div>
     </Dialog>

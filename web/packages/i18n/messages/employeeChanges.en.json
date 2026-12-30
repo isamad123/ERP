@@ -222,5 +222,6 @@
   "blk.waiting": "Another HR administrator decides under Approvals. Whoever made the change, and whoever it is about, cannot.",
   "blk.failed": "Some people were not changed; the reason stands next to each.",
   "blk.card": "What would change",
-  "blk.back.explain": "The change below was made and is now to be taken back: everybody returns to what stands under Before."
+  "blk.back.explain": "The change below was made and is now to be taken back: everybody returns to what stands under Before.",
+  "chg.field.confirmation_date": "Confirmation date"
 }

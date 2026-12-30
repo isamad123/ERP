@@ -28,5 +28,7 @@
   "con.paper": "Add the signed paper on the Documents tab.",
   "con.openEnd": "No end",
   "con.hired": "No contract is entered for this employee yet.",
-  "con.hired.open": "Enter the contract"
+  "con.hired.open": "Enter the contract",
+  "con.end.waiting": "The new expected end date waits for approval.",
+  "con.end.not_recorded": "The employee's expected end date was not changed. Ask HR to correct it."
 }

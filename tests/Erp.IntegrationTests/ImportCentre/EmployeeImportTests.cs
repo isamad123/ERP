@@ -77,6 +77,26 @@ public sealed class EmployeeImportTests(TenancyFixture fx) : IAsyncLifetime
         await _rig.ScalarAsync<long>($"select coalesce(max(regexp_replace({column}, '[^0-9]', '', 'g')::bigint), 0) from {table} where {where}", Ct);
 
     [Fact]
+    public async Task G3_A2_FR_KRN_INT_03_a_file_carries_the_place_of_work_cost_centre_and_expected_end_date()
+    {
+        var place = "LOC" + Guid.NewGuid().ToString("N")[..5].ToUpperInvariant();
+        await _rig.ScalarAsync<Guid>("insert into org.locations (id, company_id, branch_id, code, name_i18n, address, region_code, time_zone, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), company_id, id, $2, jsonb_build_object('en', 'Site'), '{}'::jsonb, 'PB', 'Asia/Karachi', now(), $3, now(), $3 from org.branches where company_id = $1 order by created_at, id limit 1 returning id", Ct, _companyId, place, _hr);
+        var line = Line("Placed", "Person", "1992-04-05", Cnic(4001)) + $",{place},CC-42,2031-06-30";
+        var header = Header + ",location,cost_centre,expected_end_date";
+        var file = Encoding.UTF8.GetBytes(header + "\r\n" + line + "\r\n");
+
+        var (id, batch) = await _rig.UploadAndValidateAsync("hrm.employees", "placed.csv", file, Ct, _hr);
+        Assert.True(1 == batch.GetProperty("okRows").GetInt32(), (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=10", Ct, _hr)).Text);
+        await _rig.CommitAsync(id, Ct, user: _hr);
+
+        var written = await _rig.ScalarAsync<string>("""
+            select to_char(e.expected_end_date, 'YYYY-MM-DD') || '|' || l.code || '|' || (a.cost_allocation->0->>'cost_center_ref') || '|' || (a.cost_allocation->0->>'pct')
+            from hrm.employments e join hrm.employment_assignments a on a.employment_id = e.id join org.locations l on l.id = a.location_id where l.code = $1
+            """, Ct, place);
+        Assert.Equal($"2031-06-30|{place}|CC-42|1", written);
+    }
+
+    [Fact]
     public async Task S121b_FR_HRM_EMP_07_FR_HRM_EMP_18_FR_KRN_INT_03_three_hundred_rows_with_five_exact_and_four_possible_duplicates_hire_291_and_queue_the_four()
     {
         // Nine people already on file: five whose identifiers the file repeats, four whose name and birth date it repeats.

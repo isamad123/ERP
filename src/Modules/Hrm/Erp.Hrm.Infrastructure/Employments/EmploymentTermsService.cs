@@ -52,6 +52,8 @@ internal sealed class EmploymentTermsService(
     public const string EmploymentWaiting = "errors.hrm.contract.employment_waiting";
     public const string AfterEnd = "errors.hrm.contract.after_end";
 
+    public const string EndDateReason = "contract";
+
     private const int TermsLength = 16_384;
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
@@ -262,6 +264,7 @@ internal sealed class EmploymentTermsService(
 
             db.Add(contract);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            var expectedEnd = await CarryEndDateAsync(employment, contract, ct).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Created, Body: new
             {
                 id = contract.Id,
@@ -270,8 +273,41 @@ internal sealed class EmploymentTermsService(
                 status = contract.Status,
                 renewsContractId = contract.RenewsContractId,
                 rowVersion = contract.RowVersion,
+                expectedEnd,
             });
         }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The lists that watch ends read the employment (gap part G3, B7; R-3837), so the newest contract's end is written there by an ordinary change of the employment (data correction, reason
+    /// <c>contract</c>): it has its event and waits where the company wants data corrections approved. A contract without an end empties the date only when the date is another contract's end; a date
+    /// typed by hand stays. The answer is <c>recorded</c>, <c>waiting</c>, <c>not_recorded</c> (the caller may not change the employment) or null (nothing to record).
+    /// </summary>
+    private async Task<string?> CarryEndDateAsync(Employment employment, Contract contract, CancellationToken ct)
+    {
+        var others = await db.Set<Contract>().AsNoTracking().Where(c => c.EmploymentId == employment.Id && c.Id != contract.Id && c.Status != "terminated").Select(c => new { c.StartDate, c.EndDate }).ToListAsync(ct).ConfigureAwait(false);
+        if (others.Any(o => o.StartDate > contract.StartDate) || contract.EndDate == employment.ExpectedEndDate
+            || (contract.EndDate is null && !others.Any(o => o.EndDate == employment.ExpectedEndDate)))
+        {
+            return null;
+        }
+
+        var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var result = await employments.RecordChangeAsync(employment.Id, new EmploymentChangeRequest
+        {
+            Kind = "data_correction",
+            ReasonCode = EndDateReason,
+            EffectiveDate = today < employment.JoiningDate ? employment.JoiningDate : today,
+            Employment = contract.EndDate is { } end ? new EmploymentFieldsInput { ExpectedEndDate = end } : new EmploymentFieldsInput { Clear = ["expectedEndDate"] },
+            RowVersion = employment.RowVersion,
+        }, ct).ConfigureAwait(false);
+        if (result.Outcome is not (PeopleOutcome.Created or PeopleOutcome.Done or PeopleOutcome.Pending))
+        {
+            return "not_recorded";
+        }
+
+        var saved = System.Text.Json.JsonSerializer.SerializeToElement(result.Body, System.Text.Json.JsonSerializerOptions.Web);
+        return saved.TryGetProperty("status", out var status) && status.GetString() == "pending_approval" ? "waiting" : "recorded";
     }
 
     /// <summary>

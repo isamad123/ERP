@@ -32,6 +32,7 @@ internal sealed class EmployeeImportWriter(HrmDbContext db, PersonService person
         ("fatherOrSpouseName", "father_or_spouse_name"), ("identifiers[0].kind", "identifier_kind"), ("identifiers[0].countryCode", "identifier_country"), ("identifiers[0].value", "identifier_value"),
         ("contacts[0].kind", "contact_kind"), ("contacts[0].value", "contact_value"), ("orgUnitId", "org_unit"), ("branchId", "branch"), ("title", "title"), ("joiningDate", "joining_date"),
         ("employeeType", "employee_type"), ("reasonCode", "reason_code"), ("companyId", "company"), ("managerEmploymentId", "manager_employee_no"), ("payGroupId", "pay_group"),
+        ("locationId", "location"), ("costAllocation", "cost_centre"), ("expectedEndDate", "expected_end_date"),
     ];
 
     public string Code => TypeCode;
@@ -94,6 +95,7 @@ internal sealed class EmployeeImportWriter(HrmDbContext db, PersonService person
             CompanyId = company,
             EmployeeType = Text(v, "employeeType"),
             JoiningDate = Date(v, "joiningDate"),
+            ExpectedEndDate = Date(v, "expectedEndDate"),
             ReasonCode = Text(v, "reasonCode"),
             Assignment = new AssignmentInput
             {
@@ -101,6 +103,9 @@ internal sealed class EmployeeImportWriter(HrmDbContext db, PersonService person
                 BranchId = Guid.TryParse(Text(assignment, "branchId"), out var branch) ? branch : null,
                 Title = Text(assignment, "title"),
                 ManagerEmploymentId = manager,
+                LocationId = Guid.TryParse(Text(assignment, "locationId"), out var location) ? location : null,
+                // One cost centre takes the whole cost (R-3838); a split is entered on the page.
+                CostAllocation = Text(v, "costCentre") is { } centre ? [new CostShareInput { CostCenterRef = centre, Percent = 100m }] : null,
                 PayGroupId = Guid.TryParse(Text(assignment, "payGroupId"), out var payGroup) ? payGroup : null, // S1.87: optional, so older files keep working
             },
         };

@@ -155,6 +155,11 @@ internal sealed partial class EmploymentService : IEmploymentMoves
             errors.Add("effectiveDate", TransferBeforeJoining); // the first employment keeps at least its first day
         }
 
+        if (r.ExpectedEndDate is { } last && r.EffectiveDate is { } first && last < first)
+        {
+            errors.Add("expectedEndDate", DateOrder);
+        }
+
         var type = r.EmployeeType ?? from.EmployeeType;
         if (!Catalogue.IsEmployeeType(type))
         {
@@ -221,7 +226,7 @@ internal sealed partial class EmploymentService : IEmploymentMoves
             EmployeeType = type,
             JoiningDate = day,
             ServiceStartDate = carry.Service == "keep" ? from.ServiceStartDate : day,
-            ExpectedEndDate = null,
+            ExpectedEndDate = r.ExpectedEndDate,
             PreviousEmploymentId = from.Id,
             UserRef = from.UserRef, // the same human: the user follows the person (one current employment per user per company)
             IsPrimary = false, // the person's main employment from the transfer date, once the first one has ended
@@ -237,7 +242,7 @@ internal sealed partial class EmploymentService : IEmploymentMoves
             return (null, PeopleResult.Forbidden(AccessDeniedException.OutOfScope));
         }
 
-        var denied = await NotEditableInCompanyAsync(EmploymentAccess.Fields, "transfer", target, ["employee_no", "employee_type", "joining_date", "service_start_date"], ct).ConfigureAwait(false);
+        var denied = await NotEditableInCompanyAsync(EmploymentAccess.Fields, "transfer", target, ["employee_no", "employee_type", "joining_date", "service_start_date", .. r.ExpectedEndDate is null ? Array.Empty<string>() : ["expected_end_date"]], ct).ConfigureAwait(false);
         denied.AddRange(await NotEditableInCompanyAsync(EmploymentAssignmentAccess.Fields, "read", target, Named(delta, r.Assignment), ct).ConfigureAwait(false));
         denied.AddRange(await NotEditableAsync(EmploymentAccess.Fields, EmploymentAccess.Scope, from, ["status", "separation_date"], ct).ConfigureAwait(false));
         if (denied.Count > 0)

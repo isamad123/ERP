@@ -141,6 +141,7 @@ function ContractForm({ employmentId, renews, isFirst, onClose }: { employmentId
     try {
       const saved = await (renews ? contractsApi.renew(renews.id, body) : contractsApi.create(employmentId, body));
       toast.success(`${t('con.saved', { no: isolate(saved.contractNo) })} ${t('con.paper')}`);
+      if (saved.expectedEnd === 'waiting' || saved.expectedEnd === 'not_recorded') toast.info(t(`con.end.${saved.expectedEnd}`));
       onClose();
     } catch (e) {
       const fields = e instanceof ApiProblem ? Object.entries(e.fieldErrors) : [];
@@ -151,6 +152,7 @@ function ContractForm({ employmentId, renews, isFirst, onClose }: { employmentId
       setPending(false);
     }
     await client.invalidateQueries({ queryKey: key(employmentId) });
+    for (const read of ['as-of', 'employment', 'timeline']) void client.invalidateQueries({ queryKey: ['hrm', read] });
     const made = lost && rows().find((c) => !before.has(c.id) && c.startDate === body.startDate);
     if (made) setFailed(t('con.unsure.found', { no: isolate(made.contractNo) }));
   };

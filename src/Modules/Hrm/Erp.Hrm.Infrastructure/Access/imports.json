@@ -272,6 +272,40 @@
           },
           "example": "",
           "lookup": "hrm.pay_groups"
+        },
+        {
+          "name": "location",
+          "field": "assignment.locationId",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Place of work code",
+            "ur": "مقام کار کا کوڈ"
+          },
+          "example": "",
+          "lookup": "org.locations"
+        },
+        {
+          "name": "cost_centre",
+          "field": "costCentre",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Cost centre (takes the whole cost)",
+            "ur": "لاگت مرکز (ساری لاگت اس پر)"
+          },
+          "example": ""
+        },
+        {
+          "name": "expected_end_date",
+          "field": "expectedEndDate",
+          "type": "date",
+          "required": false,
+          "label": {
+            "en": "Expected end date",
+            "ur": "متوقع اختتامی تاریخ"
+          },
+          "example": ""
         }
       ],
       "commitReview": [

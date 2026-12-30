@@ -9,6 +9,8 @@ import { CatalogueSelect, EmployeePicker, IsoDateField, nameOf, PayGroupField, u
 import type { HireForm, Problems, Step } from './employee-hire-model';
 import './employees-messages';
 import { RecordPicker } from '../organization/org-record-picker';
+import { useJobNames } from './employee-job-names';
+import { CostSplitFields, GradeField, PlaceField, PositionField } from './employee-job-fields';
 
 export interface StepProps {
   form: HireForm;
@@ -121,7 +123,7 @@ function EmploymentStep({ form, set, error, fixed }: StepProps) {
             [t(fixed === 'move' ? 'emp.offer.move.from' : 'emp.field.joiningDate'), formatDate(`${form.joiningDate}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers)]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}
         </dl>
       )}
-      {!fixed && <SelectField label={t('emp.field.company')} isRequired options={company} value={form.companyId} onChange={(v) => set({ companyId: v, orgUnitId: '', branchId: '', managerId: '', managerLabel: '', payGroupId: '' })} error={error('companyId')} />}
+      {!fixed && <SelectField label={t('emp.field.company')} isRequired options={company} value={form.companyId} onChange={(v) => set({ companyId: v, orgUnitId: '', branchId: '', managerId: '', managerLabel: '', payGroupId: '', locationId: '', positionId: '', gradeId: '', shares: [] })} error={error('companyId')} />}
       {fixed !== 'move' && <CatalogueSelect label={t('emp.field.employeeType')} isRequired items={catalogue.data?.employeeTypes ?? []} value={form.employeeType} onChange={(v) => set({ employeeType: v })} error={error('employeeType')} />}
       {!fixed && <IsoDateField label={t('emp.field.joiningDate')} isRequired value={form.joiningDate} onChange={(v) => set({ joiningDate: v })} error={error('joiningDate')} />}
       {fixed !== 'move' && can('hrm.employments.number_override') && <TextField label={t('emp.field.employeeNo')} help={t('emp.field.employeeNo.help')} value={form.employeeNo} onChange={(v) => set({ employeeNo: v })} error={error('employeeNo')} isCode />}
@@ -132,6 +134,11 @@ function EmploymentStep({ form, set, error, fixed }: StepProps) {
       <EmployeePicker label={t('emp.field.manager')} mode="employment" help={t('emp.field.manager.help')} value={form.managerId ? { id: form.managerId, label: form.managerLabel } : null}
         onChange={(o) => set({ managerId: o?.id ?? '', managerLabel: o?.label ?? '' })} error={error('managerEmploymentId')} />
       <PayGroupField fresh companyId={form.companyId} value={form.payGroupId} onChange={(v) => set({ payGroupId: v })} error={error('payGroupId')} />
+      {fixed !== 'move' && <IsoDateField label={t('emp.field.expectedEndDate')} help={t('emp.field.expectedEndDate.help')} value={form.expectedEndDate} onChange={(v) => set({ expectedEndDate: v })} error={error('expectedEndDate')} />}
+      {!fixed && <PositionField companyId={form.companyId} asOf={form.joiningDate} value={form.positionId} onChange={(v) => set({ positionId: v })} />}
+      {!fixed && <GradeField companyId={form.companyId} value={form.gradeId} onChange={(v) => set({ gradeId: v })} error={error('gradeId')} />}
+      {!fixed && <PlaceField companyId={form.companyId} value={form.locationId} onChange={(v) => set({ locationId: v })} error={error('locationId')} />}
+      {fixed !== 'move' && <CostSplitFields companyId={form.companyId} shares={form.shares} onChange={(shares) => set({ shares })} error={error('costAllocation')} help="emp.cost.help.new" />}
     </div>
   );
 }
@@ -166,6 +173,8 @@ function ReviewStep({ form, fixed, more }: StepProps) {
   const date = (d: string) => (d ? formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers) : '');
   const company = me.companies.find((c) => c.id === form.companyId);
   const groups = usePayGroups(form.companyId);
+  const jobName = useJobNames(form.companyId);
+  const units = useCompanyOptions('units', form.companyId);
   const rows: [string, string][] = [
     [t('emp.review.person'), form.personId ? `${form.personLabel} (${t('emp.review.existing')})` : [form.firstName, form.middleName, form.lastName].filter((x) => x.trim()).join(' ')],
     ...(form.nameLocal ? [[t('emp.field.nameLocal'), form.nameLocal] as [string, string]] : []),
@@ -176,6 +185,11 @@ function ReviewStep({ form, fixed, more }: StepProps) {
     ...(form.title ? [[t('emp.field.title'), form.title] as [string, string]] : []),
     ...(form.managerLabel ? [[t('emp.field.manager'), form.managerLabel] as [string, string]] : []),
     ...(groups.may ? [[t('emp.field.payGroup'), form.payGroupId ? groups.nameOfGroup(form.payGroupId) : t('emp.payGroup.warning')] as [string, string]] : []),
+    ...(form.expectedEndDate ? [[t('emp.field.expectedEndDate'), date(form.expectedEndDate)] as [string, string]] : []),
+    ...(form.positionId ? [[t('emp.field.position'), jobName('position', form.positionId) ?? t('emp.value.hidden')] as [string, string]] : []),
+    ...(form.gradeId ? [[t('emp.field.grade'), jobName('grade', form.gradeId) ?? t('emp.value.hidden')] as [string, string]] : []),
+    ...(form.locationId ? [[t('emp.field.workPlace'), jobName('location', form.locationId) ?? t('emp.value.hidden')] as [string, string]] : []),
+    ...(form.shares.length > 0 ? [[t('emp.cost.title'), form.shares.map((s) => `${s.kind === 'department' ? units.options.find((u) => u.id === s.department)?.label ?? '' : s.centre} ${s.percent}%`).join(', ')] as [string, string]] : []),
     ...(form.bankUse ? [[t('emp.review.bank'), last4(form.iban || form.accountNumber)] as [string, string]] : []),
     ...(more ?? []),
   ];

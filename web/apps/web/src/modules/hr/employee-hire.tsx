@@ -245,7 +245,7 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
 }
 
 /** The fields that have a text `emp.field.<name>`, and those whose text has another name. */
-const FIELD_LABEL_KEYS: Record<string, string> = { companyId: 'company', orgUnitId: 'orgUnit', branchId: 'branch', bankId: 'bank', managerEmploymentId: 'manager', payGroupId: 'payGroup', structureId: 'structure', moveKind: 'moveKind', moveReason: 'moveReason', payFrom: 'payFrom', positionId: 'position', gradeId: 'grade', locationId: 'workPlace' };
+const FIELD_LABEL_KEYS: Record<string, string> = { companyId: 'company', orgUnitId: 'orgUnit', branchId: 'branch', bankId: 'bank', managerEmploymentId: 'manager', payGroupId: 'payGroup', structureId: 'structure', moveKind: 'moveKind', moveReason: 'moveReason', payFrom: 'payFrom', positionId: 'position', gradeId: 'grade', locationId: 'workPlace', expectedEndDate: 'expectedEndDate', costAllocation: 'cost' };
 const FIELD_LABELS = new Set(['firstName', 'middleName', 'lastName', 'nameLocal', 'fatherOrSpouseName', 'gender', 'dateOfBirth', 'maritalStatus', 'idKind', 'idCountry', 'countryCode', 'idValue', 'idExpiry',
   'mobile', 'emailPersonal', 'employeeType', 'joiningDate', 'employeeNo', 'title', 'paymentMode', 'accountTitle', 'iban', 'accountNumber', ...Object.keys(FIELD_LABEL_KEYS)]);
 
@@ -261,7 +261,7 @@ const STEP_FIELDS: Record<string, string[]> = {
   identifiers: ['identifiers', 'kind', 'value', 'expiryDate', 'issueDate', 'countryCode'],
   contacts: ['contacts', 'addresses', 'address', 'mobile'],
   pay: ['structureId', 'payFrom'],
-  employment: ['kind', 'companyId', 'employeeType', 'joiningDate', 'employeeNo', 'reasonCode', 'orgUnitId', 'branchId', 'title', 'managerEmploymentId', 'positionId', 'gradeId', 'locationId', 'assignment', 'personId'],
+  employment: ['kind', 'companyId', 'employeeType', 'joiningDate', 'employeeNo', 'reasonCode', 'orgUnitId', 'branchId', 'title', 'managerEmploymentId', 'positionId', 'gradeId', 'locationId', 'assignment', 'personId', 'expectedEndDate', 'costAllocation'],
 };
 
 function DuplicateMatches({ matches, onSame }: { matches: PersonMatch[]; onSame: (m: PersonMatch) => void }) {
