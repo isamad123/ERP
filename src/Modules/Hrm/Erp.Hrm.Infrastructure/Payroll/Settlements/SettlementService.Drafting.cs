@@ -31,7 +31,7 @@ internal sealed partial class SettlementService
     private async Task<string?> HandoverRefusalAsync(Guid settlementId, Guid toUserId, CancellationToken ct)
     {
         var settlement = await db.Set<FinalSettlement>().AsNoTracking().FirstAsync(s => s.Id == settlementId, ct).ConfigureAwait(false);
-        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == settlement.EmploymentId && e.UserRef == toUserId, ct).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, settlement.EmploymentId, toUserId, ct).ConfigureAwait(false))
         {
             return HandoverToLeaver;
         }
@@ -460,7 +460,7 @@ internal sealed partial class SettlementService
                     }
 
                     var started = await workflow.StartAsync(new WorkflowStartRequest(SettlementEvents.WriteOffDocumentType, item.Id, row.CompanyId,
-                        employment.UserRef is { } subject ? [subject] : [], values), db.Database.CurrentTransaction!.GetDbTransaction(), ct2).ConfigureAwait(false);
+                        await OwnEmployment.UsersAsync(db, employment, ct2).ConfigureAwait(false), values), db.Database.CurrentTransaction!.GetDbTransaction(), ct2).ConfigureAwait(false);
                     item.WorkflowInstanceId = started.InstanceId;
                     break;
             }
@@ -531,7 +531,7 @@ internal sealed partial class SettlementService
                 values["employee"] = Json(employee.ToString());
             }
 
-            var started = await workflow.StartAsync(new WorkflowStartRequest(SettlementEvents.DocumentType, row.Id, row.CompanyId, [.. subjects], values),
+            var started = await workflow.StartAsync(new WorkflowStartRequest(SettlementEvents.DocumentType, row.Id, row.CompanyId, [.. (await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false)).Union(subjects)], values), // whose manager is meant stands first (R-3953)
                 db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
             row.WorkflowInstanceId = started.InstanceId;
             EmploymentApplier.Bump(row, now, user);
@@ -552,10 +552,7 @@ internal sealed partial class SettlementService
         subjects.UnionWith(await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == row.Id && i.ResolvedBy != null).Select(i => i.ResolvedBy!.Value).ToListAsync(ct).ConfigureAwait(false));
         subjects.UnionWith(await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == row.Id && i.Manual).Select(i => i.CreatedBy).ToListAsync(ct).ConfigureAwait(false));
         subjects.UnionWith(await db.Set<FinalSettlementLine>().AsNoTracking().Where(l => l.SettlementId == row.Id).Select(l => l.CreatedBy).ToListAsync(ct).ConfigureAwait(false));
-        if (await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } leaver)
-        {
-            subjects.Add(leaver);
-        }
+        subjects.UnionWith(await OwnEmployment.UsersAsync(db, [row.EmploymentId], ct).ConfigureAwait(false));
 
         return subjects;
     }

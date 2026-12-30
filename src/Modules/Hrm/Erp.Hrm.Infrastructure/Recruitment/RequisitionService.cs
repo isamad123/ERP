@@ -378,7 +378,13 @@ internal sealed class RequisitionService(
                 return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
             }
 
-            // Its published postings close with it: a closed request takes no more applications.
+            // Its published postings close with it: a closed request takes no more applications. Not by somebody who applied for one of them (R-3959).
+            var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+            if (own.Count > 0 && await db.Set<JobPosting>().AnyAsync(p => p.RequisitionId == row.Id && own.Contains(p.Id), cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden(RecruitmentErrors.OwnPosting);
+            }
+
             var now = clock.UtcNow;
             var postings = await db.Set<JobPosting>().Where(p => p.RequisitionId == row.Id && p.Status != RecruitmentCodes.Closed).ToListAsync(cancellationToken).ConfigureAwait(false);
             foreach (var posting in postings)

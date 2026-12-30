@@ -174,7 +174,7 @@ internal sealed class LoanService(
                 loan.LoanNo = await numbers.AssignAsync(new NumberRequest(NumberType, loan.CompanyId, branch, today), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 db.Add(loan);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                var started = await workflow.StartAsync(new WorkflowStartRequest(LoanEvents.ApplicationDocumentType, loan.Id, loan.CompanyId, e.UserRef is { } subject ? [subject] : [], await ValuesAsync(plan, loan, today, cancellationToken).ConfigureAwait(false)),
+                var started = await workflow.StartAsync(new WorkflowStartRequest(LoanEvents.ApplicationDocumentType, loan.Id, loan.CompanyId, await OwnEmployment.UsersAsync(db, e, cancellationToken).ConfigureAwait(false), await ValuesAsync(plan, loan, today, cancellationToken).ConfigureAwait(false)),
                     tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 loan.WorkflowInstanceId = started.InstanceId;
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -737,7 +737,7 @@ internal sealed class LoanService(
                 }
 
                 var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == loan.EmploymentId, cancellationToken).ConfigureAwait(false);
-                if (employment.UserRef == actor.UserId)
+                if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.Conflict(OwnLoan); // nobody pays out their own loan (FR-XM-32)
                     return;
@@ -842,7 +842,7 @@ internal sealed class LoanService(
                 }
 
                 var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == loan.EmploymentId, cancellationToken).ConfigureAwait(false);
-                if (employment.UserRef == actor.UserId)
+                if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.Conflict(OwnLoan);
                     return;

@@ -295,8 +295,10 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("errors.hrm.pay.early.recovered", tooLate.Body, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task R_2104_FR_XM_32_an_early_run_calculated_first_cannot_lock_once_the_month_is_final_and_nobody_approves_their_own_early_salary()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task R_2104_FR_XM_32_an_early_run_calculated_first_cannot_lock_once_the_month_is_final_and_nobody_approves_their_own_early_salary(bool elsewhere)
     {
         var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
         var employee = await p.EmployeeAsync(60_000m, p.Offline("cash"));
@@ -307,7 +309,7 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
 
         // The person paid is a payroll approver: the run's approval never comes to them.
         var self = await _h.UserAsync(Ct, null, "payroll_approver");
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, self, employee);
+        await _h.LinkAsync(employee, self, elsewhere, Ct);
         var other = await _h.UserAsync(Ct, null, "payroll_approver");
         Assert.True((await _h.PostAsync(p.Rig.Manager, $"{Runs}/{early}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(p.Rig.Manager, $"{Runs}/{early}/review", new { }, Ct)).Status);

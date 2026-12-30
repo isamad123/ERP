@@ -37,7 +37,7 @@ internal sealed class ApplicationUploading
 /// permission, the application in scope and a role that shows personal fields of an application (S1.84a, R-2280) reads them, and needs the candidate read permission for these sensitive files; nobody adds or replaces one through the
 /// attachment API (only the careers service, while it stores a new application). The kernel serves a file only once its scan passed.
 /// </summary>
-internal sealed class ApplicationFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ApplicationUploading uploading) : IAttachmentOwner
+internal sealed class ApplicationFileOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ApplicationUploading uploading) : IAttachmentOwner
 {
     public string OwnerType => RecruitmentNames.ApplicationOwnerType;
 
@@ -52,6 +52,11 @@ internal sealed class ApplicationFileOwner(HrmDbContext db, IPermissionChecker p
         if (row is null)
         {
             return null;
+        }
+
+        if (await OwnApplications.OnPostingAsync(db, row.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return new AttachmentOwnerAccess(row.CompanyId, false, false, false); // R-3959
         }
 
         var read = await permissions.HasPermissionAsync(RecruitmentPermissions.ApplicationsRead, cancellationToken).ConfigureAwait(false)

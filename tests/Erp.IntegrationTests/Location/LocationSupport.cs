@@ -126,7 +126,7 @@ internal sealed class LocationRig
     public static async Task<LocationRig> CreateAsync(AccessHarness h, object? policy = null, bool enabled = true, int retentionMonths = 6, int gridDecimals = 3, bool notice = true)
     {
         ArgumentNullException.ThrowIfNull(h);
-        ReportOrg.AvoidMidnight(h);
+        ReportOrg.AvoidMidnight(h, eveningMinutes: 150); // the tests let up to two hours pass and mean one company day
         var org = await ReportOrg.CreateAsync(h);
         var rig = new LocationRig(h, org) { FirstDay = org.Today };
         rig.Admin = await h.UserAsync(Ct, null, "tenant_admin");

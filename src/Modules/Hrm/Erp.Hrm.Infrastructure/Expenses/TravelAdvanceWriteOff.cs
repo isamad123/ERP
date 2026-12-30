@@ -9,7 +9,6 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
-using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll;
@@ -99,9 +98,9 @@ internal sealed class TravelAdvanceWriteOffService(
         }
     }
 
-    /// <summary>The traveller, through any employment of theirs, or whoever made the request.</summary>
+    /// <summary>The traveller or whoever made the request: the person, by every account and employment of theirs (X4, R-3892).</summary>
     internal static async Task<bool> IsPartyAsync(HrmDbContext db, TravelRequest request, Guid user, CancellationToken ct) =>
-        request.CreatedBy == user || await OwnRows.OfPerson(db, user).AnyAsync(e => e.Id == request.EmploymentId, ct).ConfigureAwait(false);
+        await OwnEmployment.SameAsync(db, request.CreatedBy, user, ct).ConfigureAwait(false) || await OwnEmployment.IsAsync(db, request.EmploymentId, user, ct).ConfigureAwait(false);
 
     internal static async Task<TravelRequest> HoldAsync(HrmDbContext db, Guid id, CancellationToken ct) =>
         (await db.Set<TravelRequest>().FromSqlInterpolated($"select * from hrm.travel_requests where id = {id} for update").ToListAsync(ct).ConfigureAwait(false)).Single();

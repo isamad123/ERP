@@ -545,8 +545,7 @@ internal sealed class CardStatementService(HrmDbContext db, IClock clock, ICurre
     }
 
     /// <summary>Every employment of the caller: a transaction or a claim line of theirs is somebody else's to handle (FR-XM-32).</summary>
-    private async Task<HashSet<Guid>> OwnEmploymentsAsync(CancellationToken ct) =>
-        [.. await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false)];
+    private Task<HashSet<Guid>> OwnEmploymentsAsync(CancellationToken ct) => OwnEmployment.IdsAsync(db, actor.UserId, ct);
 
     private async Task<bool> InScopeAsync(CardStatement statement, CancellationToken ct) =>
         await scope.AllowsAsync(statement, CardStatementAccess.Scope, "manage", Source, ct).ConfigureAwait(false);

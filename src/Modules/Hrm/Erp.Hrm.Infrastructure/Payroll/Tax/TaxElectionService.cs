@@ -229,8 +229,7 @@ internal sealed class TaxElectionService(
         }
 
         // Nobody verifies an election they recorded, nor their own (FR-XM-32).
-        var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == peek.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        if (peek.CreatedBy == actor.UserId || employee == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, peek.EmploymentId, actor.UserId, ct).ConfigureAwait(false) || await OwnEmployment.SameAsync(db, peek.CreatedBy, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(TaxElections.Own);
         }

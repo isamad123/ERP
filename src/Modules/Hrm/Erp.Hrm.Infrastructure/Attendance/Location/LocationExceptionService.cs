@@ -242,7 +242,7 @@ internal sealed class LocationExceptionService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["decision"] = [DecisionInvalid] });
         }
 
-        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Contains(row.EmploymentId))
+        if (await OwnEmployment.IsAsync(db, row.EmploymentId, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnPunch); // FR-XM-32, R-3601: nobody decides an exception of any employment of their own
         }

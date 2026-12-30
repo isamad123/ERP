@@ -75,6 +75,36 @@ public sealed partial class ExpenseClaimTests
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Finance, $"/api/hrm/travel-requests/{trip}/close", null, Ct)).Status);
     }
 
+    /// <summary>"Whoever made the trip or travels" is the person (X4, R-3892): not by an account of another employment of theirs either.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Requirement", "FR-HRM-EMP-13")]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task G29_B133_FR_XM_32_X4_the_traveller_and_whoever_made_the_trip_neither_ask_for_the_write_off_nor_decide_it_by_another_account(bool maker)
+    {
+        var o = await OrgAsync();
+        var (traveller, user) = await HireAsync(o);
+        var trip = await TripAsync(o, user!.Value, 100m);
+        Assert.Equal(HttpStatusCode.OK, (await EntryAsync(o.Finance, trip, "paid", 100m)).Status);
+        var person = traveller;
+        if (maker)
+        {
+            (person, var colleague) = await HireAsync(o);
+            await _h.ExecAsync("update hrm.travel_requests set created_by = $2, row_version = row_version + 1 where id = $1", Ct, trip, colleague!.Value);
+        }
+
+        var other = await _h.UserAsync(Ct, null, "payroll_manager");
+        await _h.LinkSecondAsync(person, other, Ct);
+        Assert.Contains("own_request", (await WriteOffAsync(other, trip, "The rest is lost")).Body, StringComparison.Ordinal);
+        var asked = await WriteOffAsync(o.Finance, trip, "The rest is lost");
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        Assert.Contains("own_request", (await DecideAsync(other, asked)).Body, StringComparison.Ordinal);
+        Assert.Equal(100m, await OpenAsync(trip));
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(await _h.UserAsync(Ct, null, "payroll_manager"), asked)).Status);
+        Assert.Equal(0m, await OpenAsync(trip));
+    }
+
     [Fact]
     [Trait("Requirement", "FR-HRM-EXP-03")]
     public async Task G29_B134_FR_HRM_EXP_03_one_receipt_in_two_claims_or_on_two_lines_is_said_to_the_approver_and_never_stops_a_claim()

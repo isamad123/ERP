@@ -829,7 +829,7 @@ internal sealed partial class PayRunStageService(
         if (approval is not null)
         {
             var ids = rows.Select(r => r.EmploymentId).ToList();
-            if (await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && e.UserRef == user).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } own)
+            if (await Access.OwnRows.OfPerson(db, user).Where(e => ids.Contains(e.Id)).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } own)
             {
                 return PeopleResult.Conflict(OwnPay, new Dictionary<string, object?> { ["employmentId"] = own, ["flag"] = flag });
             }
@@ -1373,9 +1373,11 @@ internal sealed partial class PayRunStageService(
         ArgumentNullException.ThrowIfNull(run);
         var keyedBy = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed").Select(i => i.CreatedBy).Distinct().ToListAsync(ct).ConfigureAwait(false);
         // S1.62b (FR-XM-32): nobody approves the run that pays their own claim or released salary; S1.82a: nor their own early salary.
+        // By the person: whatever employment of theirs the run pays (X4, R-3892).
         var paid = OffCycle.PaymentRunSources.Reserves(run) || run.Kind == PayRunKinds.EarlySalary
             ? await (from e in db.Set<PayRunEmployee>().AsNoTracking()
-                     join m in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals m.Id
+                     join p in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals p.Id
+                     join m in db.Set<Employment>().AsNoTracking() on p.PersonId equals m.PersonId
                      where e.PayRunId == run.Id && e.Status != "excluded" && m.UserRef != null
                      select m.UserRef!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false)
             : [];
@@ -1387,7 +1389,8 @@ internal sealed partial class PayRunStageService(
     {
         var makers = Preparers(run.StageLog).Append(user).Distinct().ToList();
         return await (from e in db.Set<PayRunEmployee>().AsNoTracking()
-                      join m in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals m.Id
+                      join p in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals p.Id
+                      join m in db.Set<Employment>().AsNoTracking() on p.PersonId equals m.PersonId
                       where e.PayRunId == run.Id && e.Status != "excluded" && m.UserRef != null && makers.Contains(m.UserRef.Value)
                       select m.UserRef!.Value).Distinct().OrderBy(id => id).ToListAsync(ct).ConfigureAwait(false);
     }

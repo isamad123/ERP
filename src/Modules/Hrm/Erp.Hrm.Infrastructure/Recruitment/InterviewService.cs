@@ -85,6 +85,18 @@ internal sealed class InterviewService(
             }
         }
 
+        // Interviews of a posting the caller applied for are not theirs to read as staff or panel (R-3959); their own stand on their own application's page.
+        var applied = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (applied.Count > 0)
+        {
+            if (!query.Mine && query.ApplicationId is { } chosen && await PostingOfAsync(chosen, cancellationToken).ConfigureAwait(false) is { } its && applied.Contains(its.Id))
+            {
+                return PeopleResult.Forbidden(RecruitmentErrors.OwnPosting);
+            }
+
+            rows = rows.Where(i => !db.Set<JobApplication>().Any(a => a.Id == i.ApplicationId && applied.Contains(a.PostingId)));
+        }
+
         if (query.From is { } from)
         {
             rows = rows.Where(i => i.EndsAt >= from);
@@ -130,6 +142,11 @@ internal sealed class InterviewService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnPostingAsync(interview, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var own = await OwnEmploymentsAsync(cancellationToken).ConfigureAwait(false);
         var view = await ViewAsync(interview, access == Reach.Panel, own, cancellationToken).ConfigureAwait(false);
         if (access == Reach.Panel)
@@ -146,6 +163,11 @@ internal sealed class InterviewService(
         if (interview is null || await AccessAsync(interview, cancellationToken).ConfigureAwait(false) == Reach.None)
         {
             return (PeopleResult.NotFound, null);
+        }
+
+        if (await OwnPostingAsync(interview, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return (applied, null);
         }
 
         var posting = await PostingOfAsync(interview.ApplicationId, cancellationToken).ConfigureAwait(false);
@@ -169,6 +191,11 @@ internal sealed class InterviewService(
         if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.InterviewsManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
         }
 
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => query.Employments.Contains(e.Id) && CurrentStatuses.Contains(e.Status) && e.CompanyId == application.CompanyId).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -223,6 +250,11 @@ internal sealed class InterviewService(
             if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.InterviewsManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             if (application.Status != RecruitmentCodes.Active)
@@ -515,6 +547,12 @@ internal sealed class InterviewService(
                 return PeopleResult.Conflict(PipelineErrors.NotScheduled);
             }
 
+            // Who applied for the posting may still say that they do not come, never that they do (R-3959).
+            if (response.Response == "accepted" && await OwnPostingAsync(interview, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
+            }
+
             member.Response = response.Response;
             member.RespondedAt = clock.UtcNow;
             EmploymentApplier.Bump(member, clock.UtcNow, actor.UserId);
@@ -555,6 +593,10 @@ internal sealed class InterviewService(
         return Reach.None;
     }
 
+    /// <summary>The refusal when the caller applied for the posting of this interview themselves (R-3959).</summary>
+    private async Task<PeopleResult?> OwnPostingAsync(Interview interview, CancellationToken ct) =>
+        await PostingOfAsync(interview.ApplicationId, ct).ConfigureAwait(false) is { } posting ? await OwnApplications.RefusalAsync(db, posting.Id, actor.UserId, ct).ConfigureAwait(false) : null;
+
     internal async Task<List<Guid>> OwnEmploymentsAsync(CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && CurrentStatuses.Contains(e.Status)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
 
@@ -571,6 +613,11 @@ internal sealed class InterviewService(
         if (interview is null || application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.InterviewsManage, Source, ct).ConfigureAwait(false))
         {
             return (null, null, PeopleResult.NotFound);
+        }
+
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, ct).ConfigureAwait(false) is { } applied)
+        {
+            return (null, null, applied);
         }
 
         return interview.RowVersion != rowVersion ? (null, null, PeopleResult.Conflict(PersonServiceKeys.Concurrency)) : (interview, application, null);

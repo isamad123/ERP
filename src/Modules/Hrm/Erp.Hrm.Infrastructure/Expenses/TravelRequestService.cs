@@ -364,7 +364,7 @@ internal sealed class TravelRequestService(
         }
 
         var started = request.WorkflowInstanceId is null
-            ? await workflow.StartAsync(new WorkflowStartRequest(TravelEvents.DocumentType, request.Id, request.CompanyId, employment.UserRef is { } subject ? [subject] : [], values), Transaction, ct).ConfigureAwait(false)
+            ? await workflow.StartAsync(new WorkflowStartRequest(TravelEvents.DocumentType, request.Id, request.CompanyId, await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), values), Transaction, ct).ConfigureAwait(false)
             : await workflow.ResubmitAsync(TravelEvents.DocumentType, request.Id, values, Transaction, ct).ConfigureAwait(false);
         request.WorkflowInstanceId = started.InstanceId;
         request.RowVersion++;

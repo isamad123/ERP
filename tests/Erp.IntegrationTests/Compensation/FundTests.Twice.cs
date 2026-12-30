@@ -49,6 +49,12 @@ public sealed partial class FundTests
         Assert.Contains("5% (2)", Assert.Single(card["hrm.fund.entry.detail.earlier"].GetProperty("items").EnumerateArray()).GetString(), StringComparison.Ordinal);
         Assert.Equal("The auditor found another 1 percent", card["hrm.fund.entry.detail.reason"].GetProperty("text").GetString());
 
+        // Whoever has an account in it does not approve it, by whatever employment of theirs the account is (X4, R-3892).
+        var member = await _h.UserAsync(Ct, null, "payroll_manager");
+        await _h.LinkSecondAsync(two, member, Ct);
+        var own = await _h.PostAsync(member, $"/api/iam/maker-checker-requests/{second.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "mine too" }, Ct);
+        Assert.Contains("errors.hrm.fund.own_account", own.Body, StringComparison.Ordinal);
+
         // Somebody shares the day once more while it waits (here by hand, as a request that crossed it would): the approval is void, not a third share in silence.
         await _h.ExecAsync("""
             insert into hrm.provident_fund_ledger (id, company_id, account_id, entry_date, kind, amount, source_type, source_id, reference, created_at, created_by)

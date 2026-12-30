@@ -156,10 +156,10 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
         Assert.False(await _h.ScalarAsync<bool>("select is_primary from hrm.employments where id = $1", Ct, r.Other));
         var request = asked.Json.GetProperty("requestId").GetGuid();
         Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(r.Me, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine" }, Ct)).Status);
-        var twin = await _h.UserAsync(Ct, null, "hr_admin"); // the sign-in of the other employment did not ask and does not approve either
+        var twin = await _h.UserAsync(Ct, null, "hr_admin"); // the sign-in of the other employment did not ask and does not approve either: the kernel knows the person (X4, R-3890)
         await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, r.Other, twin);
         var byTwin = await _h.PostAsync(twin, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine too" }, Ct);
-        Assert.True(byTwin.Status == HttpStatusCode.Forbidden && byTwin.Body.Contains("errors.hrm.employment.primary_own", StringComparison.Ordinal), byTwin.Body);
+        Assert.True(byTwin.Status == HttpStatusCode.Forbidden && byTwin.Body.Contains("errors.maker_checker.own_request", StringComparison.Ordinal), byTwin.Body);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.O.Approver, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct)).Status);
         Assert.True(await _h.ScalarAsync<bool>("select is_primary from hrm.employments where id = $1", Ct, r.Other));
 

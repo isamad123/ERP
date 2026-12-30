@@ -40,7 +40,7 @@ People see the money that is theirs, whoever must decide sees what they decide o
 - **R-3940** reserved.
 
 ## Not in this part
-Telling the traveller of a write-off by a notice; pay differences of a claim already paid; G24 (tax tables, settlement), X3 and X4 run beside this part.
+Telling the traveller of a write-off by a notice; pay differences of a claim already paid; G24 (tax tables, settlement), X3 and X4 ran beside this part and are joined.
 
 ## Acceptance
 Each line has a test that fails without it; both languages, right to left; pages tested with the server's real answers; the year simulation, with a person with two claims in one month and one left out of a month, is green.
@@ -53,6 +53,6 @@ All ten lines, server and web, English and Urdu. What the building changed of th
 - **B130**: two people who ask at the same moment leave one request waiting.
 - **Year simulation**: TWO-CLAIMS and LEFT-OUT (`YearScript.LeftOut.cs` and its pages in the book, the checks and the proofs).
 
-**Overlap with sessions beside this one.** G24 and X3 are merged into this branch. With X3: the move by hand of an expense claim is X3's (its page is what the words `run.leftOut.noMove` point to now), and the move at the lock uses its rule that a claim goes on and never back (R-3904). X4 (#542) is not merged: it asks about one's own employment in loans, claims, trips and fund entries; the write-off (`TravelAdvanceWriteOff.cs`) and the second share of a profit are to be put through the same question when both are joined.
+**Overlap with sessions beside this one.** G24 and X3 are merged into this branch. With X3: the move by hand of an expense claim is X3's (its page is what the words `run.leftOut.noMove` point to now), and the move at the lock uses its rule that a claim goes on and never back (R-3904). X4 (CR-264) came in with `main`: the write-off now asks the person, not the account, whether somebody travels or made the trip (R-3892), as the second share of a profit already did; both have a test with a second employment.
 
-**Page size.** Two groups of pages are over their allowance and need the coordinator (R-3568): loans-funds 54.7 of 54 KB, shared texts and metadata 335.3 of 335 KB (names of the new column). Expenses (24 of 24) and travel (13 of 13) are full. The start page and the phone did not grow.
+**Page size.** Three groups of pages are over their allowance and need the coordinator (R-3568): loans-funds 54.7 of 54 KB, shared texts and metadata 335.4 of 335 KB (names of the new column), and the platform console 88.1 of 88 KB (it stands at 88.0 in `main`; this part changes no console page). Expenses (24 of 24) and travel (13 of 13) are full. The start page and the phone did not grow.

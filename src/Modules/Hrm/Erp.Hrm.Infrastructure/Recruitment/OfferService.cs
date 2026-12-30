@@ -90,6 +90,18 @@ internal sealed partial class OfferService(
         }
 
         var applications = await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking(), ApplicationAccess.Scope, RecruitmentPermissions.OffersRead, Source, cancellationToken).ConfigureAwait(false);
+        // Offers of a posting the caller applied for are left out, and refused when one application is asked for (R-3959).
+        var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (own.Count > 0)
+        {
+            if (query.ApplicationId is { } chosen && await applications.AnyAsync(a => a.Id == chosen && own.Contains(a.PostingId), cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden(RecruitmentErrors.OwnPosting);
+            }
+
+            applications = applications.Where(a => !own.Contains(a.PostingId));
+        }
+
         var visible = from o in offers join a in applications on o.ApplicationId equals a.Id select o;
         var (page, size) = RecruitmentSupport.Paging(query.Page, query.PageSize);
         var total = await visible.CountAsync(cancellationToken).ConfigureAwait(false);
@@ -119,9 +131,14 @@ internal sealed partial class OfferService(
         }
 
         var offer = await db.Set<Offer>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken).ConfigureAwait(false);
-        if (offer is null || await ApplicationOfAsync(offer, RecruitmentPermissions.OffersRead, cancellationToken).ConfigureAwait(false) is null)
+        if (offer is null || await ApplicationOfAsync(offer, RecruitmentPermissions.OffersRead, cancellationToken).ConfigureAwait(false) is not { } application)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: await BodyAsync(offer, cancellationToken).ConfigureAwait(false));
@@ -138,6 +155,11 @@ internal sealed partial class OfferService(
         if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.OffersManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
         }
 
         var items = await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == application.CompanyId && !c.IsDeleted && c.IsActive && c.Kind == "earning").OrderBy(c => c.PayslipOrder).ThenBy(c => c.Code)
@@ -169,6 +191,11 @@ internal sealed partial class OfferService(
             if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.OffersManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             if (application.Status != RecruitmentCodes.Active || (application.ReviewNeeded && application.ReviewedAt is null))
@@ -601,12 +628,13 @@ internal sealed partial class OfferService(
 
             // FR-XM-32: whoever made, approved or sent the offer, or is the application's recruiter, never countersigns it.
             var application = await db.Set<JobApplication>().AsNoTracking().FirstAsync(a => a.Id == offer.ApplicationId, cancellationToken).ConfigureAwait(false);
-            if (actor.UserId == offer.CreatedBy || actor.UserId == offer.SubmittedBy || actor.UserId == offer.SentBy || actor.UserId == offer.DecidedBy || actor.UserId == application.RecruiterUserId)
+            var accounts = await Access.OwnRows.SignInsOfAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+            if (new[] { offer.CreatedBy, offer.SubmittedBy, offer.SentBy, offer.DecidedBy, application.RecruiterUserId }.OfType<Guid>().Any(accounts.Contains))
             {
                 return PeopleResult.Forbidden("errors.hrm.offer.own_offer");
             }
 
-            if (await CandidateUserAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false) == actor.UserId)
+            if (await IsCandidateAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(OwnCandidate);
             }
@@ -653,9 +681,16 @@ internal sealed partial class OfferService(
 
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.offers where id = {id} for update", ct).ConfigureAwait(false);
         var row = await db.Set<Offer>().FirstOrDefaultAsync(o => o.Id == id, ct).ConfigureAwait(false);
-        if (row is null || await ApplicationOfAsync(row, permission, ct).ConfigureAwait(false) is null)
+        if (row is null || await ApplicationOfAsync(row, permission, ct).ConfigureAwait(false) is not { } application)
         {
             return (null, PeopleResult.NotFound);
+        }
+
+        // Every step of an offer (R-3959); the countersignature and the hire of one's own offer say so in their own words.
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, ct).ConfigureAwait(false) is { } applied)
+        {
+            return (null, permission is RecruitmentPermissions.OffersCountersign or RecruitmentPermissions.OffersHire && await IsCandidateAsync(row.CandidateId, ct).ConfigureAwait(false)
+                ? PeopleResult.Forbidden(OwnCandidate) : applied);
         }
 
         return row.RowVersion != rowVersion ? (null, PeopleResult.Conflict(PersonServiceKeys.Concurrency)) : (row, null);
@@ -801,6 +836,10 @@ internal sealed partial class OfferService(
         var employment = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == candidateId).Select(c => c.EmploymentId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return employment is null ? null : await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employment).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }
+
+    /// <summary>Whether the offer is made to the person who is signed in, whatever employment of theirs the application named (FR-XM-32).</summary>
+    private async Task<bool> IsCandidateAsync(Guid candidateId, CancellationToken ct) =>
+        (await OwnApplications.CandidatesAsync(db, actor.UserId, ct).ConfigureAwait(false)).Contains(candidateId);
 
     private async Task<Dictionary<Guid, string?>> ShapedNamesAsync(IEnumerable<Guid> candidateIds, CancellationToken ct)
     {

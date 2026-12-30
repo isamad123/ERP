@@ -254,8 +254,10 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Trait("Requirement", "FR-XM-32")]
-    [Fact]
-    public async Task CR_199_R_1932_R_2151_a_covered_person_decides_nothing_about_any_version_and_the_second_person_reads_the_rule_and_that_it_is_a_change()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task CR_199_R_1932_R_2151_a_covered_person_decides_nothing_about_any_version_and_the_second_person_reads_the_rule_and_that_it_is_a_change(bool elsewhere)
     {
         var r = await TrailRig.CreateAsync(_h);
         var (own, ownUser) = await r.Org.HireAsync("hr_admin");
@@ -305,7 +307,7 @@ public sealed class TrailReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(reads.EnumerateArray(), d => d.GetProperty("label").GetString() == "hrm.trail.detail.changes");
 
         // The maker is checked again at the approval: they have joined the people of the rule since.
-        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, own, maker);
+        await _h.LinkAsync(own, maker, elsewhere, Ct);
         Says(await r.ApproveAsync(r.Second, asked.Json.GetProperty("requestId").GetGuid()), HttpStatusCode.Forbidden, "errors.hrm.trail.own");
         await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, own, ownUser);
 

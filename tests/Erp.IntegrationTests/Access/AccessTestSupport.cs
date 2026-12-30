@@ -365,6 +365,62 @@ public sealed class AccessHarness
         }
     }
 
+    /// <summary>
+    /// Makes a user the person of an employment (X4, R-3892): by the employment's own sign-in, or (<paramref name="elsewhere"/>) by a second employment of the same person in another company while this
+    /// one has none. Answers the employment that carries the sign-in.
+    /// </summary>
+    public async Task<Guid> LinkAsync(Guid employment, Guid user, bool elsewhere, CancellationToken ct)
+    {
+        if (!elsewhere)
+        {
+            await ExecAsync("update hrm.employments set user_ref = $2, row_version = row_version + 1 where id = $1", ct, employment, user);
+            return employment;
+        }
+
+        await ExecAsync("update hrm.employments set user_ref = null, row_version = row_version + 1 where id = $1", ct, employment);
+        return await LinkSecondAsync(employment, user, ct);
+    }
+
+    /// <summary>Gives the person of an employment a second employment in another company with a sign-in of its own; the first keeps its sign-in.</summary>
+    public async Task<Guid> LinkSecondAsync(Guid employment, Guid user, CancellationToken ct)
+    {
+        var person = await ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", ct, employment);
+        var row = await RowAsync("hrm.employments", await CompanyAsync(ct), new Dictionary<string, object?> { ["person_id"] = person, ["user_ref"] = user, ["status"] = "active", ["is_primary"] = false }, ct);
+        return (Guid)row["id"]!;
+    }
+
+    /// <summary>
+    /// A second person cannot be the person itself (X4, FR-XM-32): the open task of a request is not in the user's inbox and they decide it neither way; the request goes on waiting for somebody else, who is found.
+    /// </summary>
+    public async Task NotTheirsToDecideAsync(Guid user, Guid instance, CancellationToken ct)
+    {
+        var task = await ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", ct, instance);
+        Assert.DoesNotContain(task.ToString(), (await GetAsync(user, "/api/wf/inbox", ct)).Body, StringComparison.Ordinal);
+        foreach (var step in new[] { "claim", "approve", "reject", "return" })
+        {
+            Assert.NotEqual(System.Net.HttpStatusCode.OK, (await PostAsync(user, $"/api/wf/tasks/{task}/{step}", new { comment = "about me", reason = "about me" }, ct)).Status);
+        }
+
+        Assert.Equal("running", await ScalarAsync<string>("select status from wf.workflow_instances where id = $1", ct, instance));
+        Assert.True(await ScalarAsync<bool>("select status = 'pending' and coalesce(assignee_user_id, $2) <> $2 or assignee_role_id is not null from wf.workflow_tasks where id = $1", ct, task, user), "the request waits for nobody else");
+    }
+
+    /// <summary>Makes two sign-ins one person: a further employment of the person of <paramref name="user"/> carries <paramref name="other"/>. Returns that employment (<see cref="UnlinkAsync"/> ends it).</summary>
+    public async Task<Guid> OnePersonAsync(Guid user, Guid other, CancellationToken ct)
+    {
+        if (!await ScalarAsync<bool>("select exists (select 1 from hrm.employments where user_ref = $1)", ct, user))
+        {
+            await RowAsync("hrm.employments", await CompanyAsync(ct), new Dictionary<string, object?> { ["user_ref"] = user, ["status"] = "active", ["is_primary"] = true }, ct);
+        }
+
+        var person = await ScalarAsync<Guid>("select person_id from hrm.employments where user_ref = $1 limit 1", ct, user);
+        var row = await RowAsync("hrm.employments", await CompanyAsync(ct), new Dictionary<string, object?> { ["person_id"] = person, ["user_ref"] = other, ["status"] = "active", ["is_primary"] = false }, ct);
+        return (Guid)row["id"]!;
+    }
+
+    /// <summary>Takes the sign-in away again, so that the user is nobody of this person.</summary>
+    public Task UnlinkAsync(Guid employment, CancellationToken ct) => ExecAsync("update hrm.employments set user_ref = null, row_version = row_version + 1 where id = $1", ct, employment);
+
     /// <summary>A new company (its default branch is created by the database, rule SC-2).</summary>
     public async Task<Guid> CompanyAsync(CancellationToken ct)
     {

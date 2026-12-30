@@ -125,12 +125,15 @@ public sealed class CardStatementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(user, $"/api/hrm/card-statement-lines/{lines[0]}/unmatch", null, Ct)).Status);
     }
 
-    [Fact]
-    public async Task FR_HRM_EXP_08_FR_XM_32_nobody_matches_a_transaction_on_their_own_card_and_a_caller_without_the_permission_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_HRM_EXP_08_FR_XM_32_nobody_matches_a_transaction_on_their_own_card_and_a_caller_without_the_permission_is_refused(bool elsewhere)
     {
         var company = await _h.CompanyAsync(Ct);
         var user = await UserAsync();
-        var own = await EmploymentAsync(company, user);
+        var own = await EmploymentAsync(company, null);
+        await _h.LinkAsync(own, user, elsewhere, Ct);
         var day = _h.Today.AddDays(-2);
         var claimLine = await ClaimLineAsync(company, own, "EXP-9201", 120m, day);
         var statement = (await _h.PostAsync(user, "/api/hrm/card-statements", new

@@ -177,6 +177,41 @@ public sealed class ChecksAndToolsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("ck_applications_rules", refused.ConstraintName);
     }
 
+    /// <summary>A waiting merge is not decided by somebody who applied for a posting of either candidate (R-3959); another person decides it.</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_04_FR_XM_32_X4_R3959_who_applied_for_a_posting_does_not_decide_a_merge_of_its_candidates()
+    {
+        var rig = await PartBRig.CreateAsync(_h);
+        const string phone = "+92 300 5550009";
+        var (_, target, _) = await rig.ApplyAsync(phone: phone);
+        await using var c = await _h.OwnerAsync(ct: Ct);
+        var other = await CareersSupport.PostingAsync(c, rig.Company, Ct, "published", "Other posting " + Guid.NewGuid().ToString("N")[..6]);
+        var (moving, source, _) = await rig.ApplyAsync(phone: phone, posting: other);
+        var held = await _h.PostAsync(rig.Recruiter, R + "/candidate-merges", new { sourceId = source, targetId = target, reason = "Same phone and name" }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, held.Status);
+        var request = held.Json.GetProperty("requestId").GetGuid();
+
+        foreach (var posting in new[] { rig.Posting, other })
+        {
+            var applicant = await _h.UserAsync(Ct, null, "hr_admin");
+            var employment = (Guid)(await _h.RowAsync("hrm.employments", rig.Company, new Dictionary<string, object?> { ["user_ref"] = applicant, ["status"] = "active" }, Ct))["id"]!;
+            var (_, own, _) = await rig.ApplyAsync(posting: posting);
+            await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, own, employment);
+            foreach (var decision in new[] { "approve", "reject" })
+            {
+                var answer = await _h.PostAsync(applicant, $"/api/iam/maker-checker-requests/{request}/{decision}", new { reason = "TEST" }, Ct);
+                Assert.True(answer.Status == HttpStatusCode.Forbidden, decision + ": " + answer.Body);
+                Assert.Contains("errors.hrm.recruitment.own_posting", answer.Body, StringComparison.Ordinal);
+            }
+        }
+
+        Assert.Equal(source, await AccessHarness.ScalarAsync<Guid>(c, "select candidate_id from hrm.applications where id = $1", Ct, moving));
+        var approved = await _h.PostAsync(rig.Admin, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        Assert.Equal(target, await AccessHarness.ScalarAsync<Guid>(c, "select candidate_id from hrm.applications where id = $1", Ct, moving));
+    }
+
     [Fact]
     public async Task FR_HRM_REC_04_two_candidates_who_applied_to_the_same_posting_are_not_merged()
     {

@@ -614,5 +614,5 @@ internal sealed partial class BenefitService
     private Task<bool> IsOwnerAsync(BenefitEnrollment enrolment, CancellationToken ct) => IsSelfAsync(enrolment.EmploymentId, ct);
 
     private async Task<bool> IsPartyAsync(BenefitClaim claim, BenefitEnrollment enrolment, CancellationToken ct) =>
-        claim.CreatedBy == actor.UserId || await IsOwnerAsync(enrolment, ct).ConfigureAwait(false);
+        await OwnEmployment.SameAsync(db, claim.CreatedBy, actor.UserId, ct).ConfigureAwait(false) || await IsOwnerAsync(enrolment, ct).ConfigureAwait(false);
 }

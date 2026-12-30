@@ -391,6 +391,10 @@ public sealed partial class BenefitTests(TenancyFixture fx) : IAsyncLifetime
         var forStaff = (await _h.PostAsync(rig.Hr, Claims, new { enrollmentId = theirs, claimDate = Iso(Today.AddDays(-2)), amountClaimed = 300m }, Ct)).Json.GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(rig.Hr, $"{Claims}/{forStaff}/decide", new { decision = "approve", amountApproved = 300m }, Ct)).Status);
 
+        var linked = await _h.OnePersonAsync(rig.Hr, other, Ct); // R-3958: nor by the sign-in of another employment
+        Assert.Contains("own_claim", (await _h.PostAsync(other, $"{Claims}/{forStaff}/decide", new { decision = "approve", amountApproved = 300m }, Ct)).Body, StringComparison.Ordinal);
+        await _h.UnlinkAsync(linked, Ct);
+
         // A second HR administrator can decide both, and the first cannot pay the one that is theirs.
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(other, $"{Claims}/{own}/decide", new { decision = "approve", amountApproved = 500m }, Ct)).Status);
         var pay = await _h.PostAsync(rig.Hr, $"{Claims}/{own}/paid", null, Ct);

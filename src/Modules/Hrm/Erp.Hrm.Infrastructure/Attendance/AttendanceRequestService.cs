@@ -302,7 +302,7 @@ internal sealed class AttendanceRequestService(
                     values["employee"] = JsonSerializer.SerializeToElement(user.ToString());
                 }
 
-                var started = await workflow.StartAsync(new WorkflowStartRequest(documentType, rowId, employment.CompanyId, employment.UserRef is { } subject ? [subject] : [], values),
+                var started = await workflow.StartAsync(new WorkflowStartRequest(documentType, rowId, employment.CompanyId, await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), values),
                     db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
                 instance = started.InstanceId;
                 attach(started.InstanceId);

@@ -103,7 +103,7 @@ internal static class LocationExceptionRaiser
         if (d.Route is { } route)
         {
             var values = LocationExceptionReview.Values(row, e, route, await LocationExceptionReview.ReviewerAsync(approvers, e.Id, route, eventDate, ct).ConfigureAwait(false));
-            var started = await workflow.StartAsync(new WorkflowStartRequest(LocationNames.ExceptionDocumentType, row.Id, e.CompanyId, e.UserRef is { } subject ? [subject] : [], values),
+            var started = await workflow.StartAsync(new WorkflowStartRequest(LocationNames.ExceptionDocumentType, row.Id, e.CompanyId, await OwnEmployment.UsersAsync(db, e, ct).ConfigureAwait(false), values),
                 db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
             row.WorkflowInstanceId = started.InstanceId;
             row.RowVersion++;
@@ -156,7 +156,7 @@ internal sealed class LocationExceptionHandler(IServiceProvider services, IClock
         {
             // Review S1.64b H1 (R-875 as amended): the review of a flagged punch is not the employee's to withdraw; withdrawn, it could never be decided and the punch would
             // keep counting. Somebody else (an administrator) may cancel it: the exception stays open and HR decides it with the decide action (M1).
-            if (row.Status == "open" && own)
+            if (row.Status == "open" && own) // whichever sign-in of theirs (R-3952)
             {
                 throw new WorkflowException(NotWithdrawable);
             }
