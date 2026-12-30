@@ -13,6 +13,8 @@ import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
 import type { InboxItem, PendingChanges, TaskDetail } from '../../api/workflow';
 import ApprovalsScreen from './approvals';
+import GIFTS from '../../../../../../tests/WebAnswers/pending-gifts.json';
+import TOGETHER from '../../../../../../tests/WebAnswers/approve-together.json';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -53,13 +55,14 @@ function shell(writable = true, permissions: string[] = ['wf.workflow_tasks.read
   };
 }
 
-interface Server { inbox?: InboxItem[]; task?: TaskDetail; changes?: PendingChanges; posted: { url: string; body: unknown }[]; bulkEnabled?: boolean; refuse?: string[]; seesChanges?: boolean }
+interface Server { inbox?: InboxItem[]; task?: TaskDetail; changes?: PendingChanges; posted: { url: string; body: unknown }[]; bulkEnabled?: boolean; refuse?: string[]; seesChanges?: boolean; together?: () => Response }
 
 function serve(server: Server) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0];
     if (init?.method === 'POST') {
       server.posted.push({ url: path ?? url, body: init.body ? JSON.parse(String(init.body)) : null });
+      if (path?.endsWith('/approve-together')) return server.together?.() ?? json(TOGETHER);
       if (path?.endsWith('/bulk-check')) {
         const ids = ((init.body ? JSON.parse(String(init.body)) : {}) as { taskIds: string[] }).taskIds;
         const items = ids.map((taskId) => (server.refuse?.includes(taskId) ? { taskId, outcome: 'refused', error: 'errors.workflow.task_not_found' } : { taskId, outcome: 'eligible', error: null }));
@@ -236,6 +239,68 @@ describe('FR-KRN-IAM-14 approvals of changes', () => {
     expect(within(card as HTMLElement).getByText('Bank transfer')).toBeTruthy();
     expect(within(card as HTMLElement).getByText('Same account as')).toBeTruthy();
     expect(within(card as HTMLElement).queryByText('hrm.bank_account.mode.bank_transfer')).toBeNull();
+  });
+
+  // What the server answers with three roles and one setting waiting, and to approving the three together (integration test G28_R3455_only_gifts_of_one_kind...).
+  const waiting = GIFTS as unknown as PendingChanges;
+
+  it('G28 FR-KRN-IAM-14 several roles are approved in one step: every one is shown, nothing is chosen beforehand, and each has its own answer', async () => {
+    await serverTextsReady;
+    const server: Server = { changes: waiting, posted: [] };
+    serve(server);
+    show('/approvals/changes');
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve several roles of people' }));
+    expect(screen.queryByRole('button', { name: 'Approve several group members' })).toBeNull(); // nothing of that kind waits
+    const dialog = await screen.findByRole('dialog', { name: 'Approve several roles of people' });
+    const cards = within(dialog).getAllByRole('listitem', { name: /^Give a role to/ });
+    expect(cards).toHaveLength(3); // the setting that waits is not among them
+    for (const card of cards) {
+      for (const fact of ['Role', 'Company', 'From']) expect(within(card).getByText(fact)).toBeTruthy();
+      expect(within(card).getByText(/^Asked by/)).toBeTruthy();
+      expect(within(card).getByText(/^Their reason/)).toBeTruthy();
+      expect((within(card).getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    }
+    expect((within(dialog).getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(within(cards[1] as HTMLElement).getByRole('checkbox'));
+    expect(within(dialog).getByRole('button', { name: 'Approve 1 request' })).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Choose all 3' }));
+    await userEvent.type(within(dialog).getByRole('textbox'), 'payroll team');
+    await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Approve 3 requests' }));
+    expect(await within(dialog).findByText(/^Approved: 1\. Not approved: 2\./)).toBeTruthy();
+    const ids = waiting.toDecide.filter((c) => c.kind === 'iam.role.assign').map((c) => c.id);
+    expect(server.posted).toEqual([{ url: '/api/iam/maker-checker-requests/approve-together', body: { ids, confirmedCount: 3, reason: 'payroll team' } }]);
+    expect(within(dialog).getAllByText('Approved')).toHaveLength(1);
+    expect(within(dialog).getAllByText('Not approved')).toHaveLength(2);
+    expect(within(dialog).getAllByText(/^Rule:/)).toHaveLength(2); // segregation of duties, named
+    expect(within(dialog).queryByText(/errors\./)).toBeNull();
+  });
+
+  it('G28 no clear answer to the step is said as not known, and somebody who only reads gets no button', async () => {
+    const server: Server = { changes: waiting, posted: [], together: () => { throw new TypeError('network'); } };
+    serve(server);
+    show('/approvals/changes');
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve several roles of people' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Approve several roles of people' });
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Choose all 3' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve 3 requests' }));
+    expect(await within(dialog).findByText(/The server gave no clear answer/)).toBeTruthy();
+    expect(within(dialog).queryByText(/^Approved:/)).toBeNull();
+    cleanup();
+    serve(server);
+    show('/approvals/changes', shell(false));
+    await screen.findAllByRole('listitem', { name: /^Give a role to/ });
+    expect(screen.queryByRole('button', { name: 'Approve several roles of people' })).toBeNull();
+  });
+
+  it('G28 a request to untick the authenticator box says for whom and why it is asked', async () => {
+    const held = { ...change('c4', true, null), kind: 'iam.user.authenticator_off', details: [
+      { label: 'changes.detail.tickedFor', type: 'key' as const, text: 'changes.detail.tickedForEverybody', date: null, names: null, items: null },
+      { label: 'changes.detail.tickedFor', type: 'names' as const, text: null, date: null, names: { en: 'HR Admin' }, items: null }] };
+    serve({ changes: { toDecide: [held], mine: [] }, posted: [] });
+    show('/approvals/changes');
+    const card = await screen.findByRole('listitem', { name: /Stop asking .Approval test. for an authenticator app/ });
+    expect(within(card).getByText('Your settings ask it of everybody')).toBeTruthy();
+    expect(within(card).getByText(/HR Admin/)).toBeTruthy();
   });
 
   it('S1.86 FR-KRN-IAM-14 FR-HRM-PAY-06 somebody who approves one kind of change only, a salary for example, finds the list; nobody else sees the tab', async () => {

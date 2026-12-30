@@ -2,31 +2,24 @@
 // maker-checker requests (settings, access changes, route activation, e-mail changes) in plain words, who asked and
 // when, approve or reject with a reason on the S1.06 endpoints. Approve is offered only where the server says approving
 // would pass now; the person's own requests are listed without decision buttons. The server decides and checks again.
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Dialog, EmptyState, ErrorPanel, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
-import { formatDate, formatDateTime, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDateTime, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { changes, nameOf, type ChangeDetail, type ChangeRequest } from '../../api/workflow';
+import { changes, type ChangeRequest } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { VersionChangesPanel } from '../admin/configure-changes';
+import { ChangeFacts, useChangeHeading } from './approvals-change-parts';
+import { GIFTS, TogetherApproval, type GiftKind } from './approvals-together';
 
 /** Held activations of a draft: the second person sees what it changes, as the first one did (FR-ADM-NAV-07). */
 const PUBLISHES: Partial<Record<string, 'route' | 'policy'>> = { 'wf.version.activate': 'route', 'hrm.policy.version_activation': 'policy' };
 
-const LABELS = ['changes.detail.role', 'changes.detail.company', 'changes.detail.from', 'changes.detail.to', 'changes.detail.endDate', 'changes.detail.member',
-  'changes.detail.permissionsAdded', 'changes.detail.permissionsRemoved', 'changes.detail.dataScopes', 'changes.detail.fieldRules', 'changes.detail.settingKey',
-  'changes.detail.layer', 'changes.detail.newValue', 'changes.detail.version', 'changes.detail.previousEmail', 'changes.detail.newEmail',
-  'changes.detail.operation', 'changes.detail.bankAccount', 'changes.detail.bankCode', 'changes.detail.accountTitle', 'changes.detail.accountNumber', 'changes.detail.iban', 'changes.detail.currency',
-  'changes.detail.mergeInto', 'changes.detail.sodSides', 'changes.detail.sodSeverity',
-  'changes.detail.sodRolesBoth', 'changes.detail.sodPeopleBoth'] as const;
-
-const KEYS = ['changes.detail.allCompanies', 'changes.detail.reset', 'changes.layer.tenant', 'changes.layer.company', 'changes.layer.role', 'changes.layer.user', 'changes.layer.pack',
-  'changes.operation.create', 'changes.operation.update', 'changes.operation.delete', 'changes.detail.removed', 'changes.detail.changed',
-  'changes.sod.add', 'changes.sod.change', 'changes.sod.end', 'changes.sod.severity.block', 'changes.sod.severity.warn'] as const;
-
 export function ChangeApprovals() {
   const { t } = useText();
+  const writable = useShell().writable;
+  const [together, setTogether] = useState<ChangeRequest[] | null>(null); // as they stood when the dialog was opened: it answers for exactly these
   const pending = useQuery({ queryKey: ['wf', 'changes'], queryFn: changes.pending, refetchOnMount: 'always' });
   if (pending.isPending) return <Skeleton lines={6} />;
   if (pending.isError) {
@@ -35,10 +28,19 @@ export function ChangeApprovals() {
   }
 
   const { toDecide, mine } = pending.data;
+  const gifts = (kind: GiftKind) => toDecide.filter((c) => c.kind === kind && c.canApprove);
+  const several = writable ? (Object.keys(GIFTS) as GiftKind[]).filter((kind) => gifts(kind).length > 1) : [];
   return (
     <div className="erp-stack erp-changes">
       <section aria-labelledby="erp-changes-decide" className="erp-stack">
         <h2 id="erp-changes-decide">{t('approvals.changes.toDecide')}</h2>
+        {several.length > 0 && (
+          <div className="erp-stack">
+            <p className="erp-muted">{t('approvals.together.about')}</p>
+            <div className="erp-row erp-wrap">{several.map((kind) => <Button key={kind} onPress={() => setTogether(gifts(kind))}>{t(GIFTS[kind])}</Button>)}</div>
+          </div>
+        )}
+        {together && <TogetherApproval items={together} onClose={() => setTogether(null)} />}
         {toDecide.length === 0
           ? <EmptyState title={t('approvals.changes.none')}>{t('approvals.changes.none.body')}</EmptyState>
           : <ul className="erp-change-list">{toDecide.map((c) => <ChangeCard key={c.id} change={c} decidable />)}</ul>}
@@ -55,16 +57,13 @@ export function ChangeApprovals() {
 }
 
 function ChangeCard({ change, decidable }: { change: ChangeRequest; decidable: boolean }) {
-  const { t, server, has } = useText();
+  const { t, server } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const writable = useShell().writable;
   const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
   const publishes = PUBLISHES[change.kind];
-  const subject = nameOf(change.subject, locale);
-  // A kind with a text of its own has a plain-words title, others a general one.
-  const title = `approvals.changes.kind.${change.kind}`;
-  const heading = t(has(title) ? (title as MessageKey) : 'approvals.changes.kind.other', { subject: subject ? isolate(subject) : t('approvals.changes.unnamed') });
+  const heading = useChangeHeading()(change);
   return (
     <li className="erp-change-card erp-stack" aria-label={heading}>
       <h3>{heading}</h3>
@@ -76,9 +75,7 @@ function ChangeCard({ change, decidable }: { change: ChangeRequest; decidable: b
         {change.expiresAt && <>{' · '}{t('approvals.changes.expires', { when: formatDateTime(change.expiresAt, lang, timeZone, numbers) })}</>}
       </p>
       {change.reason && <p>{t('approvals.changes.reason', { reason: change.reason })}</p>}
-      <dl className="erp-facts">
-        {change.details.map((d, i) => <DetailRow key={`${d.label}-${i}`} detail={d} />)}
-      </dl>
+      <ChangeFacts change={change} />
       {publishes && change.versionId && <VersionChangesPanel kind={publishes} versionId={change.versionId} />}
       {!decidable && <StatusChip status="pending" label={t('approvals.changes.waiting')} />}
       {decidable && writable && (
@@ -92,40 +89,6 @@ function ChangeCard({ change, decidable }: { change: ChangeRequest; decidable: b
       )}
       {decision && <ChangeDecision change={change} decision={decision} heading={heading} onClose={() => setDecision(null)} />}
     </li>
-  );
-}
-
-function DetailRow({ detail }: { detail: ChangeDetail }) {
-  const { t, server } = useText();
-  const { locale, timeZone, numbers } = useLocaleSettings();
-  // A module's own labels and values are server text keys (S1.20d: HR payment accounts); they load with the module texts.
-  const label = (LABELS as readonly string[]).includes(detail.label) ? t(`approvals.${detail.label}` as MessageKey) : server(detail.label) ?? detail.label;
-  let value: ReactNode;
-  switch (detail.type) {
-    case 'date':
-      value = detail.date ? formatDate(detail.date, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : '';
-      break;
-    case 'names':
-      value = isolate(nameOf(detail.names, locale)) || t('approvals.field.empty');
-      break;
-    case 'key':
-      value = detail.text && (KEYS as readonly string[]).includes(detail.text) ? t(`approvals.${detail.text}` as MessageKey) : (detail.text ? server(detail.text) ?? detail.text : '');
-      break;
-    case 'items':
-      value = (
-        <ul className="erp-change-items">
-          {(detail.items ?? []).map((item) => <li key={item}>{server(`permissions.${item}`) ?? <span className="erp-code">{item}</span>}</li>)}
-        </ul>
-      );
-      break;
-    default:
-      value = <span className="erp-code">{detail.text ?? ''}</span>;
-  }
-  return (
-    <>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </>
   );
 }
 

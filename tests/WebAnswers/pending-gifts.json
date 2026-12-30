@@ -1,0 +1,182 @@
+{
+  "toDecide": [
+    {
+      "id": "01a2c751-ce88-77a2-aa09-892f66a5b58d",
+      "kind": "iam.setting.set",
+      "requestedBy": "01a2c751-e90a-77b4-8cc6-c9ad8fe360e6",
+      "requestedByName": "acc5df5e30703cb",
+      "requestedAt": "2026-12-30T14:19:17+00:00",
+      "expiresAt": "2027-01-06T14:19:17+00:00",
+      "reason": "off",
+      "subject": {
+        "en": "Approval of sensitive role changes",
+        "ur": "حساس کرداروں میں تبدیلی کی منظوری"
+      },
+      "details": [
+        {
+          "label": "changes.detail.settingKey",
+          "type": "text",
+          "text": "iam.maker_checker.sensitive_roles",
+          "date": null,
+          "names": null,
+          "items": null
+        },
+        {
+          "label": "changes.detail.layer",
+          "type": "key",
+          "text": "changes.layer.tenant",
+          "date": null,
+          "names": null,
+          "items": null
+        },
+        {
+          "label": "changes.detail.newValue",
+          "type": "text",
+          "text": "false",
+          "date": null,
+          "names": null,
+          "items": null
+        }
+      ],
+      "canApprove": true,
+      "approveProblem": null,
+      "versionId": null
+    },
+    {
+      "id": "01a2c751-ce88-78af-812d-b758f1ce577c",
+      "kind": "iam.role.assign",
+      "requestedBy": "01a2c751-e90a-77b4-8cc6-c9ad8fe360e6",
+      "requestedByName": "acc5df5e30703cb",
+      "requestedAt": "2026-12-30T14:19:17+00:00",
+      "expiresAt": "2027-01-06T14:19:17+00:00",
+      "reason": "set-up",
+      "subject": {
+        "en": "acc64bdbd8a30a8",
+        "ur": "acc64bdbd8a30a8"
+      },
+      "details": [
+        {
+          "label": "changes.detail.role",
+          "type": "names",
+          "text": null,
+          "date": null,
+          "names": {
+            "en": "HR Admin",
+            "ur": "ایچ آر ایڈمن"
+          },
+          "items": null
+        },
+        {
+          "label": "changes.detail.company",
+          "type": "key",
+          "text": "changes.detail.allCompanies",
+          "date": null,
+          "names": null,
+          "items": null
+        },
+        {
+          "label": "changes.detail.from",
+          "type": "date",
+          "text": null,
+          "date": "2026-12-30",
+          "names": null,
+          "items": null
+        }
+      ],
+      "canApprove": true,
+      "approveProblem": null,
+      "versionId": null
+    },
+    {
+      "id": "01a2c751-ce88-7b23-9da4-a496d5d99eb5",
+      "kind": "iam.role.assign",
+      "requestedBy": "01a2c751-e90a-77b4-8cc6-c9ad8fe360e6",
+      "requestedByName": "acc5df5e30703cb",
+      "requestedAt": "2026-12-30T14:19:17+00:00",
+      "expiresAt": "2027-01-06T14:19:17+00:00",
+      "reason": "set-up",
+      "subject": {
+        "en": "acc3ded79b55d14",
+        "ur": "acc3ded79b55d14"
+      },
+      "details": [
+        {
+          "label": "changes.detail.role",
+          "type": "names",
+          "text": null,
+          "date": null,
+          "names": {
+            "en": "Payroll Officer",
+            "ur": "پے رول آفیسر"
+          },
+          "items": null
+        },
+        {
+          "label": "changes.detail.company",
+          "type": "key",
+          "text": "changes.detail.allCompanies",
+          "date": null,
+          "names": null,
+          "items": null
+        },
+        {
+          "label": "changes.detail.from",
+          "type": "date",
+          "text": null,
+          "date": "2026-12-30",
+          "names": null,
+          "items": null
+        }
+      ],
+      "canApprove": true,
+      "approveProblem": null,
+      "versionId": null
+    },
+    {
+      "id": "01a2c751-ce88-7bd7-a386-a9980d7de755",
+      "kind": "iam.role.assign",
+      "requestedBy": "01a2c751-e90a-77b4-8cc6-c9ad8fe360e6",
+      "requestedByName": "acc5df5e30703cb",
+      "requestedAt": "2026-12-30T14:19:17+00:00",
+      "expiresAt": "2027-01-06T14:19:17+00:00",
+      "reason": "set-up",
+      "subject": {
+        "en": "acc64bdbd8a30a8",
+        "ur": "acc64bdbd8a30a8"
+      },
+      "details": [
+        {
+          "label": "changes.detail.role",
+          "type": "names",
+          "text": null,
+          "date": null,
+          "names": {
+            "en": "Payroll Officer",
+            "ur": "پے رول آفیسر"
+          },
+          "items": null
+        },
+        {
+          "label": "changes.detail.company",
+          "type": "key",
+          "text": "changes.detail.allCompanies",
+          "date": null,
+          "names": null,
+          "items": null
+        },
+        {
+          "label": "changes.detail.from",
+          "type": "date",
+          "text": null,
+          "date": "2026-12-30",
+          "names": null,
+          "items": null
+        }
+      ],
+      "canApprove": true,
+      "approveProblem": null,
+      "versionId": null
+    }
+  ],
+  "mine": []
+}

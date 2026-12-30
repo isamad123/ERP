@@ -1,0 +1,17 @@
+{
+  "approvals.changes.kind.iam.user.authenticator_off": "Stop asking {subject} for an authenticator app",
+  "approvals.changes.detail.tickedFor": "It is asked because",
+  "approvals.changes.detail.tickedByHand": "An administrator ticked the box",
+  "approvals.changes.detail.tickedForEverybody": "Your settings ask it of everybody",
+  "approvals.together.about": "You can approve several of these in one step. You see every one before you confirm, and each is checked on its own.",
+  "approvals.together.open.assign": "Approve several roles of people",
+  "approvals.together.open.group": "Approve several roles of groups",
+  "approvals.together.open.member": "Approve several group members",
+  "approvals.together.choose": "Choose what you approve. Read each one: what you leave out keeps waiting.",
+  "approvals.together.all": "Choose all {count}",
+  "approvals.together.one": "Approve: {change}",
+  "approvals.together.confirm": "{count, plural, =0 {Approve} one {Approve {shown} request} other {Approve {shown} requests}}",
+  "approvals.together.summary": "Approved: {done}. Not approved: {refused}. What was not approved is still listed if it is still waiting.",
+  "approvals.together.unknown": "Not known",
+  "approvals.together.rule": "Rule: {rules}"
+}

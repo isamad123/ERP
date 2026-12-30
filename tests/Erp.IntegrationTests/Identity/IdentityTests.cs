@@ -286,7 +286,7 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         var (userId, username, _) = await h.ActiveUserAsync(A, ct);
-        var undo = await h.SetSettingAsync(A, IdentitySettings.MfaRequired, "true", userId, ct);
+        var undo = await h.TickAuthenticatorAsync(A, userId, ct);
         try
         {
             var during = await h.SignInAsync(A, username, IdentityHarness.Password, ct);

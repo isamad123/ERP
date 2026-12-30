@@ -35,6 +35,7 @@ function Overview({ o }: { o: SecurityOverview }) {
     { id: 'locked', value: n(o.lockedAccounts), body: t('sec.locked.body'), href: '/admin/users', open: 'users', may: can('iam.users.read') },
     { id: 'mfa', value: `${n(o.mfa.withMfa)} / ${n(o.mfa.activeUsers)}`, body: t('sec.mfa.body'), href: '/admin/users', open: 'users', may: can('iam.users.read') },
     { id: 'privileged', value: n(o.mfa.privilegedWithoutMfa), body: t('sec.privileged.body', { all: n(o.mfa.privilegedUsers) }), href: '/admin/users', open: 'users', may: can('iam.users.read'), alarm: o.mfa.privilegedWithoutMfa > 0 },
+    { id: 'asked', value: n(o.mfa.requiredWithout), body: t('sec.asked.body', { all: n(o.mfa.required) }), href: '/admin/users', open: 'users', may: can('iam.users.read'), alarm: o.mfa.requiredWithout > 0 },
     { id: 'keys', value: n(o.apiKeysNearExpiry), body: t('sec.keys.body', { days: o.apiKeyNoticeDays }), href: '/admin/api-clients', open: 'apiClients', may: can('iam.api_clients.read') },
     { id: 'stale', value: n(o.staleAccounts), body: t('sec.stale.body', { days: o.staleDays }), href: '/admin/access-reports', open: 'accessReports', may: can('iam.roles.read') },
     { id: 'licence', value: LICENCE.includes(o.licence.state) ? t(`lic.state.${o.licence.state}` as MessageKey) : o.licence.state, body: o.licence.expiresOn ? t('sec.licence.until', { date: f.day(o.licence.expiresOn) }) : t('sec.licence.noEnd'), href: '/settings/licence', open: 'licence', may: can('cfg.licence.read') },

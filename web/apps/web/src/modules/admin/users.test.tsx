@@ -13,6 +13,8 @@ import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
 import { transitionsFrom, type UserAccess, type UserRecord, type UserRow } from '../../api/users';
 import UsersScreen from './users';
+import waitingBox from '../../../../../../tests/WebAnswers/user-box-waiting.json';
+import untickedBox from '../../../../../../tests/WebAnswers/user-box-unticked.json';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const COMPANY = '00000000-0000-7000-8000-000000000001';
@@ -21,7 +23,7 @@ const ADMIN = ['iam.users.read', 'iam.users.create', 'iam.users.update', 'iam.us
 
 const row = (id: string, name: string, status: UserRow['status'], extra: Partial<UserRow> = {}): UserRow => ({
   id, username: name.toLowerCase().replace(' ', '.'), displayName: name, email: `${name.toLowerCase().replace(' ', '.')}@x.test`, status, lastLoginAt: null, defaultCompanyId: COMPANY,
-  accessValidTo: null, hasMfa: false, roles: [{ roleId: 'r1', code: 'approver', name: { en: 'Approver' } }], companyIds: [COMPANY], allCompanies: false, ...extra,
+  accessValidTo: null, hasMfa: false, mfaRequired: false, roles: [{ roleId: 'r1', code: 'approver', name: { en: 'Approver' } }], companyIds: [COMPANY], allCompanies: false, ...extra,
 });
 
 const record = (id: string, name: string, status: UserRecord['status']): UserRecord => ({
@@ -29,7 +31,7 @@ const record = (id: string, name: string, status: UserRecord['status']): UserRec
   accessValidTo: null, status, isSystem: false, rowVersion: 3,
 });
 
-const emptyAccess = (id: string): UserAccess => ({ userId: id, roles: [], groups: [], scopes: [], delegations: [], mfaDevices: [], trustedDevices: [] });
+const emptyAccess = (id: string): UserAccess => ({ userId: id, roles: [], groups: [], scopes: [], delegations: [], mfaDevices: [], trustedDevices: [], authenticator: { required: false, byHand: false, forEverybody: false, roles: [], unticked: false, decidedAt: null, waiting: false, setUpBy: null } });
 
 function shell(permissions: string[] = ADMIN, writable = true): ShellValue {
   const grants = permissions.map((code) => ({ code, companies: null }));
@@ -50,6 +52,8 @@ interface Server {
   record?: UserRecord;
   seats?: { used: number; max: number };
   openTasks?: number;
+  access?: UserAccess;
+  box?: () => Response | Promise<Response>;
   failCreate?: Response;
   posted: { method: string; url: string; body: unknown }[];
 }
@@ -60,6 +64,7 @@ function serve(s: Server) {
     const method = init?.method ?? 'GET';
     if (method !== 'GET') {
       s.posted.push({ method, url: path, body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (path.endsWith('/authenticator') && s.box) return s.box();
       if (path === '/api/iam/users' && s.failCreate) return s.failCreate;
       if (path === '/api/iam/users') return json({ ...record('new-id', 'New Person', 'invited') }, 201);
       if (path.endsWith('/status')) return json(s.openTasks ? { openWorkflowTasks: s.openTasks } : undefined, s.openTasks ? 200 : 204);
@@ -72,7 +77,7 @@ function serve(s: Server) {
     if (path === '/api/iam/roles') return json({ items: [{ id: 'r1', code: 'approver', nameI18n: { en: 'Approver' } }], next: null });
     if (path === '/api/iam/people-lookup') return json([{ id: 'p2', displayName: 'Sara Khan', username: 'sara' }]);
     if (path.endsWith('/open-tasks')) return json(Array.from({ length: s.openTasks ?? 0 }, (_, i) => ({ taskId: `t${i}`, instanceId: 'i', documentType: 'd', documentId: 'd', companyId: COMPANY, title: { en: 'x' }, stepKey: 's', receivedAt: '2026-11-20T00:00:00Z', dueAt: null, overdue: false })));
-    if (path.endsWith('/access')) return json(emptyAccess('u1'));
+    if (path.endsWith('/access')) return json(s.access ?? emptyAccess('u1'));
     if (path.endsWith('/sessions')) return json([]);
     if (s.record && path === `/api/iam/users/${s.record.id}`) return json(s.record);
     return json({ status: 404, title: 'errors.data.not_found' }, 404);
@@ -190,6 +195,104 @@ describe('FR-ADM-USR-02 FR-KRN-IAM-18 create and invite', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create and send invitation' }));
     await waitFor(() => expect(s.posted.map((p) => p.url)).toEqual(['/api/iam/users', '/api/iam/users/new-id/invitation']));
     expect(s.posted[0]?.body).toMatchObject({ username: 'new.person', email: 'new@x.test', displayName: 'New Person', language: 'en' });
+    expect(Object.keys(s.posted[0]?.body as object)).not.toContain('mfaRequired'); // left alone, the box starts as roles and settings say (G28)
+  });
+
+  it('G28 FR-ADM-USR-21 a ticked box "Needs an authenticator app" goes with the new account', async () => {
+    const s: Server = { posted: [] };
+    serve(s);
+    show('/admin/users/new');
+    await userEvent.type(await screen.findByRole('textbox', { name: /^Name/ }), 'New Person');
+    await userEvent.type(screen.getByRole('textbox', { name: /^Username/ }), 'new.person');
+    await userEvent.type(screen.getByRole('textbox', { name: /^E-mail/ }), 'new@x.test');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Needs an authenticator app' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create and send invitation' }));
+    await waitFor(() => expect(s.posted[0]?.body).toMatchObject({ username: 'new.person', mfaRequired: true }));
+  });
+});
+
+describe('G28 FR-ADM-USR-21 the box "Needs an authenticator app"', () => {
+  const NAME = 'Needs an authenticator app';
+  const open = async (s: Server, value = shell()) => {
+    serve(s);
+    show('/admin/users/u1', value);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Second steps' }));
+    return within(await screen.findByRole('region', { name: NAME }));
+  };
+  const withBox = (box: object): UserAccess => ({ ...emptyAccess('u1'), authenticator: { ...emptyAccess('u1').authenticator, ...box } });
+
+  it('ticks at once with a reason, and the box follows the answer of the server', async () => {
+    const s: Server = { record: record('u1', 'Amna Requester', 'active'), posted: [], box: () => json({ outcome: 'done', id: 'u1', requestId: null }) };
+    const box = await open(s);
+    expect(box.getByText('This person signs in without an authenticator app.')).toBeTruthy();
+    await userEvent.click(box.getByRole('checkbox', { name: NAME }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    expect((box.getByRole('checkbox', { name: NAME, hidden: true }) as HTMLInputElement).checked).toBe(false); // only asked for yet
+    const confirm = dialog.getByRole('button', { name: 'Tick it' });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Reason/ }), 'New phone');
+    s.access = withBox({ required: true, byHand: true, decidedAt: '2026-12-01T05:00:00Z', setUpBy: '2026-12-08T05:00:00Z' });
+    await userEvent.dblClick(confirm);
+    expect(await screen.findByText(/An administrator ticked it on/)).toBeTruthy();
+    expect(screen.getByText(/The app is not set up yet/)).toBeTruthy();
+    expect(s.posted).toEqual([{ method: 'POST', url: '/api/iam/users/u1/authenticator', body: { required: true, reason: 'New phone' } }]); // a double click sends once
+  });
+
+  it('says why it is ticked and that a request waits, with the real answer of the server, and offers no second one', async () => {
+    const box = await open({ record: record('u1', 'Amna Requester', 'active'), posted: [], access: withBox(waitingBox) });
+    const tick = box.getByRole('checkbox', { name: NAME }) as HTMLInputElement;
+    expect([tick.checked, tick.disabled]).toEqual([true, true]);
+    expect(box.getByText(/The role .HR Admin. asks it\./)).toBeTruthy();
+    expect(box.getByText('A request to untick it waits for a second administrator.')).toBeTruthy();
+    cleanup();
+    const off = await open({ record: record('u1', 'Amna Requester', 'active'), posted: [], access: withBox(untickedBox) });
+    expect(off.getByText(/It was unticked on/)).toBeTruthy();
+    expect((off.getByRole('checkbox', { name: NAME }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it('unticking only asks; without a clear answer nothing is claimed and the page is read again', async () => {
+    const s: Server = { record: record('u1', 'Amna Requester', 'active'), posted: [], access: withBox({ required: true, forEverybody: true }), box: () => json({ outcome: 'pending', id: null, requestId: 'q1' }, 202) };
+    const box = await open(s);
+    await userEvent.click(box.getByRole('checkbox', { name: NAME }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    expect(dialog.getByText(/a second administrator decides it/)).toBeTruthy();
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Reason/ }), 'No phone');
+    const answer = s.box;
+    s.box = () => { throw new TypeError('network'); };
+    await userEvent.click(dialog.getByRole('button', { name: 'Untick it' }));
+    expect((await dialog.findAllByText(/The server gave no clear answer/)).length).toBeGreaterThan(0);
+    s.box = answer!;
+    await userEvent.click(dialog.getByRole('button', { name: 'Untick it' }));
+    expect(await screen.findByText(/A second administrator must approve it/)).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: NAME }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('nobody unticks their own, and without the right the box is only read', async () => {
+    const own = await open({ record: record('u1', 'Me', 'active'), posted: [], access: withBox({ required: true, byHand: true, decidedAt: '2026-12-01T05:00:00Z' }) }, { ...shell(), me: { ...shell().me, userId: 'u1' } });
+    expect((own.getByRole('checkbox', { name: NAME }) as HTMLInputElement).disabled).toBe(true);
+    expect(own.getByText('You cannot untick your own box. Another administrator can.')).toBeTruthy();
+    cleanup();
+    const reader = await open({ record: record('u1', 'Amna Requester', 'active'), posted: [] }, shell(['iam.users.read']));
+    expect((reader.getByRole('checkbox', { name: NAME }) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('the list says who was asked and has none yet, and several people are asked in one step', async () => {
+    const s: Server = { rows: [row('u1', 'Amna Requester', 'active', { mfaRequired: true }), row('u2', 'Bilal Locked', 'locked')], posted: [], box: () => json({ outcome: 'pending', id: null, requestId: 'q1' }, 202) };
+    serve(s);
+    show('/admin/users');
+    const grid = await screen.findByRole('grid', { name: 'Users' });
+    expect(await within(grid).findByText('Asked for, not set up')).toBeTruthy();
+    await userEvent.click(within(grid).getAllByRole('checkbox')[0]!);
+    await userEvent.click(await screen.findByRole('button', { name: /Actions for 2 selected/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change several users' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /What to do/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Stop asking for an authenticator app' }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Reason/ }), 'Shared tablets');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    expect(await within(dialog).findByText(/A second administrator approves each one/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change 2 users' }));
+    expect(await within(dialog).findAllByText(/waiting for a second administrator/)).toHaveLength(2);
+    expect(s.posted.map((p) => [p.url, (p.body as { required: boolean }).required])).toEqual([['/api/iam/users/u1/authenticator', false], ['/api/iam/users/u2/authenticator', false]]);
   });
 });
 

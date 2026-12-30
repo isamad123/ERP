@@ -12,6 +12,7 @@ import { ApiProblem } from '../../api/client';
 import { seatsOf, users, type UserRecord, type UserWrite } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
+import './users-authenticator-messages';
 import { CLASH_RULE, accessKey, listKey, recordKey, useProblemText } from './users-parts';
 
 const USERS_PATH = '/admin/users';
@@ -80,6 +81,7 @@ export function UserCreate() {
   const [f, setF] = useState<Fields>({ displayName: '', username: '', email: '', language: 'en', timeZone: DEFAULT_ZONE, companyId: activeCompany?.id ?? me.companies[0]?.id ?? 'none', accessEnd: null });
   const [roleId, setRoleId] = useState<string | null>(null);
   const [roleCompany, setRoleCompany] = useState('all');
+  const [box, setBox] = useState(false);
   const [invite, setInvite] = useState(true);
   const [busy, setBusy] = useState(false);
   const { errors, general, fail, clear } = useFieldErrors();
@@ -99,7 +101,7 @@ export function UserCreate() {
     try {
       created = await users.create({
         username: f.username.trim(), email: f.email.trim(), displayName: f.displayName.trim(), language: f.language, timeZone: f.timeZone,
-        defaultCompanyId: f.companyId === 'none' ? null : f.companyId, accessValidTo: f.accessEnd?.toString() ?? null,
+        defaultCompanyId: f.companyId === 'none' ? null : f.companyId, accessValidTo: f.accessEnd?.toString() ?? null, ...(box ? { mfaRequired: true as const } : {}),
       });
       let pending = false;
       if (roleId) {
@@ -151,6 +153,7 @@ export function UserCreate() {
             )}
           </fieldset>
         )}
+        <CheckboxField label={t('users.box')} help={t('users.box.create')} isSelected={box} onChange={setBox} />
         {can('iam.users.send_invitation') && <CheckboxField label={t('users.invite.now')} help={t('users.invite.help')} isSelected={invite} onChange={setInvite} />}
         <div className="erp-form-actions">
           <Button type="submit" variant="primary" isPending={busy} isDisabled={!writable || !complete || atLimit}>{invite ? t('users.create.invite') : t('users.create.save')}</Button>

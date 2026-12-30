@@ -32,7 +32,7 @@ const open = (element: React.ReactNode, permissions: string[], writable = true, 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const overview = (extra: Partial<SecurityOverview> = {}): SecurityOverview => ({
-  at: '2026-12-27T05:00:00Z', failedSignIns: { lastDay: 7, lastWeek: 31 }, lockedAccounts: 2, mfa: { activeUsers: 120, withMfa: 80, privilegedUsers: 9, privilegedWithoutMfa: 3 }, apiKeysNearExpiry: 1, apiKeyNoticeDays: 14,
+  at: '2026-12-27T05:00:00Z', failedSignIns: { lastDay: 7, lastWeek: 31 }, lockedAccounts: 2, mfa: { activeUsers: 120, withMfa: 80, privilegedUsers: 9, privilegedWithoutMfa: 3, required: 30, requiredWithout: 6 }, apiKeysNearExpiry: 1, apiKeyNoticeDays: 14,
   staleAccounts: 5, staleDays: 90, licence: { state: 'active', expiresOn: '2027-06-30', nextChange: null, nextState: null }, recentEvents: [{ id: 'e1', at: '2026-12-27T04:00:00Z', type: 'iam.sign_in_failed', severity: 'warning', subject: 'sana' }], ...extra,
 });
 

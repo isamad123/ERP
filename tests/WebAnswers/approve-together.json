@@ -1,0 +1,44 @@
+{
+  "approved": 1,
+  "refused": 2,
+  "results": [
+    {
+      "requestId": "01a2c751-ce88-7bd7-a386-a9980d7de755",
+      "outcome": "refused",
+      "error": "errors.access.sod_conflict",
+      "sod": [
+        {
+          "code": "test.pay_two",
+          "name": {
+            "en": "Pay",
+            "ur": "Pay"
+          },
+          "severity": "block",
+          "userId": "01a2c751-e95b-7e06-a0b0-f8942d009729"
+        }
+      ]
+    },
+    {
+      "requestId": "01a2c751-ce88-78af-812d-b758f1ce577c",
+      "outcome": "refused",
+      "error": "errors.access.sod_conflict",
+      "sod": [
+        {
+          "code": "test.pay_two",
+          "name": {
+            "en": "Pay",
+            "ur": "Pay"
+          },
+          "severity": "block",
+          "userId": "01a2c751-e95b-7e06-a0b0-f8942d009729"
+        }
+      ]
+    },
+    {
+      "requestId": "01a2c751-ce88-7b23-9da4-a496d5d99eb5",
+      "outcome": "approved",
+      "error": null,
+      "sod": []
+    }
+  ]
+}

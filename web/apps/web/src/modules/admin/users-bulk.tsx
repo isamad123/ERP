@@ -10,10 +10,13 @@ import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { users, type UserRecord, type UserRow, type UserWrite } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
+import { unclear } from '../../api/client';
+import '../../app/answer-messages';
+import './users-authenticator-messages';
 import { useProblemText } from './users-parts';
 
-type Kind = 'assignRole' | 'endRole' | 'company' | 'disable' | 'extend';
-const KINDS: Kind[] = ['assignRole', 'endRole', 'company', 'disable', 'extend'];
+type Kind = 'assignRole' | 'endRole' | 'company' | 'disable' | 'extend' | 'tick' | 'untick';
+const KINDS: Kind[] = ['assignRole', 'endRole', 'company', 'disable', 'extend', 'tick', 'untick'];
 
 interface Outcome { id: string; name: string; ok: boolean; text: string }
 
@@ -36,7 +39,7 @@ export function BulkUsers({ people, onClose, onDone }: { people: UserRow[]; onCl
   const roles = useQuery({ queryKey: ['iam', 'roles', 'options'], queryFn: users.roles, enabled: can('iam.roles.read'), staleTime: 60_000 });
 
   const outside = people.some((p) => p.ofAnotherCompany); // somebody of another company is only given a role (R-3345)
-  const available = KINDS.filter((k) => (outside && k !== 'assignRole' ? false : k === 'assignRole' || k === 'endRole' ? can('iam.roles.assign') : k === 'disable' ? can('iam.users.change_status') : can('iam.users.update')));
+  const available = KINDS.filter((k) => (outside && k !== 'assignRole' ? false : k === 'assignRole' || k === 'endRole' ? can('iam.roles.assign') : k === 'disable' ? can('iam.users.change_status') : k === 'tick' || k === 'untick' ? can('iam.users.reset_mfa') : can('iam.users.update')));
   const needsRole = kind === 'assignRole' || kind === 'endRole';
   const ready = kind !== null && reason.trim().length > 0 && (!needsRole || roleId !== null) && (kind !== 'extend' || until !== null);
   const roleOptions = useMemo(() => (roles.data ?? []).map((r) => ({ id: r.id, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code })), [roles.data, locale]);
@@ -64,13 +67,15 @@ export function BulkUsers({ people, onClose, onDone }: { people: UserRow[]; onCl
         } else if (kind === 'extend' && until) {
           const record = await users.get(person.id);
           await users.update(person.id, toWrite(record, { accessValidTo: until.toString() }));
+        } else if (kind === 'tick' || kind === 'untick') {
+          if ((await users.requireAuthenticator(person.id, kind === 'tick', reason.trim())).outcome === 'pending') text = t('users.bulk.result.pending');
         } else if (kind === 'disable') {
           const answer = await users.setStatus(person.id, 'disabled', reason.trim());
           if ((answer?.openWorkflowTasks ?? 0) > 0) text = t('users.bulk.result.tasks', { count: formatInteger(answer?.openWorkflowTasks ?? 0, numbers) });
         }
         out.push({ id: person.id, name: person.displayName, ok: true, text });
       } catch (e) {
-        out.push({ id: person.id, name: person.displayName, ok: false, text: e instanceof Error && e.message === 'none' ? t('users.bulk.result.noRole') : problemText(e) });
+        out.push({ id: person.id, name: person.displayName, ok: false, text: e instanceof Error && e.message === 'none' ? t('users.bulk.result.noRole') : unclear(e) ? t('ans.unsure') : problemText(e) });
       }
     }
     setResults(out);
@@ -87,7 +92,7 @@ export function BulkUsers({ people, onClose, onDone }: { people: UserRow[]; onCl
           <Button variant="secondary" onPress={step === 'preview' ? () => setStep('choose') : onClose}>{step === 'preview' ? t('common.back') : t('common.cancel')}</Button>
           {step === 'choose'
             ? <Button variant="primary" isDisabled={!ready} onPress={() => setStep('preview')}>{t('common.continue')}</Button>
-            : <Button variant={kind === 'disable' ? 'danger' : 'primary'} onPress={() => { void run(); }}>{t('users.bulk.confirm', { count })}</Button>}
+            : <Button variant={kind === 'disable' || kind === 'untick' ? 'danger' : 'primary'} onPress={() => { void run(); }}>{t('users.bulk.confirm', { count })}</Button>}
         </>
       )}>
       {step === 'choose' && (
