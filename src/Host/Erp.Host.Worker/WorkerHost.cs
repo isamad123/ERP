@@ -165,6 +165,7 @@ public static class WorkerHost
         Erp.Hrm.Infrastructure.Relations.Assets.AssetServices.AddHrmAssets(services); // S1.72d the clearance source of unreturned assets
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
+        services.AddScoped<Erp.Kernel.Contracts.Identity.ILeaverAccess, Erp.Kernel.Infrastructure.Identity.LeaverAccess>(); // G24 the limited sign-in of a leaver
         Erp.Kernel.Infrastructure.Identity.DeviceRegistration.AddKernelDevices(services); // S1.61a: phones revoked at separation, the wipe reminder job, the module gate
         Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddKernelSync(services); // S1.61b: push sender, receipt purge, upload expiry
         Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddPushProviders(services, config, secretStore); // S1.77a: the FCM adapter when Push:Provider is fcm (R-777)

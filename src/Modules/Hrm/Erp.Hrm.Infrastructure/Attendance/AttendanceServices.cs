@@ -66,6 +66,7 @@ public static class AttendanceServices
     public static IServiceCollection AddAttendancePeriodLock(this IServiceCollection services)
     {
         services.TryAddScoped<AttendancePeriodLocks>();
+        services.TryAddScoped<AttendanceClosings>(); // G24 (R-3859)
         services.TryAddScoped<IAttendancePeriodLock>(sp => sp.GetRequiredService<AttendancePeriodLocks>());
         services.TryAddScoped<IPayRunStates, PayRunTableStates>();
         return services;

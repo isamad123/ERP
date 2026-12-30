@@ -19,7 +19,7 @@ internal static class SecondPerson
     /// <summary>
     /// The active people, other than the requester and <paramref name="gaining"/>, whose roles give every one of the permissions for all companies today (the reach of <see cref="AccessSnapshot.Covers"/>).
     /// With <paramref name="since"/> also those who were such a person at any time after it (R-3773): an account locked, disabled or archived, a last day, a role, a group, a membership or a right
-    /// of a role ended after that moment, and an account locked by wrong passwords, which opens again by itself.
+    /// of a role ended after that moment, somebody who left after it and keeps the limited sign-in (R-3960: only then, never for as long as that sign-in lasts), and an account locked by wrong passwords, which opens again by itself.
     /// </summary>
     public static async Task<IReadOnlyList<Guid>> OthersAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid requester, IReadOnlyCollection<string> permissions, IReadOnlyCollection<Guid> gaining, DateTimeOffset now, CancellationToken ct,
         DateTimeOffset? since = null)
@@ -54,7 +54,7 @@ internal static class SecondPerson
             join gives on gives.role_id = r.id
             where not u.is_system and not u.is_deleted and u.id <> $1 and u.id <> all($3)
               and ((u.status = 'active' and {{AccountEnd.OpenSql("u", "$5")}})
-                   or ({{since6}} is not null and (
+                   or ({{since6}} is not null and (u.access_limit is null or exists (select 1 {{Events(IdentityEvents.AccessLimited)}} and e.subject = 'iam.user:' || u.id)) and (
                        ((u.status = 'active' or (u.status = 'locked' and exists (select 1 from iam.user_credentials cr where cr.user_id = u.id and cr.locked_until is not null)))
                         and (u.access_valid_to is null or u.access_valid_to >= {{since6}}::date - 1 or exists (select 1 from aud.change_log l
                              where l.entity_type = 'iam.users' and l.entity_id = u.id and l.occurred_at >= {{since6}} and l.changes @> '[{"field": "access_valid_to"}]')))

@@ -35,6 +35,7 @@ internal sealed class SeparationConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamptz");
         builder.Property(e => e.EventId).HasColumnName("event_id").HasColumnType("uuid");
         builder.Property(e => e.UserDisabledAt).HasColumnName("user_disabled_at").HasColumnType("timestamptz");
+        builder.Property(e => e.AccessLimitedAt).HasColumnName("access_limited_at").HasColumnType("timestamptz");
         builder.Property(e => e.SourceProbationId).HasColumnName("source_probation_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");

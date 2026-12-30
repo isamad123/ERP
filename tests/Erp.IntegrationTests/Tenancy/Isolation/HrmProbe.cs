@@ -2437,7 +2437,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         "GET /api/hrm/settlements", "POST /api/hrm/settlements", "GET /api/hrm/settlements/{id:guid}", "POST /api/hrm/settlements/{id:guid}/calculate", "POST /api/hrm/settlements/{id:guid}/lines",
         "POST /api/hrm/settlements/{id:guid}/lines/{lineId:guid}/remove", "POST /api/hrm/settlements/{id:guid}/assets", "POST /api/hrm/settlements/{id:guid}/items/{itemId:guid}/resolve",
         "POST /api/hrm/settlements/{id:guid}/submit", "POST /api/hrm/settlements/{id:guid}/cancel", "POST /api/hrm/settlements/{id:guid}/documents", "GET /api/hrm/me/settlement",
-        "POST /api/hrm/me/settlement/{id:guid}/acknowledge",
+        "POST /api/hrm/me/settlement/{id:guid}/acknowledge", "GET /api/hrm/me/settlement/{id:guid}/documents/{letterId:guid}", "POST /api/hrm/separations/{id:guid}/end-sign-in", // G24
     };
 
     /// <summary>
@@ -2461,7 +2461,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         }
 
         var key = endpoint.Method + " " + endpoint.Pattern;
-        if (key == "POST /api/hrm/me/settlement/{id:guid}/acknowledge")
+        if (key is "POST /api/hrm/me/settlement/{id:guid}/acknowledge" or "GET /api/hrm/me/settlement/{id:guid}/documents/{letterId:guid}")
         {
             var own = Guid.CreateVersion7();
             var settled = Guid.CreateVersion7();
@@ -2475,7 +2475,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 select $1, company_id, id, $2, 'cleared', '{}'::jsonb, 'PKR', 'approved', now(), $3, $3, current_date + 30, 'retirement', now(), $4, now(), $4, 1 from hrm.employments where id = $5
                 """, settled, own, m.LetterAck, BaselineSeed.SystemUserId, m.Punching);
             markers.Add(settled.ToString());
-            return ($"/api/hrm/me/settlement/{settled}/acknowledge", Json(new { }), markers);
+            return endpoint.Method == "GET" ? ($"/api/hrm/me/settlement/{settled}/documents/{m.LetterAck}", null, markers) : ($"/api/hrm/me/settlement/{settled}/acknowledge", Json(new { }), markers);
         }
 
         // A's leaver: hired in A's pay group, leaving on the sixth day of the free period.
@@ -2493,6 +2493,19 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             """, separation, leaver, BaselineSeed.SystemUserId, m.FreePeriod);
         markers.Add(leaver.ToString());
         markers.Add(separation.ToString());
+        if (key == "POST /api/hrm/separations/{id:guid}/end-sign-in")
+        {
+            // G24: A's leaver has the limited sign-in.
+            var user = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into iam.users (id, username, email, display_name, language, time_zone, is_system, status, access_limit, access_valid_to, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $2 || '@probe.test', $2, 'en', 'Asia/Karachi', false, 'active', 'leaver', '2999-12-31', now(), $3, now(), $3)
+                """, user, "left" + user.ToString("N")[20..], BaselineSeed.SystemUserId);
+            await ExecAsync("update hrm.employments set user_ref = $1 where id = $2", user, leaver);
+            await ExecAsync("update hrm.separations set status = 'completed', completed_at = now(), access_limited_at = now() where id = $1", separation);
+            return ($"/api/hrm/separations/{separation}/end-sign-in", Json(new { }), markers);
+        }
+
         if (key == "POST /api/hrm/settlements")
         {
             return ("/api/hrm/settlements", Json(new { separationId = separation }), markers);

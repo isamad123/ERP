@@ -16,7 +16,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// <summary>
 /// What gives an account away or ends it, asked on every EF save, which is how the generated user API and the import write it; nothing is written when refused. The name a person signs in with
 /// (S1.94, R-2988) and the last day of the account (S1.94b, R-3111) are changed only by whoever covers every company the account reaches (<see cref="AccountReach"/>). Nobody
-/// postpones or removes their own last day, and the last tenant administrator who stays gets none. Other fields of the record stay with the permission.
+/// postpones or removes their own last day, the last tenant administrator who stays gets none, and the limited sign-in of a leaver keeps one. Other fields of the record stay with the permission.
 /// </summary>
 /// <remarks>Registered after the audit interceptor, which has opened the save's transaction for this audited table.</remarks>
 public sealed class AccountChangeInterceptor : SaveChangesInterceptor
@@ -54,6 +54,11 @@ public sealed class AccountChangeInterceptor : SaveChangesInterceptor
             if (!Redated(entry))
             {
                 continue;
+            }
+
+            if (entry.Entity is { AccessLimit: not null, AccessValidTo: null })
+            {
+                throw new DataValidationException(AccountEnd.LimitNeedsDay, null); // the limited sign-in of a leaver always ends (R-3861); the database refuses it too
             }
 
             var before = entry.OriginalValues.GetValue<DateOnly?>(nameof(User.AccessValidTo));

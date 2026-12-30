@@ -35,6 +35,9 @@ public sealed record SessionContextView(
 
     /// <summary>A vendor person reading under a support grant (slice S1.63b): when it ends; null for the customer's own people.</summary>
     public SupportSessionView? Support { get; init; }
+
+    /// <summary>The last day of the limited sign-in of a person who left (gap part G24, R-3861); null for everybody else.</summary>
+    public DateOnly? LeaverUntil { get; init; }
 }
 
 /// <summary>

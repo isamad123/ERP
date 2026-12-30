@@ -53899,6 +53899,36 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "attendance_closed_through",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "attendance_closed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "attendance_closed_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -53959,6 +53989,7 @@
         }
       ],
       "indexes": [
+        "ix_pay_run_employees_employment_id_attendance_closed_through",
         "ix_pay_run_employees_company_id",
         "ix_pay_run_employees_company_id_pay_run_id",
         "ix_pay_run_employees_company_id_employment_id",
@@ -53966,7 +53997,8 @@
       ],
       "triggers": [
         "tg_pay_run_employees_lock",
-        "tg_pay_run_employees_lock_truncate"
+        "tg_pay_run_employees_lock_truncate",
+        "tg_pay_run_employees_attendance_closed"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -66946,6 +66978,16 @@
           "name": "source_probation_id",
           "kind": "Uuid",
           "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "access_limited_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
           "not_null": false,
           "has_default": false,
           "generated": false,
@@ -85346,6 +85388,18 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "access_limit",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "leaver"
+          ]
         }
       ],
       "uniques": [
@@ -85353,7 +85407,9 @@
         "uq_users_email"
       ],
       "checks": [
-        "ck_users_status"
+        "ck_users_access_limit",
+        "ck_users_status",
+        "ck_users_limited_last_day"
       ],
       "exclusions": [],
       "foreign_keys": [

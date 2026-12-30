@@ -567,7 +567,9 @@ internal sealed class PayCalculator(
             return null; // S1.39b ruling Q4: bonus, advance and correction runs pay no attendance and need no lock
         }
 
-        var locked = await db.Set<AttendancePeriod>().AsNoTracking().AnyAsync(p => p.PayPeriodId == ctx.Run.PayPeriodId && p.Status == "locked", ct).ConfigureAwait(false);
+        var locked = ctx.Run.Kind == PayRunKinds.FinalSettlement
+            ? !await db.Set<PayRunEmployee>().AsNoTracking().AnyAsync(e => e.PayRunId == ctx.Run.Id && e.Status != "excluded" && e.AttendanceClosedThrough == null, ct).ConfigureAwait(false) // G24 (R-3859)
+            : await db.Set<AttendancePeriod>().AsNoTracking().AnyAsync(p => p.PayPeriodId == ctx.Run.PayPeriodId && p.Status == "locked", ct).ConfigureAwait(false);
         return locked ? null : NotLocked;
     }
 

@@ -1,9 +1,15 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using System.Net.Http.Json;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Application.Identity;
+using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
+using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Access;
@@ -32,6 +38,7 @@ public sealed partial class AdministrationRuleTests
     [InlineData("role")]
     [InlineData("last_day")]
     [InlineData("group")]
+    [InlineData("leaver")]
     public async Task X2_R3773_the_second_administrator_is_asked_for_with_the_waiting_time_in_view(string ended)
     {
         var (code, first, second) = await TwoAdministratorsAsync("sa" + ended[..2]);
@@ -63,6 +70,10 @@ public sealed partial class AdministrationRuleTests
                 Assert.True(agreed.Status == HttpStatusCode.OK, agreed.Body);
                 Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.user_group_members where user_id = $1", Ct, second));
                 break;
+            case "leaver":
+                // R-3960: the limited sign-in lasts longer than the waiting time, and somebody who left decides nothing with it.
+                await LimitAsync(code, second, DateOnly.FromDateTime(now.UtcDateTime).AddDays(60));
+                break;
             case "last_day":
                 var user = (await _h.GetAsync(first, $"/api/iam/users/{second}", Ct, code)).Json;
                 string? Of(string name) => user.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
@@ -91,6 +102,27 @@ public sealed partial class AdministrationRuleTests
         var alone = await LoosenAsync(8);
         Assert.True(alone.Status == HttpStatusCode.OK, alone.Body);
         Assert.Equal("8", await StoredAsync());
+    }
+
+    private sealed class DailyJob : Erp.BuildingBlocks.Application.Security.ICurrentActor
+    {
+        public Guid UserId => BaselineSeed.SystemUserId;
+    }
+
+    private async Task LimitAsync(string code, Guid user, DateOnly until)
+    {
+        ResolvedTenant tenant;
+        await using (var cp = new Npgsql.NpgsqlConnection(fx.Options.ConnectionString))
+        {
+            await cp.OpenAsync(Ct);
+            tenant = (await TenantDirectory.FindByCodeAsync(cp, code, Ct))!;
+        }
+
+        await using var scope = _h.App.Services.CreateAsyncScope();
+        var source = await _h.App.Services.GetRequiredService<ITenantDataSourceFactory>().GetAsync(tenant, Ct);
+        var licence = await _h.App.Services.GetRequiredService<ILicenceResolver>().ResolveAsync(tenant, source, Ct);
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, TenantAccessMode.Full, source, licence);
+        Assert.Equal(LeaverAccessOutcome.Limited, await new LeaverAccess(scope.ServiceProvider.GetRequiredService<ITenantConnectionProvider>(), _h.Clock, new DailyJob()).LimitAsync(user, until, "TEST", Ct));
     }
 
     /// <summary>R-3773: an account locked by wrong passwords opens again by itself, so its administrator is the second person all the time.</summary>

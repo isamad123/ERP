@@ -25,6 +25,9 @@ public sealed class PayRunEmployeeResponse
     public byte[] SnapshotHash { get; init; } = null!;
     public string[] ValidationFlags { get; init; } = [];
     public global::System.Guid? HoldId { get; init; }
+    public global::System.DateOnly? AttendanceClosedThrough { get; init; }
+    public global::System.DateTimeOffset? AttendanceClosedAt { get; init; }
+    public global::System.Guid? AttendanceClosedBy { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -93,6 +96,9 @@ internal static class PayRunEmployeeEndpoints
         SnapshotHash = row.SnapshotHash,
         ValidationFlags = row.ValidationFlags,
         HoldId = row.HoldId,
+        AttendanceClosedThrough = row.AttendanceClosedThrough,
+        AttendanceClosedAt = row.AttendanceClosedAt,
+        AttendanceClosedBy = row.AttendanceClosedBy,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

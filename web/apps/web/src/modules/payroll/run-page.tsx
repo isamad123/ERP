@@ -16,7 +16,7 @@ import { RunJournal, JOURNAL_STATUSES } from './run-journal';
 import { FlagsPart, LogPart, ReviewPart, VariancePart } from './run-parts';
 import { CancelRunButton, HoldsReversalsPart } from './run-offcycle';
 import { EarlyReleasesPart } from './payroll-early';
-import { useOffCycleCodes } from './offcycle-support';
+import { useDay, useOffCycleCodes } from './offcycle-support';
 import { RUNS_PATH, RUN_CHIP, STAGES, useCodeText, useMoney, useRefusal } from './run-support';
 import './pay-messages';
 import './runs-messages';
@@ -249,13 +249,13 @@ function statusText(t: ReturnType<typeof useText>['t'], status: string): string 
   return ['calculated', 'error', 'excluded', 'held', 'pending', 'included', 'cancelled'].includes(status) ? t(`run.employee.status.${status}` as MessageKey) : status;
 }
 
-interface OpenItems { what: 'calculate' | 'recalculate'; days: number; exceptions: number; waiting: number }
+interface OpenItems { what: 'calculate' | 'recalculate'; days: number; exceptions: number; waiting: number; /** A final settlement: only the days of its people, up to this one (G24). */ through?: string }
 
 /** A calculation the server refused because the attendance of the period is not finished (FR-XM-26), with the numbers it sent. */
 function openItemsOf(error: unknown, what: OpenItems['what']): OpenItems | null {
   if (!(error instanceof ApiProblem) || error.key !== 'errors.hrm.attendance.lock.open_items') return null;
-  const lock = error.extensions.lock as { unprocessedDays?: number; openExceptions?: number; waitingRequests?: number } | undefined;
-  return { what, days: lock?.unprocessedDays ?? 0, exceptions: lock?.openExceptions ?? 0, waiting: lock?.waitingRequests ?? 0 };
+  const lock = error.extensions.lock as { unprocessedDays?: number; openExceptions?: number; waitingRequests?: number; personThrough?: string } | undefined;
+  return { what, days: lock?.unprocessedDays ?? 0, exceptions: lock?.openExceptions ?? 0, waiting: lock?.waitingRequests ?? 0, through: lock?.personThrough };
 }
 
 /** The calculation locks the attendance and leave of the period: with something open there, the person says why it is locked all the same, or finishes the attendance first (R-2420). */
@@ -263,6 +263,7 @@ function OpenItemsDialog({ open, send, onClose, onDone }: { open: OpenItems; sen
   const { t } = useText();
   const refusal = useRefusal();
   const { numbers } = useLocaleSettings();
+  const day = useDay();
   const { can } = useShell();
   const [reason, setReason] = useState('');
   const [missing, setMissing] = useState(false);
@@ -284,7 +285,7 @@ function OpenItemsDialog({ open, send, onClose, onDone }: { open: OpenItems; sen
           {open.exceptions > 0 && <li>{t('run.open.exceptions', { count: formatInteger(open.exceptions, numbers) })}</li>}
           {open.waiting > 0 && <li>{t('run.open.waiting', { count: formatInteger(open.waiting, numbers) })}</li>}
         </ul>
-        <p>{t('run.open.explain')}</p>
+        <p>{open.through ? t('run.open.explain.leaver', { day: day(open.through) }) : t('run.open.explain')}</p>
         {can('hrm.attendance_periods.read') && <Link className="erp-link" to="/time/periods">{t('run.open.link')}</Link>}
         <TextAreaField label={t('run.flags.reason')} help={t('run.open.reason.help')} isRequired value={reason} onChange={setReason} maxLength={1000} error={missing ? t('run.open.reason.missing') : null} />
       </div>
