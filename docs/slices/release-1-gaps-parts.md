@@ -414,6 +414,8 @@ Class B, medium. Depends on: G1. Ruled by the product owner (R-3417): a role ove
 
 ## G29. Loans, claims, trips and funds: one's own money and what stops a payment
 
+**Built** (CR-266, `docs/slices/G29-loans-claims.md`): all ten lines, and one more fault found on the way: what a cancelled pay run had taken waited for no later run. The move by hand of an expense claim is part X3's.
+
 Class B, large. Depends on: G1 and G2 (the lists open and the forms can be filled in), G6 (the same checks of a pay run). Two sessions: first the claims in payroll (A32, A33) with A31, then the rest. Class B because of pay and of who sees amounts; the year simulation gets a person with two claims in one month and one who was left out of a month.
 
 | No. | Requirement | What is missing | Where to start |

@@ -45,24 +45,14 @@ Telling the traveller of a write-off by a notice; pay differences of a claim alr
 ## Acceptance
 Each line has a test that fails without it; both languages, right to left; pages tested with the server's real answers; the year simulation, with a person with two claims in one month and one left out of a month, is green.
 
-## Where it stands (2026-12-30, paused)
-**Written, not compiled and not tested:** A33, the move at the lock: `Expenses/ClaimsMovingOn.cs`, called in `PayRunFinalizeService.LockOnceAsync` after the run is saved as locked; the lock is asked once more after a deadlock. Nothing else is built; no table, address, text or page is changed.
+## Built (2026-12-30)
+All ten lines, server and web, English and Urdu. What the building changed of the text above:
+- **One more fault, repaired with A33** (nothing lost with a cancelled run): a run cancelled because its attendance was opened again kept the claims and one-time amounts it had taken; the month's next run paid none of them. They wait again now (`PayCalculator.LetInputsGoAsync`, called by `PayRunTableStates.CancelBeforeLockAsync`).
+- **A32**: the database takes no second waiting amount of one claim for one pay part at all, whatever the checks say; an amount typed by hand beside a paid claim is still named as a duplicate.
+- **B129**: the plan also stands on the loan page while the application waits, for the borrower and for payroll.
+- **B130**: two people who ask at the same moment leave one request waiting.
+- **Year simulation**: TWO-CLAIMS and LEFT-OUT (`YearScript.LeftOut.cs` and its pages in the book, the checks and the proofs).
 
-**First steps when it goes on**
-1. Merge the newest `claude/pensive-thompson-5rhpe1` or `main`, then build.
-2. A33: the G8 test `..._R3539_a_claim_of_somebody_left_out_of_the_month_is_named_moved_with_a_reason_and_the_month_closes` expects both claims to wait after the lock; they now move by themselves, so it is changed to the new rule, not weakened. New cases: left out, reopened, given to a payment run, a cancelled run, a leaver, a settlement run of the same month, no next month, a waiting cancellation; each for both kinds of claim. The words `run.leftOut.*` of `payruns.{en,ur}.json` say today that an expense claim cannot be moved.
-3. A32: only the expense case of the test and the year simulation.
+**Overlap with sessions beside this one.** G24 is merged into this branch. X3 (#539) and X4 (#542) are not: X3 changes `ExpensePayrollInputs.NextPeriodAsync` (`besides` becomes `after`), `ExpenseClaimService.Read.cs`, `TravelRequestService.cs`, `trips.tsx`, `ExpensePayroll.cs` and the words `run.leftOut.*`, which this part changes too; when both are joined, the sentence "An expense claim cannot be moved by hand" goes. X4 asks about one's own employment in loans, claims, trips and fund entries: the write-off (`TravelAdvanceWriteOff.cs`) and the second share of a profit are to be put through the same question.
 
-**Found for the other lines**
-- A31: `LoanService.DetailAsync` and `MyPayService.LoansAsync` judge instalments and entries by the tables' own scope; with `{via: loan_id}` they need no other change. Then the four lines of A31 and B132 leave the list in `BaselineReachTests` (unit tests).
-- B129: before the approval a loan has no instalment rows: the planned ones come from `LoanSchedule.Build` with the application's terms, as `LoanApplicationHandler` makes them. The endpoint needs no new address.
-- B130: one request per company can wait already (`FundService.Waiting`), but two asked at the same moment pass; the approval must look again under a lock. Earlier shares are ledger rows of kind `profit` with source `FundEvents.ProfitSource`, the scheme and the day.
-- B131: `SalaryLetterRules.Of` works out the agreed salary as payroll does, for earnings; the report needs the same by component. New nullable field on `hrm.pay_components`; the page of pay components gets the question.
-- B133: a held change beside `FundEntryHandler`; `ExpenseSettlement.AddEntry` writes the entry, whose `reference` keeps the reason (already masked in test copies); the event keeps the number of the request instead.
-- B134: `ExpenseClaimService.ApplyFlagsAsync`, and the two places that let any flag block (`SendAsync`, `blocksSubmit` of the view).
-- B135: `ListPage` takes `cells`, so the engine and the start page do not grow; the names are asked for by the ids of the records shown.
-
-**Overlap with sessions beside this one**
-- X3 (#539): moves an expense claim by hand (R-3355), replaces `besides` of `ExpensePayrollInputs.NextPeriodAsync` by `after`, and changes `ExpenseClaimService.Read.cs`, `TravelRequestService.cs` and `trips.tsx`, which B133, B134 and B135 touch too.
-- G24 (#540): `hrm-pay.yaml` and `rules.yaml`. X4 (#542): not compared file by file.
-- The key `S1.142` is not used by G24, X3 or X4 on 2026-12-30.
+**Page size.** Two groups of pages are over their allowance and need the coordinator (R-3568): loans-funds 54.7 of 54 KB, expenses 23.4 of 23 KB. The start page and the phone did not grow.
