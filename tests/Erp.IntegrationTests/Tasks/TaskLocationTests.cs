@@ -428,7 +428,42 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
             var said = LocationRig.Punch(judged);
             Assert.Equal((!exact, exact, exact ? null : "accuracy_insufficient", exact ? "outside" : "accuracy_insufficient"),
                 (said.GetProperty("flagged").GetBoolean(), said.GetProperty("atFieldDuty").GetBoolean(), said.GetProperty("exceptionKind").GetString(), said.GetProperty("result").GetString()));
+            if (!exact)
+            {
+                await AskedAsync(geo, said);
+            }
         }
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-39")]
+    [Trait("Requirement", "FR-HRM-ATT-57")]
+    [Fact]
+    public async Task G25_FR_HRM_ATT_39_FR_HRM_ATT_57_a_check_in_away_from_the_field_duty_asks_a_reviewer_however_exact_the_position()
+    {
+        var geo = await LocationRig.CreateAsync(_h, LocationRig.Policy("D"));
+        var customer = await SiteAsync(geo, 24.950000m, 67.150000m);
+        var duty = await _h.PostAsync(geo.ManagerUser, "/api/hrm/field-duty-assignments", new { employmentId = geo.Employment, validFrom = ReportOrg.Iso(geo.Org.Today), siteIds = new[] { customer } }, Ct);
+        Assert.True(duty.Status == HttpStatusCode.Created, duty.Body);
+        foreach (var accuracy in new[] { 10m, 60m, 60_000m }) // about 20 km from the customer
+        {
+            var punch = await geo.PunchAsync("in", (25.130000m, 67.150000m), reason: "On the way", accuracy: accuracy);
+            Assert.True(punch.Status == HttpStatusCode.Created, punch.Body);
+            var said = LocationRig.Punch(punch);
+            Assert.Equal((true, false, "field_duty_outside", "hr"), (said.GetProperty("flagged").GetBoolean(), said.GetProperty("atFieldDuty").GetBoolean(), said.GetProperty("exceptionKind").GetString(), said.GetProperty("review").GetString()));
+            await AskedAsync(geo, said);
+            _h.Clock.Advance(TimeSpan.FromMinutes(10));
+        }
+    }
+
+    /// <summary>The review of the check-in runs and a task of it waits for somebody other than the person themselves, not only for an entry in a list.</summary>
+    private async Task AskedAsync(LocationRig geo, JsonElement punch)
+    {
+        var instance = await _h.ScalarAsync<Guid>("select coalesce(workflow_instance_id, '00000000-0000-0000-0000-000000000000') from hrm.attendance_exceptions where id = $1 and status = 'open'", Ct, punch.GetProperty("exceptionId").GetGuid());
+        Assert.NotEqual(Guid.Empty, instance);
+        var (task, assignee, _) = await geo.TaskAsync(instance);
+        Assert.NotEqual(geo.User, assignee);
+        var reviewer = assignee == Guid.Empty ? await _h.UserAsync(Ct, null, "hr_admin") : assignee; // the queue of the HR administrators
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(reviewer, $"/api/wf/tasks/{task}", Ct)).Status);
     }
 
     [Trait("Requirement", "FR-HRM-ATT-14")]

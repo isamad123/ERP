@@ -38,20 +38,7 @@ public interface IAttendanceLocationCapture
 /// </summary>
 public interface IFieldDutyAssignments
 {
-    Task<FieldDutyPlace> PlaceAsync(Guid employmentId, DateTimeOffset at, GeoPoint? position, CancellationToken cancellationToken);
-}
-
-/// <summary>Where a position lies seen from the places of the person's field duty of that day. How exact the position must be is the policy's rule and asked by <see cref="LocationCaptureRules.Decide"/>.</summary>
-public enum FieldDutyPlace
-{
-    /// <summary>The person has no place of a field duty that day.</summary>
-    None,
-
-    /// <summary>There is one, and the position lies outside it.</summary>
-    Elsewhere,
-
-    /// <summary>The position lies in it.</summary>
-    There,
+    Task<bool> CoversAsync(Guid employmentId, DateTimeOffset at, GeoPoint? position, CancellationToken cancellationToken);
 }
 
 /// <summary>A new version of a company's location notice: one text per language (ATT-43, PRV-06).</summary>
