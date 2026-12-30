@@ -98,7 +98,7 @@ internal sealed partial class ExpenseClaimService
         if (way == ExpenseClaimMove.NextSalary)
         {
             var today = await applier.TodayAsync(claim.CompanyId, now, ct).ConfigureAwait(false);
-            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, claim.EmploymentId, claim.CurrencyCode, today, ct, after: await ExpensePayrollInputs.StartOfAsync(db, input.PayPeriodId, ct).ConfigureAwait(false)).ConfigureAwait(false);
+            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, claim.EmploymentId, claim.CurrencyCode, today, ct, from: input.PayPeriodId).ConfigureAwait(false);
             if (period is not { } periodId)
             {
                 return PeopleResult.Conflict(problem!);
