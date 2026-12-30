@@ -14,7 +14,7 @@ Nobody approves, decides or enters something about themselves. A person may have
 3. **Whose document it is** (R-3891): one line for each approval type of HR in `HrmPersonAccounts.Documents`, or a reason in `AboutNobody`. A new type without either fails a test.
 4. **What HR refuses itself** (R-3892) asks `OwnEmployment`: papers, checklists, overtime minutes, attendance requests, loans, salary holds and reversals, deferred differences, bonuses, payment runs, flags of a run, settlements, increments, provident fund, tax declarations, elections and earlier
    employers, card statements, bonds, training items, reviews and calibration, improvement plans, offers, tasks and their reviewer, HR requests, the manager's team, field journeys and work-time trails (whoever made or approved an assignment is not covered by it by any employment).
-5. **A check for new code** (R-3893): the architecture test `OwnEmploymentTests` finds a comparison of one employment's sign-in with a user; every place that stays stands on its list with a reason.
+5. **A check for new code** (R-3893): the architecture test `OwnEmploymentTests` finds a comparison of one employment's sign-in with a user; every place that stays stands on its list with a reason. A second one refuses a request that names only the sign-in of one employment (R-3895).
 
 ## Rulings (recommendations, CR-083)
 - **R-3890** The answer only ever keeps somebody from deciding. It gives no right and is shown to nobody. At the start the accounts of the people a request is about are kept with it, so notices about it reach the person at each of them.
