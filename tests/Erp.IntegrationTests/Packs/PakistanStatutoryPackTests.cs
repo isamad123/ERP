@@ -516,7 +516,7 @@ public sealed class PakistanStatutoryPackTests(TenancyFixture fx) : IAsyncLifeti
         var ahead = await _h.PostAsync(manager, "/api/hrm/pay/tax/tables", new { code = "pk.salary_slabs", kind = "slab", companyId = rig.Company, validFrom = Iso(rig.Today.AddYears(1)), description = new { en = "Admin edit, slab 4 at 25%" }, rows = edited }, Ct);
         Assert.True(ahead.Status == HttpStatusCode.Created, ahead.Body);
         var behind = await _h.PostAsync(manager, "/api/hrm/pay/tax/tables", new { code = "pk.surcharge_rate", kind = "rate", companyId = rig.Company, validFrom = Iso(t.Periods[1].Start), description = new { en = "Too late" }, rows = PackRows("pk.surcharge_rate", y27) }, Ct);
-        Assert.Contains("ck_statutory_table_fixed", behind.Body, StringComparison.Ordinal);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.tax.table_month_calculated"), (behind.Status, behind.Text("title"))); // refused as it is entered (G24, R-3858)
 
         // The policy is edited through the API too: the table in force at the period end is read.
         var changed = JsonNode.Parse(rule.ToJsonString())!;
