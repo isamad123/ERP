@@ -169,7 +169,7 @@ export const attendanceScenarios: Record<string, (w: World) => Promise<void>> = 
     // G25: the coming four weeks from today, each day with its plan or `none` (a client older than the function has no such call).
     if (world.c.fetchPlanned) {
       const plan = await world.c.fetchPlanned(world.api);
-      assert.deepEqual([plan.length, plan[0].date], [28, world.s.today]);
+      assert.deepEqual([plan.of, plan.days.length, plan.days[0].date], [null, 28, world.s.today]); // their own
     }
   },
 
