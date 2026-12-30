@@ -65,6 +65,21 @@ public static class HrmSettingKeys
     /// <summary>Wrong numbers are counted over this many minutes, and the screen stops for as long.</summary>
     public const string HrmAttKioskPauseMinutes = "hrm.att.kiosk_pause_minutes";
 
+    /// <summary>On: a person types their number and their own PIN. Off: the number alone is enough.</summary>
+    public const string HrmAttKioskPinEnabled = "hrm.att.kiosk_pin_enabled";
+
+    /// <summary>For this many days after the PIN was switched on, people who never had one can still check in with their number alone.</summary>
+    public const string HrmAttKioskPinChangeoverDays = "hrm.att.kiosk_pin_changeover_days";
+
+    /// <summary>The fewest digits a PIN may have.</summary>
+    public const string HrmAttKioskPinMinLength = "hrm.att.kiosk_pin_min_length";
+
+    /// <summary>After this many wrong PINs for one person's number, that screen takes no PIN for the number for a while.</summary>
+    public const string HrmAttKioskPinWrongLimit = "hrm.att.kiosk_pin_wrong_limit";
+
+    /// <summary>Wrong PINs for one person are counted over this many minutes, and the number pauses for as long.</summary>
+    public const string HrmAttKioskPinPauseMinutes = "hrm.att.kiosk_pin_pause_minutes";
+
     /// <summary>How many days before a pay period's cut-off the payroll officers are reminded.</summary>
     public const string HrmPayCutoffReminderDays = "hrm.pay.cutoff_reminder_days";
 

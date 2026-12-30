@@ -13,6 +13,7 @@ using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Security;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -26,7 +27,7 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 /// that list is not empty. A QR code is signed for one location and one period (<c>hrm.att.qr_window_seconds</c>); a scan is accepted in its
 /// period and the one before, and only inside a signed-in session, so a photograph of the code is useless (Q5). A kiosk punch is made by a
 /// station's signed-in user for the employee whose badge or PIN number is mapped in <c>hrm.device_user_maps</c> for all devices of the company
-/// (R-155: the number alone identifies the person; there is no second secret). Selfie and geo-fence checks are release 1.1 (CR-088 Q2).
+/// (the number alone identifies the person, and while the company asks for a PIN the person's own PIN proves it: G21, <see cref="KioskPins"/>). Selfie and geo-fence checks are release 1.1 (CR-088 Q2).
 /// Every punch goes through <see cref="IAttendanceEventStore"/>; the event time of web, QR and kiosk punches is the server's clock.
 /// X1 (CR-247, R-3330, R-3331): a check-in in the browser follows the person's location rules while the company takes positions, and a company may switch it off (<c>hrm.att.web_punch_enabled</c>);
 /// a shared screen stops after too many wrong numbers (<see cref="KioskGuard"/>).
@@ -44,6 +45,7 @@ internal sealed class AttendanceCaptureService(
     IFieldEncryptorProvider keys,
     ITenantConnectionProvider tenant,
     KioskGuard kiosk,
+    KioskPins pins,
     IPolicyResolver policies,
     IWorkflowService workflow,
     IApproverDirectory approvers) : IAttendanceCaptureService
@@ -334,13 +336,43 @@ internal sealed class AttendanceCaptureService(
 
         var now = clock.UtcNow;
         var today = await applier.TodayAsync(companyId, now, cancellationToken).ConfigureAwait(false);
-        // X1 (R-3331): the number of somebody who no longer works here counts and is answered like an unknown one, so the screen tells nothing about who has a number.
-        var (wait, employment) = await kiosk.TryAsync(companyId, async () =>
+        var rule = await pins.RuleAsync(companyId, cancellationToken).ConfigureAwait(false);
+        var typed = request.Pin?.Trim();
+        if (rule.Mode == KioskPinModes.Required && string.IsNullOrEmpty(typed))
         {
-            var employmentId = await db.Set<DeviceUserMap>().AsNoTracking().Where(m => m.CompanyId == companyId && m.DeviceId == null && m.DeviceUserNo == badge && m.ValidFrom <= today && (m.ValidTo == null || m.ValidTo > today))
-                .Select(m => (Guid?)m.EmploymentId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-            return employmentId is { } id ? await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id && CurrentStatuses.Contains(e.Status), cancellationToken).ConfigureAwait(false) : null;
-        }, cancellationToken).ConfigureAwait(false);
+            return PeopleResult.Invalid(KioskPinService.PinRequired); // before anything is looked up, so it says nothing about the number
+        }
+
+        if (typed?.Length > KioskPinRules.LongestPin)
+        {
+            typed = typed[..(KioskPinRules.LongestPin + 1)]; // longer than any PIN: wrong like every other, and no long text is hashed
+        }
+
+        // X1 (R-3331): the number of somebody who no longer works here counts and is answered like an unknown one, so the screen tells nothing about who has a number.
+        // G21 (R-3406): so does a PIN that does not fit, a missing one and a paused number.
+        var hasNone = false;
+        int? wait;
+        Employment? employment;
+        try
+        {
+            (wait, employment) = await kiosk.TryAsync(companyId, async (at, screen) =>
+            {
+                var found = await pins.FindAsync(companyId, badge, today, cancellationToken).ConfigureAwait(false);
+                if (!rule.Asks)
+                {
+                    return new KioskLook(found);
+                }
+
+                var check = await pins.CheckAsync(new KioskTry(companyId, badge, found, at, screen), typed, rule.Mode, cancellationToken).ConfigureAwait(false);
+                hasNone = check.HasNone;
+                return new KioskLook(check.Fits ? found : null, check.Counts);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SlowHashesBusyException)
+        {
+            return KioskPinService.Busy;
+        }
+
         if (wait is { } seconds)
         {
             return new PeopleResult(PeopleOutcome.TooMany, KioskPaused, Extensions: new Dictionary<string, object?> { ["retryAfterSeconds"] = seconds });
@@ -348,17 +380,17 @@ internal sealed class AttendanceCaptureService(
 
         if (employment is null)
         {
-            return PeopleResult.NotFound with { Error = BadgeUnknown };
+            return PeopleResult.NotFound with { Error = rule.Asks ? KioskPinService.Refused : BadgeUnknown };
         }
 
-        var recorded = await RecordAsync(employment, request.Direction!, AttendanceSources.Kiosk, request.IdempotencyKey!, ipAddress, false, cancellationToken, stationScope: actor.UserId.ToString("D")).ConfigureAwait(false);
+        var recorded = await RecordAsync(employment, request.Direction!, AttendanceSources.Kiosk, request.IdempotencyKey!, ipAddress, false, cancellationToken, stationScope: $"{actor.UserId:D}:{employment.Id:D}").ConfigureAwait(false); // the person too (R-3835): a repeat of one person's check-in never answers for another
         if (recorded.Body is null)
         {
             return recorded;
         }
 
         var first = await db.Set<Person>().AsNoTracking().Where(p => p.Id == employment.PersonId).Select(p => p.FirstName).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return recorded with { Body = new { punch = recorded.Body, firstName = first } };
+        return recorded with { Body = hasNone ? new { punch = recorded.Body, firstName = first, pinNeededFrom = rule.RequiredFrom } : new { punch = recorded.Body, firstName = first } };
     }
 
     // ================================================================== HR entry and imports

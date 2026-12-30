@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 414 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 415 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 26 |
 | customer | doc | 9 |
-| customer | hrm | 269 |
+| customer | hrm | 270 |
 | customer | iam | 32 |
 | customer | itg | 23 |
 | customer | job | 5 |
@@ -6354,6 +6354,40 @@ Triggers:
 
 - `tg_kb_votes_append_only` CREATE TRIGGER tg_kb_votes_append_only BEFORE DELETE OR UPDATE ON hrm.kb_votes FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_kb_votes_no_truncate` CREATE TRIGGER tg_kb_votes_no_truncate BEFORE TRUNCATE ON hrm.kb_votes FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.kiosk_pins
+
+The PIN of a person at the shared check-in screen, chosen by the person: only a slow hash over a keyed value is kept, never the PIN; and the start code HR may hand out to choose one (ATT-01, R-3403, R-3404). Requirements: ATT-01. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| pin_hash | text | yes |  | Argon2id over the employment and the PIN keyed with the customer's key; empty while the person has no PIN |
+| hash_algorithm | text | yes |  | label of the hash settings, as for passwords |
+| set_at | timestamp with time zone | yes |  | when the person last chose a PIN; kept when a start code ends it, so the number alone is never enough again (R-3828) |
+| set_via | text | yes |  |  |
+| start_code_hash | bytea | yes |  | keyed hash of the one-time code HR handed out; empty once used |
+| start_code_until | timestamp with time zone | yes |  |  |
+| start_code_by | uuid | yes |  | fk iam.users; who handed it out |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_kiosk_pins_hash_algorithm_code` CHECK ((((length(hash_algorithm) >= 1) AND (length(hash_algorithm) <= 40)) AND (hash_algorithm = btrim(hash_algorithm))))
+- `ck_kiosk_pins_set_via` CHECK ((set_via = ANY (ARRAY['own_page'::text, 'shared_screen'::text])))
+- `fk_kiosk_pins_employment_id` FOREIGN KEY (employment_id) REFERENCES hrm.employments(id)
+- `fk_kiosk_pins_start_code_by` FOREIGN KEY (start_code_by) REFERENCES iam.users(id)
+- `pk_kiosk_pins` PRIMARY KEY (id)
+- `uq_kiosk_pins_employment_id` UNIQUE (employment_id)
+
+Indexes:
+
+- `ix_kiosk_pins_start_code_by` CREATE INDEX ix_kiosk_pins_start_code_by ON hrm.kiosk_pins USING btree (start_code_by)
 
 ### hrm.learning_records
 

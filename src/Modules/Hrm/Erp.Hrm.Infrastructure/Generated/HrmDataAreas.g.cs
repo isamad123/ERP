@@ -128,6 +128,7 @@ public static class HrmDataAreas
         ["hrm.kb_article_versions"] = "hrm.relations",
         ["hrm.kb_articles"] = "hrm.relations",
         ["hrm.kb_votes"] = "hrm.relations",
+        ["hrm.kiosk_pins"] = "hrm.time",
         ["hrm.learning_records"] = "hrm.talent",
         ["hrm.leave_ledger"] = "hrm.time",
         ["hrm.leave_request_days"] = "hrm.time",

@@ -192,6 +192,10 @@ public sealed partial class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         var stranger = await _h.UserAsync(Ct, null, "line_manager");
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(stranger, Own, new { reason = "TEST mine" }, Ct)).Status);
 
+        await _h.ExecAsync("""
+            insert into hrm.kiosk_pins (id, employment_id, pin_hash, hash_algorithm, set_at, set_via, created_at, created_by, updated_at, updated_by)
+            values (gen_random_uuid(), $1, 'TEST-PIN-HASH', 'argon2id-v1', now(), 'own_page', now(), $2, now(), $2)
+            """, Ct, employment, r.Hr);
         var asked = await _h.PostAsync(user, Own, new { reason = "TEST portability of my data", language = "en" }, Ct);
         Assert.True(asked.Status == HttpStatusCode.Created, asked.Body);
         var request = asked.Json.GetProperty("id").GetGuid();
@@ -211,6 +215,8 @@ public sealed partial class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         var mine = await _h.GetAsync(user, $"/api/doc/attachments/{json}/content", Ct);
         Assert.True(mine.Status == HttpStatusCode.OK, mine.Body);
         Assert.Equal("erp.privacy_export.v1", JsonDocument.Parse(mine.Body).RootElement.GetProperty("format").GetString());
+        Assert.Contains("hrm.kiosk_pins", mine.Body, StringComparison.Ordinal); // G21 (R-3409): that a PIN was chosen and when, never the kept value
+        Assert.DoesNotContain("TEST-PIN-HASH", mine.Body, StringComparison.Ordinal);
         Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(otherUser, $"/api/doc/attachments/{json}/content", Ct)).Status);
 
         // S1.89b (R-2716): their page lists the request with both files, and nobody else's page does; HR's reading right opens no such list of a colleague.
@@ -341,6 +347,10 @@ public sealed partial class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.All(waiting.Json.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("category").GetString() is "identity" or "account" or "audit_values"),
             i => Assert.Equal("privacy.blocked.active_user", i.GetProperty("reason").GetString()));
         await _h.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, user);
+        await _h.ExecAsync("""
+            insert into hrm.kiosk_pins (id, employment_id, pin_hash, hash_algorithm, set_at, set_via, created_at, created_by, updated_at, updated_by)
+            values (gen_random_uuid(), $1, 'TEST-PIN-HASH', 'argon2id-v1', now(), 'own_page', now(), $2, now(), $2)
+            """, Ct, e, r.Hr);
         var identity = await AskAsync(r, new { kind = "erasure", personId = person, reason = "TEST retention ended", categories = IdentityOnly });
         Assert.True((await r.DecideAsync("hrm.erasure_approval", identity, r.O.Approver)).Status == HttpStatusCode.OK);
         var anonymised = await _h.PostAsync(r.Hr, $"{Requests}/{identity}/complete", new { }, Ct);
@@ -351,6 +361,7 @@ public sealed partial class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("Erased", await _h.ScalarAsync<string>("select first_name from hrm.persons where id = $1 and anonymised_at is not null", Ct, duplicate)); // the merged record too
         Assert.StartsWith("erased-", await _h.ScalarAsync<string>("select username from iam.users where id = $1", Ct, user), StringComparison.Ordinal);
         Assert.Equal("Erased", await _h.ScalarAsync<string>("select account_title from hrm.employee_bank_accounts where employment_id = $1 limit 1", Ct, e));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.kiosk_pins where employment_id = $1", Ct, e)); // G21 (R-3409)
         Assert.Equal(results, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where employment_id = $1", Ct, e));
         Assert.Equal(lines, await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines where employment_id = $1", Ct, e));
 

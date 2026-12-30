@@ -75,6 +75,8 @@ public static class AttendanceServices
     public static IServiceCollection AddHrmAttendanceApi(this IServiceCollection services)
     {
         services.AddScoped<KioskGuard>(); // X1: wrong numbers per shared screen
+        services.AddScoped<KioskPins>(); // G21: a person's PIN at the shared screen
+        services.AddScoped<IKioskPinService, KioskPinService>();
         services.AddScoped<IAttendanceCaptureService, AttendanceCaptureService>();
         services.AddScoped<IDeviceService, DeviceService>(); // S1.27b
         services.AddScoped<IDeviceMappingService, DeviceMappingService>();

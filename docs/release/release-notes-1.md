@@ -10,7 +10,7 @@ An HR and payroll system for companies in Pakistan, in English and Urdu, on the 
 | Area | In plain words |
 | --- | --- |
 | **People** | Employee records with their history, positions and planned staff numbers, documents with expiry reminders, letters, policies that people accept, joining and leaving with checklists, ID cards, bulk changes and reorganisations |
-| **Time** | Check-in by web, QR code, kiosk, fingerprint device and phone; shifts, rosters, holidays and Ramzan times; lateness, overtime, corrections; the month is locked when payroll is calculated |
+| **Time** | Check-in by web, QR code, kiosk (with a PIN if the company wants one), fingerprint device and phone; shifts, rosters, holidays and Ramzan times; lateness, overtime, corrections; the month is locked when payroll is calculated |
 | **Location** (off until switched on) | Sites with boundaries, punches judged against them, a map of punches, journeys of field staff; work-time trails only for chosen people who agreed |
 | **Leave** | Types and balances, requests and approvals, the year end, blackout days, what the company owes in leave |
 | **Payroll** | Pay components, salary structures and salaries on their own pages; monthly runs from calculation to lock with two people, income tax and contributions from tables, gratuity, arrears, bonuses, salary holds, a salary paid early in the month, corrections, final settlement, loans, expense claims, travel advances and company cards, bank files, payslips, a journal file for the accounts, comparison with the old system, "what if" calculations, several companies and currencies |

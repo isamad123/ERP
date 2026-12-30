@@ -11,6 +11,8 @@ public sealed partial class HrmProbe
     {
         ["GET /api/hrm/attendance/my-day"] = Own,
         ["GET /api/hrm/attendance/my-journey"] = Own,
+        ["GET /api/hrm/attendance/my-kiosk-pin"] = Own,
+        ["POST /api/hrm/attendance/my-kiosk-pin"] = Own,
         ["GET /api/hrm/attendance/my-locations"] = Own,
         ["GET /api/hrm/attendance/my-location-exceptions"] = Own,
         ["GET /api/hrm/attendance/location-notice"] = Own,

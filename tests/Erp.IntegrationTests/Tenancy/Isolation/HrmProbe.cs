@@ -281,6 +281,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (KioskPinRoute(endpoint.Pattern))
+        {
+            // G21: the PIN switched on in both customers for its own routes only, a number of the token user's own employment and a start code of another person of A.
+            var made = await KioskPinSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (TaskRoute(endpoint.Pattern))
         {
             // S1.67a: A's task type, template and task in the status the action needs (assigned to the token user's own employment), A's field-duty assignment.
@@ -3139,7 +3147,6 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             })),
             "POST /api/hrm/attendance/punch" => ("/api/hrm/attendance/punch", Json(new { direction = "in", idempotencyKey = "probe-" + m.Punching, companyId = m.Org.Company })),
             "POST /api/hrm/attendance/qr-punch" => ("/api/hrm/attendance/qr-punch", Json(new { code = m.QrCode, direction = "in", idempotencyKey = "probe-qr-" + m.Punching })),
-            "POST /api/hrm/attendance/kiosk/punch" => ("/api/hrm/attendance/kiosk/punch", Json(new { companyId = m.Org.Company, badgeNo = m.Badge, direction = "in", idempotencyKey = "probe-kiosk-" + m.Punching })),
             "GET /api/hrm/attendance/my-day" => ("/api/hrm/attendance/my-day", null),
             "GET /api/hrm/attendance/qr-locations" => ($"/api/hrm/attendance/qr-locations?companyId={m.Org.Company}", null),
             "GET /api/hrm/attendance/qr-code" => ($"/api/hrm/attendance/qr-code?companyId={m.Org.Company}&locationId={m.Location}", null),
@@ -3699,6 +3706,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when LocationRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.66a: recruitment; RecruitmentSetupAsync makes the real target.
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
+            // G21: placeholder; KioskPinSetupAsync makes A's own material and replaces it.
+            var key when KioskPinRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.67a: placeholder; TaskSetupAsync makes A's own material and replaces it.
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.81b: placeholder; TrailSetupAsync makes A's own material and replaces it.

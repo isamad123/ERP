@@ -246,5 +246,7 @@ api_excluded:
   - hrm.payslips
   - hrm.payslip_deliveries
   - hrm.payslip_passwords
+  # G21 (R-3404, R-3408): the PINs of the shared check-in screen are a secret; /api/hrm/attendance/kiosk-pins says only whether somebody has one.
+  - hrm.kiosk_pins
   # S1.09a review finding 2 (CR-061): setting values are read only through /api/cfg/settings, which applies company scope.
   - cfg.setting_values
