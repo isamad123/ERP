@@ -531,7 +531,7 @@ internal sealed partial class SettlementService
                 values["employee"] = Json(employee.ToString());
             }
 
-            var started = await workflow.StartAsync(new WorkflowStartRequest(SettlementEvents.DocumentType, row.Id, row.CompanyId, [.. subjects], values),
+            var started = await workflow.StartAsync(new WorkflowStartRequest(SettlementEvents.DocumentType, row.Id, row.CompanyId, [.. (await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false)).Union(subjects)], values), // whose manager is meant stands first (R-3953)
                 db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
             row.WorkflowInstanceId = started.InstanceId;
             EmploymentApplier.Bump(row, now, user);

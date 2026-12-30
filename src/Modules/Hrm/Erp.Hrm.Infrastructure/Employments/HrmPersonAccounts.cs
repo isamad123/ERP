@@ -52,9 +52,10 @@ internal sealed class HrmPersonAccounts : IPersonAccounts
         ["hrm.bulk_update_rollback"] = "select e.person_id from hrm.bulk_update_items d join hrm.employments e on e.id = d.employment_id where d.bulk_update_id = $1 and d.status = 'applied'",
         ["hrm.restructure"] = "select e.person_id from hrm.restructures d cross join lateral jsonb_array_elements_text(coalesce(d.approved_people, '[]'::jsonb)) p(id) join hrm.employments e on e.id = p.id::uuid where d.id = $1",
         ["hrm.requisition"] = Of("requisitions", "hiring_manager_employment_id"),
-        // The internal candidate the offer is made to, and the hiring manager (review S1.66d H3).
+        // The internal candidate the offer is made to, by whatever candidate record was merged into theirs, and the hiring manager (review S1.66d H3).
         ["hrm.offer"] = """
-            select e.person_id from hrm.offers d join hrm.candidates c on c.id = d.candidate_id join hrm.employments e on e.id = c.employment_id where d.id = $1
+            with recursive same as (select d.candidate_id as id from hrm.offers d where d.id = $1 union select m.id from hrm.candidates m join same on m.merged_into_id = same.id)
+            select e.person_id from same join hrm.candidates c on c.id = same.id join hrm.employments e on e.id = c.employment_id
             union select e.person_id from hrm.offers d join hrm.applications a on a.id = d.application_id join hrm.requisitions r on r.id = a.requisition_id
                 join hrm.employments e on e.id = r.hiring_manager_employment_id where d.id = $1
             """,

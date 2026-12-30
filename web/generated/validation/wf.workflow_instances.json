@@ -41,13 +41,6 @@
       "format": "date-time",
       "nullable": true
     },
-    "subjectUserIds": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "format": "uuid"
-      }
-    },
     "status": {
       "type": "string",
       "enum": [

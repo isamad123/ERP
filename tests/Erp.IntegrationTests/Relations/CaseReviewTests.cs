@@ -98,7 +98,7 @@ public sealed class CaseReviewTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(HttpStatusCode.NotFound, (await r.GetAsync(reader, id)).Status);
             var detail = await _h.GetAsync(reader, $"/api/wf/instances/{instance}", Ct);
             Assert.True(detail.Status == HttpStatusCode.OK, detail.Body);
-            Assert.Equal(0, detail.Json.GetProperty("request").GetProperty("subjectUserIds").GetArrayLength());
+            Assert.False(detail.Json.GetProperty("request").TryGetProperty("subjectUserIds", out _));
             Assert.Empty(detail.Json.GetProperty("request").GetProperty("values").EnumerateObject());
             foreach (var person in people)
             {

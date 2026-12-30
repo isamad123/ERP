@@ -151,8 +151,8 @@ internal sealed class LocationExceptionHandler(IServiceProvider services, IClock
         {
             // Review S1.64b H1 (R-875 as amended): the review of a flagged punch is not the employee's to withdraw; withdrawn, it could never be decided and the punch would
             // keep counting. Somebody else (an administrator) may cancel it: the exception stays open and HR decides it with the decide action (M1).
-            var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-            if (row.Status == "open" && (outcome.DecidedBy == employee || outcome.ActingFor == employee))
+            var accounts = await OwnEmployment.UsersAsync(db, [row.EmploymentId], cancellationToken).ConfigureAwait(false); // whichever sign-in of theirs (R-3952)
+            if (row.Status == "open" && (accounts.Contains(outcome.DecidedBy) || (outcome.ActingFor is { } principal && accounts.Contains(principal))))
             {
                 throw new WorkflowException(NotWithdrawable);
             }

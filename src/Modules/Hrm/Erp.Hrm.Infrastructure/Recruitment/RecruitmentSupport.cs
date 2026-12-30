@@ -32,6 +32,7 @@ internal static class RecruitmentErrors
     public const string NotPublished = "errors.hrm.posting.not_published";
     public const string NotInReview = "errors.hrm.application.not_in_review";
     public const string NotActive = "errors.hrm.application.not_active";
+    public const string OwnPosting = "errors.hrm.recruitment.own_posting";
     public const string Required = PersonService.Required;
     public const string TooLong = PersonService.TooLong;
     public const string Invalid = "errors.hrm.recruitment.invalid_value";

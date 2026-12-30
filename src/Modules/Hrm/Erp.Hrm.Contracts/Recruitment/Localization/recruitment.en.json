@@ -139,6 +139,7 @@
  "errors.hrm.template.text_required": "Write the text in English, in Urdu or in both.",
  "errors.hrm.offer.requisition_full": "The requisition already has all its hires.",
  "errors.hrm.offer.own_offer": "You made, approved or sent this offer, or you are its recruiter, so you cannot countersign it.",
+ "errors.hrm.recruitment.own_posting": "You applied for this job yourself, so you cannot work on its applications. Another recruiter or HR does it.",
  "errors.hrm.offer.own_candidate": "You applied for this job yourself, so you cannot approve, countersign, hire on or assign pay for your own offer.",
  "errors.hrm.offer.no_pay_lines": "This offer names no pay, so there is nothing to ask payroll for.",
  "errors.hrm.offer.structure_required": "Choose the salary structure for the pay lines of the offer.",

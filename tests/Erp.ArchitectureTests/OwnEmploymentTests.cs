@@ -13,16 +13,19 @@ public sealed partial class OwnEmploymentTests
 {
     private static readonly Dictionary<string, Dictionary<string, int>> Reviewed = new(StringComparer.Ordinal)
     {
-        ["what a sign-in opens for itself: the person's own pages, requests, tasks and files, their company, or what they may read as somebody's manager, writer or reviewer. It opens something; it never says that somebody else may decide"] = new()
+        ["what a sign-in opens for itself: the person's own pages, requests, tasks, letters and files (also of a record: who may add a proof), their company, or what they may read as somebody's manager, writer or reviewer. It opens something; it never says that somebody else may decide"] = new()
         {
             ["Attendance/AttendanceCaptureService.cs"] = 3,
+            ["Attendance/AttendanceRequestHandlers.cs"] = 2,
             ["Attendance/KioskPinService.cs"] = 1,
             ["Attendance/Location/Journeys/FieldJourneyService.cs"] = 1,
             ["Attendance/Location/LocationCaptureService.cs"] = 1,
             ["Attendance/Location/LocationExceptionService.cs"] = 2,
+            ["Attendance/Location/LocationExceptionReview.cs"] = 1,
             ["Attendance/Location/LocationNoticeService.cs"] = 1,
             ["Attendance/MyAttendanceService.cs"] = 1,
             ["Checklists/ChecklistService.cs"] = 5,
+            ["Compensation/BenefitClaimFiles.cs"] = 1,
             ["Compensation/FundService.cs"] = 1,
             ["Compensation/RewardsService.cs"] = 2,
             ["Compliance/Returns/ReturnFiles.cs"] = 1,
@@ -30,6 +33,7 @@ public sealed partial class OwnEmploymentTests
             ["Documents/DocumentVaultService.cs"] = 3,
             ["Documents/VaultAccess.cs"] = 2,
             ["Employments/EmployeeBankAccountService.Own.cs"] = 2,
+            ["Expenses/ExpenseClaimHandler.cs"] = 1,
             ["Expenses/ExpenseClaimService.cs"] = 1,
             ["Forms/FormResponseService.cs"] = 5,
             ["Forms/FormService.cs"] = 1,
@@ -40,6 +44,7 @@ public sealed partial class OwnEmploymentTests
             ["Learning/Training/TrainingService.cs"] = 2,
             ["Leave/LeaveLedgerService.cs"] = 1,
             ["Leave/LeaveOwnAndAmounts.cs"] = 2,
+            ["Leave/LeaveRequestHandlers.cs"] = 1,
             ["Leave/MyLeaveService.cs"] = 1,
             ["Letters/LetterAccess.cs"] = 1,
             ["Letters/LetterService.cs"] = 2,
@@ -47,6 +52,7 @@ public sealed partial class OwnEmploymentTests
             ["Payroll/LoanChangeService.cs"] = 1,
             ["Payroll/Payslips/MyPayService.cs"] = 1,
             ["Payroll/Payslips/PayslipAccess.cs"] = 2,
+            ["Payroll/Settlements/SettlementService.cs"] = 1,
             ["Payroll/Tax/TaxDeclarationHandler.cs"] = 1,
             ["Payroll/Tax/TaxDeclarationService.cs"] = 1,
             ["Performance/PerformanceFileOwner.cs"] = 1,
@@ -71,6 +77,7 @@ public sealed partial class OwnEmploymentTests
             ["SelfService/MeService.Service.cs"] = 1,
             ["SelfService/MeService.cs"] = 2,
             ["SelfService/PersonPhotoAttachmentOwner.cs"] = 1,
+            ["SelfService/RequestFileOwners.cs"] = 2,
             ["SelfService/Workspaces/WorkspaceService.cs"] = 1,
             ["Separations/ProbationReview.cs"] = 1,
             ["Tasks/Reports/TaskReportService.cs"] = 1,
@@ -91,8 +98,8 @@ public sealed partial class OwnEmploymentTests
             ["Attendance/AttendanceConsequenceService.cs"] = 2,
             ["Attendance/AttendanceRequestService.cs"] = 2,
             ["Attendance/EffectiveShiftService.cs"] = 2,
-            ["Expenses/ExpenseClaimService.Lines.cs"] = 1,
-            ["Expenses/ExpenseClaimService.Read.cs"] = 1,
+            ["Expenses/ExpenseClaimService.Lines.cs"] = 2,
+            ["Expenses/ExpenseClaimService.Read.cs"] = 2,
             ["Learning/LearningService.Enrolment.cs"] = 1,
             ["Leave/LeaveRequestService.cs"] = 9,
             ["Payroll/LoanService.cs"] = 3,
@@ -104,6 +111,7 @@ public sealed partial class OwnEmploymentTests
         {
             ["Compensation/BenefitService.Claims.cs"] = 2,
             ["Payroll/PayPeriodRateService.cs"] = 1,
+            ["Relations/Helpdesk/HelpdeskService.Tickets.cs"] = 1,
             ["Relations/CaseSupport.cs"] = 2,
         },
         ["about another user than the one who decides: a colleague a task is handed to, a sign-in that is given, looked up, disabled or ended, the recruiter whose manager is asked, the members of a case, whoever asked for a change of an account"] = new()
@@ -113,9 +121,9 @@ public sealed partial class OwnEmploymentTests
             ["Employments/EmploymentService.Reads.cs"] = 1,
             ["Recruitment/OfferService.cs"] = 1,
             ["Payroll/Settlements/SettlementService.Drafting.cs"] = 1,
-            ["Relations/CaseService.cs"] = 3,
+            ["Relations/CaseService.cs"] = 4,
             ["Relations/Helpdesk/HelpdeskService.cs"] = 2,
-            ["Separations/SeparationCompletionJob.cs"] = 1,
+            ["Separations/SeparationCompletionJob.cs"] = 2,
             ["Trails/TrailJobs.cs"] = 1,
         },
         ["follows the rule of R-3348 (part X3): one's own exit, main employment and trip"] = new()
@@ -139,7 +147,7 @@ public sealed partial class OwnEmploymentTests
         var found = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
             .Select(f => (Name: Path.GetRelativePath(root, f).Replace('\\', '/'), Path: f))
             .Where(f => !f.Name.EndsWith(".g.cs", StringComparison.Ordinal) && !f.Name.StartsWith("obj/", StringComparison.Ordinal) && !f.Name.StartsWith("bin/", StringComparison.Ordinal) && !Helpers.Contains(f.Name))
-            .Select(f => (f.Name, Lines: Lines(File.ReadAllLines(f.Path)))).Where(f => f.Lines.Count > 0).ToList();
+            .Select(f => (f.Name, Lines: AllLines(File.ReadAllLines(f.Path)))).Where(f => f.Lines.Count > 0).ToList();
         Assert.True(found.Count > 40, $"only {found.Count} files compare a sign-in: the pattern or the folders have changed");
         var allowed = Reviewed.Values.SelectMany(v => v).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
         var wrong = found.Where(f => f.Lines.Count > allowed.GetValueOrDefault(f.Name)).Select(f => $"{f.Name}: lines {string.Join(", ", f.Lines)}").ToList();
@@ -172,6 +180,45 @@ public sealed partial class OwnEmploymentTests
     [InlineData("// e.UserRef == user", false)]
     [InlineData("if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct))", false)]
     public void FR_XM_32_the_check_sees_the_ways_it_is_written(string line, bool seen) => Assert.Equal(seen, Lines([line]).Count == 1);
+
+    /// <summary>The way in two steps (R-3952): the sign-in is read into a name first and that name is compared below.</summary>
+    [Theory]
+    [InlineData("var employee = await db.Set<Employment>().Where(e => e.Id == id).Select(e => e.UserRef).FirstOrDefaultAsync(ct);", "if (employee == actor.UserId)", true)]
+    [InlineData("var user = employment.UserRef;", "if (actor.UserId == user)", true)]
+    [InlineData("var user = await db.Set<Employment>().Select(e => e.UserRef).FirstOrDefaultAsync(ct);", "if (user is { } known && known == actor.UserId)", true)]
+    [InlineData("var user = await db.Set<Employment>().Select(e => e.UserRef).FirstOrDefaultAsync(ct);", "if (user == null)", false)]
+    [InlineData("var user = await db.Set<Employment>().Select(e => e.UserRef).FirstOrDefaultAsync(ct);", "if (task.AssigneeUserId == other)", false)]
+    public void FR_XM_32_the_check_sees_a_sign_in_that_is_read_first_and_compared_later(string read, string compared, bool seen) =>
+        Assert.Equal(seen ? [3] : [], AllLines([read, string.Empty, compared]));
+
+    /// <summary>The lines that compare a sign-in directly, and those within the next sixty lines that compare a name it was read into.</summary>
+    private static List<int> AllLines(string[] text)
+    {
+        var found = new SortedSet<int>(Lines(text));
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || Read().Match(text[i]) is not { Success: true } read)
+            {
+                continue;
+            }
+
+            var name = Regex.Escape(read.Groups[1].Value);
+            var later = new Regex($@"(?<![\w.]){name}\s*[=!]=\s*(?!null\b)[\w.]+|[\w.]+\s*[=!]=\s*{name}\b(?!\.)|(?<![\w.]){name} is (?:not )?\{{ \}} (\w+)\)? (?:&&|\|\|) \1 [=!]=", RegexOptions.CultureInvariant);
+            for (var j = i + 1; j < Math.Min(text.Length, i + 61) && !text[j].StartsWith("    }", StringComparison.Ordinal); j++) // up to the end of the method
+            {
+                if (!text[j].TrimStart().StartsWith("//", StringComparison.Ordinal) && later.IsMatch(text[j]))
+                {
+                    found.Add(j + 1);
+                }
+            }
+        }
+
+        return [.. found];
+    }
+
+    /// <summary>A name that takes the sign-in of one employment: "var x = … UserRef" as what is read, not as a condition.</summary>
+    [GeneratedRegex(@"\bvar (\w+) = .*(?:Select\(\w+ => \w+\.UserRef(?:!\.Value)?\)\.(?:First|Single)|\w[?!]?\.UserRef;)", RegexOptions.CultureInvariant)]
+    private static partial Regex Read();
 
     private static List<int> Lines(string[] text) =>
         [.. text.Select((line, i) => (line, Number: i + 1)).Where(l => l.line.Contains("UserRef", StringComparison.Ordinal) && !l.line.TrimStart().StartsWith("//", StringComparison.Ordinal) && Compares().IsMatch(l.line)).Select(l => l.Number)];

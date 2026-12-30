@@ -327,7 +327,7 @@ public sealed partial class WorkflowEngine
     /// delegator's); "ask" only while no question waits; "claim" on a queue task nobody holds; "release" for the claimer
     /// while no question waits. The caller's capacity (assignee, delegate, queue holder; never the requester) is known.
     /// </summary>
-    private static async Task<IReadOnlyList<string>> ActionsAsync(WorkflowWork work, Request request, TaskRow task, Capacity capacity, CancellationToken ct)
+    private async Task<IReadOnlyList<string>> ActionsAsync(WorkflowWork work, Request request, TaskRow task, Capacity capacity, CancellationToken ct)
     {
         var actions = new List<string>();
         if (task.Status != "pending" || request.Instance.Status != "running")
@@ -467,7 +467,7 @@ public sealed partial class WorkflowEngine
         var i = request.Instance;
         using var context = JsonDocument.Parse(i.ContextJson);
         var values = context.RootElement.TryGetProperty("values", out var v) ? v.Clone() : JsonSerializer.SerializeToElement(new Dictionary<string, string>());
-        return new WorkflowInstanceView(i.Id, i.VersionId, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, i.RequesterUserId, i.SubjectUserIds, i.StartedAt, i.CompletedAt,
+        return new WorkflowInstanceView(i.Id, i.VersionId, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, i.RequesterUserId, i.StartedAt, i.CompletedAt,
             values, Titles(request), Link(request));
     }
 }

@@ -161,7 +161,7 @@ public sealed partial class WorkflowEngine
             // S1.72a review H1 (BR-14): an administrator sees that a confidential request exists, its title, link and status,
             // never who it is about, its values, the people of its tasks, comments or history details.
             var empty = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
-            return new RequestDetail(InstanceView(request) with { RequesterUserId = null, SubjectUserIds = [], Values = empty },
+            return new RequestDetail(InstanceView(request) with { RequesterUserId = null, Values = empty },
                 [.. tasks.Select(t => t with { AssigneeUserId = null, AssigneeRoleId = null, ActingForUserId = null, ActedBy = null, Comment = null, InfoRequestedBy = null })],
                 [.. history.Select(h => h with { ActorId = null, ActingForUserId = null, Details = empty, ActorName = null, ActingForName = null })]);
         }

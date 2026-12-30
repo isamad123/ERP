@@ -155,7 +155,7 @@ internal sealed partial class CaseService
             return PeopleResult.NotFound;
         }
 
-        if (row.RequestedBy == actor.UserId)
+        if (await OwnEmployment.SameAsync(db, row.RequestedBy, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(ExportOwnRequest); // FR-XM-32: never the person who asked
         }

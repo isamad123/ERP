@@ -171,6 +171,11 @@ internal sealed class InterviewService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => query.Employments.Contains(e.Id) && CurrentStatuses.Contains(e.Status) && e.CompanyId == application.CompanyId).ToListAsync(cancellationToken).ConfigureAwait(false);
         var visible = employments.Select(e => e.Id).ToHashSet(); // the company's current employees only; the answer holds employee numbers, never a person's record
         var result = new List<JsonObject>();
@@ -223,6 +228,11 @@ internal sealed class InterviewService(
             if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.InterviewsManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             if (application.Status != RecruitmentCodes.Active)
@@ -571,6 +581,11 @@ internal sealed class InterviewService(
         if (interview is null || application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.InterviewsManage, Source, ct).ConfigureAwait(false))
         {
             return (null, null, PeopleResult.NotFound);
+        }
+
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, ct).ConfigureAwait(false) is { } applied)
+        {
+            return (null, null, applied);
         }
 
         return interview.RowVersion != rowVersion ? (null, null, PeopleResult.Conflict(PersonServiceKeys.Concurrency)) : (interview, application, null);

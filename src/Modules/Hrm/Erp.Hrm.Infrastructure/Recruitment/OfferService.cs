@@ -140,6 +140,11 @@ internal sealed partial class OfferService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var items = await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == application.CompanyId && !c.IsDeleted && c.IsActive && c.Kind == "earning").OrderBy(c => c.PayslipOrder).ThenBy(c => c.Code)
             .Select(c => new { c.Code, c.NameI18n }).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
@@ -169,6 +174,11 @@ internal sealed partial class OfferService(
             if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.OffersManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             if (application.Status != RecruitmentCodes.Active || (application.ReviewNeeded && application.ReviewedAt is null))
@@ -805,8 +815,7 @@ internal sealed partial class OfferService(
 
     /// <summary>Whether the offer is made to the person who is signed in, whatever employment of theirs the application named (FR-XM-32).</summary>
     private async Task<bool> IsCandidateAsync(Guid candidateId, CancellationToken ct) =>
-        await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == candidateId).Select(c => c.EmploymentId).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } employment
-        && await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false);
+        (await OwnApplications.CandidatesAsync(db, actor.UserId, ct).ConfigureAwait(false)).Contains(candidateId);
 
     private async Task<Dictionary<Guid, string?>> ShapedNamesAsync(IEnumerable<Guid> candidateIds, CancellationToken ct)
     {

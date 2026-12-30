@@ -710,9 +710,9 @@ internal sealed class IncrementService(
             ["over_budget"] = JsonSerializer.SerializeToElement(over),
             ["reviewer"] = JsonSerializer.SerializeToElement(actor.UserId.ToString()),
         };
-        var subjects = new List<Guid> { actor.UserId };
+        var subjects = await OwnEmployment.UsersAsync(db, employment, cancellationToken).ConfigureAwait(false); // whose manager is meant stands first (R-3953)
+        subjects.Add(actor.UserId);
         if (employment.UserRef is { } employee) { values["employee"] = JsonSerializer.SerializeToElement(employee.ToString()); }
-        subjects.AddRange(await OwnEmployment.UsersAsync(db, employment, cancellationToken).ConfigureAwait(false));
         if (proposal.RecommendedBy is { } recommender) { values["recommender"] = JsonSerializer.SerializeToElement(recommender.ToString()); subjects.Add(recommender); }
         var started = await workflow.StartAsync(new WorkflowStartRequest(IncrementEvents.DocumentType, proposal.Id, proposal.CompanyId, subjects, values), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
