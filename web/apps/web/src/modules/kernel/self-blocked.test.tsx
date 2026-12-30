@@ -10,7 +10,7 @@ const serve = (answer: () => Response) => vi.stubGlobal('fetch', vi.fn(async () 
 const open = (element: React.ReactNode, permissions: string[]) => show('/', '/', element, shell(permissions));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('G26 B115 FR-KRN-DOC-03 the files the virus scan blocked', () => {
+describe('G26 B115 FR-KRN-DOC-02 the files the virus scan blocked', () => {
   it('names a file for whoever may know it and says for the others only that there is one', async () => {
     serve(() => json({ files: [OWN, { ...HIDDEN, ownerType: 'hrm.employee_documents' }, { ...HIDDEN, fileId: 'secret', ownerType: null }], more: false }));
     open(<BlockedFilesScreen />, []);

@@ -103,7 +103,7 @@ describe('S1.99 FR-ADM-USR-03 all approval requests', () => {
   });
 });
 
-describe('G26 B110 FR-KRN-WFL-09 FR-XM-32 passing a waiting request on', () => {
+describe('G26 B110 FR-KRN-WFL-07 FR-XM-32 passing a waiting request on', () => {
   const person = PEOPLE[0]!;
   const real = WAITING as unknown as MonitorItem;
 

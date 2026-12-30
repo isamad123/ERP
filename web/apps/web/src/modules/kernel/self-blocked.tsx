@@ -1,4 +1,4 @@
-// Files the virus scan stopped (G26, B115; FR-KRN-DOC-03, FR-ADM-OPS-05; R-3923, R-3924): the reader's own, and for whoever answers for the keeping of files those of their companies. The server leaves out what the reader may
+// Files the virus scan stopped (G26, B115; FR-KRN-DOC-02; R-3923, R-3924): the reader's own, and for whoever answers for the keeping of files those of their companies. The server leaves out what the reader may
 // not know: the name of a file is that of its record, so it is shown only to whoever may read the record, and nothing about the kind when the matter is confidential. There is nothing to press: a blocked file is never opened again.
 import { useQuery } from '@tanstack/react-query';
 import { EmptyState, PageHeader, ScrollRegion } from '@erp/ui';

@@ -91,7 +91,7 @@ describe('FR-KRN-WFL-10 routes, versions and running requests', () => {
   });
 });
 
-describe('G26 B109 FR-KRN-WFL-05 the time limit in force', () => {
+describe('G26 B109 FR-KRN-WFL-01 the time limit in force', () => {
   it('says how many days hold when none are given, from the setting and for the company with its own, and that a late request goes to the manager first', async () => {
     serve({ sent: [], versions: [version('v2', 2, 'draft')] });
     open();

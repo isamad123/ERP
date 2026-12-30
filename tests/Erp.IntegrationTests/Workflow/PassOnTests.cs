@@ -112,6 +112,12 @@ public sealed class PassOnTests(TenancyFixture fx) : IAsyncLifetime
         var people = await AskAsync(admin, task, await NameAsync(colleague));
         WebAnswers.Same("pass-on-people", people.Json);
 
+        // The ready-made administrator of one company does it for that company with this role alone (the reviewed line of build/role-pages-reviewed.txt).
+        var local = await _w.UserAsync(Ct);
+        await _w.H.AssignAsync(local, await _w.H.RoleIdAsync("company_admin", Ct), await _w.H.DefaultCompanyAsync(Ct), _w.H.Today.AddDays(-1), null, Ct);
+        Assert.True((await RowAsync(local)).GetProperty("canPassOn").GetBoolean());
+        Assert.Contains(colleague.ToString(), (await AskAsync(local, task, await NameAsync(colleague))).Body, StringComparison.Ordinal);
+
         // The administrator the request is about neither sees the button nor gets the list, nor passes it on.
         Assert.False((await RowAsync(concerned)).GetProperty("canPassOn").GetBoolean());
         Assert.Equal(HttpStatusCode.NotFound, (await AskAsync(concerned, task)).Status);

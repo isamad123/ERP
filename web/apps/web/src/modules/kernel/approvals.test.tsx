@@ -263,7 +263,7 @@ describe('FR-KRN-IAM-14 approvals of changes', () => {
   });
 });
 
-describe('G26 B110 FR-KRN-WFL-09 the approver passes a request on', () => {
+describe('G26 B110 FR-KRN-WFL-07 the approver passes a request on', () => {
   it('offers it only where the server does, and sends the person and the reason', async () => {
     const server: Server = { inbox: [item('t1', 'Expense claim of 1250', false)], task: detail(['approve', 'reject', 'reassign']), posted: [] };
     serve(server);

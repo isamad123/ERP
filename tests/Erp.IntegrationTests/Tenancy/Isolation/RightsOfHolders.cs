@@ -149,6 +149,7 @@ internal static partial class RightsOfHolders
         ["POST /api/wf/tasks/{id:guid}/approve"] = Workflow,
         ["POST /api/wf/tasks/{id:guid}/ask"] = Workflow,
         ["POST /api/wf/tasks/{id:guid}/claim"] = Workflow,
+        ["GET /api/wf/tasks/{id:guid}/people"] = Workflow,
         ["POST /api/wf/tasks/{id:guid}/reassign"] = Workflow,
         ["POST /api/wf/tasks/{id:guid}/reject"] = Workflow,
         ["POST /api/wf/tasks/{id:guid}/release"] = Workflow,
@@ -171,6 +172,7 @@ internal static partial class RightsOfHolders
         ["GET /api/aud/history/{entityType}/{id:guid}"] = AllCompanies,
         ["GET /api/doc/attachments/retention-review"] = "the suite has no file due; the right is asked for the company of each file and the record of the file for its reader (KernelRightsElsewhereTests)",
         ["GET /api/doc/attachments/holdable"] = "the right is asked for the company of each file and the record of the file for its reader (AttachmentTests, KernelRightsElsewhereTests)",
+        ["GET /api/doc/attachments/blocked"] = "the suite has no blocked file; the right is asked for the company of each file and the record of the file for its reader (BlockedFileTests)",
         ["GET /api/doc/attachments/legal-holds"] = "the suite holds no file by hand when this is asked; the right is asked for the company of each file (KernelRightsElsewhereTests)",
     };
 
