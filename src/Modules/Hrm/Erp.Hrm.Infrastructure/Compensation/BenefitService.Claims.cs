@@ -394,7 +394,7 @@ internal sealed partial class BenefitService
         PayInput? next = null;
         if (way == BenefitClaimMove.NextSalary)
         {
-            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, enrolment.EmploymentId, plan.CurrencyCode, today, ct, besides: input.PayPeriodId).ConfigureAwait(false);
+            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, enrolment.EmploymentId, plan.CurrencyCode, today, ct, after: await ExpensePayrollInputs.StartOfAsync(db, input.PayPeriodId, ct).ConfigureAwait(false)).ConfigureAwait(false);
             if (period is not { } periodId)
             {
                 return PeopleResult.Conflict(PeriodProblem(problem));

@@ -418,7 +418,8 @@ internal sealed partial class EmploymentService
         // CR-076 S1.20b detail r). One that only moves the joining date applies as before.
         // A change written by an approved bulk update or restructure was approved with its batch by a second person who saw it in the preview (review S1.73a M1, ruling R-1350).
         // A change of one's own employment always waits for a second person, whatever the company lists (X3, R-3348; FR-XM-32).
-        var needsApproval = batchApproval.Covering(kind!, employment.Id, target?.Id) is null && (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false)
+        var own = await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false);
+        var needsApproval = batchApproval.Covering(kind!, employment.Id, target?.Id) is null && (own
             || await NeedsApprovalAsync(kind!, employment.CompanyId, ct).ConfigureAwait(false)
             || (rootKind is not null && await NeedsApprovalAsync(rootKind, employment.CompanyId, ct).ConfigureAwait(false))
             || (StartsEmployment(rootKind) && delta.Count > 0 && await NeedsApprovalAsync(AssignmentKinds, employment.CompanyId, ct).ConfigureAwait(false)));
@@ -443,6 +444,11 @@ internal sealed partial class EmploymentService
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, e.Id, employment.CompanyId,
                 await OwnRows.UsersOfAsync(db, employment.PersonId, ct).ConfigureAwait(false), RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
+            if (own && started.CannotAssign == WorkflowStarted.OnlyExcluded)
+            {
+                return PeopleResult.Conflict(OwnEmployment.NobodyElse); // the request would only wait: nothing is saved, and the person is told who is missing (R-3903)
+            }
+
             e.WorkflowInstanceId = started.InstanceId;
             Touch(employment, r.RowVersion!.Value);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);

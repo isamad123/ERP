@@ -522,6 +522,11 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         var version = row.GetProperty("rowVersion").GetInt64();
         var viewer = await UserWithAsync(w.Company, "hrm.device_user_maps.read");
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(viewer, $"{Base}/device-maps/{mapId}/removal-done", new { rowVersion = version }, Ct)).Status);
+        var self = await _h.UserAsync(Ct, null, "hr_admin"); // HR with another employment of the same person does not confirm it (X3, R-3348)
+        var there = await WorldAsync();
+        await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = $3, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, w.Employment, there.Employment, self);
+        var own = await _h.PostAsync(self, $"{Base}/device-maps/{mapId}/removal-done", new { rowVersion = version }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.device.own_mapping"), (own.Status, own.Text("title")));
         var done = await _h.PostAsync(w.Hr, $"{Base}/device-maps/{mapId}/removal-done", new { rowVersion = version }, Ct);
         Assert.Equal(HttpStatusCode.OK, done.Status);
         Assert.Equal(JsonValueKind.String, done.Json.GetProperty("removalDoneAt").ValueKind);

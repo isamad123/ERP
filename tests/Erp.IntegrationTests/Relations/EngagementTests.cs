@@ -417,7 +417,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             companyId = org.Company, kind = "pulse", title = "Again", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(7), breakdownBy = "unit",
             questions = new[] { new { code = "mood", text = "How do you feel?", type = "rating" } },
         });
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open?rowVersion=1", new { }, Ct)).Status);
         foreach (var (_, user) in people)
         {
             Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object> { ["mood"] = 4 } }, Ct)).Status);
@@ -439,7 +439,7 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
             await SetAsync("hrm.erl.survey_min_group", "6");
             var survey = await AnsweredAsync(org, hr, people);
             var poll = await MakeAsync(hr, "/polls", new { companyId = org.Company, question = "Lunch?", options = new[] { new { code = "pizza", text = "Pizza" }, new { code = "rice", text = "Rice" } }, anonymous = true, audienceRule = new { }, closesOn = org.Today.AddDays(5) });
-            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open", new { }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open?rowVersion=1", new { }, Ct)).Status);
             foreach (var (_, user) in people)
             {
                 Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "pizza" } }, Ct)).Status);

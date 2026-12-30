@@ -151,7 +151,17 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
                 values["employment_id"] = second;
             }
 
+            if (type == "hrm.benefit_claims")
+            {
+                values["status"] = "submitted"; // the database takes a new claim only undecided (G8)
+            }
+
             var row = (Guid)(await _h.RowAsync(type, elsewhere.Company, values, Ct))["id"]!;
+            if (type == "hrm.benefit_claims" && status != "submitted")
+            {
+                await _h.ExecAsync("update hrm.benefit_claims set status = $2, decided_by = $3, decided_at = now(), decision_reason = 'TEST' where id = $1", Ct, row, status, org.Approver);
+            }
+
             var file = await FileAsync(type, row, elsewhere.Company, sensitive: true);
             await _h.ExecAsync("update doc.files set created_by = $2 where id = $1", Ct, file, creator);
             return (row, file);

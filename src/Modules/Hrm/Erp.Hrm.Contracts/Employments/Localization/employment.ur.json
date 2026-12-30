@@ -7,6 +7,7 @@
   "errors.hrm.assignment.not_in_company": "یہ ملازمت کی کمپنی کا ریکارڈ نہیں ہے۔",
   "errors.hrm.assignment.own_manager": "ملازم اپنا مینیجر خود نہیں ہو سکتا۔",
   "errors.hrm.employment.own_entry": "یہ آپ کی اپنی ملازمت ہے۔ کوئی شخص اپنی ملازمت کی معلومات خود درج نہیں کرتا: HR کا کوئی دوسرا شخص یہ کام کرتا ہے۔",
+  "errors.hrm.employment.own_nobody_else": "یہ آپ کی اپنی ملازمت ہے، اس لیے HR کے کسی دوسرے شخص کو یہ تبدیلی منظور کرنی ہوتی ہے، اور ایسا کوئی دوسرا شخص موجود نہیں۔ کچھ محفوظ نہیں کیا گیا۔ منتظم سے کہیں کہ کسی دوسرے شخص کو ایچ آر ایڈمن کا کردار دے۔",
   "errors.hrm.bank_account.bank_unknown": "بینکوں کی فہرست سے بینک منتخب کریں۔",
   "errors.hrm.bank_account.before_joining": "ادائیگی اکاؤنٹ شمولیت کی تاریخ سے پہلے شروع نہیں ہو سکتا۔",
   "errors.hrm.bank_account.changes_required": "ادائیگی اکاؤنٹ کی کم از کم ایک تبدیلی دیں۔",

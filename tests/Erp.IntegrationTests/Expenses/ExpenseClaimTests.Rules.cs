@@ -116,6 +116,13 @@ public sealed partial class ExpenseClaimTests
         Assert.Equal((100m, 1L, 1L), (await PendingAsync(claim), await CountAsync("select count(*) from hrm.pay_inputs where source_id = $1 and status = 'cancelled'", claim), await CountAsync("select count(*) from hrm.pay_inputs where source_id = $1 and status = 'pending'", claim)));
         Assert.True(await _h.ScalarAsync<bool>("select n.start_date > f.start_date from hrm.expense_claims c join hrm.pay_periods n on n.id = c.pay_period_id join hrm.pay_periods f on f.id = $2 where c.id = $1", Ct, claim, first));
 
+        // Asked again it moves on, never back to the month it came from (R-3904): there is a later month, or it is refused and stays.
+        var second = await _h.ScalarAsync<Guid>("select pay_period_id from hrm.expense_claims where id = $1", Ct, claim);
+        var on = await _h.PostAsync(o.Finance, url, new { way = "next_salary", reason = "TEST unpaid leave next month too" }, Ct);
+        Assert.True(on.Status is HttpStatusCode.OK || on.Text("title") == "errors.hrm.expense.no_open_period", on.Body);
+        Assert.True(await _h.ScalarAsync<bool>("select case when $3 then n.start_date > f.start_date else n.id = f.id end from hrm.expense_claims c join hrm.pay_periods n on n.id = c.pay_period_id join hrm.pay_periods f on f.id = $2 where c.id = $1", Ct, claim, second, on.Status == HttpStatusCode.OK));
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.pay_inputs where source_id = $1 and status = 'pending'", claim));
+
         // The page of whoever pays is tested with this very answer (R-3441).
         Web.WebAnswers.Same("expense-claim-to-move", await DetailAsync(o.Finance, claim), "status", "reimburseVia", "paymentStatus");
 

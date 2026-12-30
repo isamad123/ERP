@@ -417,6 +417,11 @@ public static class OperatorCommands
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW setting {off}").ConfigureAwait(false);
             }
 
+            foreach (var sending in o.SendingNames)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW {sending}: it sends names of people, which are personal now, and a file with them needs a reason each time, so it stops; whoever looks after it takes the name columns out (the employee number stays) or somebody makes the file by hand in the export centre").ConfigureAwait(false);
+            }
+
             if (o.NoAdministratorOfAllCompanies)
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW administrators: the customer has several companies and no tenant administrator for all of them, so nobody there can change what the companies share; a platform Super Admin gives somebody the role with `tenant admin-grant --code {o.Code} --email ... --reason ...`").ConfigureAwait(false);

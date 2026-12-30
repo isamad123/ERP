@@ -59,3 +59,7 @@ Each point has a test that names its requirement, with the shipped roles, a seco
 
 ## Not in this part
 Paid payment records, receipts of expense claims and the change log: go-live checklist D2.
+
+## After the fresh review (`docs/reviews/X3-review.md`)
+R-3900: the test of the words of a resignation reads the changes with a role that may. R-3902: `migrate` names schedules and file exchanges that send names. R-3903: a change or transfer of one's own that nobody else may decide is refused and says so. R-3904: a claim only
+moves on to a later month. R-3905: one case more for the transfer of oneself, the approver of a main employment, a location exception decided through its task, the confirmed removal of a device number, the muster roll as a file and the access log of two pages. R-3909: the release notes.

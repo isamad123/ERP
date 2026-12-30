@@ -39,12 +39,16 @@ internal static class ExpensePayrollInputs
 
     private static readonly string[] FinalRunStates = ["locked", "paid", "posted", "closed"];
 
+    /// <summary>The first day of a pay period.</summary>
+    public static Task<DateOnly> StartOfAsync(HrmDbContext db, Guid periodId, CancellationToken ct) =>
+        db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == periodId).Select(p => p.StartDate).FirstAsync(ct);
+
     /// <summary>
     /// The pay period a claim approved today is paid in through payroll: the first of the employee's pay group that is not closed and has no locked run, whose end is not before today. The employee has to
-    /// be in a pay group and the group's currency has to be the claim's. The answer is the period, or the reason there is none. Also asked by benefit claims (G8); <paramref name="besides"/>: a period that is not
-    /// taken again (a claim moved out of it, R-3539).
+    /// be in a pay group and the group's currency has to be the claim's. The answer is the period, or the reason there is none. Also asked by benefit claims (G8); <paramref name="after"/>: only a
+    /// period that begins later (a claim moved out of the one that began then, R-3539, R-3355): a claim only ever moves on, never back.
     /// </summary>
-    public static async Task<(Guid? PeriodId, string? Problem)> NextPeriodAsync(HrmDbContext db, Guid employmentId, string currency, DateOnly today, CancellationToken ct, Guid? besides = null)
+    public static async Task<(Guid? PeriodId, string? Problem)> NextPeriodAsync(HrmDbContext db, Guid employmentId, string currency, DateOnly today, CancellationToken ct, DateOnly? after = null)
     {
         var groupId = await db.Set<EmploymentAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employmentId && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today) && a.PayGroupId != null)
@@ -61,7 +65,7 @@ internal static class ExpensePayrollInputs
         }
 
         var period = await db.Set<PayPeriod>().AsNoTracking()
-            .Where(p => p.PayGroupId == groupId && p.Id != besides && p.Status != "closed" && p.EndDate >= today && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && FinalRunStates.Contains(r.Status)))
+            .Where(p => p.PayGroupId == groupId && (after == null || p.StartDate > after) && p.Status != "closed" && p.EndDate >= today && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && FinalRunStates.Contains(r.Status)))
             .OrderBy(p => p.StartDate).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return period is null ? (null, ExpenseClaimHandler.NoOpenPeriod) : (period, null);
     }

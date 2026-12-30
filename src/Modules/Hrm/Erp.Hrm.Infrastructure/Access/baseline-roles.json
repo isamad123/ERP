@@ -2055,5 +2055,27 @@
       "setting": "hrm.pay.change_approval",
       "why": "the payroll officer role now enters salaries and one-time pay inputs, and while this approval is off what they enter is in force at once, without a payroll manager; switch it on (Settings, Payroll) or take the field rules class:salary from the role"
     }
+  ],
+  "announced_columns": [
+    {
+      "lists": [
+        "hrm.rpt_att_muster_daily",
+        "hrm.rpt_att_muster_monthly",
+        "hrm.rpt_att_absenteeism",
+        "hrm.rpt_att_late_early",
+        "hrm.rpt_att_punch_log",
+        "hrm.rpt_att_exception_ageing",
+        "hrm.rpt_att_overtime",
+        "hrm.rpt_leave_balance_summary",
+        "hrm.rpt_leave_leave_taken",
+        "hrm.rpt_leave_pending_requests",
+        "hrm.cpl_register.muster_roll"
+      ],
+      "columns": [
+        "firstName",
+        "lastName",
+        "employeeName"
+      ]
+    }
   ]
 }

@@ -144,6 +144,9 @@ public sealed class LeaveLiabilityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, item.GetProperty("amount").ValueKind);
         Assert.Equal("10", Assert.Single(item.GetProperty("units").EnumerateArray()).GetProperty("payable").GetString()); // the units still show
 
+        // The page names people, so it stands in the access log like the report behind it (X3, R-3350).
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.persons' and action = 'view' and fields @> array['first_name']", Ct, blind));
+
         // No leave report permission: nothing at all.
         var nobody = await _h.UserAsync(Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, Path(r), Ct)).Status);

@@ -41,17 +41,21 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = null, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, mine, other);
         var (colleague, _) = await o.HireAsync();
 
-        // No company keeps a list of changes that need an approval: what waits below waits because it is one's own.
+        await NoListAsync(o.Company, second.Company);
+        return new Rig(o, second, mine, other, me, colleague);
+    }
+
+    /// <summary>No company keeps a list of changes that need an approval: what waits in these tests waits because it is one's own.</summary>
+    private async Task NoListAsync(params Guid[] companies)
+    {
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
         var checker = await _h.UserAsync(Ct, null, "tenant_admin");
-        foreach (var company in new[] { o.Company, second.Company })
+        foreach (var company in companies)
         {
             var held = await _h.PutAsync(admin, "/api/cfg/settings/hrm.employment_events.approval_kinds", new { layer = "company", scopeId = company, value = Array.Empty<string>(), reason = "test" }, Ct);
             Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
             Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct)).Status);
         }
-
-        return new Rig(o, second, mine, other, me, colleague);
     }
 
     private Task<long> VersionAsync(Guid employment) => _h.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, employment);
@@ -152,16 +156,56 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
         Assert.False(await _h.ScalarAsync<bool>("select is_primary from hrm.employments where id = $1", Ct, r.Other));
         var request = asked.Json.GetProperty("requestId").GetGuid();
         Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(r.Me, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine" }, Ct)).Status);
+        var twin = await _h.UserAsync(Ct, null, "hr_admin"); // the sign-in of the other employment did not ask and does not approve either
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, r.Other, twin);
+        var byTwin = await _h.PostAsync(twin, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine too" }, Ct);
+        Assert.True(byTwin.Status == HttpStatusCode.Forbidden && byTwin.Body.Contains("errors.hrm.employment.primary_own", StringComparison.Ordinal), byTwin.Body);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.O.Approver, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct)).Status);
         Assert.True(await _h.ScalarAsync<bool>("select is_primary from hrm.employments where id = $1", Ct, r.Other));
 
         var third = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        await NoListAsync(third.Company);
         var moved = await _h.PostAsync(r.Me, $"{Employments}/{r.Mine}/transfer", new
         {
             toCompanyId = third.Company, effectiveDate = Iso(r.O.Today.AddDays(3)), assignment = new { orgUnitId = third.Place.OrgUnit, branchId = third.Place.Branch, title = "Analyst" }, rowVersion = await VersionAsync(r.Mine),
         }, Ct);
         Assert.True(moved.Status == HttpStatusCode.Accepted, moved.Body);
         Assert.Equal("active", await _h.ScalarAsync<string>("select status from hrm.employments where id = $1", Ct, r.Mine));
+
+        // The same transfer of a colleague needs nobody else.
+        var plain = await _h.PostAsync(r.Me, $"{Employments}/{r.Colleague}/transfer", new
+        {
+            toCompanyId = third.Company, effectiveDate = Iso(r.O.Today.AddDays(3)), assignment = new { orgUnitId = third.Place.OrgUnit, branchId = third.Place.Branch, title = "Analyst" }, rowVersion = await VersionAsync(r.Colleague),
+        }, Ct);
+        Assert.True(plain.Status == HttpStatusCode.Created, plain.Body);
+    }
+
+    [Fact]
+    public async Task X3_R_3903_FR_XM_32_a_change_of_one_s_own_that_nobody_else_may_decide_is_refused_and_says_so()
+    {
+        // A customer with one HR administrator.
+        var one = await AccessHarness.ForTenantAsync(fx, "x3n");
+        one.Clock.Reset();
+        ReportOrg.AvoidMidnight(one);
+        var o = await ReportOrg.CreateAsync(one, withPolicy: false);
+        var third = await ReportOrg.CreateAsync(one, withPolicy: false);
+        var (mine, me) = await o.HireAsync("hr_admin");
+        await one.ExecAsync("delete from iam.user_roles where user_id <> $1 and role_id = (select id from iam.roles where code = 'hr_admin')", Ct, me);
+        Task<long> VersionOfAsync() => one.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, mine);
+
+        var change = await one.PostAsync(me, $"{Employments}/{mine}/events", new { kind = "promotion", reasonCode = "merit", effectiveDate = Iso(o.Today), assignment = new { title = "Head of everything" }, rowVersion = await VersionOfAsync() }, Ct);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.employment.own_nobody_else"), (change.Status, Title(change)));
+        var transfer = await one.PostAsync(me, $"{Employments}/{mine}/transfer", new
+        {
+            toCompanyId = third.Company, effectiveDate = Iso(o.Today.AddDays(3)), assignment = new { orgUnitId = third.Place.OrgUnit, branchId = third.Place.Branch, title = "Analyst" }, rowVersion = await VersionOfAsync(),
+        }, Ct);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.employment.own_nobody_else"), (transfer.Status, Title(transfer)));
+        Assert.Equal((0L, 0L), (await one.ScalarAsync<long>("select count(*) from hrm.employment_events where employment_id = $1 and kind <> 'hire'", Ct, mine), await one.ScalarAsync<long>("select count(*) from hrm.employments where company_id = $1", Ct, third.Company)));
+
+        // With a second person the change waits for them.
+        await one.UserAsync(Ct, null, "hr_admin");
+        var asked = await one.PostAsync(me, $"{Employments}/{mine}/events", new { kind = "promotion", reasonCode = "merit", effectiveDate = Iso(o.Today), assignment = new { title = "Head of everything" }, rowVersion = await VersionOfAsync() }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
     }
 
     [Fact]
@@ -237,7 +281,11 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(change.Status == HttpStatusCode.Created, change.Body);
         var evt = await _h.ScalarAsync<Guid>("select id from hrm.employment_events where employment_id = $1 and kind = 'promotion'", Ct, member);
         Assert.Contains("TEST-ONLY-FOR-HR", (await _h.GetAsync(r.O.Approver, $"{Employments}/{member}/timeline", Ct)).Body, StringComparison.Ordinal);
-        Assert.Contains("promotion", (await _h.GetAsync(manager, $"{Employments}/{member}/timeline", Ct)).Body, StringComparison.Ordinal);
+
+        // Somebody of payroll whom the customer lets read the changes sees the change and not HR's words; the shipped manager reads no changes at all.
+        await _h.AssignAsync(payroll, await _h.RoleAsync(Ct, ["hrm.employment_events.read", "hrm.employments.read"], [("*", "all")], [("*", "class:personal", "masked"), ("*", "class:restricted", "hidden")]), null, _h.Today.AddDays(-1), null, Ct);
+        Assert.Contains("promotion", (await _h.GetAsync(payroll, $"{Employments}/{member}/timeline", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(manager, $"{Employments}/{member}/timeline", Ct)).Status);
 
         // The manager decides on the dates; the words stand nowhere they look: the page, the list, the approval, the history.
         var page = await _h.GetAsync(manager, $"{Separations}/{id}", Ct);

@@ -98,13 +98,13 @@ internal sealed partial class ExpenseClaimService
         if (way == ExpenseClaimMove.NextSalary)
         {
             var today = await applier.TodayAsync(claim.CompanyId, now, ct).ConfigureAwait(false);
-            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, claim.EmploymentId, claim.CurrencyCode, today, ct, besides: input.PayPeriodId).ConfigureAwait(false);
+            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, claim.EmploymentId, claim.CurrencyCode, today, ct, after: await ExpensePayrollInputs.StartOfAsync(db, input.PayPeriodId, ct).ConfigureAwait(false)).ConfigureAwait(false);
             if (period is not { } periodId)
             {
                 return PeopleResult.Conflict(problem!);
             }
 
-            var start = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == periodId).Select(p => p.StartDate).FirstAsync(ct).ConfigureAwait(false);
+            var start = await ExpensePayrollInputs.StartOfAsync(db, periodId, ct).ConfigureAwait(false);
             if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == claim.EmploymentId && (e.SeparationDate < start
                     || db.Set<Separation>().Any(s => s.EmploymentId == e.Id && (s.Status == "accepted" || s.Status == "completed") && s.LastWorkingDay < start)), ct).ConfigureAwait(false))
             {

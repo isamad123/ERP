@@ -41,6 +41,9 @@ public sealed class AccessManifest
     /// <summary>Switches a new right of a shipped role leans on: <c>migrate</c> names every company where one is off (R-3611).</summary>
     public List<AnnouncedSwitch> AnnouncedSwitches { get; } = [];
 
+    /// <summary>Columns of a list that are personal from this release on: <c>migrate</c> names every schedule and file exchange that sends one, because such a file needs a reason each time (R-3902).</summary>
+    public List<AnnouncedColumns> AnnouncedColumns { get; } = [];
+
     /// <summary>
     /// Reads <c>permissions.g.json</c> (generated), <c>permissions.json</c> (a module's hand-written permissions: the actions of
     /// its purpose-built services, slice S1.20a, CR-076) and <c>baseline-roles.json</c> (hand-written data) of a folder.
@@ -68,6 +71,7 @@ public sealed class AccessManifest
             manifest.Announced.AddRange(file.Announced ?? []);
             manifest.AnnouncedRules.AddRange(file.AnnouncedRules ?? []);
             manifest.AnnouncedSwitches.AddRange(file.AnnouncedSwitches ?? []);
+            manifest.AnnouncedColumns.AddRange(file.AnnouncedColumns ?? []);
         }
 
         return manifest;
@@ -117,7 +121,21 @@ public sealed class AccessManifest
 
         [JsonPropertyName("announced_switches")]
         public List<AnnouncedSwitch>? AnnouncedSwitches { get; init; }
+
+        [JsonPropertyName("announced_columns")]
+        public List<AnnouncedColumns>? AnnouncedColumns { get; init; }
     }
+}
+
+/// <summary>Columns of some lists that became personal.</summary>
+public sealed class AnnouncedColumns
+{
+    /// <summary>The export types.</summary>
+    [JsonPropertyName("lists")]
+    public List<string> Lists { get; init; } = [];
+
+    [JsonPropertyName("columns")]
+    public List<string> Columns { get; init; } = [];
 }
 
 /// <summary>An on/off setting (as shipped: on) and, for the operator, what is different now where it is off.</summary>
@@ -213,6 +231,9 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
     /// <summary>Where a switch a new right leans on is off (<see cref="AccessManifest.AnnouncedSwitches"/>), as "key is off for company A, B: why" lines (R-3611). Named by <c>migrate</c>, never changed here.</summary>
     public IReadOnlyList<string> SwitchesOff { get; init; } = [];
 
+    /// <summary>Active report schedules and outgoing file exchanges that send a column that is personal now (<see cref="AccessManifest.AnnouncedColumns"/>, R-3902), by kind and name. Named by <c>migrate</c>, never changed here.</summary>
+    public IReadOnlyList<string> SendingNames { get; init; } = [];
+
     /// <summary>The customer has several companies and tenant administrators, but none of all companies: nobody there changes what the companies share (S1.94, R-2981). Named by <c>migrate</c>, never changed here.</summary>
     public bool NoAdministratorOfAllCompanies { get; init; }
 
@@ -261,6 +282,7 @@ public static class AccessSetup
             await ScopesAsync(connection, tx, manifests.SelectMany(m => m.DataScopes), now, cancellationToken).ConfigureAwait(false);
             var (rolesAdded, grants, edited, revoked, holding, lacking) = await RolesAsync(connection, tx, manifests, permissions.Select(p => p.Code).ToList(), now, cancellationToken).ConfigureAwait(false);
             var switchesOff = await SwitchesOffAsync(connection, tx, manifests.SelectMany(m => m.AnnouncedSwitches), cancellationToken).ConfigureAwait(false);
+            var sendingNames = await SendingNamesAsync(connection, tx, manifests.SelectMany(m => m.AnnouncedColumns), cancellationToken).ConfigureAwait(false);
             var problems = await ProtectedRoleProblemsAsync(connection, tx, cancellationToken).ConfigureAwait(false);
             var nobodyForAll = await SecondCompanyRule.NobodyForAllAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
             var customerToday = await AccountEnd.TodayAsync(connection, tx, now, cancellationToken).ConfigureAwait(false);
@@ -280,7 +302,7 @@ public static class AccessSetup
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, RolesLackingAnnounced = lacking, SwitchesOff = switchesOff, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
+            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, RolesLackingAnnounced = lacking, SwitchesOff = switchesOff, SendingNames = sendingNames, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
         }
         finally
         {
@@ -522,6 +544,27 @@ public static class AccessSetup
         }
 
         return lines;
+    }
+
+    /// <summary>What sends a file by itself with a column that is personal now (R-3902): a file with personal columns needs a reason, which nobody gives there, so it stops until the columns are taken out.</summary>
+    private static async Task<List<string>> SendingNamesAsync(NpgsqlConnection c, NpgsqlTransaction tx, IEnumerable<AnnouncedColumns> announced, CancellationToken ct)
+    {
+        var pairs = announced.SelectMany(a => a.Lists.SelectMany(l => a.Columns.Select(col => (List: l, Column: col)))).ToList();
+        if (pairs.Count == 0)
+        {
+            return [];
+        }
+
+        await using var command = Command(c, tx, """
+            with sent as (
+                select 'report schedule' as kind, name, source, definition from itg.report_schedules where status = 'active'
+                union all
+                select 'file exchange', name, source, definition from itg.file_exchanges where status = 'active' and direction = 'outbound')
+            select s.kind || ' "' || s.name || '" (' || s.source || ')' from sent s
+            where exists (select 1 from unnest($1::text[], $2::text[]) p(list, col) where p.list = s.source and coalesce(s.definition->'columns', '[]'::jsonb) ? p.col)
+            order by 1
+            """, pairs.Select(p => p.List).ToArray(), pairs.Select(p => p.Column).ToArray());
+        return [.. await AccessDb.TextsAsync(command, ct).ConfigureAwait(false)];
     }
 
     /// <summary>Every role, whoever made it (by hand, from a role pack, as a copy), that holds a reserved permission and is not one of its shipped holders (review S1.81c M1).</summary>

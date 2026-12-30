@@ -339,6 +339,11 @@ internal sealed partial class EmploymentService : IEmploymentMoves
             }
 
             var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, separation.Id, from.CompanyId, await OwnRows.UsersOfAsync(db, from.PersonId, ct).ConfigureAwait(false), values), Transaction, ct).ConfigureAwait(false);
+            if (started.CannotAssign == WorkflowStarted.OnlyExcluded && await OwnEmployment.IsAsync(db, from, actor.UserId, ct).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(OwnEmployment.NobodyElse); // as for a change (R-3903)
+            }
+
             separation.WorkflowInstanceId = started.InstanceId;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Pending, Body: new { id = to.Id, employeeNo = to.EmployeeNo, separationEventId = separation.Id, eventId = start.Id, status = separation.Status, instanceId = started.InstanceId, rowVersion = to.RowVersion, fromRowVersion = from.RowVersion, impact = p.Report });

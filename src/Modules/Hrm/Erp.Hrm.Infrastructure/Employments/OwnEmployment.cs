@@ -13,6 +13,9 @@ internal static class OwnEmployment
     /// <summary>What whoever enters a fact of their own employment is told where no second person approves it (X3, R-3348).</summary>
     public const string Refused = "errors.hrm.employment.own_entry";
 
+    /// <summary>One's own change waits for a second person, and the company has nobody else who may decide it (R-3903).</summary>
+    public const string NobodyElse = "errors.hrm.employment.own_nobody_else";
+
     public static async Task<bool> IsAsync(HrmDbContext db, Employment employment, Guid user, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(employment);
