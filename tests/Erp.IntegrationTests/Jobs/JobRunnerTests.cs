@@ -143,6 +143,7 @@ public sealed class JobRunnerTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("running", await _rig.StatusAsync(theirs, Ct, other));
         Assert.Equal(4, await _rig.ScalarAsync<long>("select count(*) from job.runs where id = any($1) and status = 'queued'", Ct, null, long1.ToArray()));
 
+        await TestJobs.BlockedAsync([.. long1, theirs], 3, Ct);
         TestJobs.Release();
         await worker.WhenIdleAsync();
     }
