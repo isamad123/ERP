@@ -93,6 +93,7 @@ public sealed class FileStorageTests
         var root = Path.Combine(Path.GetTempPath(), "erp-files-" + Guid.NewGuid().ToString("N"));
         var store = new LocalFolderFileStore(root);
         await Assert.ThrowsAsync<DirectoryNotFoundException>(() => store.CountFolderAsync("tenants/acme/", TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => store.HoldsCustomersAsync(TestContext.Current.CancellationToken));
         try
         {
             foreach (var key in new[] { "tenants/acme/files/1", "tenants/acme/uploads/x/0", "tenants/acme2/files/1", "tenants/acme-uat/files/1" })
@@ -101,11 +102,15 @@ public sealed class FileStorageTests
             }
 
             Assert.Equal(2, await store.CountFolderAsync("tenants/acme/", TestContext.Current.CancellationToken));
+            Assert.True(await store.HoldsCustomersAsync(TestContext.Current.CancellationToken));
             Assert.Equal(2, await store.DestroyFolderAsync("tenants/acme/", TestContext.Current.CancellationToken));
             Assert.Equal(0, await store.CountFolderAsync("tenants/acme/", TestContext.Current.CancellationToken));
             Assert.True(await store.ExistsAsync("tenants/acme2/files/1", TestContext.Current.CancellationToken));
             Assert.True(await store.ExistsAsync("tenants/acme-uat/files/1", TestContext.Current.CancellationToken));
             await Assert.ThrowsAnyAsync<ArgumentException>(() => store.DestroyFolderAsync("tenants/acme", TestContext.Current.CancellationToken)); // without its end it would be a neighbour's too
+            await Assert.ThrowsAnyAsync<ArgumentException>(() => store.DestroyFolderAsync("tenants/", TestContext.Current.CancellationToken)); // never everybody at once
+            Directory.Delete(Path.Combine(root, "tenants"), true);
+            Assert.False(await store.HoldsCustomersAsync(TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -123,6 +128,9 @@ public sealed class FileStorageTests
         Assert.Equal(5, await store.CountFolderAsync("tenants/acme/", TestContext.Current.CancellationToken));
         Assert.Equal(5, await store.DestroyFolderAsync("tenants/acme/", TestContext.Current.CancellationToken));
         Assert.Equal([("tenants/acme2/a", "1")], bucket.Kept);
+        Assert.True(await store.HoldsCustomersAsync(TestContext.Current.CancellationToken));
+        bucket.Kept.Clear();
+        Assert.False(await store.HoldsCustomersAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>A bucket that keeps old versions and answers two at a time; it knows the two calls the store may use here and refuses every other.</summary>

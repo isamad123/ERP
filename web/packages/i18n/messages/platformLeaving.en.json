@@ -4,7 +4,7 @@
   "pcl.intro": "First the customer is closed: nobody works in it any more, but their administrator can still take the copy of all data. After the waiting time everything of theirs can be deleted. Two people are needed for each of the two steps, and until the deletion begins everything can be opened again.",
   "pcl.close": "Ask to close the customer",
   "pcl.close.effect": "Once another person approves, everybody at the customer is locked out of their work. Their administrator can still sign in and take the copy of all data. The contact gets an e-mail. Nothing is deleted.",
-  "pcl.close.first": "First ask the customer: a full copy needs two people with the right to make copies for all companies, and one of them also needs the HR and payroll roles. After the closing nobody new can be added, and no e-mail goes out, so a forgotten password cannot be reset. A role can still be given on the page of the copy.",
+  "pcl.close.first": "First ask the customer: a full copy needs two people with the right to make copies for all companies; one also needs the HR and payroll roles. After the closing nobody new can be added and no password reset by e-mail. A role can still be given on the page of the copy, by three people, not two.",
   "pcl.contact.name": "Contact at the customer",
   "pcl.contact.email": "E-mail of the contact",
   "pcl.contact.help": "Gets the notice now and the certificate at the end. Name and address are kept after the deletion.",

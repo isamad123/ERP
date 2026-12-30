@@ -210,7 +210,7 @@
   "port.close.day": "Nothing is deleted before {day}. After it the data can be deleted for good, as soon as you say here that you have the copy or do not want one.",
   "port.close.how": "To say that you have it: make a copy now, download every file of it, and press the button at that copy. A copy made before the closing does not count, because work may have gone on after it.",
   "port.rights": "Who makes the full copy",
-  "port.rights.body": "The copy holds what the person who makes it may read. For a full copy, give that person the HR and payroll roles here. A second person may have to approve it.",
+  "port.rights.body": "The copy holds what the person who makes it may read. For a full copy, give that person the HR and payroll roles here. A third person, neither who gives the role nor who gets it, may have to approve it.",
   "port.rights.person": "User name or e-mail of the person",
   "port.rights.role": "Role, for all companies",
   "port.rights.give": "Give the role",

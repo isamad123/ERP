@@ -34,6 +34,8 @@ In front of the dump the file holds a **manifest** (S1.03 review finding 2): the
 count and content checksum, taken in the same database snapshot that `pg_dump` dumps. The manifest is encrypted and
 authenticated like the dump. The customer may keep working during the backup.
 
+**A machine copied as a whole** (an image or snapshot, a copy of PostgreSQL's data folder) is not a restore of one customer: before its first start it gets a bucket and folders of its own (`file-store.md`), or it works on the original's files.
+
 ## Restore drill (do this regularly; the result is shown as "last restore test")
 `deploy/tenant-restore.sh acme /backups/acme-2026-11-15.dump.enc erp_r_acme --as <platform e-mail> --otp <authenticator code>`
 

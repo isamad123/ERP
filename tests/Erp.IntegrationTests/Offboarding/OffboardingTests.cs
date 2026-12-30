@@ -57,7 +57,7 @@ public sealed partial class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         var id = await InstallationMark.IdAsync(cp, Ct);
         foreach (var store in new IFileStore[] { Files, InstallationMark.Folder(Backups), InstallationMark.Folder(Exchange) })
         {
-            await InstallationMark.EnsureAsync(store, id, h.Clock.UtcNow, takeOver: false, Ct);
+            await InstallationMark.EnsureAsync(store, _ => Task.FromResult(false), id, h.Clock.UtcNow, takeOver: false, Ct);
         }
     }
 

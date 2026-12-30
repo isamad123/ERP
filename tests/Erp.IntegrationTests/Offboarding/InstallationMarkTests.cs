@@ -33,6 +33,33 @@ public sealed class InstallationMarkTests(TenancyFixture fx) : IDisposable
             return await InstallationMark.StateAsync(InstallationMark.Folder(folder), await InstallationMark.IdAsync(cp, Ct), Ct);
         }
 
+        // Places that already hold files: whose they are only a person can say, so neither the upgrade nor the command marks them by itself, and the vendor's log knows who did (R-3721, second look).
+        Directory.CreateDirectory(Path.Combine(files, "tenants", "acme", "files"));
+        foreach (var kept in new[] { Path.Combine(files, "tenants", "acme", "files", "a"), Path.Combine(backups, "acme.erpbak") })
+        {
+            await File.WriteAllTextAsync(kept, "x", Ct);
+        }
+
+        var asked = await RunAsync(null, "migrate", "--control-plane-only", "yes");
+        Assert.True(asked.Exit == 0 && asked.Output.Split("REVIEW not marked, because it already holds files").Length == 3, asked.Output + asked.Errors);
+        Assert.Equal(3, (await RunAsync(null, "installation", "mark")).Exit);
+        Assert.NotEqual(0, (await RunAsync(provisioning, "installation", "mark", "--take-over", "yes", "--reason", "ours")).Exit);
+        Assert.Equal((MarkState.None, MarkState.None), (await StateAsync(files), await StateAsync(backups)));
+        var named = await RunAsync(admin, "installation", "mark", "--take-over", "yes", "--reason", "ours alone, asked the hoster");
+        Assert.True(named.Exit == 0, named.Output + named.Errors);
+        Assert.Equal((MarkState.Own, MarkState.Own), (await StateAsync(files), await StateAsync(backups)));
+        await using (var known = await fx.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal("2", await TenancyFixture.ScalarTextAsync(known, "select count(*)::text from cp.platform_audit where action = 'installation.mark_take_over' and details ->> 'before' = 'unclaimed' and platform_user_id = $1", Ct, admin.Id));
+        }
+
+        // New places are empty.
+        foreach (var folder in new[] { files, backups })
+        {
+            Directory.Delete(folder, recursive: true);
+            Directory.CreateDirectory(folder);
+        }
+
         // The upgrade marks what it knows of; the narrow login of the console works out the same mark.
         var migrated = await RunAsync(null, "migrate", "--control-plane-only", "yes");
         Assert.True(migrated.Exit == 0, migrated.Errors);
@@ -65,6 +92,6 @@ public sealed class InstallationMarkTests(TenancyFixture fx) : IDisposable
         Assert.True(taken.Exit == 0, taken.Output + taken.Errors);
         Assert.Equal(MarkState.Own, await StateAsync(files));
         await using var log = await fx.OpenControlPlaneAsync(Ct);
-        Assert.Equal("1", await TenancyFixture.ScalarTextAsync(log, "select count(*)::text from cp.platform_audit where action = 'installation.mark_take_over' and details ->> 'place' = 'file store' and platform_user_id = $1", Ct, admin.Id));
+        Assert.Equal("1", await TenancyFixture.ScalarTextAsync(log, "select count(*)::text from cp.platform_audit where action = 'installation.mark_take_over' and details ->> 'place' = 'file store' and details ->> 'before' = 'foreign' and platform_user_id = $1", Ct, admin.Id));
     }
 }

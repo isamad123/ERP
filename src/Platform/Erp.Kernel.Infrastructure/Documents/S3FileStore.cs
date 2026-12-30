@@ -87,6 +87,9 @@ public sealed class S3FileStore(IAmazonS3 client, string bucket) : IFileStore
         return count;
     }
 
+    public async Task<bool> HoldsCustomersAsync(CancellationToken cancellationToken) =>
+        (await client.ListVersionsAsync(new ListVersionsRequest { BucketName = bucket, Prefix = FileFolders.Customers, MaxKeys = 1 }, cancellationToken).ConfigureAwait(false)).Versions is { Count: > 0 };
+
     public async Task<long> DestroyFolderAsync(string folder, CancellationToken cancellationToken)
     {
         var count = 0L;

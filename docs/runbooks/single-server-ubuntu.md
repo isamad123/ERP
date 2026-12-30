@@ -265,6 +265,8 @@ Order a new one and point the names to it. Steps 1 to 3 as above (with the relea
 
 The test does exactly this with `test`. How long it takes depends on the databases: about 25 MB a second (`sizing-guide.md`) plus the download.
 
+**An image or snapshot of the provider instead of the backup:** the copy is taken for the original. While the original still runs, or may start again, the copy gets its own bucket and folders in `erp.env` (`file-store.md`) and other addresses **before its first start**.
+
 ## A new customer with their own domain
 Every customer has one **first address**: it stands in the links of all e-mails, and the phone finds it by the company code. More can be added. All of them open the same company.
 

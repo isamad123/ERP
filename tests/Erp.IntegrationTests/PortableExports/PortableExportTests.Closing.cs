@@ -116,7 +116,7 @@ public sealed partial class PortableExportTests
     {
         Assert.Equal((HttpStatusCode.Conflict, "errors.portable_export.not_closed"), Refusal(await _rig.GetAsync($"{Base}/rights", Ct)));
         var second = await _rig.Docs.UserAsync(Ct, "tenant_admin");
-        var maker = await _rig.Docs.UserAsync(Ct);
+        var maker = await _rig.Docs.UserAsync(Ct, "tenant_admin");
         var only = await PersonAsync("itg.portable_exports.manage");
         var hr = await _rig.ScalarAsync<Guid>("select id from iam.roles where code = 'hr_admin'", Ct);
         var name = await _rig.ScalarAsync<string>("select username from iam.users where id = $1", Ct, maker);
@@ -143,6 +143,7 @@ public sealed partial class PortableExportTests
         Assert.True(Assert.Single((await _rig.GetAsync($"{Base}/rights", Ct)).Json.GetProperty("waiting").EnumerateArray()).GetProperty("mine").GetBoolean());
         Assert.NotEqual(HttpStatusCode.OK, (await _rig.PostJsonAsync($"{Base}/rights/{request}/approve", new { reason = "mine" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _rig.PostJsonAsync($"{Base}/rights/{other}/approve", new { reason = "agreed" }, Ct, second)).Status); // only roles are approved here
+        Assert.NotEqual(HttpStatusCode.OK, (await _rig.PostJsonAsync($"{Base}/rights/{request}/approve", new { reason = "for me" }, Ct, maker)).Status); // who gets it does not approve it either: three people
         const string held = "select count(*) from iam.user_roles where user_id = $1 and role_id = $2 and company_id is null";
         Assert.Equal(0L, await _rig.ScalarAsync<long>(held, Ct, maker, hr));
         var approved = await _rig.PostJsonAsync($"{Base}/rights/{request}/approve", new { reason = "agreed" }, Ct, second);

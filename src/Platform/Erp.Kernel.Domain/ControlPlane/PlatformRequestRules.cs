@@ -66,6 +66,17 @@ public static class PlatformRequestRules
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
 
     /// <summary>
+    /// Kinds whose approval changes nothing by itself and is good only for a time after it (7 days, a licence clock reset less): an approval of these older than <see cref="Lifetime"/> is shown as expired
+    /// (review G19, second look). The other kinds are carried out by their approval or wait for a file without an end.
+    /// </summary>
+    public static readonly IReadOnlyList<string> AgingApprovals = [PlatformRequestKinds.TenantMove, PlatformRequestKinds.TenantDelete, PlatformRequestKinds.LicenceClockReset];
+
+    /// <summary>The status a person sees: a request nobody decided in time, and an approval nobody used in time, are expired.</summary>
+    public static string ShownStatus(string kind, string status, DateTimeOffset expiresAt, DateTimeOffset? decidedAt, DateTimeOffset now) =>
+        (status == PlatformRequestStatuses.Pending && now >= expiresAt) || (status == PlatformRequestStatuses.Approved && AgingApprovals.Contains(kind) && decidedAt <= now - Lifetime)
+            ? PlatformRequestStatuses.Expired : status;
+
+    /// <summary>
     /// Adding, resetting or giving the role of a <c>platform_admin</c> or <c>licensing</c> person waits for a second admin (S1.17a review
     /// finding 4, product owner's ruling 2026-12-01): these two roles reach every customer's entitlements and the platform's own users.
     /// </summary>

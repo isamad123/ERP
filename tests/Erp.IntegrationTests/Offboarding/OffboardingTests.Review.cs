@@ -84,7 +84,14 @@ public sealed partial class OffboardingTests
         // R-3723: an approval nobody used for seven days is none any more, and the deletion can be asked for again.
         await DaysAsync(7.1, p);
         Assert.Equal("errors.platform.offboarding.no_approval", (await StartDeletionAsync(code, p)).Text("title"));
+        async Task<List<string?>> ShownAsync(string view) => [.. (await h.GetConsoleAsync($"/api/platform/requests?view={view}&tenant={code}", p.Admin.AccessToken, Ct)).Json.EnumerateArray()
+            .Where(r => r.GetProperty("kind").GetString() == PlatformRequestKinds.TenantDelete).Select(r => r.GetProperty("status").GetString())];
+        Assert.Equal(["expired"], await ShownAsync("all")); // nobody is shown an approval that is good for nothing
+        Assert.Empty(await ShownAsync("open"));
+        Assert.Equal(JsonValueKind.Null, (await h.GetConsoleAsync($"/api/platform/customers/{code}", p.Admin.AccessToken, Ct)).Json.GetProperty("openRequest").ValueKind);
         await ApprovedDeletionAsync(code, p);
+        Assert.Equal(["approved"], await ShownAsync("open"));
+        Assert.Equal(PlatformRequestKinds.TenantDelete, (await h.GetConsoleAsync($"/api/platform/customers/{code}", p.Admin.AccessToken, Ct)).Json.GetProperty("openRequest").GetString());
 
         // A legal hold set while the deletion runs stops it before the next step: the files went, the exchange folder is still there.
         _before = (at, _) => at == OffboardingSteps.Files ? CpAsync("update cp.tenants set legal_hold = true where code = $1", code) : Task.CompletedTask;

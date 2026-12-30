@@ -10,17 +10,21 @@ customer who neither has their copy nor said that they want none.
 3. **An S3 bucket that keeps old versions:** the key of the file store needs the rights to list and to delete versions (`s3:ListBucketVersions`, `s3:DeleteObjectVersion`), else the deletion stops before it begins. With an object lock on the bucket nothing can be
    destroyed before the lock ends.
 4. **The mark of the installation.** Two installations may each have a customer with the same code, and files are found by that code. So the file store, the backup folder and the exchange folder carry the mark of their installation
-   (the file `erp-installation.json`), and a deletion stops where it is missing or another's. **Give every installation its own bucket and its own folders.** `install.sh` and `migrate` write the mark into the file store and the backup folder;
+   (the file `erp-installation.json`), and a deletion stops where it is missing or another's. **Give every installation its own bucket and its own folders.** `install.sh` and `migrate` write the mark into an **empty** file store and backup folder;
    the exchange folder gets it once by hand, with the settings of the migrator (`tenant-operations.md`): `installation mark --exchange-folder <path>`. It says for each place what it found.
+   **A place that already holds files is never marked by itself** (every installation from before this release has two such places at its first upgrade): `migrate` says `REVIEW not marked`, and deleting stays refused. Look first that no other installation works with the same
+   bucket or folder; if one does, give one of them its own. Then a platform admin marks it by name: `installation mark --take-over yes --reason "<why>" --as <e-mail> --otp <code>`.
+   **A line about the mark of another installation is settled before anybody closes a customer, on either of the two.** The one that was marked first gets no such line and could still delete.
 5. Try it once with a customer made for it, to the certificate.
 
 ## Before the closing: can the customer make a full copy?
 Only a copy made **after** the closing counts, and it holds what the person who makes it may read. Ask the customer before step 1:
 - **Two people** who both have the right to make copies of all data for all companies (the shipped administrator role has it): one asks, the other approves.
 - The one who makes the copy also has the HR and payroll roles for all companies.
-- Both can sign in. A closed customer sends no e-mail, so a forgotten password cannot be reset, and nobody new can be added.
+- **Is a role missing? Then three people.** One gives the role, another gets it, and a third approves it: neither the giver nor the receiver may. With only two people the roles must be right before the closing.
+- All of them can sign in. A closed customer sends no e-mail, so a forgotten password cannot be reset, and nobody new can be added.
 
-If a role is missing after the closing, an administrator still gives it on the page of the copy, "Who makes the full copy", and a second person approves it there. If a person is missing, the customer must be opened again, and the waiting time starts anew.
+If a role is missing after the closing, an administrator still gives it on the page of the copy, "Who makes the full copy", and a third person approves it there. If a person is missing, the customer must be opened again, and the waiting time starts anew.
 
 ## The steps
 | | Who | Where | What happens |
@@ -55,7 +59,7 @@ same day is restored with it.
 - *Nobody can say whose these files in the backup folder are*: a backup that is damaged or was made with another key, or a file with the customer's code in its name that is no backup of the product. It may be another installation's or another customer's.
   **Move it away, do not delete it,** find out whose it is, then start again.
 - *This place carries the mark of another installation*: two installations use one bucket or one folder. Nothing may be deleted here before each has its own. After a restore on another machine it is the same installation with a new database server: see "After a restore".
-- *This place does not carry the mark*: `installation mark`, as above.
+- *This place does not carry the mark*: "Once, before the first customer leaves", point 4.
 - *A folder this server does not know*: `FileExchange__Root` is missing on the API host, or the share is not mounted.
 - *More files on hold*, *something changed*: the list above says what; ask again.
 
@@ -74,6 +78,9 @@ Any restore of the control database, or of the whole machine, from **before** a 
 
 **On another machine, or after the database server was made anew** (also after an upgrade of PostgreSQL to a new main version), the stores carry the mark of the old one, and `migrate` says so. First make sure that the old installation no longer runs on these stores. Then a platform admin takes them over:
 `installation mark --take-over yes --reason "<why>" --as <e-mail> --otp <code>`, with `--exchange-folder <path>` where one is used. The vendor's log keeps who did it.
+
+**A machine copied as a whole** (an image or snapshot of the provider, a copy of PostgreSQL's data folder) carries the mark of the original and is taken for it. Before the copy starts for the first time, give it a bucket and folders of its own in its settings
+(`file-store.md`); never let it start with the original's.
 
 Keep the certificate files outside this machine: after a restore the control database no longer knows them. The key that signed them is in the key store and is never renewed; a key store from before the first certificate cannot check one.
 

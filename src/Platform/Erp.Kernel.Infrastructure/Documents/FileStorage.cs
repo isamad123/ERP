@@ -30,6 +30,9 @@ public interface IFileStore
     /// </summary>
     Task<long> CountFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This file store cannot count a folder.");
 
+    /// <summary>G19 (R-3721): whether the store holds any file of any customer, older versions included. It only looks, and stops at the first one.</summary>
+    Task<bool> HoldsCustomersAsync(CancellationToken cancellationToken) => throw new NotSupportedException("This file store cannot say whether it holds files.");
+
     /// <summary>G19 (R-3376): removes everything <see cref="CountFolderAsync"/> counts, older versions included, and answers how many objects that were. Only for a customer whose deletion began.</summary>
     Task<long> DestroyFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This file store cannot destroy a folder.");
 }
@@ -96,6 +99,17 @@ public sealed class LocalFolderFileStore(string root) : IFileStore
         return Task.FromResult(Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).LongCount() : 0);
     }
 
+    public Task<bool> HoldsCustomersAsync(CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(_root))
+        {
+            throw new DirectoryNotFoundException("The folder of the file store is not there.");
+        }
+
+        var path = PathOf(FileFolders.Customers[..^1]);
+        return Task.FromResult(Directory.Exists(path) && Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any());
+    }
+
     public async Task<long> DestroyFolderAsync(string folder, CancellationToken cancellationToken)
     {
         var count = await CountFolderAsync(folder, cancellationToken).ConfigureAwait(false);
@@ -119,6 +133,9 @@ public sealed class LocalFolderFileStore(string root) : IFileStore
 /// <summary>What a folder of the file store looks like: at least two parts and a slash at the end, so "a customer's folder" never means a neighbour whose name begins alike.</summary>
 internal static class FileFolders
 {
+    /// <summary>Where every customer's files stand.</summary>
+    public const string Customers = "tenants/";
+
     public static void Check(string folder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
