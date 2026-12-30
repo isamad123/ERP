@@ -9,7 +9,7 @@ import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { attendanceApi, newKey } from '../../api/attendance';
 import { ApiProblem } from '../../api/client';
 import { companyName, useShell } from '../../shell/context';
-import { directionKey, useRefusal } from './attendance-parts';
+import { ScreenAccountNote, directionKey, useRefusal } from './attendance-parts';
 import './attendance-messages';
 
 const FORGET_AFTER_MS = 8000;
@@ -49,6 +49,7 @@ export default function KioskScreen() {
     <div className="erp-page">
       <PageHeader title={t('att.kiosk.title')} description={t('att.kiosk.description')} />
       <div className="erp-stack">
+        <ScreenAccountNote />
         {message && <Banner tone={message.tone} title={message.text}>{null}</Banner>}
         {options.length > 1 && <SelectField label={t('att.company')} options={options} value={company} onChange={setCompany} />}
         <TextField label={t('att.kiosk.badge')} value={badge} onChange={(v) => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } setBadge(v); }} isCode inputMode="numeric" autoComplete="off" maxLength={40} />

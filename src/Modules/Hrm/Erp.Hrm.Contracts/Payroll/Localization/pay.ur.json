@@ -680,5 +680,13 @@
   "hrm.pay.change.detail.rate_before": "موجودہ شرح",
   "hrm.pay.change.detail.rate_date": "شرح کی تاریخ",
   "hrm.pay.change.detail.rate_source": "ماخذ",
-  "errors.hrm.pay.rounding_unknown": "گول کرنے کا طریقہ منتخب کریں، یا خالی چھوڑ دیں۔"
+  "errors.hrm.pay.rounding_unknown": "گول کرنے کا طریقہ منتخب کریں، یا خالی چھوڑ دیں۔",
+  "hrm.pay.readiness.inputs_decided": "دور کا کوئی یک وقتی اندراج فیصلے کا منتظر نہیں",
+  "hrm.pay.change.detail.period_from": "تنخواہ کی مدت: سے",
+  "hrm.pay.change.detail.period_to": "تنخواہ کی مدت: تک",
+  "hrm.pay.change.detail.cancels": "منسوخ ہونے والا یک وقتی اندراج",
+  "permissions.hrm.pay.salary_history.read_own": "اپنی تنخواہ کی تاریخ دیکھنا",
+  "errors.hrm.pay.input.too_many_held": "یہ اندراجات کسی دوسرے شخص کو منظور کرنے ہیں، اس لیے ایک وقت میں زیادہ سے زیادہ 100 دیں۔",
+  "errors.hrm.pay.input.cancel_waiting": "اس اندراج کی منسوخی پہلے ہی پے رول مینیجر کی منظوری کی منتظر ہے۔",
+  "errors.hrm.pay.run.inputs_waiting": "اس رن کے یک وقتی اندراجات یا ان کی منسوخیوں پر ابھی فیصلہ نہیں ہوا۔ رن لاک نہیں ہوا اور منظور شدہ ہی ہے: جو منتظر ہیں انہیں منظور یا مسترد کروائیں؛ جو فیصلے کے بغیر ختم ہو گئے انہیں بھیجنے والا دوبارہ درج کرے یا واپس لے۔ پھر رن لاک کریں۔"
 }

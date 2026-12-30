@@ -159,6 +159,10 @@
         {
           "value": "expired",
           "labelKey": "options.iam.maker_checker_requests.status.expired"
+        },
+        {
+          "value": "withdrawn",
+          "labelKey": "options.iam.maker_checker_requests.status.withdrawn"
         }
       ],
       "sortable": true

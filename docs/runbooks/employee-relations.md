@@ -14,6 +14,20 @@ For customer administrators and operators. Slices S1.72a (case engine) and S1.72
 
 The API calls named below do the same as the screens.
 
+## Starting (G1, R-3258, R-3268)
+Two ready-made roles, given to **named people** under Users and never part of HR Admin or another role:
+
+| Role | What it does |
+|---|---|
+| Employee-relations Officer | sets up the kinds of case and opens cases; finds the people to name by name or number, without the employee records |
+| Employee-relations Auditor | reads every case of its companies with a purpose, each look recorded; changes nothing |
+
+1. An administrator gives the role; a second administrator approves it (both roles are sensitive). Neither administrator needs a right for cases. Whoever runs or audits cases is also an employee with a sign-in.
+2. The officer makes a kind of case (section 2), with the people who take cases in, and opens the first case. For anonymous reports: section 5.
+3. Give the two roles to different people. The suggestion "Run employee-relations cases and audit them" under Segregation of duties refuses both in one person once it is added.
+
+Holding a role opens no case: only the team of the case does. The officer who opens a case for somebody else does not see it afterwards.
+
 ## 1. Who can see a case
 Only the case's live members who declared no conflict, a designated auditor (`hrm.cases.audit`, read only, a purpose on every read) and, for a standard type with
 `lineManagerSees`, the complainant's line manager. HR administrators, tenant administrators and support sessions see nothing (404). Every read is in the access log, whose

@@ -301,6 +301,15 @@ describe('FR-HRM-PAY-10 PAY-30 lock, FR-HRM-PAY-14 reopen, close', () => {
     expect(screen.getByText(/Recalculate it with fresh data/)).toBeTruthy();
   });
 
+  it('R-3612: a lock refused because an input waits says the run stays approved, names the people and leads to the inputs', async () => {
+    await open('approved', {}, HR, (m, url) => (m === 'POST' && url.endsWith('/lock') ? problem(409, 'errors.hrm.pay.run.inputs_waiting', { status: 'approved', employees: 1, employeeNumbers: ['E-7'] }) : undefined));
+    await userEvent.click(button('Lock the run'));
+    expect(await screen.findByText(/The run was not locked and stays approved/)).toBeTruthy();
+    expect(screen.getByText('1 employee concerned: E-7')).toBeTruthy();
+    expect(screen.queryByText(/back at calculated/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'One-time pay inputs' }).getAttribute('href')).toBe('/payroll/inputs');
+  });
+
   it('S1.83b: a lock refused because another run was locked since names the people and asks for fresh data', async () => {
     await open('approved', {}, HR, (m, url) => (m === 'POST' && url.endsWith('/lock')
       ? problem(409, 'errors.hrm.pay.run.year_to_date_changed', { status: 'calculated', yearToDateChanged: 2, employeeNumbers: ['E-1', 'E-2'] }) : undefined));

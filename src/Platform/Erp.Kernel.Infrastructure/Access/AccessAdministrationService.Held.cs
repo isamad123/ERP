@@ -133,6 +133,54 @@ public sealed partial class AccessAdministrationService
 /// <summary>Stores a module's change as a pending maker-checker request in the module's transaction (<see cref="IHeldChanges"/>).</summary>
 internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnumerable<IHeldChangeHandler> handlers, Erp.BuildingBlocks.Application.Tenancy.ITenantConnectionProvider tenant) : IHeldChanges
 {
+    /// <summary>What this service submitted, with the database's number of that transaction (the driver uses its objects again): only there may the content still change.</summary>
+    private readonly Dictionary<Guid, string> _submitted = [];
+
+    public async Task<IReadOnlyList<HeldChange>> ContentAsync(string kind, Guid subjectId, CancellationToken cancellationToken)
+    {
+        await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await Notifications.NotificationConsumer.ReadAsync(c, null,
+            """
+            select r.id, r.action_type, r.requested_by, r.payload::text, r.reason, r.created_at, r.status, case when r.status = 'expired' then r.updated_at end
+            from iam.maker_checker_requests r
+            where r.action_type = $1 and r.subject_id = $2
+              and (r.status in ('pending', 'expired')
+                   or exists (select 1 from iam.maker_checker_requests e where e.action_type = $1 and e.subject_id = $2 and e.status = 'expired' and e.updated_at < r.created_at))
+            order by r.created_at, r.id
+            """,
+            r => new HeldChange(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetFieldValue<DateTimeOffset>(5), r.GetString(6),
+                r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7)), cancellationToken, kind, subjectId).ConfigureAwait(false);
+    }
+
+    public async Task<bool> AmendAsync(Guid requestId, string payload, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var tx = (NpgsqlTransaction)transaction;
+        return _submitted.TryGetValue(requestId, out var submittedIn)
+            && await IdentityDb.ScalarAsync<Guid?>(tx.Connection!, tx, "update iam.maker_checker_requests set payload = $2 where id = $1 and status = 'pending' and pg_current_xact_id()::text = $3 returning id",
+                cancellationToken, requestId, new JsonPayload(payload), submittedIn).ConfigureAwait(false) is not null;
+    }
+
+    public async Task<bool> WithdrawAsync(IReadOnlyCollection<string> kinds, Guid requestId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        var now = clock.UtcNow;
+        var by = actor.UserId;
+        await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var kind = await IdentityDb.ScalarAsync<string>(c, tx, """
+            update iam.maker_checker_requests set status = 'withdrawn', updated_at = $3, updated_by = $2, row_version = row_version + 1
+            where id = $1 and requested_by = $2 and status in ('pending', 'expired') and action_type = any($4) returning action_type
+            """, cancellationToken, requestId, by, now, kinds.ToArray()).ConfigureAwait(false);
+        if (kind is null)
+        {
+            return false;
+        }
+
+        await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeWithdrawn, "iam.maker_checker_request", requestId, by, now, new { action = kind }, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     public async Task<IReadOnlyList<PendingHeldChange>> PendingAsync(string kind, Guid subjectId, CancellationToken cancellationToken)
     {
         await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -160,12 +208,13 @@ internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnum
             throw new NobodyElseDecidesException(SecondPerson.Missing); // nothing is stored: the caller's transaction ends without a commit (R-2980)
         }
 
-        await IdentityDb.ExecuteAsync(c, tx, """
+        var submittedIn = await IdentityDb.ScalarAsync<string>(c, tx, """
             insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, reason, created_at, created_by, updated_at, updated_by)
-            values ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $6, $8, $6)
+            values ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $6, $8, $6) returning pg_current_xact_id()::text
             """, cancellationToken, id, request.Kind, request.SubjectType, request.SubjectId, new JsonPayload(request.Payload), by, request.Reason, now).ConfigureAwait(false);
         await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeRequested, "iam.maker_checker_request", id, by, now,
             new { action = request.Kind, subject_type = request.SubjectType, subject_id = request.SubjectId }, cancellationToken).ConfigureAwait(false);
+        _submitted[id] = submittedIn!;
         return id;
     }
 

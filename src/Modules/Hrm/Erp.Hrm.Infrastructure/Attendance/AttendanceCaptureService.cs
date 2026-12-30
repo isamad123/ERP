@@ -216,6 +216,27 @@ internal sealed class AttendanceCaptureService(
         });
     }
 
+    public async Task<PeopleResult> QrLocationsAsync(Guid companyId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(AttendancePermissions.QrDisplay, cancellationToken).ConfigureAwait(false)
+            || !await caller.CoversCompanyAsync(AttendancePermissions.QrDisplay, companyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("select id, code, name_i18n::text from org.locations where company_id = @company and is_active and not is_deleted order by code, id limit 500", connection);
+        command.Parameters.AddWithValue("company", companyId);
+        var items = new List<object>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            items.Add(new { id = reader.GetGuid(0), code = reader.GetString(1), nameI18n = System.Text.Json.JsonDocument.Parse(reader.GetString(2)).RootElement });
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items });
+    }
+
     public async Task<PeopleResult> QrPunchAsync(QrPunchRequest request, string? ipAddress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);

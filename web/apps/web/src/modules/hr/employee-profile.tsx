@@ -92,7 +92,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     // S1.99 (FR-HRM-AST-01): what they hold; either of the two rights of the register opens it, as on the server.
     ...(capabilities.features.includes('hrm.relations') ? [{ id: 'assets', permission: here('hrm.assets.issue') ? 'hrm.assets.issue' : 'hrm.assets.manage', title: t('emp.tab.assets'), content: <Suspense fallback={<Skeleton lines={3} />}><HeldAssets employmentId={employmentId} /></Suspense> }] : []),
     { id: 'custom', permission: 'hrm.persons.read', title: t('emp.tab.custom'), content: <CustomTab personId={personId} companyId={companyId} canWrite={here('hrm.persons.update')} /> },
-    { id: 'history', permission: 'aud.changes.view', title: t('emp.tab.history'), content: <HistoryPanel metadata={personMeta as TableMetadata} id={personId} /> },
+    { id: 'history', permission: 'aud.history.view', title: t('emp.tab.history'), content: <HistoryPanel metadata={personMeta as TableMetadata} id={personId} /> },
     ...profileTabs().map((x) => ({ id: x.id, permission: x.permission, title: x.title(), content: x.render({ employmentId, personId, companyId }) })),
   ].filter((e) => here(e.permission));
   const selected = entries.some((e) => e.id === tab) ? tab : entries[0]?.id;

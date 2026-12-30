@@ -128,7 +128,7 @@ function StartDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }
   const [template, setTemplate] = useState('first');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
-  const templates = useQuery({ queryKey: ['hrm', 'checklist-templates', 'onboarding'], queryFn: ({ signal }) => checklistsApi.templates('onboarding', signal) });
+  const templates = useQuery({ queryKey: ['hrm', 'checklist-templates', 'onboarding'], queryFn: async ({ signal }) => (await checklistsApi.templates('onboarding', signal)).items });
 
   const send = useMutation({
     mutationFn: () => checklistsApi.start(person?.id ?? '', template === 'first' ? {} : { templateId: template }),

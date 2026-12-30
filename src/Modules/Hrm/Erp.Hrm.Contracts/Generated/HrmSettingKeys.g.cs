@@ -68,7 +68,7 @@ public static class HrmSettingKeys
     /// <summary>How many days before a pay period's cut-off the payroll officers are reminded.</summary>
     public const string HrmPayCutoffReminderDays = "hrm.pay.cutoff_reminder_days";
 
-    /// <summary>A change of a salary structure's components or of an employee's salary needs a second person's approval.</summary>
+    /// <summary>A change of a salary structure's components, of an employee's salary or of the one-time pay inputs needs a second person's approval.</summary>
     public const string HrmPayChangeApproval = "hrm.pay.change_approval";
 
     /// <summary>How payroll rounds each payslip amount to the currency's smallest unit and in round() of a formula.</summary>

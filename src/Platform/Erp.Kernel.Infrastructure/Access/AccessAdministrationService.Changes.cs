@@ -286,7 +286,8 @@ public sealed partial class AccessAdministrationService
 
     /// <summary>
     /// The expiry above as its own step (slice S1.11 Build item 5): the daily job <c>kernel.maker_checker_expire</c> calls it,
-    /// so requests nobody touches also expire on time. Returns the number of requests that expired.
+    /// so requests nobody touches also expire on time. A change of a kind that waits while its record is open (<see cref="IHeldUntilClosed"/>, R-3612) ends only once that record is closed, and its
+    /// module tells the person who asked. Returns the number of requests that expired.
     /// </summary>
     public async Task<int> ExpirePendingAsync(CancellationToken ct)
     {
@@ -296,11 +297,12 @@ public sealed partial class AccessAdministrationService
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, ct).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
         var days = await AccessDb.SettingIntAsync(c, tx, IdentitySettings.MakerCheckerExpiryDays, 7, ct).ConfigureAwait(false);
+        var before = now.AddDays(-days);
         await using (var command = IdentityDb.Command(c, tx, """
             update iam.maker_checker_requests set status = 'expired', updated_at = $1, updated_by = $2, row_version = row_version + 1
-            where status = 'pending' and created_at <= $3
+            where status = 'pending' and created_at <= $3 and not action_type = any($4)
             returning id
-            """, now, by, now.AddDays(-days)))
+            """, now, by, before, KindsHeldUntilClosed(HeldHandlers)))
         {
             foreach (var id in await AccessDb.IdsAsync(command, ct).ConfigureAwait(false))
             {
@@ -309,8 +311,53 @@ public sealed partial class AccessAdministrationService
             }
         }
 
+        foreach (var handler in HeldHandlers)
+        {
+            if (handler is IHeldUntilClosed until)
+            {
+                expired += await ExpireClosedAsync(c, tx, handler.Kind, until, before, days, now, by, ct).ConfigureAwait(false);
+            }
+        }
+
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return expired;
+    }
+
+    /// <summary>The kinds that wait while the record they belong to is open: no list or count leaves one out because of its age.</summary>
+    internal static string[] KindsHeldUntilClosed(IEnumerable<IHeldChangeHandler> handlers) => [.. handlers.Where(h => h is IHeldUntilClosed).Select(h => h.Kind)];
+
+    private static async Task<int> ExpireClosedAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, string kind, IHeldUntilClosed until, DateTimeOffset before, int days, DateTimeOffset now, Guid by, CancellationToken ct)
+    {
+        var old = new List<(HeldChange Change, Guid Subject)>();
+        await using (var command = IdentityDb.Command(c, tx, """
+            select id, requested_by, payload::text, reason, created_at, subject_id from iam.maker_checker_requests
+            where status = 'pending' and created_at <= $1 and action_type = $2 order by created_at, id for update
+            """, before, kind))
+        await using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                old.Add((new HeldChange(reader.GetGuid(0), kind, reader.GetGuid(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetFieldValue<DateTimeOffset>(4)), reader.GetGuid(5)));
+            }
+        }
+
+        if (old.Count == 0)
+        {
+            return 0;
+        }
+
+        var closed = await until.ClosedAsync([.. old.Select(o => o.Subject).Distinct()], tx, ct).ConfigureAwait(false);
+        var ended = old.Where(o => closed.Contains(o.Subject)).ToList();
+        foreach (var (change, subject) in ended)
+        {
+            await IdentityDb.ExecuteAsync(c, tx, "update iam.maker_checker_requests set status = 'expired', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1",
+                ct, change.RequestId, now, by).ConfigureAwait(false);
+            await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeExpired, "iam.maker_checker_request", change.RequestId, by, now, new { expiry_days = days }, ct).ConfigureAwait(false);
+            await until.EndedAsync(change, subject, tx, ct).ConfigureAwait(false);
+        }
+
+        return ended.Count;
     }
 
     // ================================================================== applying a change

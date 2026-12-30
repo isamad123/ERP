@@ -66,7 +66,7 @@ public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid LeaveType, long LeaveTypeVersion, Guid LeaveEntry,
         Guid LeaveDraft, long LeaveDraftVersion, Guid LeaveApproved, Guid YearEndRun, Guid ToLeaveType, Guid Mover,
         Guid Overtime, Guid Penalty, Guid LockedPeriod, Guid LockRun, Guid Adjustment, Guid LockedEmployment, DateOnly LockedStart,
-        Guid OneTime, Guid PayRun, Guid PayRunPeriod, Guid FreePeriod, Guid PayInput,
+        Guid OneTime, Guid PayRun, Guid PayRunPeriod, Guid FreePeriod, Guid PayInput, Guid WaitingInput,
         Guid Category, string ClaimCurrency, Guid Claim, long ClaimVersion, Guid WaitingClaim, Guid WaitingLine,
         Guid LoanType, long LoanTypeVersion, Guid LoanPolicy, Guid LoanDeduction, Guid LoanEmployment, Guid LoanApproved, Guid LoanActive,
         Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession, Guid HeldSession, Guid HeldEnrolment,
@@ -100,7 +100,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         packId = await PackProbe.PublishedPackAsync(fx.Tenancy);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive, a.OwnAccount }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.WaitingInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive, a.OwnAccount }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -1149,6 +1149,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 markers.Add(candidate.ToString());
                 return ($"{endpoint.Pattern}?companyId={company}", null, markers);
             }
+
+            case "GET /api/hrm/recruitment/people": // G1 (R-3266)
+                return ($"{root}/people?companyId={company}&search=an", null, markers);
 
             case "POST /api/hrm/recruitment/requisitions":
                 return ($"{root}/requisitions", Json(new { companyId = company, orgUnitId = unit, jobTitle = "Probe hire", headcount = 1 }), markers);
@@ -3099,6 +3102,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/attendance/qr-punch" => ("/api/hrm/attendance/qr-punch", Json(new { code = m.QrCode, direction = "in", idempotencyKey = "probe-qr-" + m.Punching })),
             "POST /api/hrm/attendance/kiosk/punch" => ("/api/hrm/attendance/kiosk/punch", Json(new { companyId = m.Org.Company, badgeNo = m.Badge, direction = "in", idempotencyKey = "probe-kiosk-" + m.Punching })),
             "GET /api/hrm/attendance/my-day" => ("/api/hrm/attendance/my-day", null),
+            "GET /api/hrm/attendance/qr-locations" => ($"/api/hrm/attendance/qr-locations?companyId={m.Org.Company}", null),
             "GET /api/hrm/attendance/qr-code" => ($"/api/hrm/attendance/qr-code?companyId={m.Org.Company}&locationId={m.Location}", null),
             // S1.34a: pay groups, the periods of a tax year, the calendar and the readiness checklist of A's group and period.
             "POST /api/hrm/pay-groups" => ("/api/hrm/pay-groups", Json(new
@@ -3355,6 +3359,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/employments/{id:guid}/gratuity" => ($"/api/hrm/employments/{m.LockedEmployment}/gratuity", null),
             "POST /api/hrm/pay/contributions/preview" => ("/api/hrm/pay/contributions/preview", Json(new { runId = m.PayRun, versionIds = new[] { m.PayRun } })),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
+            "GET /api/hrm/pay-inputs/waiting" => ($"/api/hrm/pay-inputs/waiting?payPeriodId={m.PayRunPeriod}", null), // G1 (R-3415)
+            "POST /api/hrm/pay-inputs/waiting/{requestId:guid}/take-back" => ($"/api/hrm/pay-inputs/waiting/{m.WaitingInput}/take-back", null),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),
             "PUT /api/hrm/expense-claims/{id:guid}" => ($"/api/hrm/expense-claims/{m.Claim}", Json(new { reimburseVia = "payment_batch", rowVersion = m.ClaimVersion, lines = new[] { ClaimLine(m) } })),
@@ -4214,8 +4220,18 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var runPeriod = periods[3].GetProperty("id").GetGuid();
         var freePeriod = periods[4].GetProperty("id").GetGuid();
         var payRun = (await PostAsync(host, token, "/api/hrm/pay-runs", new { payGroupId = groupId, payPeriodId = runPeriod }, ct)).GetProperty("id").GetGuid();
-        var payInput = (await PostAsync(host, token, "/api/hrm/pay-inputs", new { items = new[] { new { employmentId = lockedEmployment, payPeriodId = runPeriod, componentId = oneTime, amount = 100m } } }, ct))
-            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        // An entry of the probe's own user waits for a payroll manager (R-3415); the input in force is written as an approval leaves it.
+        var waitingInput = (await PostAsync(host, token, "/api/hrm/pay-inputs", new { items = new[] { new { employmentId = lockedEmployment, payPeriodId = runPeriod, componentId = oneTime, amount = 100m } } }, ct))
+            .GetProperty("requestIds")[0].GetGuid();
+        var payInput = Guid.CreateVersion7();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, status, created_at, created_by, updated_at, updated_by)
+                select $1, r.company_id, $3, r.pay_period_id, $4, 100, r.currency_code, 'manual', 'pending', now(), r.created_by, now(), r.created_by from hrm.pay_runs r where r.id = $2
+                """, ct, payInput, payRun, lockedEmployment, oneTime);
+        }
+
 
         // S1.42: a category, a draft claim and a submitted claim of the S1.31 employment; the submitted one is made over to another user, so the probe is not
         // the person who made it and may record decisions on it.
@@ -4801,7 +4817,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             removalMap, 1, unmapped, 1, mapNo,
             leaveType.GetProperty("id").GetGuid(), leaveType.GetProperty("rowVersion").GetInt64(), leaveEntry.GetProperty("id").GetGuid(),
             leaveDraft.GetProperty("id").GetGuid(), leaveDraft.GetProperty("rowVersion").GetInt64(), leaveApproved, yearEndRun, toLeaveType, mover,
-            overtime, penalty, lockedPeriod, lockRun, adjustment, lockedEmployment, lockedStart, oneTime, payRun, runPeriod, freePeriod, payInput,
+            overtime, penalty, lockedPeriod, lockRun, adjustment, lockedEmployment, lockedStart, oneTime, payRun, runPeriod, freePeriod, payInput, waitingInput,
             category, claimCurrency, draftClaim.GetProperty("id").GetGuid(), draftClaim.GetProperty("rowVersion").GetInt64(), waitingId, waitingLine,
             loanType.GetProperty("id").GetGuid(), loanType.GetProperty("rowVersion").GetInt64(), loanPolicyId, loanDeduction, loanEmployment, loanApproved, loanActive,
             course, sessionId, session.GetProperty("rowVersion").GetInt64(), enrolmentId, learningRecord, plannedSession, heldSession, heldEnrolment,
@@ -4856,7 +4872,7 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
     private async Task<JsonElement> PostAsync(string host, string token, string path, object body, CancellationToken ct)
     {
         var reply = await SendAsync(host, token, HttpMethod.Post, path, Json(body), hints: false, ct);
-        return reply.Status == HttpStatusCode.Created ? JsonDocument.Parse(reply.Body).RootElement.Clone()
+        return reply.Status is HttpStatusCode.Created or HttpStatusCode.Accepted ? JsonDocument.Parse(reply.Body).RootElement.Clone()
             : throw new InvalidOperationException($"HR probe material {path}: {(int)reply.Status} {Short(reply.Body)}");
     }
 

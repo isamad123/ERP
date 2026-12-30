@@ -152,9 +152,18 @@ public sealed class BandTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(bands.Json.GetProperty("gradesWithoutBand").EnumerateArray(), g => g.GetProperty("id").GetGuid() == unbanded);
         Assert.DoesNotContain(bands.Json.GetProperty("gradesWithoutBand").EnumerateArray(), g => g.GetProperty("id").GetGuid() == graded);
 
-        // S1.97 (R-2941): the shipped payroll manager keeps the ranges and holds no right to the list of grades, so the answer names them.
+        // S1.97 (R-2941): whoever keeps the ranges without a right to the list of grades is told their names by the answer. The shipped payroll manager reads the grades since G1 (R-3261), so a role of
+        // its own is asked here; the manager gets the same names.
         var manager = await _h.UserAsync(Ct, null, "payroll_manager");
-        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(manager, $"/api/hrm/grades?companyId={rig.Company}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(manager, $"/api/hrm/grades?companyId={rig.Company}", Ct)).Status);
+        var keeper = await _h.UserAsync(Ct);
+        await _h.AssignAsync(keeper, await _h.RoleAsync(Ct, ["hrm.comp.bands.read", "hrm.salary_bands.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(keeper, $"/api/hrm/grades?companyId={rig.Company}", Ct)).Status);
+        foreach (var person in new[] { manager, keeper })
+        {
+            Assert.Contains("Grade", (await _h.GetAsync(person, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct)).Json.GetProperty("bands").EnumerateArray().Single(b => b.GetProperty("gradeId").GetGuid() == graded).GetProperty("gradeName").GetProperty("en").GetString()!, StringComparison.Ordinal);
+        }
+
         var named = await _h.GetAsync(manager, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct);
         Assert.Equal("Grade", named.Json.GetProperty("bands").EnumerateArray().Single(b => b.GetProperty("gradeId").GetGuid() == graded).GetProperty("gradeName").GetProperty("en").GetString());
         Assert.Equal("Grade", named.Json.GetProperty("gradesWithoutBand").EnumerateArray().Single(g => g.GetProperty("id").GetGuid() == unbanded).GetProperty("name").GetProperty("en").GetString());

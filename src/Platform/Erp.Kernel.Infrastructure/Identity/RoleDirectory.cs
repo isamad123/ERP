@@ -55,6 +55,10 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
             [codes.Distinct(StringComparer.Ordinal).ToArray()]).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<RoleChoice>> ActiveAsync(CancellationToken cancellationToken) =>
+        await ReadAsync("select id, code, name_i18n::text from iam.roles where is_active and not is_deleted order by code",
+            r => new RoleChoice(r.GetGuid(0), r.GetString(1), JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(2)) ?? []), null, cancellationToken).ConfigureAwait(false);
+
     private async Task<List<T>> ReadAsync<T>(string sql, Func<NpgsqlDataReader, T> read, DbTransaction? transaction, CancellationToken cancellationToken, params object?[] values)
     {
         NpgsqlConnection? owned = null;

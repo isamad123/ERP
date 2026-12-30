@@ -34,6 +34,9 @@ export const attendanceApi = {
     requestJson<KioskResult>('POST', '/api/hrm/attendance/kiosk/punch', { body: { companyId, badgeNo, direction, idempotencyKey } }),
   qrCode: (companyId: string, locationId: string, signal?: AbortSignal) =>
     requestJson<QrCode>('GET', `/api/hrm/attendance/qr-code?companyId=${encodeURIComponent(companyId)}&locationId=${encodeURIComponent(locationId)}`, { signal }),
+  /** The places a gate screen may show a code for: the account of the screen reads nothing else of the organisation (G1, R-3269). */
+  gateLocations: (companyId: string, signal?: AbortSignal) =>
+    requestJson<{ items: { id: string; code: string; nameI18n: Record<string, string> }[] }>('GET', `/api/hrm/attendance/qr-locations?companyId=${encodeURIComponent(companyId)}`, { signal }),
   locations: async (companyId: string, signal?: AbortSignal) =>
     ({ items: await everyRow<{ id: string; code: string; nameI18n: Record<string, string> }>(`/api/org/locations?companyId=${encodeURIComponent(companyId)}`, signal) }),
 };

@@ -40,6 +40,7 @@ public static class PayServices
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
         services.AddScoped<IPayReadinessCheck, PayGroupsAssignedCheck>(); // G6 (R-3284): nobody employed is in no pay group
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
+        services.AddScoped<IPayReadinessCheck, Engine.InputsDecidedCheck>(); // R-3612: no one-time input of the period waits for a payroll manager
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
         Compensation.CompensationServices.AddHrmCompensation(services); // S1.44a bands, increment cycles, benefits
         services.AddScoped<Application.Choices.IFormChoiceService, Choices.FormChoiceService>(); // gap part G2: names for the forms that choose a linked record

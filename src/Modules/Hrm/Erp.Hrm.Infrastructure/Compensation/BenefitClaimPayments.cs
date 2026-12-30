@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Hrm.Infrastructure.Compensation;
 
 /// <summary>The payroll inputs of approved benefit claims (G8, CR-236; FR-HRM-CMP-05): read, reserved and used exactly as those of expense claims (<see cref="ClaimInputProvider"/>).</summary>
-internal sealed class BenefitClaimInputProvider(HrmDbContext db, IClock clock) : ClaimInputProvider(db, clock, ProviderCode, BenefitClaimEvents.PayInputSource)
+internal sealed class BenefitClaimInputProvider(HrmDbContext db, IClock clock, IServiceProvider services) : ClaimInputProvider(db, clock, services, ProviderCode, BenefitClaimEvents.PayInputSource)
 {
     public const string ProviderCode = "benefit_claims";
 }

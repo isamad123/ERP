@@ -628,8 +628,8 @@
         "ur": "منظوری کی منتظر تبدیلی کتنے دن کھلی رہتی ہے"
       },
       "help": {
-        "en": "A change waiting for approval expires after this many days.",
-        "ur": "منظوری کی منتظر تبدیلی اتنے دن بعد ختم ہو جاتی ہے۔"
+        "en": "A change waiting for approval expires after this many days. One-time pay inputs wait as long as their pay period is open.",
+        "ur": "منظوری کی منتظر تبدیلی اتنے دن بعد ختم ہو جاتی ہے۔ تنخواہ کے یک وقتی اندراجات اس وقت تک منتظر رہتے ہیں جب تک ان کی تنخواہ کا دور کھلا ہے۔"
       }
     },
     {

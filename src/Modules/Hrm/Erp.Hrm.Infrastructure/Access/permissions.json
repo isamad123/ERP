@@ -562,6 +562,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.pay.salary_history.read_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.salary_history.read_own",
+      "sensitive": true
+    },
+    {
       "code": "hrm.pay.change.approve",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.change.approve",
@@ -1723,6 +1729,12 @@
       "code": "hrm.candidates.reveal_id",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.candidates.reveal_id",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.application_answers.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.application_answers.read",
       "sensitive": true
     },
     {

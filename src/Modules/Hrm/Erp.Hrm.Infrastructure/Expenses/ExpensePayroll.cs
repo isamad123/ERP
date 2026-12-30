@@ -20,7 +20,7 @@ namespace Erp.Hrm.Infrastructure.Expenses;
 /// payment status <c>pending</c> until the pay run that pays it answers through <see cref="IExpensePaymentReturn"/> (S1.38). The generic provider of
 /// one-time inputs leaves this source to this provider.
 /// </summary>
-internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock) : ClaimInputProvider(db, clock, ProviderCode, ExpenseEvents.PayInputSource)
+internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock, IServiceProvider services) : ClaimInputProvider(db, clock, services, ProviderCode, ExpenseEvents.PayInputSource)
 {
     public const string ProviderCode = "expenses";
 }
@@ -28,7 +28,7 @@ internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock) : Clai
 /// <summary>
 /// The payroll inputs of approved claims of one source (<c>hrm.pay_inputs.source_type</c>): expense claims (S1.42) and, G8, benefit claims. Both are read, reserved and used in exactly the same way.
 /// </summary>
-internal abstract class ClaimInputProvider(HrmDbContext db, IClock clock, string code, string sourceType) : IPayInputProvider
+internal abstract class ClaimInputProvider(HrmDbContext db, IClock clock, IServiceProvider services, string code, string sourceType) : IPayInputProvider
 {
     /// <summary>The sources whose inputs belong to a claim: paid with their claim, never by the generic provider of one-time inputs.</summary>
     public static readonly string[] Sources = [ExpenseEvents.PayInputSource, BenefitClaimEvents.PayInputSource];
@@ -109,7 +109,8 @@ internal abstract class ClaimInputProvider(HrmDbContext db, IClock clock, string
         var ids = request.EmploymentIds.ToList();
         var period = db.Set<PayInput>().AsNoTracking().Where(i => i.SourceType == sourceType && ids.Contains(i.EmploymentId) && i.PayPeriodId == request.PayPeriodId);
         var pending = PayInputRowsProvider.Takeable(period.Where(i => i.Status == "pending"), request.PayRunId, request.Full);
-        var rows = await pending.Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))
+        var cancelling = await PayInputsHeld.CancellingAsync(db, services, request.PayPeriodId, cancellationToken).ConfigureAwait(false);
+        var rows = await pending.Where(i => !cancelling.Contains(i.Id)).Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))
             .OrderBy(i => i.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         return [.. rows.Select(i => new PayInputItem(i.EmploymentId, code, sourceType, i.Id, ComponentId: i.ComponentId, Amount: i.Amount, Units: i.Units))];
     }

@@ -131,6 +131,10 @@ public sealed partial class PayGateTests
             "/api/hrm/me/internal-applications", "/api/hrm/me/internal-jobs", "/api/hrm/me/internal-jobs/{id:guid}",
             "/api/hrm/recruitment/applications/{id:guid}/scorecards", "/api/hrm/recruitment/my/scorecards", "/api/hrm/recruitment/scorecards/{id:guid}",
         ],
+        ["One's own notices and which of them come by e-mail (G1, R-3261): a title, a text and a link; no shipped text of an event names an amount, and pay is opened on its own page."] =
+        [
+            "/api/ntf/centre/items", "/api/ntf/centre/preferences", "/api/ntf/centre/unread-count",
+        ],
         ["Field work: titles, places and states."] =
         [
             "/api/hrm/my/task-activity", "/api/hrm/my/tasks", "/api/hrm/task-blockers",
@@ -152,6 +156,10 @@ public sealed partial class PayGateTests
             "POST /api/platform/auth/sign-out", "POST /api/sync/uploads", "POST /api/sync/uploads/{id:guid}/abort",
             "POST /api/sync/uploads/{id:guid}/complete", "PUT /api/cfg/drafts/", "PUT /api/cfg/me/settings/{key}",
             "PUT /api/cfg/saved-views/{id:guid}", "PUT /api/ntf/push-tokens/", "PUT /api/sync/uploads/{id:guid}/chunks/{index:int}",
+        ],
+        ["One's own notices marked as read, and which of them come by e-mail (G1, R-3261)."] =
+        [
+            "POST /api/ntf/centre/items/read-all", "POST /api/ntf/centre/items/{id:guid}/read", "POST /api/ntf/centre/items/{id:guid}/unread", "PUT /api/ntf/centre/preferences",
         ],
         ["Decisions and answers in a request: the outcome and the state, never the request's figures."] =
         [

@@ -213,12 +213,14 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Every endpoint has a page or a reviewed reason
+      # G1 (CR-231, R-3267): the same reading of the pages also asks whether every ready-made role that opens a page may do what the page asks.
+      - name: Every endpoint has a page, every page works for the ready-made roles that open it, or a reviewed reason
         run: |
           (cd web && corepack enable && pnpm install --frozen-lockfile)
           node build/endpoint-pages.mjs --self-test
-          ERP_ENDPOINTS_OUT="$GITHUB_WORKSPACE/logs/endpoints.txt" dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-class "Erp.IntegrationTests.Tenancy.Isolation.EndpointPagesTests"
-          node build/endpoint-pages.mjs --endpoints logs/endpoints.txt
+          node build/role-pages.mjs --self-test
+          ERP_ENDPOINTS_OUT="$GITHUB_WORKSPACE/logs/endpoints.txt" ERP_ROLES_OUT="$GITHUB_WORKSPACE/logs/roles.txt" dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-class "Erp.IntegrationTests.Tenancy.Isolation.EndpointPagesTests"
+          node build/endpoint-pages.mjs --endpoints logs/endpoints.txt --roles logs/roles.txt
 
       - name: Upload full logs
         if: always()
@@ -676,7 +678,7 @@ jobs:
           - name: 5
             files: "rtl-sweep"
           - name: 6
-            files: "admin-devices first-payroll journeys parallel periods-width careers sites location cases engagement talent salary hr-pages pickers offer-hire"
+            files: "admin-devices first-payroll journeys parallel periods-width careers sites location cases engagement talent salary hr-pages pickers offer-hire shipped-roles"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

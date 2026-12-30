@@ -68,6 +68,11 @@ A role given for one company reads only that company's versions, lines, approval
 **Papers:** receipts, medical and leave papers and proofs of corrections always count as sensitive, also those uploaded before; each opening is in the access log. To let auditors see receipts, add to their role the field rule `hrm.expense_claims` `class:personal` "read only".
 **Pay:** a line manager no longer opens the total rewards statement of a team member, and a payroll right for one company shows no pay of another.
 
+## The ready-made roles (G1)
+Each ready-made role now does the work of its pages alone; there are three new ones for named people or accounts (two for employee-relations cases, one for a check-in screen). `migrate` updates the roles nobody changed and names every changed or copied one that `lacks` a right, a reach or a field rule: its administrator adds it, or leaves it out on purpose.
+**The Payroll Officer enters salaries and one-time inputs, a payroll manager approves them.** Look at the setting "Approval of salary structure and compensation changes" (`hrm.pay.change_approval`) before the upgrade: where a company switched it off, what the officer enters is in force at once.
+The upgrade names such companies (`REVIEW setting`); switch the approval on, or copy the role with the three pay fields read only. A company whose payroll managers enter one-time inputs themselves needs a second payroll manager to approve them. A run is not locked while such an input waits, and such an input does not expire while its pay period is open; when the period is closed first, the person who sent it is told.
+
 ## Rights and companies (S1.84c)
 A right counts for the companies and people its role was given for, in every action and on every page. With one company, or the same roles for every company, nothing changes. Otherwise look at these before the upgrade:
 - Who works for several companies needs the role in each of them, or for all companies. This now holds for company assets, resources and bookings, the helpdesk, the knowledge base and the set-up checklist too: with a role for one company they show that company only. One's own assets, bookings and tickets, and articles for everybody, stay as they were.

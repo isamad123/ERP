@@ -9,6 +9,7 @@ import { useText } from '@erp/i18n';
 import { requestJson } from '../../api/client';
 import { caseTypesApi, casesApi } from '../../api/cases';
 import { meApi } from '../../api/me';
+import { directoryApi } from '../../api/talent';
 import { useShell } from '../../shell/context';
 import { ActionDialog, CASES_KEY, CONFIDENTIAL, CaseStatusChip, EmploymentField, MAX_TEXT, useCaseFormat, useCaseRefusal } from './cases-parts';
 
@@ -56,6 +57,10 @@ export default function MyCasesScreen() {
 }
 
 interface Manager { employmentId: string; employeeNo: string; name: string }
+/** Whoever raises a matter reads no employee records: a colleague is found in the staff directory (G1, R-3266). */
+const findColleague = async (text: string, signal: AbortSignal): Promise<Option[]> => (text.trim().length < 2 ? []
+  : (await directoryApi.search(text.trim(), signal)).people.map((p) => ({ id: p.employmentId, label: p.name ?? p.title ?? '', detail: [p.employeeNo, p.title].filter(Boolean).join(' · ') })).filter((p) => p.label !== ''));
+
 type About = 'manager' | 'other' | 'none';
 
 function RaiseCase({ onClose }: { onClose: () => void }) {
@@ -97,7 +102,7 @@ function RaiseCase({ onClose }: { onClose: () => void }) {
         <SelectField label={t('cas.col.type')} isRequired options={types.data.map((x) => ({ id: x.id, label: f.name(x.name, x.code) }))} value={typeId} onChange={setTypeId} />
         {own.length > 1 && <SelectField label={t('cas.raise.employment')} isRequired options={own.map((e) => ({ id: e.id, label: e.employeeNo }))} value={employmentId ?? ''} onChange={setChosen} />}
         <RadioGroupField label={t('cas.raise.about')} isRequired options={choices} value={about} onChange={(v) => setAbout(v as About)} />
-        {about === 'other' && type && <EmploymentField label={t('cas.raise.person')} help={t('cas.raise.person.help')} companyId={type.companyId} value={other} onChange={setOther} />}
+        {about === 'other' && type && <EmploymentField label={t('cas.raise.person')} help={t('cas.raise.person.help')} companyId={type.companyId} value={other} onChange={setOther} find={findColleague} />}
         {about === 'other' && !other && <Banner tone="info">{t('cas.raise.nobodyKeptOut')}</Banner>}
         {type?.lineManagerSees && about !== '' && about !== 'manager' && <Banner tone="warning" title={t('cas.raise.managerSees.title')}>{t('cas.raise.managerSees')}</Banner>}
         <TextAreaField label={t('cas.raise.summary')} isRequired help={t('cas.raise.summary.help')} value={summary} onChange={setSummary} maxLength={MAX_TEXT} />

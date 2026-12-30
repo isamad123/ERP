@@ -680,5 +680,13 @@
   "hrm.pay.change.detail.rate_before": "Rate now",
   "hrm.pay.change.detail.rate_date": "Date of the rate",
   "hrm.pay.change.detail.rate_source": "Source",
-  "errors.hrm.pay.rounding_unknown": "Choose a way of rounding, or leave it empty."
+  "errors.hrm.pay.rounding_unknown": "Choose a way of rounding, or leave it empty.",
+  "hrm.pay.readiness.inputs_decided": "No one-time input of the period waits for a decision",
+  "hrm.pay.change.detail.period_from": "Pay period from",
+  "hrm.pay.change.detail.period_to": "Pay period to",
+  "hrm.pay.change.detail.cancels": "One-time input to cancel",
+  "permissions.hrm.pay.salary_history.read_own": "See the history of one's own salary",
+  "errors.hrm.pay.input.too_many_held": "Another person must approve these inputs, so give at most 100 at once.",
+  "errors.hrm.pay.input.cancel_waiting": "The cancellation of this input already waits for a payroll manager.",
+  "errors.hrm.pay.run.inputs_waiting": "One-time inputs of this run, or cancellations of them, are not decided. The run was not locked and stays approved: have what waits approved or rejected; what ended without a decision is entered again or taken back by the person who sent it. Then lock the run."
 }

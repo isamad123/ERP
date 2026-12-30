@@ -52,7 +52,8 @@
         "pending",
         "approved",
         "rejected",
-        "expired"
+        "expired",
+        "withdrawn"
       ]
     }
   }
