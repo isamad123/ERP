@@ -86,6 +86,7 @@
   "fex.columns": "Columns",
   "fex.column.masked": "You see this masked, and so does the file.",
   "fex.column.other": "Sent until now, but not offered to you.",
+  "fex.columns.names": "The files leave the names of people out, because an export with names needs a person and a reason: {names}. The employee number says who it is about.",
   "fex.columns.sensitive": "Not possible here, because such an export needs a person and a reason: {names}.",
   "fex.format": "Kind of file",
   "fex.need.list": "Choose a list.",

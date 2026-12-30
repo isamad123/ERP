@@ -5,7 +5,7 @@ namespace Erp.Hrm.Infrastructure.Leave.Reports;
 // The rows of the read-only leave reporting views of slice S1.33b (rules.yaml functions hrm.rpt_leave_*). Each class mirrors the columns of one view, by name; none has a
 // pay or salary member (FR-HRM-GHR-06; a unit test reads the classes and the catalogue). Quantities are exact decimals in the leave type's unit.
 
-internal sealed class LeaveBalanceRow
+internal sealed class LeaveBalanceRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -26,7 +26,7 @@ internal sealed class LeaveBalanceRow
     [Column("balance")] public decimal Balance { get; set; }
 }
 
-internal sealed class LeaveTakenRow
+internal sealed class LeaveTakenRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -45,7 +45,7 @@ internal sealed class LeaveTakenRow
     [Column("unpaid")] public decimal Unpaid { get; set; }
 }
 
-internal sealed class LeavePendingRow
+internal sealed class LeavePendingRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("request_id")] public Guid RequestId { get; set; }
     [Column("company_id")] public Guid CompanyId { get; set; }

@@ -74,7 +74,9 @@ test('FR-HRM-DOC-04 HR can open the draft dialog and the letter types, and nothi
   await expect(page.getByRole('cell', { name: 'Experience letter', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Salary certificate: states the salary/ })).toContainText('Always');
   await expect(page.getByRole('button', { name: /Final settlement statement: states the salary/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Warning letter: states the salary/ })).toContainText('No');
+  // A type says who handles it (X3, R-3353): a warning is HR's alone and states no salary.
+  await expect(page.getByRole('button', { name: /Warning letter: handled by/ })).toContainText('HR only');
+  await expect(page.getByRole('button', { name: /Warning letter: states the salary/ })).toHaveCount(0);
   await accessible(page, 'letters types');
   noProblems(page);
   await user.context.close();

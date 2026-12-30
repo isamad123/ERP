@@ -13,6 +13,7 @@ import { travelApi } from '../../api/travel';
 import { useShell } from '../../shell/context';
 import { FIELD_OF, checkLines, claimBody, draftOf, emptyLine, serverProblems, type LineDraft, type LineErrors } from './expense-model';
 import { LinesEditor, LinesTable } from './expense-lines';
+import { MovePayment } from './expense-move';
 import { ClaimStatusChip, Money, PaymentChip, useCategories, useExpenseRefusal } from './expense-parts';
 import { ReceiptsPanel, useReceipts } from './expense-receipts';
 import './expenses.css';
@@ -282,9 +283,11 @@ export function ClaimReadOnly({ view }: { view: ClaimView }) {
             {view.paymentReference && <><dt>{t('expc.facts.reference')}</dt><dd><bdi>{view.paymentReference}</bdi></dd></>}
             {view.payrollInput && <><dt>{t('expc.facts.payrollInput')}</dt><dd><bdi>{view.payrollInput}</bdi></dd></>}
             {view.reimbursedAt && <><dt>{t('expc.facts.reimbursed')}</dt><dd>{when(view.reimbursedAt)}</dd></>}
+            {view.paymentMoveReason && <><dt>{t('expc.move.was')}</dt><dd dir="auto">{when(view.paymentMovedAt ?? null)}: {view.paymentMoveReason}</dd></>}
           </>)}
       </dl>
       {view.amountsHidden && <p className="erp-muted" role="note">{t('expc.hidden.note')}</p>}
+      {view.canMovePayment && <MovePayment view={view} />}
       <LinesTable claimId={view.id} lines={view.lines} currency={view.currencyCode} showDecision={showDecision} />
       <ReceiptsPanel claimId={view.id} canAdd={false} />
     </div>

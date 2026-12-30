@@ -27,6 +27,7 @@ internal sealed class TravelRequestConfiguration : IEntityTypeConfiguration<glob
         builder.Property(e => e.EstimatedCost).HasColumnName("estimated_cost").HasColumnType("numeric(19,4)");
         builder.Property(e => e.AdvanceRequested).HasColumnName("advance_requested").HasColumnType("numeric(19,4)");
         builder.Property(e => e.AdvanceApproved).HasColumnName("advance_approved").HasColumnType("numeric(19,4)");
+        builder.Property(e => e.AdvanceDecidedBy).HasColumnName("advance_decided_by").HasColumnType("uuid");
         builder.Property(e => e.SubmittedAt).HasColumnName("submitted_at").HasColumnType("timestamptz");
         builder.Property(e => e.ApprovedAt).HasColumnName("approved_at").HasColumnType("timestamptz");
         builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");

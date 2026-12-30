@@ -8,6 +8,7 @@ import { Route, Routes } from 'react-router';
 import ExpensesScreen from './expenses';
 import { CATEGORIES, CONTEXT, claim, json, line, posts, problem, raw, sent, serve, shell, show, wire } from './expense-test-kit';
 import type { ClaimView } from '../../api/expenses';
+import TO_MOVE from '../../../../../../tests/WebAnswers/expense-claim-to-move.json';
 
 const MAKER = ['hrm.expense_claims.create', 'hrm.expense_claims.read'];
 
@@ -283,6 +284,44 @@ describe('FR-HRM-EXP-05 FR-XM-32 a claim that is not a draft', () => {
     expect(await screen.findByText('Amounts are hidden from you on this claim.')).toBeTruthy();
     expect(screen.getAllByText('Hidden').length).toBeGreaterThanOrEqual(3);
     expect(screen.queryByText(/PKR 0/)).toBeNull();
+  });
+
+  it('EXP-05 R-3355 gives an approved claim that waits for a salary another way of payment, with a reason; nobody else sees it', async () => {
+    let first = true;
+    rig({ view: claim({ status: 'approved', canEdit: false, paymentStatus: 'none', approvedTotal: '1250.5000', canMovePayment: true }),
+      extra: (method, url) => {
+        if (method !== 'POST' || !url.endsWith('/payment')) return null;
+        if (first) { first = false; return problem('errors.hrm.expense.in_a_run', 409); }
+        return raw(wire(claim({ status: 'approved', reimburseVia: 'payment_batch' })));
+      } });
+    show(screenAt(), shell(MAKER), '/expenses/claims/k1');
+    const part = await screen.findByRole('region', { name: 'Pay another way' });
+    expect(within(part).queryByRole('button', { name: 'Pay another way' })).toBeNull();
+    await userEvent.click(within(part).getByRole('button', { name: /Payment/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Separate payment' }));
+    const send = within(part).getByRole('button', { name: 'Pay another way' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true); // a reason is required
+    await userEvent.type(within(part).getByRole('textbox', { name: /Reason/ }), ' On unpaid leave ');
+    await userEvent.click(send);
+    expect(await within(part).findByRole('alert')).toBeTruthy(); // the refusal is said and what was typed stays
+    expect((within(part).getByRole('textbox', { name: /Reason/ }) as HTMLTextAreaElement).value).toBe(' On unpaid leave ');
+    await userEvent.click(send);
+    expect(await screen.findByText('The claim is paid another way now.')).toBeTruthy();
+    expect(posts().map((c) => c.url)).toEqual(['/api/hrm/expense-claims/k1/payment', '/api/hrm/expense-claims/k1/payment']);
+    expect(posts()[1]!.body).toEqual({ way: 'payment_run', reason: 'On unpaid leave' });
+    cleanup();
+    rig({ view: claim({ status: 'approved', canEdit: false, paymentStatus: 'none', approvedTotal: '1250.5000' }) });
+    show(screenAt(), shell(MAKER), '/expenses/claims/k1');
+    expect(await screen.findByRole('heading', { name: /EXP-0001/ })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Pay another way' })).toBeNull();
+  });
+
+  it('EXP-06 R-3441 shows whoever pays, with the server\'s own answer, how the payment was changed last and lets them change it again', async () => {
+    rig({ extra: (method, url) => (method === 'GET' && url.endsWith('/detail') ? json(TO_MOVE) : null) });
+    show(screenAt(), shell(['hrm.expense_claims.read']), '/expenses/claims/k1');
+    expect(await screen.findByRole('region', { name: 'Pay another way' })).toBeTruthy();
+    expect(screen.getByText('Payment changed')).toBeTruthy();
+    expect(screen.getByText(/TEST unpaid leave next month too/)).toBeTruthy();
   });
 
   it('shows a failed payment in words', async () => {

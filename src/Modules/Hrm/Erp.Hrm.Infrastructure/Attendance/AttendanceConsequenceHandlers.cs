@@ -4,6 +4,7 @@ using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
@@ -157,6 +158,11 @@ internal sealed class PenaltyWaiverHandler(IServiceProvider services, IClock clo
             if (await services.GetRequiredService<IAttendancePeriodLock>().IsLockedAsync(row.EmploymentId, row.WorkDate, cancellationToken).ConfigureAwait(false))
             {
                 throw new WorkflowException(AttendanceConsequenceService.PeriodLocked);
+            }
+
+            if (await OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false))
+            {
+                throw new WorkflowException(OwnEmployment.Refused); // every sign-in of the person counts, also for a request made before that was asked (R-3348)
             }
 
             if (!await LeavePenaltyUsage.ReversibleAsync(db, row.LeaveEntryId, cancellationToken).ConfigureAwait(false))

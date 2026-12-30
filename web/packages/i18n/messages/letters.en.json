@@ -107,5 +107,9 @@
   "letters.type.salary.none": "No",
   "letters.type.salary.optional": "When the maker may see it",
   "letters.type.salary.required": "Always",
-  "letters.types.salary.help": "Only people who may see the salary see and approve a letter that states it. The amount stands where the document template has the salary fields."
+  "letters.type.handledBy": "Handled by",
+  "letters.type.handledBy.for": "{type}: handled by",
+  "letters.type.handledBy.hr": "HR only",
+  "letters.type.handledBy.hr_and_payroll": "HR, and payroll when it states a salary",
+  "letters.types.salary.help": "Only people who may see the salary see and approve a letter that states it. The amount stands where the document template has the salary fields. A type that only HR handles, such as a warning, states no salary: payroll neither makes nor opens it."
 }

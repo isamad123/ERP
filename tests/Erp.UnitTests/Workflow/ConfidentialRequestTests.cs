@@ -17,8 +17,10 @@ public sealed class ConfidentialRequestTests
 
         var manifests = Directory.EnumerateFiles(Path.Combine(root!.FullName, "src"), "workflow.json", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
-        var confidential = manifests.SelectMany(f => WorkflowManifest.Parse(File.ReadAllText(f))).Where(t => t.Confidential).Select(t => t.Code).Order(StringComparer.Ordinal).ToList();
+        var types = manifests.SelectMany(f => WorkflowManifest.Parse(File.ReadAllText(f))).ToList();
+        var confidential = types.Where(t => t.Confidential).Select(t => t.Code).Order(StringComparer.Ordinal).ToList();
         Assert.NotEmpty(confidential);
         Assert.Equal(confidential, ConfidentialRequests.Types.Order(StringComparer.Ordinal));
+        Assert.Equal(types.Where(t => !t.TellSubjects).Select(t => t.Code).Order(StringComparer.Ordinal), ConfidentialRequests.UntoldTypes); // R-1751, X3
     }
 }

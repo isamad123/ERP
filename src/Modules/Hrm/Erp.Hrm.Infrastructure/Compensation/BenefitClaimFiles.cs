@@ -12,11 +12,11 @@ namespace Erp.Hrm.Infrastructure.Compensation;
 
 /// <summary>
 /// Proof files of a benefit claim (slice S1.44a Build item 3; FR-HRM-CMP-05, FR-KRN-DOC-01; owner type <c>hrm.benefit_claims</c>, CR-100 S1.44a detail f). Medical receipts are personal data, so every file is
-/// sensitive. The employee the claim is for and the person who submitted it may read it and, while the claim waits for a decision, add or delete files; whoever decides
+/// sensitive. The employee the claim is for may read it and, while it waits for a decision, add files; whoever submitted it for somebody else may do so only while it waits and they could still submit one (X3, R-3354); each removes only their own files; whoever decides
 /// claims and whose data scope covers the employee may read; so may a reader of claims in scope whose role also shows restricted fields of a claim (S1.84a, R-2280: medical bills;
 /// the shipped auditor hides them); nobody else, and nothing in another company's scope. The list of files is copied into the claim when it is decided.
 /// </summary>
-internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IDataScopeFilter scope, IFieldAccess fields, ICallerAccess caller) : IAttachmentOwner, ISensitiveFilesOwner
+internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IDataScopeFilter scope, IFieldAccess fields, ICallerAccess caller) : IAttachmentOwner, ISensitiveFilesOwner, IOwnFileChangesOwner
 {
     public string OwnerType => BenefitClaimEvents.OwnerType;
 
@@ -37,8 +37,9 @@ internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor
         var reader = inScope
             && (await caller.CoversCompanyAsync(CompensationPermissions.ClaimsDecide, claim.CompanyId, cancellationToken).ConfigureAwait(false) // as the decision asks it (review S1.84 M1, O1)
                 || await RecordFileRules.ShownAsync(fields, RecordFileRules.BenefitClaims, BenefitEnrollmentAccess.Scope, "read", enrolment, cancellationToken).ConfigureAwait(false));
-        var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == enrolment.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        var party = employee == actor.UserId || claim.CreatedBy == actor.UserId;
+        var maker = await scope.AllowsActionAsync(enrolment, BenefitEnrollmentAccess.Scope, CompensationPermissions.ClaimsCreate, source, cancellationToken).ConfigureAwait(false);
+        var party = await RequestFiles.IsPersonAsync(db, actor.UserId, enrolment.EmploymentId, cancellationToken).ConfigureAwait(false)
+            || RequestFiles.IsMaker(actor.UserId, claim.CreatedBy, claim.Status == "submitted", maker); // R-3354
         return new AttachmentOwnerAccess(claim.CompanyId, party || reader, party && claim.Status == "submitted", party || reader);
     }
 }

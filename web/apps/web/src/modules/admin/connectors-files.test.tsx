@@ -157,6 +157,19 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     expect(sent[0]).toMatchObject({ method: 'POST', body: { direction: 'outbound', content: 'export', source: 'org.org_units', format: 'xlsx', fileName: 'units', query: { companyId: COMPANY }, columns: ['code', 'custom.zone'], language: 'en' } });
   });
 
+  it('X3 R-3902 says that the files leave the names of people out, and saves an exchange made with them without them', async () => {
+    open([exchange({ content: 'export', direction: 'outbound', filePattern: null, templateId: null, source: 'org.org_units', format: 'csv', fileName: 'units', definition: { query: {}, columns: ['firstName', 'code'] } })], [], ['itg.file_exchanges.manage', 'itg.exports.run'], () => json(exchange()),
+      [...COLUMNS, column('firstName', 'first_name', { fieldClass: 'personal', names: { en: 'First name' }, personName: true })]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Change/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/leave the names of people out.*First name/)).toBeTruthy();
+    expect(within(dialog).queryByRole('checkbox', { name: 'firstName' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ columns: ['code'] });
+  });
+
   it('sends one request for a double press', async () => {
     open([exchange()], [], undefined, () => new Promise((resolve) => { setTimeout(() => resolve(json(exchange())), 50); }));
     await userEvent.dblClick(await screen.findByRole('button', { name: 'Run now' }));

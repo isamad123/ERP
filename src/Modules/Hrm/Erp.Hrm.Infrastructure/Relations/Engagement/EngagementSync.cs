@@ -88,7 +88,7 @@ internal static class EngagementClose
     }
 
     // leftovers: true for the sweep of a survey already closed that still has held sheets (a close that predates the row lock): the same shuffled release, no status change.
-    public static async Task CloseSurveyAsync(HrmDbContext db, Survey survey, DateTimeOffset now, Guid actor, IFieldEncryptor enc, CancellationToken ct, bool leftovers = false)
+    public static async Task CloseSurveyAsync(HrmDbContext db, Survey survey, DateTimeOffset now, Guid actor, IFieldEncryptor enc, int minGroup, CancellationToken ct, bool leftovers = false)
     {
         if (!await LockOpenForCloseAsync(db, "surveys", survey.Id, ct, leftovers ? "closed" : "open").ConfigureAwait(false))
         {
@@ -114,11 +114,12 @@ internal static class EngagementClose
         if (!leftovers)
         {
             survey.Status = "closed";
+            survey.MinGroup = minGroup; // the number that holds now stays for its results (R-3351)
             EmploymentApplier.Bump(survey, now, actor);
         }
     }
 
-    public static async Task ClosePollAsync(HrmDbContext db, Poll poll, DateTimeOffset now, Guid actor, IFieldEncryptor enc, CancellationToken ct, bool leftovers = false)
+    public static async Task ClosePollAsync(HrmDbContext db, Poll poll, DateTimeOffset now, Guid actor, IFieldEncryptor enc, int minGroup, CancellationToken ct, bool leftovers = false)
     {
         if (!await LockOpenForCloseAsync(db, "polls", poll.Id, ct, leftovers ? "closed" : "open").ConfigureAwait(false))
         {
@@ -142,6 +143,7 @@ internal static class EngagementClose
         if (!leftovers)
         {
             poll.Status = "closed";
+            poll.MinGroup = minGroup; // the number that holds now stays for its results (R-3351)
             EmploymentApplier.Bump(poll, now, actor);
         }
     }

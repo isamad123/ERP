@@ -24,10 +24,20 @@ internal sealed class RegisterExportReader(IServiceProvider services, string reg
     /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
     public bool LimitsToCompany => true;
 
+    /// <summary>The statutory wage register keeps its names (R-3350).</summary>
+    public IReadOnlyCollection<string> PersonNames => registerKind == ComplianceRules.WageRegister ? [] : [RegisterService.NameColumn];
+
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var keys = await services.GetRequiredService<IRegisterService>().ColumnKeysAsync(registerKind, companyId, cancellationToken).ConfigureAwait(false);
-        return [.. keys.Select(k => (new ExportColumn(k, k, registerKind == ComplianceRules.WageRegister && k != "employeeNo" && k != "employeeName" ? "salary" : null, false), "visible"))];
+        if (registerKind == ComplianceRules.WageRegister)
+        {
+            return [.. keys.Select(k => (new ExportColumn(k, k, k is not "employeeNo" and not RegisterService.NameColumn ? "salary" : null, false), "visible"))];
+        }
+
+        // The names of the muster roll are those of the attendance report behind it (X3, R-3350).
+        var names = await services.GetRequiredService<Application.Attendance.IAttendanceReportService>().ColumnAccessAsync(companyId, Reports.NamedRows.FirstName, cancellationToken).ConfigureAwait(false);
+        return [.. keys.Select<string, (ExportColumn, string)>(k => k == RegisterService.NameColumn ? (new ExportColumn(k, k, "personal", false), names) : (new ExportColumn(k, k, null, false), "visible"))];
     }
 
     public async Task<ExportPage> ReadPageAsync(ExportQuery query, string? after, int limit, CancellationToken cancellationToken)
@@ -39,7 +49,7 @@ internal sealed class RegisterExportReader(IServiceProvider services, string reg
         var offset = int.TryParse(after, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var o) ? o : 0;
         var page = await services.GetRequiredService<IRegisterService>().ReadRowsAsync(registerKind, filter with { Search = query.Search }, offset, limit, cancellationToken).ConfigureAwait(false);
         return page is { } p
-            ? new ExportPage([.. p.Rows], p.Next?.ToString(System.Globalization.CultureInfo.InvariantCulture), [])
+            ? new ExportPage([.. p.Rows], p.Next?.ToString(System.Globalization.CultureInfo.InvariantCulture), p.Shown)
             : new ExportPage(new List<JsonObject>(), null, []);
     }
 }

@@ -410,6 +410,39 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task X3_FR_XM_32_FR_HRM_ATT_03_a_badge_or_device_number_of_one_s_own_is_mapped_ended_and_cleared_by_somebody_else_for_every_employment()
+    {
+        var w = await WorldAsync();
+        var there = await WorldAsync();
+        var me = await _h.UserAsync(Ct, null, "hr_admin");
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, w.Employment, me);
+        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, w.Employment, there.Employment);
+        foreach (var (world, number) in new[] { (w, "501"), (there, "502") })
+        {
+            var (device, _) = await PushDeviceAsync(world);
+            var pusher = await PusherAsync(world.Company);
+            await PushAsync(pusher, device, Records((number, _h.Clock.UtcNow.AddHours(-3), "in")));
+            var refused = await MapAsync(world with { Hr = me }, device, number, "2024-01-01");
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.device.own_mapping"), (refused.Status, refused.Text("title")));
+            Assert.Equal("open", await _h.ScalarAsync<string>("select status from hrm.unmapped_punches where company_id = $1", Ct, world.Company));
+            Assert.Equal(0L, await EventsAsync(world.Employment));
+
+            var mapped = await MapAsync(world, device, number, "2024-01-01");
+            Assert.True(mapped.Status == HttpStatusCode.Created, mapped.Body);
+            var map = await _h.ScalarAsync<Guid>("select id from hrm.device_user_maps where employment_id = $1", Ct, world.Employment);
+            var ended = await _h.PostAsync(me, $"{Base}/device-maps/{map}/end", new { validTo = Iso(CompanyToday.AddDays(1)), rowVersion = 1 }, Ct);
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.device.own_mapping"), (ended.Status, ended.Text("title")));
+
+            // A punch of the number that waits (from before the mapping) is not theirs to set aside.
+            await PushAsync(pusher, device, Records((number, _h.Clock.UtcNow.AddDays(-3), "in")));
+            var waiting = await _h.ScalarAsync<Guid>("select id from hrm.unmapped_punches where company_id = $1 and status = 'open'", Ct, world.Company);
+            var discarded = await _h.PostAsync(me, $"{Base}/unmapped/{waiting}/discard", new { rowVersion = 1 }, Ct);
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.device.own_mapping"), (discarded.Status, discarded.Text("title")));
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(world.Hr, $"{Base}/unmapped/{waiting}/discard", new { rowVersion = 1 }, Ct)).Status);
+        }
+    }
+
+    [Fact]
     public async Task FR_HRM_ATT_03_an_unmapped_punch_can_be_discarded_once_and_only_by_someone_allowed()
     {
         var w = await WorldAsync();
@@ -489,6 +522,11 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         var version = row.GetProperty("rowVersion").GetInt64();
         var viewer = await UserWithAsync(w.Company, "hrm.device_user_maps.read");
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(viewer, $"{Base}/device-maps/{mapId}/removal-done", new { rowVersion = version }, Ct)).Status);
+        var self = await _h.UserAsync(Ct, null, "hr_admin"); // HR with another employment of the same person does not confirm it (X3, R-3348)
+        var there = await WorldAsync();
+        await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = $3, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, w.Employment, there.Employment, self);
+        var own = await _h.PostAsync(self, $"{Base}/device-maps/{mapId}/removal-done", new { rowVersion = version }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.device.own_mapping"), (own.Status, own.Text("title")));
         var done = await _h.PostAsync(w.Hr, $"{Base}/device-maps/{mapId}/removal-done", new { rowVersion = version }, Ct);
         Assert.Equal(HttpStatusCode.OK, done.Status);
         Assert.Equal(JsonValueKind.String, done.Json.GetProperty("removalDoneAt").ValueKind);

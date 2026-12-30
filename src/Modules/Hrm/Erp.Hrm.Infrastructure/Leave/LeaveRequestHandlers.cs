@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Policies;
 using Erp.Kernel.Contracts.Attendance;
@@ -198,11 +199,11 @@ internal sealed class LeaveCancellationHandler(IServiceProvider services, IClock
 
 /// <summary>
 /// Files on a leave request (FR-HRM-LVE-16; owner type <c>hrm.leave_requests</c>, slice S1.11c1 ruling Q23, CR-114). Read: the employee, the person who
-/// applied, the people with an open approval task of the request, and readers of leave requests whose data scope covers it. Add or replace: the
+/// applied while the request waits and they could still apply for this person (X3, R-3354), the people with an open approval task of the request, and readers of leave requests whose data scope covers it. Add or replace: the
 /// employee or the person who applied while it is a draft, or a writer of leave requests in scope while it is a draft or waiting for approval. Sensitive
 /// files (medical certificates): the employee, the person who applied, the open-task approvers and the writers in scope (HR), not every reader.
 /// </summary>
-internal sealed class LeaveRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
+internal sealed class LeaveRequestAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner, IOwnFileChangesOwner
 {
     public string OwnerType => LeaveWorkflowValues.OwnerType;
 
@@ -217,8 +218,10 @@ internal sealed class LeaveRequestAttachmentOwner(HrmDbContext db, ICurrentActor
             return null;
         }
 
-        var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == r.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        var party = employee == actor.UserId || r.CreatedBy == actor.UserId;
+        var maker = await permissions.HasPermissionAsync(LeavePermissions.RequestsCreate, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(r, LeaveRequestAccess.Scope, LeavePermissions.RequestsCreate, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        var party = await RequestFiles.IsPersonAsync(db, actor.UserId, r.EmploymentId, cancellationToken).ConfigureAwait(false)
+            || RequestFiles.IsMaker(actor.UserId, r.CreatedBy, r.Status is "draft" or "submitted", maker); // R-3354
         var source = new DbContextScopeSource(db);
         var inScope = await permissions.HasPermissionAsync(LeavePermissions.RequestsRead, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(r, LeaveRequestAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);

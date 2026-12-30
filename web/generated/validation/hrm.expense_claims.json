@@ -118,6 +118,16 @@
       "format": "decimal",
       "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$"
     },
+    "paymentMovedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "paymentMovedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

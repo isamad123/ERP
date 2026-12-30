@@ -39,6 +39,9 @@ public sealed partial class Poll : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>opened_at</summary>
     public global::System.DateTimeOffset? OpenedAt { get; set; }
 
+    /// <summary>min_group: the smallest group in force when it closed (0: none was set); its results are never shown for smaller groups than that, whatever is set later (R-3351)</summary>
+    public int? MinGroup { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

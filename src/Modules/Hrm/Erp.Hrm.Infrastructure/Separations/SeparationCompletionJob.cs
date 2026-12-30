@@ -70,7 +70,8 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                     var employment = await db.Set<Employment>().FirstAsync(e => e.Id == separation.EmploymentId, ct).ConfigureAwait(false);
                     if (employment.Status is "active" or "on_notice")
                     {
-                        var (evt, refused) = await EmploymentEventWriter.RecordAsync(db, applier, employment, EmploymentApplier.SeparationKind, separation.Kind, separation.LastWorkingDay.Value.AddDays(1), separation.ReasonNote, today, context.Now, context.Actor, ct).ConfigureAwait(false);
+                        // The note of an exit stays with the exit, where only HR's exit data right opens it (X3, R-3352).
+                        var (evt, refused) = await EmploymentEventWriter.RecordAsync(db, applier, employment, EmploymentApplier.SeparationKind, separation.Kind, separation.LastWorkingDay.Value.AddDays(1), null, today, context.Now, context.Actor, ct).ConfigureAwait(false);
                         if (evt is null)
                         {
                             refusedCount++;

@@ -28,6 +28,10 @@ internal static class OwnRows
     public static async Task<List<Guid>> UsersOfAsync(DbContext db, Guid person, CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().Where(e => e.PersonId == person && e.UserRef != null).Select(e => e.UserRef!.Value).Distinct().Order().ToListAsync(ct).ConfigureAwait(false);
 
+    /// <summary>Every sign-in of the person behind a user, the user itself included.</summary>
+    public static async Task<HashSet<Guid>> SignInsOfAsync(DbContext db, Guid user, CancellationToken ct) =>
+        [user, .. await OfPerson(db, user).Where(e => e.UserRef != null).Select(e => e.UserRef!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false)];
+
     /// <summary>Every employment of the person behind a user.</summary>
     public static IQueryable<Employment> OfPerson(DbContext db, Guid user) =>
         db.Set<Employment>().AsNoTracking().Where(e => db.Set<Employment>().Any(mine => mine.UserRef == user && mine.PersonId == e.PersonId));

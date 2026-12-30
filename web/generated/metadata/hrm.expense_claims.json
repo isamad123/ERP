@@ -323,6 +323,26 @@
       "fieldClass": "salary"
     },
     {
+      "column": "payment_moved_at",
+      "field": "paymentMovedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.expense_claims.payment_moved_at"
+    },
+    {
+      "column": "payment_moved_by",
+      "field": "paymentMovedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.expense_claims.payment_moved_by"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

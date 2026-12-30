@@ -149,6 +149,66 @@ public sealed class NameReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(teamName, teamReport.Json.GetProperty("items").EnumerateArray().Single().GetProperty("firstName").GetString());
     }
 
+    /// <summary>The names in the attendance and the leave reports follow the same rules as in the HR reports, on the page, in the search and in the file (X3, R-3350).</summary>
+    [Theory]
+    [InlineData("attendance")]
+    [InlineData("leave")]
+    public async Task X3_R533_GHR_02_FR_HRM_ATT_19_FR_HRM_LVE_16_names_in_attendance_and_leave_reports_follow_the_persons_field_rules_and_the_access_log(string module)
+    {
+        var o = await ReportOrg.CreateAsync(_h);
+        var day = o.Today.AddDays(-4);
+        var shift = await o.ShiftAsync("09:00", "18:00");
+        var (member, _) = await o.HireAsync();
+        var (mine, user) = await o.HireAsync("employee");
+        var (memberName, myName) = (await NameAsync(member, "Masked"), await NameAsync(mine, "Own"));
+        foreach (var e in new[] { member, mine })
+        {
+            if (module == "attendance")
+            {
+                await o.RosterAsync(e, shift, day);
+                await o.PunchAsync(e, (ReportOrg.At(day, "09:02"), "in"), (ReportOrg.At(day, "18:00"), "out"));
+                await o.ProcessAsync(e, day, day);
+            }
+            else
+            {
+                await _h.RowAsync("hrm.leave_requests", o.Company, new Dictionary<string, object?> { ["employment_id"] = e, ["status"] = "submitted", ["from_date"] = day, ["to_date"] = day }, Ct);
+            }
+        }
+
+        var (path, source, rights) = module == "attendance"
+            ? ($"/api/hrm/attendance/reports/muster_daily?companyId={o.Company}&from={ReportOrg.Iso(day)}&to={ReportOrg.Iso(day)}", "hrm.rpt_att_muster_daily", new[] { "hrm.attendance_reports.read", "hrm.attendance_days.read" })
+            : ($"/api/hrm/leave/reports/pending_requests?companyId={o.Company}", "hrm.rpt_leave_pending_requests", new[] { "hrm.leave_reports.read", "hrm.leave_requests.read" });
+        object query = module == "attendance" ? new { companyId = o.Company, from = ReportOrg.Iso(day), to = ReportOrg.Iso(day) } : new { companyId = o.Company };
+        rights = [.. rights, "hrm.employments.read", "hrm.employment_assignments.read", "hrm.persons.read", "itg.exports.run"];
+
+        // An employee who also holds a customer's own role that masks personal details: a colleague's name is masked, their own is not, on the page and in the file; the search does not find a masked name.
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, rights, [("*", "all")], MaskedPersonal), null, _h.Today.AddDays(-1), null, Ct);
+        var page = await _h.GetAsync(user, path, Ct);
+        Assert.True(page.Status == HttpStatusCode.OK, page.Body);
+        Assert.Contains(member.ToString(), page.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(memberName, page.Body, StringComparison.Ordinal);
+        Assert.Contains(myName, page.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(member.ToString(), (await _h.GetAsync(user, $"{path}&search={memberName}", Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains(mine.ToString(), (await _h.GetAsync(user, $"{path}&search={myName}", Ct)).Body, StringComparison.Ordinal);
+        var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, member);
+        Assert.Contains(member.ToString(), (await _h.GetAsync(user, $"{path}&search={number}", Ct)).Body, StringComparison.Ordinal); // found by the number as before
+        var file = await ExportAsync(user, o.Company, source, query, "employeeNo", "firstName", "lastName");
+        Assert.True(file.Contains(number, StringComparison.Ordinal) && file.Contains(myName, StringComparison.Ordinal) && !file.Contains(memberName, StringComparison.Ordinal), file);
+
+        // A reader who sees names: the pages of a day are one line of the access log, each file one of its own; the file needs a reason because it holds personal details.
+        var reader = await RoleUserAsync(rights);
+        Assert.Contains(memberName, (await _h.GetAsync(reader, path, Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains(memberName, (await _h.GetAsync(reader, $"{path}&search={memberName}", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(1L, await NameListRowsAsync(reader));
+        object[] columns = [new { field = "employeeNo", label = "No" }, new { field = "firstName", label = "Name" }];
+        var unexplained = await _h.PostAsync(reader, Exports, new { source, query, format = "csv", companyId = o.Company, language = "en", columns }, Ct);
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.export.reason_required"), (unexplained.Status, unexplained.Json.GetProperty("title").GetString()));
+        Assert.Contains(memberName, await ExportAsync(reader, o.Company, source, query, "employeeNo", "firstName"), StringComparison.Ordinal);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and action = 'export' and entity_type = $2 and fields @> array['first_name']", Ct, reader, source));
+        var plain = await _h.PostAsync(reader, Exports, new { source, query, format = "csv", companyId = o.Company, language = "en", columns = columns[..1] }, Ct);
+        Assert.True(plain.Status == HttpStatusCode.Accepted, plain.Body); // without a name no reason is asked
+    }
+
     [Fact]
     public async Task R533_review_M2_R600_a_report_page_with_dates_of_birth_and_an_export_are_logged_every_time_a_new_name_field_adds_one_row_and_a_chart_download_every_time()
     {
@@ -306,12 +366,13 @@ public sealed class NameReviewFixTests(TenancyFixture fx) : IAsyncLifetime
     private Task<long> NameListRowsAsync(Guid user) =>
         _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.persons' and entity_id is null and action = 'view'", Ct, user);
 
-    private async Task<string> ExportAsync(Guid user, Guid company, string code)
+    private Task<string> ExportAsync(Guid user, Guid company, string code) => ExportAsync(user, company, "hrm.rpt_hr_" + code, new { companyId = company }, "employeeNo", "firstName", "lastName", "dateOfBirth");
+
+    private async Task<string> ExportAsync(Guid user, Guid company, string source, object query, params string[] columns)
     {
-        var columns = new[] { "employeeNo", "firstName", "lastName", "dateOfBirth" };
         var asked = await _h.PostAsync(user, Exports, new
         {
-            source = "hrm.rpt_hr_" + code, query = new { companyId = company }, format = "csv", companyId = company, language = "en", reason = "Workforce review (a personal field is in the file)",
+            source, query, format = "csv", companyId = company, language = "en", reason = "Workforce review (a personal field is in the file)",
             columns = columns.Select(c => new { field = c, label = c }).ToArray(),
         }, Ct);
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
