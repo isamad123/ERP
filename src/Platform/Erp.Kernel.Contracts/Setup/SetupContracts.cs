@@ -67,6 +67,21 @@ public interface IReadinessCheck
     Task<ReadinessResult> CheckAsync(Guid? companyId, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What a module's readiness check may ask about approvers (gap part G16, R-3847): the kernel owns routes and roles, so it answers with role codes and counts only.
+/// </summary>
+public interface IApproverDirectory
+{
+    /// <summary>
+    /// The role codes of licensed, active approval routes of document types starting with <paramref name="documentTypePrefix"/> where a step
+    /// has only role approvers and none of them is held by an active user for the company.
+    /// </summary>
+    Task<IReadOnlyList<string>> RolesNobodyHoldsAsync(string documentTypePrefix, Guid companyId, CancellationToken cancellationToken);
+
+    /// <summary>How many different active users hold at least one of the roles for the company today.</summary>
+    Task<int> PeopleHoldingAsync(IReadOnlyCollection<string> roleCodes, Guid companyId, CancellationToken cancellationToken);
+}
+
 /// <summary>A module's set-up manifest (JSON <c>setup-tasks.json</c>), registered by the module in both hosts like its job manifest.</summary>
 public sealed record SetupManifestSource(string Json);
 

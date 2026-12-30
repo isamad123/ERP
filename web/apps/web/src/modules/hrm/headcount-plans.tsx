@@ -12,11 +12,22 @@ import { useShell } from '../../shell/context';
 import { IsoDateField, nameOf, useCompanyOptions } from '../hr/employee-pickers';
 import { Frame, Loaded, useDay, useFieldErrors, useRefusal } from './talent-parts';
 import { everyPage } from '../../api/every-page';
+import { recruitmentApi, type Requisition } from '../../api/recruitment';
+import { RecordPicker } from '../organization/org-record-picker';
 
 const BASE = '/planning/headcount';
 const KEY = ['hrm', 'talent', 'headcount'];
 const CHIP: Record<HeadcountStatus, 'draft' | 'approved' | 'inactive'> = { draft: 'draft', approved: 'approved', superseded: 'inactive', cancelled: 'inactive' };
 const MONEY = /^\d{1,14}(\.\d{1,4})?$/;
+const requestName = (r: Requisition) => (r.requisitionNo ? `${r.requisitionNo} · ${r.jobTitle}` : r.jobTitle);
+
+/** The company's vacancy requests, for a person who may read them and where recruitment is used (gap part G16, B14). */
+function useVacancyRequests(companyId: string) {
+  const { can, capabilities } = useShell();
+  const may = capabilities.features.includes('hrm.recruitment') && can('hrm.requisitions.read', companyId);
+  const list = useQuery({ queryKey: ['hrm', 'talent', 'requisitions', companyId], enabled: may && companyId !== '', retry: false, queryFn: ({ signal }) => recruitmentApi.requisitions(companyId, null, signal) });
+  return { may, items: list.data?.items ?? [] };
+}
 
 function useFormat() {
   const { locale, numbers } = useLocaleSettings();
@@ -173,13 +184,19 @@ function useCompanyUnitName(unitId: string | null): string {
 
 function Lines({ lines, currency }: { lines: HeadcountLine[]; currency: string | null }) {
   const { t } = useText();
+  const { me } = useShell();
   const f = useFormat();
+  // The plan is of one company; the requests of each of the person's companies are asked until the link is found.
+  const linked = lines.some((l) => l.requisitionId);
+  const all = useQuery({ queryKey: ['hrm', 'talent', 'requisitionNames', me.companies.map((c) => c.id)], enabled: linked, retry: false,
+    queryFn: async () => (await Promise.all(me.companies.map((c) => recruitmentApi.requisitions(c.id, null).catch(() => ({ items: [] as Requisition[] }))))).flatMap((x) => x.items) });
+  const vacancy = (id: string | null) => { if (!id) return ''; const found = all.data?.find((r) => r.id === id); return found ? requestName(found) : t('tal.hc.line.linked'); };
   const amounts = lines.some((l) => l.lineBudget !== null);
   return (
     <ScrollRegion label={t('tal.hc.lines')}>
       <table className="erp-table erp-tal-table">
         <caption className="erp-visually-hidden">{t('tal.hc.lines')}</caption>
-        <thead><tr><th scope="col">{t('tal.hc.line.target')}</th><th scope="col">{t('tal.hc.line.current')}</th><th scope="col">{t('tal.hc.planned')}</th>{amounts && <th scope="col">{t('tal.hc.budget')}</th>}<th scope="col">{t('tal.note')}</th></tr></thead>
+        <thead><tr><th scope="col">{t('tal.hc.line.target')}</th><th scope="col">{t('tal.hc.line.current')}</th><th scope="col">{t('tal.hc.planned')}</th>{amounts && <th scope="col">{t('tal.hc.budget')}</th>}{linked && <th scope="col">{t('tal.hc.line.vacancy')}</th>}<th scope="col">{t('tal.note')}</th></tr></thead>
         <tbody>
           {lines.map((l) => (
             <tr key={l.id}>
@@ -187,6 +204,7 @@ function Lines({ lines, currency }: { lines: HeadcountLine[]; currency: string |
               <td>{l.currentHeadcount === null ? '' : f.int(l.currentHeadcount)}</td>
               <td>{f.int(l.plannedHeadcount)}</td>
               {amounts && <td><bdi>{f.money(l.lineBudget, currency)}</bdi></td>}
+              {linked && <td><bdi>{vacancy(l.requisitionId)}</bdi></td>}
               <td dir="auto">{l.note ?? ''}</td>
             </tr>))}
         </tbody>
@@ -209,6 +227,10 @@ function LinesDialog({ plan, onClose }: { plan: HeadcountPlan; onClose: () => vo
   const [companyId, setCompany] = useState(me.defaultCompanyId ?? me.companies[0]?.id ?? '');
   const positions = useQuery({ queryKey: ['hrm', 'talent', 'positions', companyId], enabled: companyId !== '', retry: false, queryFn: async () => (await positionsApi.list(companyId, null)).items });
   const grades = useQuery({ queryKey: ['hrm', 'talent', 'grades', companyId], enabled: companyId !== '', retry: false, queryFn: async () => (await positionsApi.grades(companyId)).items });
+  const requests = useVacancyRequests(companyId);
+  const requestOptions = (current: string | null) => [{ id: '', label: t('tal.none') },
+    ...requests.items.filter((r) => r.id === current || (r.status !== 'rejected' && r.status !== 'cancelled')).map((r) => ({ id: r.id, label: requestName(r) })),
+    ...(current && !requests.items.some((r) => r.id === current) ? [{ id: current, label: t('tal.hc.line.linked') }] : [])];
   const blank: LineDraft = { positionId: '', gradeId: '', planned: '', kept: false, budget: '', note: '', requisitionId: null };
   const [rows, setRows] = useState<LineDraft[]>(plan.lines.length === 0 ? [blank] : plan.lines.map((l) => ({
     positionId: l.positionId ?? '', gradeId: l.gradeId ?? '', planned: String((l.plannedHeadcount as number | undefined) ?? ''), kept: (l.plannedHeadcount as number | undefined) === undefined, budget: l.lineBudget ?? '', note: l.note ?? '', requisitionId: l.requisitionId })));
@@ -240,6 +262,7 @@ function LinesDialog({ plan, onClose }: { plan: HeadcountPlan; onClose: () => vo
               <TextField label={t('tal.hc.planned')} isRequired={!r.kept} value={r.planned} onChange={(v) => set(i, { planned: v })} inputMode="numeric" isCode />
               <TextField label={t('tal.hc.budget')} value={r.budget} onChange={(v) => set(i, { budget: v })} isCode />
               <TextField label={t('tal.note')} value={r.note} onChange={(v) => set(i, { note: v })} />
+              {requests.may && <RecordPicker label={t('tal.hc.line.vacancy')} emptyId="" options={requestOptions(r.requisitionId)} value={r.requisitionId ?? ''} onChange={(v) => set(i, { requisitionId: v || null })} />}
             </div>
             <div><Button aria-label={t('tal.hc.line.remove', { n: i + 1 })} onPress={() => setRows((list) => list.filter((_, at) => at !== i))}>{t('tal.remove')}</Button></div>
           </div>))}

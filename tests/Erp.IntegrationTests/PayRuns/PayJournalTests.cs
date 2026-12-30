@@ -313,7 +313,7 @@ public sealed class PayJournalTests(TenancyFixture fx) : IAsyncLifetime
             order by t.created_at desc limit 1
             """, Ct, run, approver);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = rig.Company }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = rig.Company, overrideReason = "test company, not fully set up" }, Ct)).Status);
         var locked = await _h.PostAsync(rig.Manager, $"{Runs}/{run}/lock", null, Ct);
         Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
 

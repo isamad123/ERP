@@ -1,5 +1,6 @@
 // The employee screens (slice S1.21a; FR-HRM-EMP-01, -02, -05, -06, -07, -18, FR-ADM-UXA-05, GHR-02): the list with its filters and unfinished-hire notice, the hire form's draft and its duplicate answers, the
 // unfinished hires of the signed-in person, the profile's tabs by permission, masked values and their "Show", the bank accounts with their waiting changes, and the denied states.
+import OWN from '../../../../../../tests/WebAnswers/own-fields-employment.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -102,6 +103,28 @@ describe('FR-ADM-UXA-05 FR-HRM-EMP-18 the hire form', () => {
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT' && c.url.startsWith('/api/cfg/drafts'))).toBe(true));
     const put = sent.find((c) => c.method === 'PUT')!;
     expect(put.body).toMatchObject({ formKey: 'hrm.hire', recordId: 'r1', data: { step: 4, firstName: 'Ali' } });
+  });
+
+  it('FR-KRN-MET-02 the hire shows the customer’s own fields, demands a compulsory one and sends what was typed (gap part G16)', async () => {
+    serve((method, url) => {
+      if (url.startsWith('/api/cfg/drafts') && method === 'GET') return json([draft({ ...ready, step: 3 })]);
+      if (url.startsWith('/api/cfg/drafts')) return json(draft(ready), 200);
+      if (url.startsWith('/api/kernel/custom-fields/hrm.employments')) return json(OWN);
+      if (url.startsWith('/api/hrm/employment-catalogue')) return json(CATALOGUE);
+      if (url === '/api/hrm/employments' && method === 'POST') return json({ person: { id: 'p1' }, employment: { id: 'e6', employeeNo: 'E-6' } }, 201);
+      return json({ items: [], next: null });
+    });
+    open();
+    const user = userEvent.setup();
+    const badge = await screen.findByLabelText(/Badge/);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('list', { name: /Steps/i }).querySelector('[aria-current="step"]')?.textContent).toContain('Employment');
+    await user.type(badge, 'B-1');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Hire' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST' && c.url === '/api/hrm/employments')).toBe(true));
+    expect(sent.find((c) => c.method === 'POST' && c.url === '/api/hrm/employments')!.body).toMatchObject({ custom: { badge: 'B-1' } });
   });
 
   it('will not leave the person step without a first name and says what is needed', async () => {

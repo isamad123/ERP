@@ -46,7 +46,15 @@ public sealed class PlanningTests(TenancyFixture fx) : IAsyncLifetime
         var made = await _h.PostAsync(rig.Hr, "/api/hrm/planning/headcount-plans", Draft("base"), Ct);
         Assert.True(made.Status == HttpStatusCode.Created, made.Body);
         var plan = made.Json.GetProperty("planId").GetGuid();
-        var requisition = Guid.NewGuid();
+        // Gap part G16 (B14, R-3852): a line links a vacancy request of the plan's company only; an unknown one or another company's is refused.
+        var requisition = (Guid)(await _h.RowAsync("hrm.requisitions", rig.Company, null, Ct))["id"]!;
+        var foreign = (Guid)(await _h.RowAsync("hrm.requisitions", await _h.CompanyAsync(Ct), null, Ct))["id"]!;
+        foreach (var other in new[] { Guid.NewGuid(), foreign })
+        {
+            var refused = await _h.PutAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}/lines", new[] { new { positionId = (Guid?)position, gradeId = (Guid?)null, plannedHeadcount = 4, lineBudget = (string?)null, requisitionId = (Guid?)other, note = (string?)null } }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        }
+
         var lines = await _h.PutAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}/lines", new[] { new { positionId = (Guid?)position, gradeId = (Guid?)null, plannedHeadcount = 4, lineBudget = "400.0000", requisitionId = (Guid?)requisition, note = "Two on top" } }, Ct);
         Assert.True(lines.Status == HttpStatusCode.OK, lines.Body);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PutAsync(rig.Hr, $"/api/hrm/planning/headcount-plans/{plan}/lines", new[] { new { positionId = (Guid?)null, gradeId = (Guid?)null, plannedHeadcount = 1, lineBudget = (string?)null, requisitionId = (Guid?)null, note = (string?)null } }, Ct)).Status); // a line names a position or a grade

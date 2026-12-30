@@ -17,6 +17,7 @@ import { useShell } from '../../shell/context';
 import { UploadProgress, useProofUploads } from './proof-files';
 import { PersonPicker } from './talent-parts';
 import { DayList, LeaveSum, TypeLabel, typeNameOf, useLeaveRefusal, useLeaveTypes, useQuantity, useReasons } from './leave-parts';
+import { useOwnFields } from '../../app/own-fields';
 import './leave.css';
 
 const PARTS: LeavePart[] = ['full', 'first_half', 'second_half'];
@@ -88,6 +89,7 @@ function ApplyForm() {
   const [fieldProblems, setFieldProblems] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<{ id: string; rowVersion: number } | null>(null);
   const uploads = useProofUploads(PROOF_OWNER.leave);
+  const ownFields = useOwnFields('hrm.leave_requests', company, { stored: source.data?.custom });
   const filled = useRef(false);
 
   // Prefill from the request being changed or finished.
@@ -156,7 +158,7 @@ function ApplyForm() {
     /** `keep`: only saved as a draft, nothing is sent. */
     mutationFn: async (keep: boolean) => {
       if (!body) throw new ApiProblem(0, 'leave.error.generic', [], {}, null);
-      const full: LeaveBody = { ...body, reason };
+      const full: LeaveBody = { ...body, reason, ...(ownFields.body ? { custom: ownFields.body } : {}) };
       const withFiles = keep || uploads.files.length > 0 || (type?.requiresDocument ?? false);
       let saved: { id: string; rowVersion: number };
       if (draft) saved = draft;
@@ -180,6 +182,7 @@ function ApplyForm() {
       void navigate(`/time/leave/requests/${saved.id}`);
     },
     onError: (e) => {
+      ownFields.refused(e);
       if (e instanceof ApiProblem && e.key === 'leave.upload.failed') { setProblem(t('leave.apply.uploadFailed')); return; }
       if (e instanceof ApiProblem && Object.keys(e.fieldErrors).length > 0) {
         setFieldProblems(Object.fromEntries(Object.entries(e.fieldErrors).map(([k, v]) => [k, server(v[0] ?? '') ?? t('leave.error.generic')])));
@@ -194,6 +197,7 @@ function ApplyForm() {
     setFieldProblems({});
     if (documentMissing && !keep) { setProblem(t('leave.apply.documentMissing')); return; }
     setProblem(null);
+    if (!ownFields.check()) return;
     send.mutate(keep);
   };
 
@@ -207,7 +211,7 @@ function ApplyForm() {
   const reasonList = result && !result.allowed ? reasons(result.error, result.errors, result.details) : [];
   const problemList = previewProblem ? reasons(null, previewProblem.fieldErrors as Record<string, string[]>, null).concat(Object.keys(previewProblem.fieldErrors).length === 0 ? [refusal(previewProblem)] : []) : [];
   const plan = result?.plan;
-  const sendable = !!result?.allowed && writable && !send.isPending && !(draft && uploads.states.some((s) => s === 'uploading'));
+  const sendable = !!result?.allowed && writable && ownFields.ready && !send.isPending && !(draft && uploads.states.some((s) => s === 'uploading'));
   const lockedForm = !!draft;
 
   return (
@@ -235,6 +239,7 @@ function ApplyForm() {
             </>)}
           {hourly && <TextField label={t('leave.apply.hours')} help={t('leave.apply.hours.help')} isRequired value={hours} isDisabled={lockedForm} inputMode="numeric" error={field('hours')} onChange={setHours} isCode />}
           <TextAreaField label={t('leave.apply.reason')} value={reason} maxLength={500} isDisabled={lockedForm} error={field('reason')} onChange={setReason} />
+          {ownFields.section(!lockedForm)}
           {type && <FilePicker uploads={uploads} required={type.requiresDocument} isDisabled={send.isPending} />}
           {documentMissing && <p role="status" className="erp-help">{t('leave.apply.documentMissing')}</p>}
           {field('fileIds') && <p role="alert" className="erp-field-error">{field('fileIds')}</p>}

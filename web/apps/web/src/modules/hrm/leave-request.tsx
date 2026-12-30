@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
+import { OwnValues } from '../../app/own-fields';
 import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { leaveApi } from '../../api/leave';
@@ -56,6 +57,8 @@ export default function LeaveRequestPage() {
               <LeaveSum of={d.impact} unit={d.unit} />
             </dl>
           </section>)}
+
+        <OwnValues table="hrm.leave_requests" companyId={d.companyId} values={d.custom} />
 
         <section aria-labelledby="erp-leave-days" className="erp-stack">
           <h2 id="erp-leave-days">{t('leave.request.days')}</h2>
