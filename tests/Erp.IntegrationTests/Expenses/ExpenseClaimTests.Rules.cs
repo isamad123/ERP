@@ -2,6 +2,7 @@
 using System.Net;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
 
 namespace Erp.IntegrationTests.Expenses;
 

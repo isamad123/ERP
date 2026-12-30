@@ -2,6 +2,7 @@
 using System.Net;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 
 namespace Erp.IntegrationTests.Employments;
