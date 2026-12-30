@@ -35,8 +35,8 @@ function fake(overrides: Partial<Record<keyof AttendanceController, unknown>> = 
   } as unknown as AttendanceController & Record<string, jest.Mock>;
 }
 
-const wrap = async (language: Language, controller: AttendanceController, later = true) =>
-  await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} sendsLater={() => later} /></LookProvider>);
+const wrap = async (language: Language, controller: AttendanceController, later = true, open: { start?: 'shifts'; of?: string } = {}) =>
+  await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} sendsLater={() => later} {...open} /></LookProvider>);
 
 /** The rendered tree as text: a key that has no text in the catalogue would show as `att.…`, a raw server code as `errors.…`. */
 const rendered = () => JSON.stringify(screen.toJSON());
@@ -77,6 +77,17 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
       expect(screen.getByText(t('att.chip.weekly_off'))).toBeTruthy();
       expect(screen.getByText(t('att.items.none'))).toBeTruthy();
       expect(rendered()).not.toMatch(/att\.(?:items|chip)\./);
+    });
+
+    it(`${language}: G25, FR-HRM-ATT-07: a message about somebody of the team opens that person's shifts under their number`, async () => {
+      const real = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/WebAnswers/planned-shifts.json'), 'utf8')) as Record<string, unknown>;
+      const json = jest.fn(async () => ({ body: { ...real, own: false } }));
+      const planned = jest.fn(async (of?: string | null) => ({ kind: 'server', value: await fetchPlanned({ json } as unknown as ApiClient, of) }));
+      await wrap(language, fake({ planned }), true, { start: 'shifts', of: 'e7' });
+      expect(await screen.findByText(String(real.employeeNo))).toBeTruthy();
+      expect(json).toHaveBeenCalledWith('GET', '/api/hrm/shifts/planned?employment=e7');
+      await fireEvent.press(screen.getByLabelText(t('att.tab.shifts'))); // the tab is the person's own again
+      expect(planned).toHaveBeenLastCalledWith(undefined);
     });
 
     it(`${language}: G25, FR-HRM-ATT-39: a check-in at the place of the field duty is not called outside and names no distance`, async () => {

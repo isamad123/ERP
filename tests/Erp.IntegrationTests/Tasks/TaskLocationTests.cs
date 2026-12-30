@@ -418,6 +418,76 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
         _h.Clock.Advance(TimeSpan.FromMinutes(30));
         var elsewhere = LocationRig.Punch(await geo.PunchAsync("out", (24.990000m, 67.190000m), reason: "On the way"));
         Assert.Equal((true, false), (elsewhere.GetProperty("flagged").GetBoolean(), elsewhere.GetProperty("atFieldDuty").GetBoolean()));
+
+        // The policy's accuracy threshold (50 m) holds there too: a less exact position raises the exception for it and is not called field duty.
+        foreach (var (accuracy, exact) in new[] { (60_000m, false), (50.5m, false), (50m, true) })
+        {
+            _h.Clock.Advance(TimeSpan.FromMinutes(10));
+            var judged = await geo.PunchAsync("in", there, reason: "At the customer", accuracy: accuracy);
+            Assert.True(judged.Status == HttpStatusCode.Created, judged.Body);
+            var said = LocationRig.Punch(judged);
+            Assert.Equal((!exact, exact, exact ? null : "accuracy_insufficient", exact ? "outside" : "accuracy_insufficient"),
+                (said.GetProperty("flagged").GetBoolean(), said.GetProperty("atFieldDuty").GetBoolean(), said.GetProperty("exceptionKind").GetString(), said.GetProperty("result").GetString()));
+        }
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-14")]
+    [Trait("Requirement", "FR-HRM-ATT-39")]
+    [Fact]
+    public async Task G25_R_3813_FR_HRM_ATT_14_FR_HRM_ATT_39_a_place_closed_since_the_request_is_said_to_the_approver_and_opens_nothing()
+    {
+        var geo = await LocationRig.CreateAsync(_h, LocationRig.Policy("D"));
+        var customer = await SiteAsync(geo, 24.930000m, 67.130000m);
+        async Task<(Guid Request, Guid Task)> AskAsync(DateOnly day)
+        {
+            var asked = await _h.PostAsync(geo.User, "/api/hrm/attendance/duty-requests", new { kind = "field_duty", startDate = ReportOrg.Iso(day), endDate = ReportOrg.Iso(day), purpose = "Meter reading", siteId = customer }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            return (asked.Json.GetProperty("id").GetGuid(), await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending'", Ct, asked.Json.GetProperty("instanceId").GetGuid()));
+        }
+
+        var coming = await AskAsync(geo.Org.Today.AddDays(1));
+        var over = await AskAsync(geo.Org.Today.AddDays(-1));
+        await _h.ExecAsync("update hrm.attendance_sites set status = 'inactive' where id = $1", Ct, customer);
+        Task<Answer> DecideAsync(Guid task, string how) => _h.PostAsync(geo.ManagerUser, $"/api/wf/tasks/{task}/{how}", new { comment = "Seen", reason = "The place is closed" }, Ct);
+        Task<string> StatusAsync(Guid request) => _h.ScalarAsync<string>("select status from hrm.duty_requests where id = $1", Ct, request);
+
+        var refused = await DecideAsync(coming.Task, "approve");
+        Assert.True(refused.Status == HttpStatusCode.BadRequest, refused.Body);
+        Assert.Contains("errors.hrm.attendance.request.place_closed", refused.Body, StringComparison.Ordinal);
+        Assert.Equal("submitted", await StatusAsync(coming.Request));
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(coming.Task, "reject")).Status); // it still ends
+        Assert.Equal("rejected", await StatusAsync(coming.Request));
+
+        // For a day that is over no check-in can come any more: the approval counts the day and enters nothing.
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(over.Task, "approve")).Status);
+        Assert.Equal("approved", await StatusAsync(over.Request));
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.field_duty_assignments where employment_id = $1", geo.Employment));
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-39")]
+    [Trait("Requirement", "FR-XM-32")]
+    [Fact]
+    public async Task G25_FR_HRM_ATT_39_FR_XM_32_nobody_enters_or_ends_field_duty_for_any_employment_of_their_own()
+    {
+        var geo = await LocationRig.CreateAsync(_h, LocationRig.Policy("D"));
+        var customer = await SiteAsync(geo, 24.940000m, 67.140000m);
+        Task<Answer> EnterAsync(Guid user, Guid employment) =>
+            _h.PostAsync(user, "/api/hrm/field-duty-assignments", new { employmentId = employment, validFrom = ReportOrg.Iso(geo.Org.Today), siteIds = new[] { customer } }, Ct);
+
+        // A second employment of the manager's own person that reports to the manager.
+        var (second, _) = await geo.Org.HireAsync("employee", geo.ManagerEmployment);
+        await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = null, person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, second, geo.ManagerEmployment);
+        var own = await EnterAsync(geo.ManagerUser, second);
+        Assert.Equal((HttpStatusCode.Forbidden, true), (own.Status, own.Body.Contains("errors.hrm.field_duty.own", StringComparison.Ordinal)));
+
+        // Entered by somebody else, it is not ended by the person it is for, however far their right reaches.
+        var (ofHr, _) = await geo.Org.HireAsync("employee");
+        var duty = await EnterAsync(geo.Org.Hr, ofHr);
+        Assert.True(duty.Status == HttpStatusCode.Created, duty.Body);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, ofHr, geo.Org.Hr);
+        var ended = await _h.PostAsync(geo.Org.Hr, $"/api/hrm/field-duty-assignments/{duty.Json.GetProperty("id").GetGuid()}/cancel", new { reason = "Not needed" }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, true), (ended.Status, ended.Body.Contains("errors.hrm.field_duty.own", StringComparison.Ordinal)));
+        Assert.Equal("active", await _h.ScalarAsync<string>("select status from hrm.field_duty_assignments where id = $1", Ct, duty.Json.GetProperty("id").GetGuid()));
     }
 
     private async Task<JsonElement> MapAsync(LocationRig geo, string day)

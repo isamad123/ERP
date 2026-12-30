@@ -102,12 +102,27 @@ test('G22 FR-HRM-ATT-07 a roster that gives somebody a second shift opens, names
   await accessible(page, 'roster with a second shift');
   await shot(page, 'roster-second-shift-en-1280');
 
-  // It can be corrected: the day of the person becomes a day off, and the finding is gone.
-  await page.getByRole('button', { name: new RegExp(`^${seed.punchedNo}, `) }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /Day/ }).click();
-  await page.getByRole('option', { name: 'Weekly off' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  // A day off does not correct it: the other roster still has the day, and the finding says what to do (R-3816). Each look waits until the checks were read after the change.
+  const change = async (kind: string) => {
+    await page.getByRole('button', { name: new RegExp(`^${seed.punchedNo}, `) }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Day/ }).click();
+    await page.getByRole('option', { name: kind, exact: true }).click();
+    const read = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith('/checks'));
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await (await read).finished();
+  };
+  const taken = page.getByRole('listitem').filter({ hasText: 'take the day out here' }).filter({ hasText: seed.punchedNo });
+  await change('Weekly off');
+  await expect(taken).toBeVisible();
   await expect(found).toHaveCount(0);
+  await shot(page, 'roster-day-taken-en-1280');
+
+  // The day comes out of this roster, and nothing is found about the person any more; the others are still there.
+  await change('Take the days out');
+  await expect(taken).toHaveCount(0);
+  await expect(found).toHaveCount(0);
+  await expect(twice.first()).toBeVisible();
   noProblems(page);
   await planner.context.close();
 });

@@ -17,9 +17,10 @@ public sealed record RosterCheckMessage(string Code, string Severity, Guid Emplo
 
 /// <summary>
 /// The checks of a roster, returned together (slice S1.28a Build item 4, FR-HRM-ATT-07): an employee with two shifts on one day (another roster
-/// also has them working that day, or another published roster has that day at all, G25), a day whose attendance is locked for payroll (R-3782), rest between two working days below the shift policy's minimum (only when the customer set one; no
+/// also has them working that day), a day another published roster already has, whatever the day is (G25), a day whose attendance is locked for payroll (R-3782), rest between two working days below the shift policy's minimum (only when the customer set one; no
 /// default, AS-4), a day outside the employment's dates or outside the roster's own (R-3166), and work on a rest day without a reason. The kinds of problem that make a
-/// roster impossible (two shifts, outside the employment, outside the roster, locked) are errors; the others are warnings the planner may accept.
+/// roster impossible (two shifts, planned elsewhere, outside the employment, outside the roster, locked) are errors; the others are warnings the planner may accept. Two more findings depend on who asks and are
+/// added by the service: somebody the planner may no longer plan (error, R-3812) and approved leave they may read (warning, R-3815).
 /// </summary>
 public static class RosterChecks
 {
@@ -29,9 +30,15 @@ public static class RosterChecks
     public const string OutsidePeriod = "outside_period";
     public const string RestDayWork = "rest_day_work";
     public const string PeriodLocked = "period_locked";
+    /// <summary>Another published roster has the day; a day off here helps nobody, the day has to be taken out (R-3816).</summary>
+    public const string PlannedElsewhere = "planned_elsewhere";
+    /// <summary>The caller may no longer plan this person, for instance after a change of manager (R-3812).</summary>
+    public const string NotYours = "not_yours";
+    /// <summary>The person has approved leave on days of the roster (R-3815).</summary>
+    public const string ApprovedLeave = "approved_leave";
 
     /// <summary>Every kind of finding; the roster page has a text for each (<c>ros.check.*</c>, R-3442).</summary>
-    public static IReadOnlyList<string> Kinds { get; } = [DoubleAssignment, ShortRest, OutsideEmployment, OutsidePeriod, RestDayWork, PeriodLocked];
+    public static IReadOnlyList<string> Kinds { get; } = [DoubleAssignment, ShortRest, OutsideEmployment, OutsidePeriod, RestDayWork, PeriodLocked, PlannedElsewhere, NotYours, ApprovedLeave];
 
     public const string Error = "error";
     public const string Warning = "warning";
@@ -85,10 +92,10 @@ public static class RosterChecks
             }
 
             // Nobody has two published plans for a day, whatever the day is; two shifts are said before that, while both rosters are drafts.
-            var clash = (d.DayType == "working" ? elsewhere[(d.EmploymentId, d.Date)].FirstOrDefault() : null) ?? inForce[(d.EmploymentId, d.Date)].FirstOrDefault();
-            if (clash is not null)
+            var twoShifts = d.DayType == "working" ? elsewhere[(d.EmploymentId, d.Date)].FirstOrDefault() : null;
+            if ((twoShifts ?? inForce[(d.EmploymentId, d.Date)].FirstOrDefault()) is { } clash)
             {
-                result.Add(new RosterCheckMessage(DoubleAssignment, Error, d.EmploymentId, d.Date, new Dictionary<string, object?> { ["otherRosterId"] = clash.RosterId }));
+                result.Add(new RosterCheckMessage(twoShifts is null ? PlannedElsewhere : DoubleAssignment, Error, d.EmploymentId, d.Date, new Dictionary<string, object?> { ["otherRosterId"] = clash.RosterId }));
             }
 
             if (d.DayType != "working")

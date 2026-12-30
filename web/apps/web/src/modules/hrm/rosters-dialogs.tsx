@@ -88,7 +88,7 @@ export function AssignDialog({ roster, shifts, onClose, refresh }: { roster: Ros
     if (!chosen) return;
     void change.run(() => rosterApi.assign(roster.id, { shiftId: shift, ...chosen, from, to, weeklyOff, replace, ...(published ? { reason: reason.trim() } : {}) }), async (r) => {
       await refresh();
-      const left = ([['lockedDays', r.lockedDays], ['plannedElsewhere', r.plannedElsewhere], ['outsideEmployment', r.outsideEmployment], ['shiftNotInForce', r.shiftNotInForce]] as const).filter(([, n]) => n > 0).map(([k, n]) => t(`ros.assign.${k}`, { days: n }));
+      const left = ([['lockedDays', r.lockedDays], ['plannedElsewhere', r.plannedElsewhere], ['outsideEmployment', r.outsideEmployment], ['shiftNotInForce', r.shiftNotInForce], ['beforeGroup', r.beforeGroup], ['onLeave', r.onLeave]] as const).filter(([, n]) => n > 0).map(([k, n]) => t(`ros.assign.${k}`, { days: n }));
       toast.success([t(r.people === 0 ? 'ros.assign.nobody' : 'ros.assign.done', { people: r.people, created: r.created + r.replaced, kept: r.kept }), ...left, ...(r.ownLeftOut ? [t('ros.ownLeftOut')] : [])].join(' '));
       onClose();
     });
@@ -131,7 +131,9 @@ export function CopyDialog({ roster, onClose, refresh, onCopied }: { roster: Ros
   const [start, setStart] = useState(proposed.start);
   const [end, setEnd] = useState(proposed.end);
   const send = () => { void change.run(() => rosterApi.copyForward(roster.id, { ...(name.trim() ? { name: name.trim() } : {}), periodStart: start, periodEnd: end }), (r) => {
-    toast.success([t('ros.copy.done'), ...(r.ownLeftOut ? [t('ros.ownLeftOut')] : [])].join(' '));
+    // Nobody is missing from the copy without a word (R-3812).
+    const left = [r.peopleLeftOut && t('ros.copy.peopleLeftOut', { people: r.peopleLeftOut }), r.skipped && t('ros.copy.skipped', { days: r.skipped }), r.shiftNotInForce && t('ros.assign.shiftNotInForce', { days: r.shiftNotInForce }), r.ownLeftOut && t('ros.ownLeftOut')];
+    toast.success([t('ros.copy.done'), ...left.filter(Boolean)].join(' '));
     onCopied(r.id);
   }); };
   return (

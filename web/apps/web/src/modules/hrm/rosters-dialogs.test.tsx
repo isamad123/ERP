@@ -5,6 +5,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { loadLocale, serverTextsReady } from '@erp/i18n';
+import FINDINGS from '../../../../../../tests/WebAnswers/roster-findings.json';
 import PLANNED from '../../../../../../tests/WebAnswers/planned-shifts.json';
 import { COMPANY, json, sent, serve, shell, show } from './leave-test-kit';
 import { nextPeriod } from './rosters-dialogs';
@@ -17,7 +18,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const ROSTER = { id: 'r1', companyId: COMPANY, name: 'April', orgUnitId: null, periodStart: '2026-04-01', periodEnd: '2026-04-30', publishedAt: null, publishedBy: null, readyAt: null, readyBy: null, copiedFromRosterId: null, status: 'draft', rowVersion: 3 };
 const LINE = { id: 'l1', companyId: COMPANY, rosterId: 'r1', employmentId: 'e1', workDate: '2026-04-02', shiftId: 's1', dayType: 'working', rosterStatus: 'draft', reason: null, rowVersion: 1 };
 const PERSON = { id: 'e2', personId: 'p2', employeeNo: 'E-2', companyId: COMPANY, status: 'active', person: { firstName: 'Sana', lastName: 'Iqbal' } };
-const DONE = { people: 1, created: 21, replaced: 0, kept: 0, ownLeftOut: false, lockedDays: 0, plannedElsewhere: 0, outsideEmployment: 0, shiftNotInForce: 0 };
+const DONE = { people: 1, created: 21, replaced: 0, kept: 0, ownLeftOut: false, lockedDays: 0, plannedElsewhere: 0, outsideEmployment: 0, shiftNotInForce: 0, beforeGroup: 0, onLeave: 0 };
 const MANAGER = ['hrm.rosters.read', 'hrm.rosters.create', 'hrm.rosters.update', 'hrm.employments.read'];
 const HR = [...MANAGER, 'hrm.rosters.publish', 'hrm.rosters.amend', 'org.org_units.read', 'hrm.grades.read'];
 
@@ -51,6 +52,14 @@ describe('G25 the copy of a roster', () => {
     ['2026-03-26', '2026-04-25', '2026-04-26', '2026-05-26'],
   ])('FR-HRM-ATT-07 %s to %s goes to %s to %s, as the server counts', (from, to, start, end) => expect(nextPeriod(from, to)).toEqual({ start, end }));
 
+  it('R-3812 FR-HRM-ATT-07 says who and what is not in the copy', async () => {
+    server({}, () => json({ id: 'r2', peopleLeftOut: 2, skipped: 3, shiftNotInForce: 0, ownLeftOut: true }, 201));
+    open(MANAGER);
+    await userEvent.click(await screen.findByRole('button', { name: 'Copy forward' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/^A new draft roster was made\. 2 people are not in it: .*, or they left\. 3 days have no plan in the copy: .* You were left out/)).toBeTruthy();
+  });
+
   it('FR-HRM-ATT-07 shows both dates and sends them', async () => {
     server({}, () => json({ id: 'r2' }, 201));
     open(MANAGER);
@@ -78,7 +87,7 @@ describe('G25 who gets a shift', () => {
   });
 
   it('FR-HRM-ATT-07 offers a grade only to whoever may read grades, and says which days were left out and why', async () => {
-    server({}, () => json({ ...DONE, lockedDays: 2, plannedElsewhere: 3 }));
+    server({}, () => json({ ...DONE, lockedDays: 2, plannedElsewhere: 3, beforeGroup: 4, onLeave: 5 }));
     open(HR);
     await userEvent.click(await screen.findByRole('button', { name: 'Assign a shift' }));
     const dialog = await screen.findByRole('dialog');
@@ -88,7 +97,7 @@ describe('G25 who gets a shift', () => {
     await choose(dialog, /^Grade|Grade$/, 'Grade five');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(change()?.body).toMatchObject({ gradeId: 'g5' }));
-    expect(await screen.findByText(/2 days were left out because attendance is locked for them\. 3 days were left out because another published roster has them\./)).toBeTruthy();
+    expect(await screen.findByText(/2 days were left out because attendance is locked for them\. 3 days were left out because another published roster has them\. 4 days were left out because the person was not in this group yet\. 5 of the days are in approved leave\./)).toBeTruthy();
     cleanup();
     server({});
     open(MANAGER);
@@ -113,6 +122,28 @@ describe('G25 who gets a shift', () => {
 });
 
 describe('G25 a draft', () => {
+  it.each([['en', 'Take this person out', /You do not plan this person any more/, /Another published roster already has this day/, /Approved leave on these days/],
+    ['ur', 'اس شخص کو ہٹائیں', /اب آپ اس شخص کے دن مقرر نہیں کرتے/, /یہ دن پہلے ہی ایک اور شائع شدہ روسٹر میں ہے/, /ان دنوں منظور شدہ چھٹی/]] as const)('R-3812 R-3815 R-3816 FR-HRM-ATT-07 names whoever left the team, a day another roster has and approved leave, and takes the person out at once (%s)', async (language, button, team, elsewhere, leave) => {
+    const [gone, clash, away] = FINDINGS.messages; // the real answer: the person who left the team, the day of the other roster, the leave
+    const LINES = [['2026-04-02', gone], ['2026-04-03', gone], ['2026-04-02', clash]].map(([workDate, m], i) => ({ ...LINE, id: `l${i}`, workDate, employmentId: (m as typeof gone)?.employmentId }));
+    serve((method, url) => {
+      if (method !== 'GET') return json({ removed: 2 });
+      if (url.includes('/checks')) return json(FINDINGS);
+      if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
+      if (/\/api\/hrm\/rosters\/[^/?]+$/.test(url)) return json(ROSTER);
+      if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
+      return json({ items: [], holidays: [], next: null });
+    });
+    show(<Routes><Route path="/time/rosters/*" element={<RostersScreen />} /></Routes>, shell(MANAGER), '/time/rosters/r1', language);
+    const row = (await screen.findByRole('button', { name: button })).closest('li') as HTMLElement;
+    expect(row.textContent).toMatch(team);
+    expect(row.textContent).toMatch(/ 1 /); // the stand-in for a name the planner may not read any more, as the grid shows it
+    expect(screen.getByText(elsewhere)).toBeTruthy();
+    expect(screen.getByText(leave).textContent).toContain(`${away?.date} – ${away?.detail?.until}`);
+    await userEvent.click(within(row).getByRole('button', { name: button }));
+    await waitFor(() => expect(change()).toMatchObject({ method: 'PUT', body: { changes: ['2026-04-02', '2026-04-03'].map((workDate) => ({ employmentId: gone?.employmentId, workDate, remove: true })) } }));
+  });
+
   it('FR-HRM-ATT-07 is thrown away after a question, with the version read', async () => {
     server({}, () => new Response(null, { status: 204 }));
     open(MANAGER);

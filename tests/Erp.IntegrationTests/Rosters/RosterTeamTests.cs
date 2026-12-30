@@ -16,7 +16,7 @@ namespace Erp.IntegrationTests.Rosters;
 /// FR-HRM-ATT-10, FR-XM-26); whole months are copied to whole months (B108); everybody reads their own planned shifts, a manager those of the team (B104). Dates are relative to the company's today.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class RosterTeamTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class RosterTeamTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Rosters = "/api/hrm/rosters";
     private const string Planned = "/api/hrm/shifts/planned";
@@ -188,7 +188,7 @@ public sealed class RosterTeamTests(TenancyFixture fx) : IAsyncLifetime
         var late = await DraftAsync(t.Org.Hr, t.Org.Company, from, from, "Late");
         Ok(await DaysAsync(t.Org.Hr, late, t.First, null, (from, "weekly_off", null)));
         var message = Assert.Single(Ok(await _h.GetAsync(t.Org.Hr, $"{Rosters}/{late}/checks", Ct)).Json.GetProperty("messages").EnumerateArray());
-        Assert.Equal(("double_assignment", wanted), (message.GetProperty("code").GetString(), message.GetProperty("detail").GetProperty("otherRosterId").GetGuid()));
+        Assert.Equal(("planned_elsewhere", wanted), (message.GetProperty("code").GetString(), message.GetProperty("detail").GetProperty("otherRosterId").GetGuid()));
     }
 
     [Trait("Requirement", "FR-HRM-ATT-07")]
@@ -295,10 +295,11 @@ public sealed class RosterTeamTests(TenancyFixture fx) : IAsyncLifetime
         Ok(await _h.PostAsync(t.ManagerUser, $"{Rosters}/{january}/assign", new { shiftId = t.Shift, everyone = true }, Ct));
         Ok(await DaysAsync(t.ManagerUser, january, t.First, null, (new DateOnly(2031, 1, 24), "weekly_off", null)));
 
-        async Task<(string Start, string End, Guid Id)> CopyAsync(Guid roster, object body)
+        async Task<(string Start, string End, Guid Id, (int People, int Days) LeftOut)> CopyAsync(Guid roster, object body)
         {
             var copy = Ok(await _h.PostAsync(t.ManagerUser, $"{Rosters}/{roster}/copy-forward", body, Ct), HttpStatusCode.Created).Json;
-            return (copy.GetProperty("periodStart").GetString()!, copy.GetProperty("periodEnd").GetString()!, copy.GetProperty("id").GetGuid());
+            return (copy.GetProperty("periodStart").GetString()!, copy.GetProperty("periodEnd").GetString()!, copy.GetProperty("id").GetGuid(),
+                (copy.GetProperty("peopleLeftOut").GetInt32(), copy.GetProperty("skipped").GetInt32()));
         }
 
         var february = await CopyAsync(january, new { });
@@ -315,6 +316,7 @@ public sealed class RosterTeamTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ExecAsync("update hrm.employment_assignments set manager_employment_id = (select a.manager_employment_id from hrm.employment_assignments a where a.employment_id = $2 limit 1) where employment_id = $1", Ct, t.Second, t.Outside);
         var part = await CopyAsync(march.Id, new { periodStart = "2031-04-07", periodEnd = "2031-04-11" });
         Assert.Equal(("2031-04-07", "2031-04-11"), (part.Start, part.End));
+        Assert.Equal((1, 0), part.LeftOut); // said, not only done (R-3812)
         Assert.Equal([t.First], await _h.ScalarAsync<Guid[]>("select array_agg(distinct employment_id) from hrm.roster_lines where roster_id = $1", Ct, part.Id));
         Assert.Equal("errors.hrm.roster.period_order", FieldError(await _h.PostAsync(t.ManagerUser, $"{Rosters}/{march.Id}/copy-forward", new { periodStart = "2031-04-07", periodEnd = "2031-04-06" }, Ct), "periodEnd"));
         Assert.Equal("errors.hrm.roster.period_too_long", FieldError(await _h.PostAsync(t.ManagerUser, $"{Rosters}/{march.Id}/copy-forward", new { periodStart = "2031-04-01", periodEnd = "2031-08-06" }, Ct), "periodEnd"));

@@ -45,3 +45,7 @@ Each line has a test that names its FR; pages in English and Urdu, both directio
 
 ## Not in this part
 Shift swaps (Release 1.3). The personal PIN of the shared screen (G21). A roster for a named group kept for later use. A free area on a map for field duty (R-2925).
+
+## After the review (2026-12-30, `docs/reviews/G25-review.md`)
+All ten points are repaired: R-3807 to R-3816 in `docs/registers/risks-and-changes.md` say how. One question stays open (R-3815): whether approved leave is worked out again when the plan of its days changes. The nine rules whose planted faults no test
+noticed have tests (`Rosters/RosterTeamTests.Review.cs`, `Tasks/TaskLocationTests.cs`).

@@ -262,5 +262,5 @@ internal sealed class LocationExceptionAttachmentOwner(HrmDbContext db, ICurrent
 /// <summary>Field-duty assignments until S1.67 builds them (slice S1.64b Build item 8): there are none, so mode D flags a punch outside the person's sites for review.</summary>
 internal sealed class NoFieldDutyAssignments : IFieldDutyAssignments
 {
-    public Task<bool> CoversAsync(Guid employmentId, DateTimeOffset at, Erp.Kernel.Contracts.Geo.GeoPoint? position, CancellationToken cancellationToken) => Task.FromResult(false);
+    public Task<FieldDutyPlace> PlaceAsync(Guid employmentId, DateTimeOffset at, Erp.Kernel.Contracts.Geo.GeoPoint? position, CancellationToken cancellationToken) => Task.FromResult(FieldDutyPlace.None);
 }

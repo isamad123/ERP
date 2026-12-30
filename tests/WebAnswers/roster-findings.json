@@ -1,0 +1,36 @@
+{
+  "rosterId": "01a2c52c-a0b0-751c-b863-ded02fba13d3",
+  "status": "draft",
+  "errors": 2,
+  "warnings": 1,
+  "messages": [
+    {
+      "code": "not_yours",
+      "severity": "error",
+      "key": "hrm.roster.check.not_yours",
+      "employmentId": "01a2c52c-a0b0-7e29-89ed-08a08d1761e5",
+      "date": "2027-01-06",
+      "detail": null
+    },
+    {
+      "code": "planned_elsewhere",
+      "severity": "error",
+      "key": "hrm.roster.check.planned_elsewhere",
+      "employmentId": "01a2c52c-a0b0-73a5-ab65-b9c833342166",
+      "date": "2027-01-06",
+      "detail": {
+        "otherRosterId": "01a2c52c-a0b0-7160-8600-bcac6ea7fac5"
+      }
+    },
+    {
+      "code": "approved_leave",
+      "severity": "warning",
+      "key": "hrm.roster.check.approved_leave",
+      "employmentId": "01a2c52c-a0b0-73a5-ab65-b9c833342166",
+      "date": "2027-01-07",
+      "detail": {
+        "until": "2027-01-08"
+      }
+    }
+  ]
+}

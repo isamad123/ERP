@@ -102,7 +102,9 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
   });
 
   it('G25, FR-HRM-ATT-07: the message about a published roster opens the coming shifts in the attendance function', () => {
-    expect(parseDeepLink('/me/shifts/0a1b2c3d-0000-4000-8000-000000000001/2026-12-31')?.destination).toBe('attendance.shifts');
+    // The link names the person: a manager reads the shifts of the person of the team, not their own (R-3814).
+    expect(parseDeepLink('/me/shifts/0a1b2c3d-0000-4000-8000-000000000001/2026-12-31')).toEqual({ destination: 'attendance.shifts', id: '0a1b2c3d-0000-4000-8000-000000000001' });
+    expect(parseDeepLink('/me/shifts')).toEqual({ destination: 'attendance.shifts', id: null });
   });
 
   it('S1.68b, MUX-10: the workflow\'s link of a leave request opens that request in the leave tab, not attendance; a sub-screen opens by its dotted code once its slice registered it', () => {

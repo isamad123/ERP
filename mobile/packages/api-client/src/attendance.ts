@@ -361,12 +361,18 @@ export interface PlannedDay {
   notes: Record<string, string>[];
 }
 
-export async function fetchPlanned(api: ApiClient): Promise<PlannedDay[]> {
-  const body = (await api.json<unknown>('GET', '/api/hrm/shifts/planned')).body;
-  return list((body as Record<string, unknown> | null)?.days).map((d) => ({
+/** The planned days and whose they are: a number for somebody of the manager's team, null for the person themselves. */
+export interface Planned {
+  of: string | null;
+  days: PlannedDay[];
+}
+
+export async function fetchPlanned(api: ApiClient, employment?: string | null): Promise<Planned> {
+  const body = (await api.json<unknown>('GET', `/api/hrm/shifts/planned${employment ? `?employment=${employment}` : ''}`)).body as Record<string, unknown> | null;
+  return { of: body?.own === false ? str(body.employeeNo) : null, days: list(body?.days).map((d) => ({
     date: str(d.date) ?? '', dayType: str(d.dayType) ?? 'none', shift: d.shiftCode ? shiftOf({ code: d.shiftCode, name: d.shiftName, start: d.start, end: d.end }) : null,
     notes: list([d.holiday, d.place]) as Record<string, string>[],
-  }));
+  })) };
 }
 
 /** The person's own positions of a day while the company keeps them (ATT-79; the server writes each read to the access log). Shown only on the day screen, never cached. */

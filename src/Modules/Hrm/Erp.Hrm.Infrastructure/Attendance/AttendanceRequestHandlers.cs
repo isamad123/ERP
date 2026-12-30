@@ -138,10 +138,18 @@ internal sealed class DutyRequestHandler(IServiceProvider services, IClock clock
             var (first, last) = AttendanceRequestRules.DutyDays(row.StartAt, row.EndAt, zone);
             AttendanceReprocessing.Add(db, row.EmploymentId, first, last, "duty_request", now, actor.UserId);
 
-            // G25 (R-3786, FR-HRM-ATT-39): the place of an approved field duty is where the person may check in on these days; nobody enters it a second time. A site closed since the request opens nothing.
-            if (row.Kind == "field_duty" && row.SiteId is { } site && await db.Set<AttendanceSite>().AsNoTracking().AnyAsync(s => s.Id == site && s.CompanyId == row.CompanyId && s.Status == "active", cancellationToken).ConfigureAwait(false))
+            // G25 (R-3786, FR-HRM-ATT-39): the place of an approved field duty is where the person may check in on these days; nobody enters it a second time. A place closed since the request would open
+            // nothing: while check-ins can still come the approver is told so instead (R-3813), afterwards only the days count.
+            if (row.Kind == "field_duty" && row.SiteId is { } site)
             {
-                db.Add(Tasks.FieldDutyService.FromRequest(row, site, first, last, actor.UserId, now));
+                if (await db.Set<AttendanceSite>().AsNoTracking().AnyAsync(s => s.Id == site && s.CompanyId == row.CompanyId && s.Status == "active", cancellationToken).ConfigureAwait(false))
+                {
+                    db.Add(Tasks.FieldDutyService.FromRequest(row, site, first, last, actor.UserId, now));
+                }
+                else if (last >= DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime))
+                {
+                    throw new WorkflowException("errors.hrm.attendance.request.place_closed");
+                }
             }
         }
         else

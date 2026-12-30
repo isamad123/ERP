@@ -114,11 +114,18 @@ internal sealed partial class RosterService
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["shiftPolicy"] = [patternError] });
             }
 
+            var since = people.Since.GetValueOrDefault(employment.Id, from); // who came into the group later is planned from that day (R-3808)
             for (var d = from; d <= to; d = d.AddDays(1))
             {
                 if (d < employment.JoiningDate || employment.SeparationDate is { } end && d > end)
                 {
                     counts.OutsideEmployment++;
+                    continue;
+                }
+
+                if (d < since)
+                {
+                    counts.BeforeGroup++;
                     continue;
                 }
 
@@ -170,12 +177,9 @@ internal sealed partial class RosterService
         {
             await PublishedChangeAsync(roster, changed, reason, now, today, cancellationToken).ConfigureAwait(false);
         }
-        else if (changed.Count > 0)
-        {
-            NotReadyAnyMore(roster, now);
-        }
 
-        return await SaveSummaryAsync(counts, people.Employments.Count, cancellationToken).ConfigureAwait(false);
+        await DaysChangedAsync(roster, counts, changed, now, cancellationToken).ConfigureAwait(false);
+        return await SaveSummaryAsync(roster, counts, people.Employments.Count, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<PeopleResult> CopyForwardAsync(Guid rosterId, CopyForwardRequest request, CancellationToken cancellationToken)
@@ -245,13 +249,12 @@ internal sealed partial class RosterService
             if (own.Contains(person.Key))
             {
                 counts.OwnLeftOut = true; // somebody else adds the caller's own days to the copy (R-3239)
-                counts.Skipped += person.Count();
                 continue;
             }
 
             if (!employments.TryGetValue(person.Key, out var employment) || !CurrentStatuses.Contains(employment.Status))
             {
-                counts.Skipped++;
+                counts.PeopleLeftOut++;
                 continue;
             }
 
@@ -263,20 +266,23 @@ internal sealed partial class RosterService
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["shiftPolicy"] = [patternError] });
             }
 
+            // What the person's rule said for the days that are copied: only a day that is not as the rule has it was set by hand (R-3807).
+            var ruleThen = person.Any(l => !string.IsNullOrEmpty(l.Reason)) ? await policies.ReadAsync(person.Key, source.PeriodStart, source.PeriodEnd, cancellationToken).ConfigureAwait(false) : null;
+            bool ByHand(RosterLine l) => !string.IsNullOrEmpty(l.Reason) && ruleThen?.For(l.WorkDate) is { Pattern: not null } then && then.IsOff(l.WorkDate) != (l.DayType != DayTypes.Working);
             var sourceDays = source.PeriodEnd.DayNumber - source.PeriodStart.DayNumber + 1;
             var byDay = person.Where(l => l.WorkDate >= source.PeriodStart && l.WorkDate <= source.PeriodEnd).ToDictionary(l => l.WorkDate.DayNumber - source.PeriodStart.DayNumber);
             var days = copy.PeriodEnd.DayNumber - copy.PeriodStart.DayNumber + 1;
-            counts.Skipped += person.Count() - byDay.Keys.Count(d => d < days); // days the copy has no place for
             for (var i = 0; i < days; i++)
             {
-                // A day the new period has more takes the day a week before (R-3784), without the reason somebody gave for that one day.
+                // A day the new period has more takes the day a week before (R-3784), without the reason somebody gave for that one day. "Joined the team" is the reason of a day that is as the rule has it: such
+                // a day follows the rule in the new period and leaves the reason behind.
                 var from = RosterPeriods.SourceDay(i, sourceDays);
                 if (!byDay.TryGetValue(from, out var line))
                 {
                     continue;
                 }
 
-                var reason = from == i ? line.Reason : null;
+                var reason = from == i && ByHand(line) ? line.Reason : null;
                 var date = copy.PeriodStart.AddDays(i);
                 if (line.DayType == DayTypes.Holiday || date < employment.JoiningDate || employment.SeparationDate is { } last && date > last)
                 {
@@ -284,7 +290,7 @@ internal sealed partial class RosterService
                     continue;
                 }
 
-                // A day that follows the weekly-off pattern follows it again in the new period; a day somebody set by hand (it has a reason) is copied as it was.
+                // A day that follows the weekly-off pattern follows it again in the new period; a day somebody set by hand is copied as it was, with its reason.
                 var dayType = line.DayType;
                 var shiftId = line.ShiftId ?? usual;
                 if (reason is null && policy?.For(date).Pattern is not null)
@@ -326,7 +332,8 @@ internal sealed partial class RosterService
 
         var body = View(copy);
         body["lines"] = counts.Created;
-        body["skipped"] = counts.Skipped;
+        body["skipped"] = counts.Skipped; // days without a plan in the copy: entered as a holiday, or outside the employment
+        body["peopleLeftOut"] = counts.PeopleLeftOut; // people the planner may no longer plan, or who left (R-3812)
         body["shiftNotInForce"] = counts.ShiftNotInForce;
         body["ownLeftOut"] = counts.OwnLeftOut;
         return new PeopleResult(PeopleOutcome.Created, Body: body);
@@ -389,7 +396,8 @@ internal sealed partial class RosterService
         {
             var c = changes[i];
             string Field(string name) => $"changes[{i}].{name}";
-            if (c.EmploymentId is not { } employmentId || !allowed.TryGetValue(employmentId, out var employment))
+            var takesOut = c.Remove == true && !published && c.EmploymentId is { } gone && c.WorkDate is { } goneDay && existing.ContainsKey((gone, goneDay));
+            if (c.EmploymentId is not { } employmentId || (!allowed.ContainsKey(employmentId) && !takesOut)) // whoever left the planner's team can still be taken out of the draft (R-3812), nothing else
             {
                 errors[Field("employmentId")] = [PeopleUnknown];
                 continue;
@@ -563,12 +571,9 @@ internal sealed partial class RosterService
         {
             await PublishedChangeAsync(roster, touched, general ?? string.Join("; ", changes.Select(c => c.Reason).Where(r => !string.IsNullOrWhiteSpace(r)).Distinct()), now, companyToday, cancellationToken).ConfigureAwait(false);
         }
-        else
-        {
-            NotReadyAnyMore(roster, now);
-        }
 
-        return await SaveSummaryAsync(counts, ids.Count, cancellationToken).ConfigureAwait(false);
+        await DaysChangedAsync(roster, counts, touched, now, cancellationToken).ConfigureAwait(false);
+        return await SaveSummaryAsync(roster, counts, ids.Count, cancellationToken).ConfigureAwait(false);
     }
 
     private sealed class Counts
@@ -589,6 +594,15 @@ internal sealed partial class RosterService
 
         public bool OwnLeftOut { get; set; }
 
+        /// <summary>People of the old roster who are not in the copy.</summary>
+        public int PeopleLeftOut { get; set; }
+
+        /// <summary>Days before the person came into the chosen group.</summary>
+        public int BeforeGroup { get; set; }
+
+        /// <summary>Changed days that lie inside approved leave the planner may read (R-3815).</summary>
+        public int OnLeave { get; set; }
+
         /// <summary>Days left out because the attendance of that day is locked (published rosters only).</summary>
         public int LockedDays { get; set; }
 
@@ -596,7 +610,7 @@ internal sealed partial class RosterService
         public int PlannedElsewhere { get; set; }
     }
 
-    private async Task<PeopleResult> SaveSummaryAsync(Counts counts, int people, CancellationToken ct)
+    private async Task<PeopleResult> SaveSummaryAsync(Roster roster, Counts counts, int people, CancellationToken ct)
     {
         try
         {
@@ -625,6 +639,9 @@ internal sealed partial class RosterService
             ownLeftOut = counts.OwnLeftOut,
             lockedDays = counts.LockedDays,
             plannedElsewhere = counts.PlannedElsewhere,
+            beforeGroup = counts.BeforeGroup,
+            onLeave = counts.OnLeave,
+            rowVersion = roster.RowVersion,
         });
     }
 
@@ -679,14 +696,36 @@ internal sealed partial class RosterService
             : (roster, permission, null);
     }
 
-    /// <summary>A draft somebody called ready to publish and that changes after that is not ready any more; whoever planned it says so again (G25, R-3780).</summary>
-    private void NotReadyAnyMore(Roster roster, DateTimeOffset now)
+    /// <summary>
+    /// Every change of the days gives the roster a new version (R-3809): whoever read it before neither throws it away nor publishes it unseen. A draft somebody called ready to publish is not ready any more;
+    /// whoever planned it says so again (R-3780).
+    /// </summary>
+    private async Task DaysChangedAsync(Roster roster, Counts counts, List<(Guid Employment, DateOnly Day)> days, DateTimeOffset now, CancellationToken ct)
     {
-        if (roster.ReadyAt is not null)
+        if (counts.Created + counts.Replaced + counts.Removed == 0)
         {
-            (roster.ReadyAt, roster.ReadyBy) = (null, null);
-            EmploymentApplier.Bump(roster, now, actor.UserId);
+            return;
         }
+
+        (roster.ReadyAt, roster.ReadyBy) = (null, null);
+        EmploymentApplier.Bump(roster, now, actor.UserId);
+        if (days.Count > 0)
+        {
+            var leave = await LeaveOfAsync([.. days.Select(d => d.Employment).Distinct()], days.Min(d => d.Day), days.Max(d => d.Day), ct).ConfigureAwait(false);
+            counts.OnLeave = days.Count(d => leave.Any(l => l.EmploymentId == d.Employment && l.StartDate <= d.Day && l.EndDate >= d.Day));
+        }
+    }
+
+    /// <summary>Approved leave of these people in the stretch, as far as the caller may read leave requests of them (R-3815): a planner without that right learns of no leave here.</summary>
+    private async Task<IReadOnlyList<LeaveRequest>> LeaveOfAsync(IReadOnlyCollection<Guid> people, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        if (people.Count == 0 || !await permissions.HasPermissionAsync("hrm.leave_requests.read", ct).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        var rows = db.Set<LeaveRequest>().AsNoTracking().Where(r => people.Contains(r.EmploymentId) && r.Status == "approved" && r.StartDate <= to && r.EndDate >= from);
+        return await (await scope.ApplyAsync(rows, LeaveRequestAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ToListAsync(ct).ConfigureAwait(false);
     }
 
     private static IEnumerable<DateOnly> DaysOf(DateOnly from, DateOnly to)
@@ -744,23 +783,25 @@ internal sealed partial class RosterService
         }
     }
 
-    private sealed record People(IReadOnlyList<Employment> Employments, PeopleResult? Error);
+    /// <summary>The people of an assignment. <c>Since</c>: The day a person came into the chosen group, when that is after the first day of the stretch.</summary>
+    private sealed record People(IReadOnlyList<Employment> Employments, IReadOnlyDictionary<Guid, DateOnly> Since, PeopleResult? Error);
 
     /// <summary>
     /// Resolves the people of an assignment (ruling Q1): the named employments plus, when a group is given, the current employments of the
-    /// roster's company that match every group rule on the first day; only people the caller may plan for, and only those whose employment
-    /// overlaps the dates.
+    /// roster's company that match every group rule on any day of the stretch, from the day they do (R-3808); only people the caller may plan for,
+    /// and only those whose employment overlaps the dates.
     /// </summary>
     private async Task<People> ResolvePeopleAsync(Roster roster, AssignRequest request, string permission, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var company = roster.CompanyId;
         var result = new Dictionary<Guid, Employment>();
+        var since = new Dictionary<Guid, DateOnly>();
         if (request.EmploymentIds is { Count: > 0 } named)
         {
             var found = await PlannedForAsync(company, [.. named.Distinct()], permission, ct).ConfigureAwait(false);
             if (found.Count != named.Distinct().Count())
             {
-                return new People([], PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentIds"] = [PeopleUnknown] }));
+                return new People([], since, PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentIds"] = [PeopleUnknown] }));
             }
 
             foreach (var e in found.Values)
@@ -772,13 +813,7 @@ internal sealed partial class RosterService
         var unit = request.OrgUnitId ?? (request.Everyone == true || request.GradeId is not null || request.CustomField is not null ? roster.OrgUnitId : null);
         if (request.OrgUnitId is not null || request.GradeId is not null || request.CustomField is not null || request.Everyone == true)
         {
-            var assignments = db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.CompanyId == company && a.ValidFrom <= from && (a.ValidTo == null || a.ValidTo > from));
-            if (unit is { } root)
-            {
-                var units = request.SubUnits == false ? new HashSet<Guid> { root }
-                    : (await orgs.SubtreesAsync([root], from, ct).ConfigureAwait(false)).GetValueOrDefault(root) ?? new HashSet<Guid> { root };
-                assignments = assignments.Where(a => units.Contains(a.OrgUnitId));
-            }
+            var assignments = db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.CompanyId == company && a.ValidFrom <= to && (a.ValidTo == null || a.ValidTo > from));
 
             if (request.GradeId is { } grade)
             {
@@ -798,12 +833,28 @@ internal sealed partial class RosterService
             }
 
             members = await scope.ApplyActionAsync(members, EmploymentAccess.Scope, permission, Source, ct).ConfigureAwait(false);
-            foreach (var e in await members.ToListAsync(ct).ConfigureAwait(false))
+            var found = await members.ToListAsync(ct).ConfigureAwait(false);
+            var inGroup = await assignments.Where(a => members.Any(e => e.Id == a.EmploymentId)).Select(a => new { a.EmploymentId, a.OrgUnitId, From = a.ValidFrom < from ? from : a.ValidFrom }).ToListAsync(ct).ConfigureAwait(false);
+            if (unit is { } root)
+            {
+                // The sections below the department as they are on the day the person's place begins.
+                var units = new Dictionary<DateOnly, IReadOnlySet<Guid>>();
+                foreach (var day in request.SubUnits == false ? [] : inGroup.Select(a => a.From).Distinct())
+                {
+                    units[day] = (await orgs.SubtreesAsync([root], day, ct).ConfigureAwait(false)).GetValueOrDefault(root) ?? new HashSet<Guid>();
+                }
+
+                inGroup = [.. inGroup.Where(a => a.OrgUnitId == root || (units.TryGetValue(a.From, out var below) && below.Contains(a.OrgUnitId)))];
+            }
+
+            var firstDays = inGroup.GroupBy(a => a.EmploymentId).ToDictionary(g => g.Key, g => g.Min(a => a.From));
+            foreach (var e in found.Where(e => firstDays.ContainsKey(e.Id) && !result.ContainsKey(e.Id))) // somebody also chosen by name is planned from the first day
             {
                 result[e.Id] = e;
+                since[e.Id] = firstDays[e.Id];
             }
         }
 
-        return new People([.. result.Values.Where(e => e.JoiningDate <= to && (e.SeparationDate is null || e.SeparationDate >= from)).OrderBy(e => e.EmployeeNo, StringComparer.Ordinal)], null);
+        return new People([.. result.Values.Where(e => e.JoiningDate <= to && (e.SeparationDate is null || e.SeparationDate >= from)).OrderBy(e => e.EmployeeNo, StringComparer.Ordinal)], since, null);
     }
 }

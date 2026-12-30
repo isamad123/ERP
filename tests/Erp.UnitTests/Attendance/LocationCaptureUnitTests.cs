@@ -28,12 +28,12 @@ public sealed class LocationCaptureUnitTests
             """).RootElement.Clone());
 
     private static CaptureFacts At(decimal metresNorth, decimal accuracy = 10m, string direction = "in", string status = LocationStatuses.Ok, bool sites = true, bool mock = false,
-        bool deviceMock = false, bool skew = false, bool late = false, bool offline = false, string? reason = null, bool field = false)
+        bool deviceMock = false, bool skew = false, bool late = false, bool offline = false, string? reason = null, bool field = false, bool dutyElsewhere = false)
     {
         var judgements = sites && status == LocationStatuses.Ok
             ? new[] { new FenceJudgement(SiteId, FenceId, GeoRules.Judge(Circle, North(metresNorth), accuracy, 0m, 50m)) }
             : [];
-        return new CaptureFacts(direction, status, judgements, sites, field, mock, deviceMock, skew, late, offline, reason);
+        return new CaptureFacts(direction, status, judgements, sites, field ? FieldDutyPlace.There : dutyElsewhere ? FieldDutyPlace.Elsewhere : FieldDutyPlace.None, status == LocationStatuses.Ok ? accuracy : null, mock, deviceMock, skew, late, offline, reason);
     }
 
     [Trait("Requirement", "FR-HRM-ATT-36")]
@@ -132,6 +132,27 @@ public sealed class LocationCaptureUnitTests
         Assert.Equal((false, LocationResults.Outside, LocationExceptionKinds.FieldDutyOutside), Of(At(3000m)));
         Assert.Equal((false, LocationResults.MockSuspected, LocationExceptionKinds.MockSuspected), Of(At(3000m, field: true, mock: true)));
         Assert.Equal((false, LocationResults.LocationUnavailable, LocationExceptionKinds.LocationUnavailable), Of(At(0m, status: LocationStatuses.Unavailable, field: true)));
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-39")]
+    [Trait("Requirement", "FR-HRM-ATT-49")]
+    [Theory]
+    [InlineData(50, true)] // exactly the threshold is still exact enough
+    [InlineData(50.01, false)]
+    [InlineData(60000, false)]
+    public void G25_FR_HRM_ATT_39_FR_HRM_ATT_49_the_accuracy_threshold_holds_for_the_place_of_a_field_duty(decimal accuracy, bool exact)
+    {
+        foreach (var facts in new[] { At(3000m, accuracy, field: true), At(0m, accuracy, sites: false, field: true) })
+        {
+            var decision = LocationCaptureRules.Decide(Policy("D", types: """[{"type":"accuracy_insufficient","severity":"medium","route":"supervisor"}]"""), facts);
+            Assert.Equal(exact ? (CaptureOutcome.Accepted, true, null, null) : (CaptureOutcome.Flagged, false, LocationExceptionKinds.AccuracyInsufficient, LocationRoutes.Supervisor),
+                (decision.Outcome, decision.AtFieldDuty, decision.ExceptionKind, decision.Route));
+            Assert.Equal(!exact, decision.Result == LocationResults.AccuracyInsufficient);
+        }
+
+        // Outside the place: said to be outside when the position is exact, not accurate enough otherwise. Without a duty that day nothing changes.
+        Assert.Equal(exact ? LocationExceptionKinds.FieldDutyOutside : LocationExceptionKinds.AccuracyInsufficient, LocationCaptureRules.Decide(Policy("D"), At(3000m, accuracy, dutyElsewhere: true)).ExceptionKind);
+        Assert.Equal(LocationExceptionKinds.FieldDutyOutside, LocationCaptureRules.Decide(Policy("D"), At(3000m, accuracy)).ExceptionKind);
     }
 
     [Trait("Requirement", "FR-HRM-ATT-39")]

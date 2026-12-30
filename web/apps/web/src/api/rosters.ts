@@ -11,7 +11,8 @@ export interface RosterAssign {
   shiftId: string; employmentIds?: string[]; everyone?: boolean; orgUnitId?: string; subUnits?: boolean; gradeId?: string; customField?: { key: string; value: unknown };
   from?: string; to?: string; replace?: boolean; weeklyOff?: boolean; reason?: string;
 }
-export interface RosterAssigned { people: number; created: number; replaced: number; kept: number; ownLeftOut: boolean; lockedDays: number; plannedElsewhere: number; outsideEmployment: number; shiftNotInForce: number }
+export interface RosterAssigned { people: number; created: number; replaced: number; kept: number; ownLeftOut: boolean; lockedDays: number; plannedElsewhere: number; outsideEmployment: number; shiftNotInForce: number; beforeGroup: number; onLeave: number }
+export interface RosterCopied { id: string; ownLeftOut?: boolean; peopleLeftOut?: number; skipped?: number; shiftNotInForce?: number }
 /** The plan of one day (G25; tests/WebAnswers/planned-shifts.json is a real answer): what the published roster, the shift rule or the holiday calendar says, `none` when nothing does. */
 export interface PlannedDay {
   date: string; dayType: 'working' | 'weekly_off' | 'holiday' | 'none'; source: string; shiftCode: string | null; shiftName: Record<string, string> | null; start: string | null; end: string | null;
@@ -21,8 +22,8 @@ export interface PlannedShifts { employmentId: string; employeeNo: string; own: 
 export interface DayChange { employmentId: string; workDate: string; dayType: 'working' | 'weekly_off' | 'holiday'; shiftId?: string; reason?: string; siteId?: string; clearSite?: boolean }
 /** S1.100 (FR-HRM-ATT-07): what changes of a draft. A field that is not sent keeps its value; `wholeCompany` takes the unit away. */
 export interface RosterChange { name?: string; orgUnitId?: string; wholeCompany?: boolean; periodStart?: string; periodEnd?: string }
-/** The facts of a finding: the other roster of a double shift, or the rest found and the rest asked for (`RosterChecks.cs`; tests/WebAnswers/roster-checks.json is a real answer). */
-export interface RosterFacts { otherRosterId?: string; restMinutes?: number; minimumMinutes?: number }
+/** The facts of a finding: the other roster that has the day, the rest found and the rest asked for, or the last day of a leave (`RosterChecks.cs`; tests/WebAnswers/roster-checks.json is a real answer). */
+export interface RosterFacts { otherRosterId?: string; restMinutes?: number; minimumMinutes?: number; until?: string }
 export interface RosterMessage { code: string; severity: 'error' | 'warning'; employmentId: string | null; date: string | null; detail: RosterFacts | null }
 export interface RosterChecks { messages: RosterMessage[] }
 export interface HijriDate { year: number; month: number; day: number }
@@ -36,8 +37,8 @@ export const rosterApi = {
   read: (id: string) => requestJson<Roster>('GET', `/api/hrm/rosters/${enc(id)}`),
   change: (id: string, body: RosterChange & { rowVersion: number }) => requestJson<unknown>('PUT', `/api/hrm/rosters/${enc(id)}`, { body }),
   assign: (id: string, body: RosterAssign) => requestJson<RosterAssigned>('POST', `/api/hrm/rosters/${id}/assign`, { body }),
-  copyForward: (id: string, body: { name?: string; periodStart?: string; periodEnd?: string }) => requestJson<{ id: string; ownLeftOut?: boolean }>('POST', `/api/hrm/rosters/${id}/copy-forward`, { body }),
-  changeDays: (id: string, body: { changes: DayChange[]; reason?: string }) => requestJson<{ changed: number }>('PUT', `/api/hrm/rosters/${id}/days`, { body }),
+  copyForward: (id: string, body: { name?: string; periodStart?: string; periodEnd?: string }) => requestJson<RosterCopied>('POST', `/api/hrm/rosters/${id}/copy-forward`, { body }),
+  changeDays: (id: string, body: { changes: DayChange[]; reason?: string }) => requestJson<{ onLeave?: number }>('PUT', `/api/hrm/rosters/${id}/days`, { body }),
   removeDays: (id: string, employmentId: string, days: string[]) => requestJson<{ removed: number }>('PUT', `/api/hrm/rosters/${id}/days`, { body: { changes: days.map((workDate) => ({ employmentId, workDate, remove: true })) } }),
   ready: (id: string, rowVersion: number) => requestJson<unknown>('POST', `/api/hrm/rosters/${id}/ready`, { body: { rowVersion } }),
   throwAway: (id: string, rowVersion: number) => requestJson<unknown>('DELETE', `/api/hrm/rosters/${id}?rowVersion=${rowVersion}`),

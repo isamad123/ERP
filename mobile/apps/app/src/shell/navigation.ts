@@ -140,7 +140,7 @@ export function parseDeepLink(raw: string | null | undefined): DeepLink | null {
   if (!raw.startsWith('/') || raw.startsWith('//') || raw.includes('..')) return null;
   const path = (raw.split(/[?#]/)[0] as string);
   const hit = LINK_MAP.find(([pattern]) => pattern.test(path));
-  const id = /\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i.exec(path)?.[1] ?? null;
+  const id = /\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/\d{4}-\d\d-\d\d)?\/?$/i.exec(path)?.[1] ?? null; // a day may follow (G25: whose shifts, from when)
   let destination = hit ? hit[1] : 'home';
   if (destination === 'documents.letters' && /[?&]policy=[0-9a-f-]{36}(?:&|#|$)/i.test(raw)) destination = 'announcements.policies';
   // S1.68d: the payslip notice's link names the payslip in its query (`/me/payslips?slip=<id>`); only that one parameter is read, and only as an id.

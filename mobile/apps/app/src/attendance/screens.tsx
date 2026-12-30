@@ -24,9 +24,11 @@ export interface AttendanceScreenProps {
   proof?: ProofController;
   /** The part to open first: the message about a published roster opens the coming shifts. */
   start?: 'today' | 'shifts';
+  /** Whose shifts the message is about. */
+  of?: string | null;
 }
 
-type View_ = { kind: 'today' } | { kind: 'shifts' } | { kind: 'month'; month: string | null } | { kind: 'day'; date: string } | { kind: 'correct'; date: string | null; exception: ExceptionRow | null } | { kind: 'exceptions' };
+type View_ = { kind: 'today' } | { kind: 'shifts'; of?: string | null } | { kind: 'month'; month: string | null } | { kind: 'day'; date: string } | { kind: 'correct'; date: string | null; exception: ExceptionRow | null } | { kind: 'exceptions' };
 
 /** A text by a key built at run time (a server code or a result word), or the fallback when the catalogue has none: the raw code is never shown. */
 export function textOf(t: Translate, key: string, fallback: MessageKey, values?: Record<string, string | number>): string {
@@ -35,15 +37,15 @@ export function textOf(t: Translate, key: string, fallback: MessageKey, values?:
 
 const time = (language: Language, iso: string | null, zone: string) => (iso ? formatTime(language, new Date(iso), zone) : '');
 
-export function AttendanceScreen({ controller, timeZone, sendsLater, proof, start = 'today' }: AttendanceScreenProps) {
+export function AttendanceScreen({ controller, timeZone, sendsLater, proof, start = 'today', of }: AttendanceScreenProps) {
   const { t } = useLook();
-  const [view, setView] = useState<View_>({ kind: start });
+  const [view, setView] = useState<View_>({ kind: start, of });
   let content;
   if (view.kind === 'month') content = <MonthScreen controller={controller} timeZone={timeZone()} start={view.month} onDay={(date) => setView({ kind: 'day', date })} />;
   else if (view.kind === 'day') content = <DayScreen controller={controller} timeZone={timeZone()} date={view.date} onCorrect={(date, exception) => setView({ kind: 'correct', date, exception })} proof={proof} />;
   else if (view.kind === 'correct') content = <CorrectionForm controller={controller} date={view.date} exception={view.exception} later={sendsLater()} onDone={() => setView({ kind: 'today' })} />;
   else if (view.kind === 'exceptions') content = <ExceptionsScreen controller={controller} proof={proof} onExplain={(exception) => setView({ kind: 'correct', date: exception.workDate, exception })} />;
-  else if (view.kind === 'shifts') content = <ShiftsScreen controller={controller} />;
+  else if (view.kind === 'shifts') content = <ShiftsScreen controller={controller} of={view.of} />;
   else content = <TodayScreen controller={controller} timeZone={timeZone()} later={sendsLater()} />;
   const tabs: [View_['kind'], MessageKey][] = [['today', 'att.tab.today'], ['shifts', 'att.tab.shifts'], ['month', 'att.tab.month'], ['exceptions', 'att.tab.exceptions'], ['correct', 'att.tab.correct']];
   return (
@@ -282,14 +284,14 @@ function DayCell({ day, language, timeZone, onPress }: { day: MonthDay; language
 }
 
 // ------------------------------------------------------------------ the shifts of the coming days (G25, R-3785; FR-HRM-ATT-07)
-function ShiftsScreen({ controller }: { controller: AttendanceController }) {
+function ShiftsScreen({ controller, of }: { controller: AttendanceController; of?: string | null }) {
   const { t, language } = useLook();
-  const state = useLoaded(() => controller.planned(), [controller]);
+  const state = useLoaded(() => controller.planned(of), [controller, of]);
   if (state?.kind !== 'server') return <LoadState state={state} />;
   const named = (names: Record<string, string>, code: string) => names[language] ?? names.en ?? code;
   return (
-    <Card title={t('att.tab.shifts')}>
-      {state.value.map((d) => (
+    <Card title={state.value.of ?? t('att.tab.shifts')}>
+      {state.value.days.map((d) => (
         <View key={d.date} accessible style={styles.listRow}>
           <Body>{formatDay(language, d.date, true)}</Body>
           <Body muted>{[

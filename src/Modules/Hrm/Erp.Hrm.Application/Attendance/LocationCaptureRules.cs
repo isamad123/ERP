@@ -76,15 +76,16 @@ public sealed record FenceJudgement(Guid SiteId, Guid FenceId, GeoJudgement Judg
 
 /// <summary>
 /// What the server knows about one phone punch when it decides (all pure facts): the punch direction, what the phone reported about its position, the boundaries
-/// judged (empty when no site applies or no position), whether any site applies at all, whether the position is inside a field-duty assignment (S1.67; false until
-/// then), the faked-position signals, the kernel's clock and backdating flags, offline capture and the employee's reason.
+/// judged (empty when no site applies or no position), whether any site applies at all, where the position lies seen from the places of a field duty of the day, how exact the phone says
+/// its position is, the faked-position signals, the kernel's clock and backdating flags, offline capture and the employee's reason.
 /// </summary>
 public sealed record CaptureFacts(
     string Direction,
     string LocationStatus,
     IReadOnlyList<FenceJudgement> Judgements,
     bool HasSites,
-    bool InFieldAssignment,
+    FieldDutyPlace FieldDuty,
+    decimal? AccuracyM,
     bool MockReported,
     bool MockSeenOnDevice,
     bool ClockFlagged,
@@ -119,7 +120,8 @@ public sealed record CaptureDecision(
 /// <item><b>A</b> accepts only a position judged inside a boundary of the person's sites under the accuracy rule; anything else is refused with the verdict and the distance.</item>
 /// <item><b>B</b> accepts every punch; anything but inside is flagged as an exception with the distance and the reason.</item>
 /// <item><b>C</b> accepts every punch; the verdict is kept for information, only a missing position or a faked one is flagged.</item>
-/// <item><b>D</b> accepts inside the person's sites or the field-duty assignment; elsewhere it is flagged as field duty outside the assignment.</item>
+/// <item><b>D</b> accepts inside the person's sites or the field-duty assignment; elsewhere it is flagged as field duty outside the assignment. The policy's accuracy threshold holds for the place of a
+/// field duty as for a site: a less exact position tells nothing about it and is flagged as not accurate enough (review point R-3810).</item>
 /// </list>
 /// A punch the kernel received after the backdating window with review asked for is kept for review (late synchronisation, it counts once approved); a clock far
 /// from the server's is flagged when nothing else is. One exception per punch: the most telling kind.
@@ -146,6 +148,14 @@ public static class LocationCaptureRules
         ArgumentNullException.ThrowIfNull(facts);
         var (geometry, chosen, distance) = Placement(facts);
         var mock = facts.MockReported || facts.MockSeenOnDevice;
+        var exact = facts.AccuracyM is { } accuracy && accuracy <= policy.AccuracyThresholdM;
+        var atDuty = facts.FieldDuty == FieldDutyPlace.There && exact;
+        var dutyUnsure = policy.Mode == AttendanceLocationPolicy.ModeFieldDuty && facts.LocationStatus == LocationStatuses.Ok && facts.FieldDuty != FieldDutyPlace.None && !exact;
+        if (dutyUnsure && geometry == LocationResults.UnrecognizedLocation)
+        {
+            geometry = LocationResults.AccuracyInsufficient; // the place of the duty is the one there is to judge
+        }
+
         var result = facts.LocationStatus switch
         {
             LocationStatuses.Unavailable => LocationResults.LocationUnavailable,
@@ -156,7 +166,7 @@ public static class LocationCaptureRules
         CaptureDecision Make(CaptureOutcome outcome, string? refusal = null, string? kind = null)
         {
             var (severity, route) = kind is null ? (null, null) : Review(policy, kind, distance);
-            return new CaptureDecision(outcome, result, refusal, kind, severity, route, distance, chosen?.SiteId, chosen?.FenceId, band, AtFieldDuty(facts, result));
+            return new CaptureDecision(outcome, result, refusal, kind, severity, route, distance, chosen?.SiteId, chosen?.FenceId, band, AtFieldDuty(atDuty, result));
         }
 
         if (!policy.AllowedEventTypes.Contains(facts.Direction, StringComparer.Ordinal))
@@ -214,8 +224,8 @@ public static class LocationCaptureRules
                 placeKind = statusKind ?? (mock ? LocationExceptionKinds.MockSuspected : null);
                 break;
             default: // D: field duty
-                var permitted = facts.InFieldAssignment || geometry == LocationResults.Inside;
-                placeKind = statusKind ?? (mock ? LocationExceptionKinds.MockSuspected : permitted ? null : LocationExceptionKinds.FieldDutyOutside);
+                var permitted = atDuty || geometry == LocationResults.Inside;
+                placeKind = statusKind ?? (mock ? LocationExceptionKinds.MockSuspected : permitted ? null : dutyUnsure ? LocationExceptionKinds.AccuracyInsufficient : LocationExceptionKinds.FieldDutyOutside);
                 break;
         }
 
@@ -234,10 +244,10 @@ public static class LocationCaptureRules
     }
 
     /// <summary>
-    /// The punch lies at the place of a field duty of the day and not inside one of the person's own sites (G25, R-3787; FR-HRM-ATT-39, -70). Never said of a position that was not given or is suspected to be faked.
+    /// The punch lies at the place of a field duty of the day and not inside one of the person's own sites (G25, R-3787; FR-HRM-ATT-39, -70). Never said of a position that was not given, is not exact enough or is suspected to be faked.
     /// </summary>
-    private static bool AtFieldDuty(CaptureFacts facts, string result) =>
-        facts.InFieldAssignment && (result is LocationResults.Outside or LocationResults.AccuracyInsufficient or LocationResults.UnrecognizedLocation);
+    private static bool AtFieldDuty(bool atDuty, string result) =>
+        atDuty && (result is LocationResults.Outside or LocationResults.AccuracyInsufficient or LocationResults.UnrecognizedLocation);
 
     /// <summary>
     /// The decision on a check-in in the browser of somebody the policy covers (X1, R-3330; FR-HRM-ATT-35 to -39): a browser gives no position, so it is judged as a punch without one. Mode A refuses it
@@ -246,7 +256,7 @@ public static class LocationCaptureRules
     public static CaptureDecision DecideBrowser(AttendanceLocationPolicy policy, string direction, string? reason)
     {
         ArgumentNullException.ThrowIfNull(policy);
-        var decision = Decide(policy, new CaptureFacts(direction, LocationStatuses.Unavailable, [], false, false, false, false, false, false, false, reason));
+        var decision = Decide(policy, new CaptureFacts(direction, LocationStatuses.Unavailable, [], false, FieldDutyPlace.None, null, false, false, false, false, false, reason));
         return decision.RefusalKey switch
         {
             EventTypeNotAllowed => decision,

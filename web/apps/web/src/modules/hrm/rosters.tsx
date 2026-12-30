@@ -157,7 +157,8 @@ function RosterGrid() {
     retry: false,
   });
   const checks = useQuery({ queryKey: ['hrm', 'roster-checks', id, lines.dataUpdatedAt], queryFn: ({ signal }) => rosterApi.checks(id, signal), enabled: !!r && can('hrm.rosters.read') });
-  const people = [...new Set((lines.data ?? []).map((l) => l.employmentId))].flatMap((employment) => (labels.has(employment) ? [{ id: employment, employeeNo: labels.get(employment) as string }] : []));
+  // Somebody the person may not read (no longer in the team) keeps a row and a stand-in for the name everywhere, so a finding about them says which row it means (R-3812).
+  const people = [...new Set((lines.data ?? []).map((l) => l.employmentId))].map((employment, i) => ({ id: employment, employeeNo: labels.get(employment) ?? `${t('engine.value.hidden')} ${i + 1}` }));
   const refresh = async () => {
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['hrm', 'roster', id] }), queryClient.invalidateQueries({ queryKey: ['hrm', 'roster-lines', id] }), queryClient.invalidateQueries({ queryKey: ['engine', metadata.table] })]);
   };
@@ -196,7 +197,7 @@ function RosterGrid() {
             <h2 id="ros-checks" className="erp-h2">{t('ros.checks.title')}</h2>
             <Button variant="quiet" onPress={() => { void checks.refetch(); }}>{t('ros.action.checks')}</Button>
           </div>
-          <Checks result={checks.data} people={people} pending={checks.isPending} remove={editable && r.status === 'draft' ? { id, refresh } : null} />
+          <Checks result={checks.data} people={people} pending={checks.isPending} remove={editable && r.status === 'draft' ? { id, refresh, days: (employment) => (lines.data ?? []).filter((l) => l.employmentId === employment).map((l) => l.workDate) } : null} />
         </section>
       </div>
       {dialog === 'change' && <ChangeDialog roster={r} hasDays={(lines.data?.length ?? 0) > 0} refresh={refresh} onClose={() => setDialog(null)} />}
@@ -223,15 +224,11 @@ function Grid({ roster, lines, people, shifts, holidays, editable, onOpen }: {
 }) {
   const { t } = useText();
   const { locale, numbers } = useLocaleSettings();
-  const unnamed = t('engine.value.hidden');
   const hijri = useHijri();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const dates = useMemo(() => days(roster.periodStart, roster.periodEnd), [roster.periodStart, roster.periodEnd]);
   const byKey = useMemo(() => new Map(lines.map((l) => [`${l.employmentId}|${l.workDate}`, l] as const)), [lines]);
-  const employees = useMemo(() => {
-    const names = new Map(people.map((p) => [p.id, p.employeeNo] as const));
-    return [...new Set(lines.map((l) => l.employmentId))].map((id, i) => ({ id, no: names.get(id) ?? `${unnamed} ${i + 1}` })).sort((a, b) => a.no.localeCompare(b.no));
-  }, [lines, people, unnamed]);
+  const employees = people.map((p) => ({ id: p.id, no: p.employeeNo })).sort((a, b) => a.no.localeCompare(b.no));
   const code = (id: string | null) => shifts.find((s) => s.id === id)?.code ?? '';
   const holiday = useMemo(() => new Map(holidays.filter((h) => h.kind !== 'optional').map((h) => [h.date, h] as const)), [holidays]);
   if (employees.length === 0) return <EmptyState title={t('ros.grid.empty')}>{t('ros.grid.empty.body')}</EmptyState>;
@@ -291,9 +288,9 @@ function Facts({ otherRosterId, restMinutes, minimumMinutes }: RosterFacts) {
   return <div className="erp-small">{t(restMinutes > 0 ? 'ros.check.rest' : 'ros.check.noRest', { rest: hours(Math.max(restMinutes, 0)), minimum: hours(minimumMinutes) })}</div>;
 }
 
-function Checks({ result, people, pending, remove }: { result: RosterChecks | undefined; people: { id: string; employeeNo: string }[]; pending: boolean; remove: { id: string; refresh: () => Promise<void> } | null }) {
+function Checks({ result, people, pending, remove }: { result: RosterChecks | undefined; people: { id: string; employeeNo: string }[]; pending: boolean; remove: { id: string; refresh: () => Promise<void>; days: (employment: string) => string[] } | null }) {
   const { t } = useText();
-  // A day outside the roster stands in no cell of the grid, so it is taken away here (R-3166).
+  // A day outside the roster stands in no cell of the grid, so it is taken away here (R-3166); somebody the planner may no longer plan goes with all their days (R-3812).
   const refresh = async () => remove?.refresh();
   const answer = useAnswerWords('');
   const away = useChange((e) => answer(e) || t('ros.change.refused', { code: (e as ApiProblem).key }), refresh);
@@ -303,14 +300,15 @@ function Checks({ result, people, pending, remove }: { result: RosterChecks | un
   const said = away.problem && <Banner tone="danger">{away.problem}</Banner>;
   if (messages.length === 0) return <>{said}<p>{t('ros.checks.none')}</p></>;
   const no = (id: string | null) => people.find((p) => p.id === id)?.employeeNo ?? '';
-  const outside = (m: { code: string; employmentId: string | null; date: string | null }) => (remove && m.code === 'outside_period' && m.employmentId && m.date ? { roster: remove.id, employmentId: m.employmentId, date: m.date } : null);
-  const takeAway = (day: ReturnType<typeof outside>) => day && <Button variant="quiet" isPending={away.busy} onPress={() => { void away.run(() => rosterApi.removeDays(day.roster, day.employmentId, [day.date]), refresh); }}>{t('ros.check.remove')}</Button>;
+  const outside = (m: { code: string; employmentId: string | null; date: string | null }) => (!remove || !m.employmentId || !m.date ? null : m.code === 'outside_period' ? { roster: remove.id, employmentId: m.employmentId, dates: [m.date], label: 'ros.check.remove' as const }
+    : m.code === 'not_yours' ? { roster: remove.id, employmentId: m.employmentId, dates: remove.days(m.employmentId), label: 'ros.check.takeOut' as const } : null);
+  const takeAway = (day: ReturnType<typeof outside>) => day && <Button variant="quiet" isPending={away.busy} onPress={() => { void away.run(() => rosterApi.removeDays(day.roster, day.employmentId, day.dates), refresh); }}>{t(day.label)}</Button>;
   return (
     <>{said}<ul className="erp-list">
       {messages.map((m, i) => (
         <li key={`${m.code}-${m.employmentId}-${m.date}-${i}`}>
           <span className={m.severity === 'error' ? 'erp-ros-check-error' : undefined}>{t(m.severity === 'error' ? 'ros.checks.error' : 'ros.checks.warning')}: </span>
-          {t(`ros.check.${m.code}` as MessageKey)} <bdi>{no(m.employmentId)} {m.date ?? ''}</bdi>{m.detail && <Facts {...m.detail} />}
+          {t(`ros.check.${m.code}` as MessageKey)} <bdi>{no(m.employmentId)} {m.date ?? ''}{m.detail?.until && m.detail.until !== m.date ? ` – ${m.detail.until}` : ''}</bdi>{m.detail && <Facts {...m.detail} />}
           {takeAway(outside(m))}
         </li>
       ))}
@@ -340,7 +338,7 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
   const { t } = useText();
   const { locale } = useLocaleSettings();
   const a = useAction(onDone, onClose);
-  const employments = [...new Set(lines.map((l) => l.employmentId))].map((id, i) => ({ id, label: people.find((p) => p.id === id)?.employeeNo ?? `${t('engine.value.hidden')} ${i + 1}` }));
+  const employments = people.map((p) => ({ id: p.id, label: p.employeeNo }));
   const current = single ? lines.find((l) => l.employmentId === single.employmentId && l.workDate === single.date) : undefined;
   const [employment, setEmployment] = useState(single?.employmentId ?? '');
   const [person, setPerson] = useState<Option | null>(null);
@@ -364,7 +362,7 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
       })) : [];
       return rosterApi.changeDays(roster.id, { changes, ...(reason.trim() ? { reason: reason.trim() } : {}) });
     },
-    onSuccess: () => a.finish(),
+    onSuccess: (done) => a.finish(done.onLeave ? t('ros.assign.onLeave', { days: done.onLeave }) : undefined),
     onError: a.fail,
   });
   return (

@@ -60,7 +60,7 @@ public sealed class RosterPeriodUnitTests
 
         Assert.Empty(Run(published: false)); // two drafts with a day off hinder nobody
         var clash = Assert.Single(Run(published: true));
-        Assert.Equal((RosterChecks.DoubleAssignment, RosterChecks.Error, (object?)other), (clash.Code, clash.Severity, clash.Detail!["otherRosterId"]));
+        Assert.Equal((RosterChecks.PlannedElsewhere, RosterChecks.Error, (object?)other), (clash.Code, clash.Severity, clash.Detail!["otherRosterId"]));
         var closed = Assert.Single(Run(false, "2031-03-04"));
         Assert.Equal((RosterChecks.PeriodLocked, RosterChecks.Error, D("2031-03-04")), (closed.Code, closed.Severity, closed.Date));
     }

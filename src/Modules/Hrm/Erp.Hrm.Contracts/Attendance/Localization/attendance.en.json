@@ -147,6 +147,7 @@
   "errors.hrm.attendance.request.overlap": "The person already has a duty request for part of this period.",
   "errors.hrm.attendance.request.not_found": "The request does not exist.",
   "errors.hrm.attendance.request.not_pending": "The request is no longer waiting for a decision.",
+  "errors.hrm.attendance.request.place_closed": "The place of this request is closed, so approving it would open no check-in there. Send it back or reject it; the person can ask again with another place.",
   "errors.hrm.attendance.request.employment_closed": "This employment has ended; ask HR.",
   "errors.hrm.attendance.request.file_store_later": "Proof files are not available in this release.",
   "errors.hrm.attendance.request.exception_missing": "Give the exception or the day to correct.",

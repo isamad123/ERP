@@ -138,7 +138,7 @@ internal sealed class LocationSimulator(
 
             var flags = r.RiskFlags.RootElement;
             bool Flag(string name) => flags.TryGetProperty(name, out var f) && f.ValueKind == JsonValueKind.True;
-            var facts = new CaptureFacts(r.Direction, status, judgements, mine is { Sites.Count: > 0 }, r.AtFieldDuty, Flag("mock_reported"), Flag("mock_seen_on_device"), Flag("clock_skew"),
+            var facts = new CaptureFacts(r.Direction, status, judgements, mine is { Sites.Count: > 0 }, r.AtFieldDuty ? FieldDutyPlace.There : FieldDutyPlace.None, r.AccuracyM, Flag("mock_reported"), Flag("mock_seen_on_device"), Flag("clock_skew"),
                 Flag("late_sync"), r.NetworkStatus == "offline", r.Reason);
             var decision = LocationCaptureRules.Decide(draft, facts);
 
