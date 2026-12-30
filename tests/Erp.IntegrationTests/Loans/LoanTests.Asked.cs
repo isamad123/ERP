@@ -35,6 +35,11 @@ public sealed partial class LoanTests
             Assert.Equal(1L, await SeenAsync(staff.User, resource, loan));
         }
 
+        // The phone's page of one's own pay says the balance too.
+        var phone = await _h.GetAsync(staff.User, "/api/hrm/me/pay/summary", Ct);
+        Assert.True(phone.Status == HttpStatusCode.OK, phone.Body);
+        Assert.Equal(12_000m, Assert.Single(phone.Json.GetProperty("loans").EnumerateArray()).GetProperty("balance").GetDecimal());
+
         // The plain lists: the own rows with their amounts, no row of anybody else, whatever is asked for.
         foreach (var (route, field, rows) in new[] { ("/api/hrm/loan-installments", "principalAmount", 3), ("/api/hrm/loan-transactions", "amount", 1) })
         {
