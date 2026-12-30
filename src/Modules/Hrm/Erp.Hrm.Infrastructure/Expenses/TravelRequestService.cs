@@ -7,6 +7,7 @@ using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
@@ -156,7 +157,7 @@ internal sealed class TravelRequestService(
         }
 
         var seat = await SeatAsync(request, cancellationToken).ConfigureAwait(false);
-        return !seat.Party && !seat.Approver && !seat.Reader ? PeopleResult.NotFound : new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(request, cancellationToken, seat).ConfigureAwait(false));
+        return !seat.Theirs && !seat.Approver && !seat.Reader ? PeopleResult.NotFound : new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(request, cancellationToken, seat).ConfigureAwait(false));
     }
 
     public async Task<PeopleResult> DecideAdvanceAsync(Guid id, TravelAdvanceDecision input, CancellationToken cancellationToken)
@@ -382,7 +383,8 @@ internal sealed class TravelRequestService(
         return found.Count == 1 && await scope.AllowsAsync(new TravelRequest { CompanyId = found[0].CompanyId, EmploymentId = found[0].Id }, TravelRequestAccess.Scope, "create", Source, ct).ConfigureAwait(false) ? found[0] : null;
     }
 
-    private sealed record Seat(bool Party, bool Approver, bool Reader, bool AmountsOpen, bool LegsOpen);
+    /// <summary><c>Party</c>: the person or who made it, who never decide it. <c>Theirs</c>: the person, or who made it for them while it waits and they could still make one, as for a claim (R-3354).</summary>
+    private sealed record Seat(bool Party, bool Approver, bool Reader, bool AmountsOpen, bool LegsOpen, bool Theirs);
 
     private async Task<bool> IsPartyAsync(TravelRequest request, CancellationToken ct) =>
         request.CreatedBy == actor.UserId || (await OwnEmployment.IdsAsync(db, actor.UserId, ct).ConfigureAwait(false)).Contains(request.EmploymentId);
@@ -393,21 +395,25 @@ internal sealed class TravelRequestService(
     private async Task<Seat> SeatAsync(TravelRequest request, CancellationToken ct)
     {
         var party = await IsPartyAsync(request, ct).ConfigureAwait(false);
+        var theirs = party && (await RequestFiles.IsPersonAsync(db, actor.UserId, request.EmploymentId, ct).ConfigureAwait(false)
+            || RequestFiles.IsMaker(actor.UserId, request.CreatedBy, request.Status is "draft" or "submitted",
+                await permissions.HasPermissionAsync(TravelPermissions.Create, ct).ConfigureAwait(false)
+                    && await scope.AllowsAsync(request, TravelRequestAccess.Scope, "create", Source, ct).ConfigureAwait(false)));
         var reader = await permissions.HasPermissionAsync(TravelPermissions.Read, ct).ConfigureAwait(false)
             && await scope.AllowsAsync(request, TravelRequestAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var approver = !party && request.Status == "submitted"
             && ((await approvals.OpenApprovalsOfAsync(actor.UserId, null, ct).ConfigureAwait(false)).TasksToDecide.Any(t => t.DocumentId == request.Id && t.DocumentType == TravelEvents.DocumentType)
                 || (reader && await scope.AllowsActionAsync(request, TravelRequestAccess.Scope, TravelPermissions.Decide, Source, ct).ConfigureAwait(false)));
-        var open = party || approver;
+        var open = theirs || approver;
         if (!open && reader)
         {
             var plan = await fields.PlanAsync(TravelRequestAccess.Fields, TravelRequestAccess.Scope, "read", Source, ct).ConfigureAwait(false);
             open = (await plan.ResolveAsync([request], Source, ct).ConfigureAwait(false))[0].Of("estimated_cost") >= FieldAccessLevel.ReadOnly;
         }
 
-        var legs = party || approver || (reader && await permissions.HasPermissionAsync("hrm.travel_request_legs.read", ct).ConfigureAwait(false)
+        var legs = theirs || approver || (reader && await permissions.HasPermissionAsync("hrm.travel_request_legs.read", ct).ConfigureAwait(false)
             && await scope.AllowsAsync(new TravelRequestLeg { CompanyId = request.CompanyId, RequestId = request.Id, FromPlace = string.Empty, ToPlace = string.Empty, Mode = string.Empty }, TravelRequestLegAccess.Scope, "read", Source, ct).ConfigureAwait(false));
-        return new Seat(party, approver, reader, open, legs);
+        return new Seat(party, approver, reader, open, legs, theirs);
     }
 
     private async Task<object> ViewAsync(TravelRequest request, CancellationToken ct, Seat? known = null)
@@ -435,7 +441,7 @@ internal sealed class TravelRequestService(
             advanceApproved = show ? request.AdvanceApproved : null,
             advanceOpen = show ? entries.Sum(e => e.Kind == "paid" ? e.Amount : -e.Amount) : (decimal?)null,
             submittedAt = request.SubmittedAt, instanceId = request.WorkflowInstanceId, returned = request.Status == "draft" && request.WorkflowInstanceId is not null,
-            canEdit = request.Status == "draft" && seat.Party, canSettle = settle,
+            canEdit = request.Status == "draft" && seat.Theirs, canSettle = settle,
             canDecide = seat.Approver && request.AdvanceRequested is not null && await approvals.AwaitsCallerAsync(TravelEvents.DocumentType, request.Id, ct).ConfigureAwait(false),
             canPayOut = settle && !await ApprovedByCallerAsync(request, ct).ConfigureAwait(false), rowVersion = request.RowVersion,
             legsHidden = !seat.LegsOpen, legs = legs.Select(l => new { l.Seq, l.FromPlace, l.ToPlace, l.TravelOn, l.Mode, l.Notes }),

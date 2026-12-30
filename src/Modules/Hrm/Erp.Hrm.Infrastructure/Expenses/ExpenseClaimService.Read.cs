@@ -41,7 +41,8 @@ internal sealed partial class ExpenseClaimService
         var person = await RequestFiles.IsPersonAsync(db, actor.UserId, claim.EmploymentId, ct).ConfigureAwait(false);
         var party = person || claim.CreatedBy == actor.UserId;
         var theirs = person || RequestFiles.IsMaker(actor.UserId, claim.CreatedBy, claim.Status is "draft" or "submitted",
-            await scope.AllowsActionAsync(claim, ExpenseClaimAccess.Scope, ExpensePermissions.Create, Source, ct).ConfigureAwait(false));
+            await permissions.HasPermissionAsync(ExpensePermissions.Create, ct).ConfigureAwait(false)
+                && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "create", Source, ct).ConfigureAwait(false));
         var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, scope, approvals, Source, ct).ConfigureAwait(false);
         var reader = await permissions.HasPermissionAsync(ExpensePermissions.Read, ct).ConfigureAwait(false)
             && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "read", Source, ct).ConfigureAwait(false);

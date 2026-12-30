@@ -3,6 +3,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { MyCycle } from '../../api/performance';
+import MY_HR from '../../../../../../tests/WebAnswers/performance-my-hr.json';
+import TREE from '../../../../../../tests/WebAnswers/goal-tree.json';
 import TeamGoalsScreen from './performance-team';
 import GoalTreeScreen from './performance-tree';
 import { goal, json, myCycle, participant, posts, problem, serve, shell, show } from './performance-test-kit';
@@ -101,6 +104,72 @@ describe('FR-HRM-PRF-02 Team goals', () => {
     at(MANAGE, teamGoals, undefined, 'ur');
     expect(await screen.findByRole('button', { name: 'ٹیم کے رکن کے لیے ہدف شامل کریں' })).toBeTruthy();
     expect(await screen.findByRole('table', { name: /Sana Colleague.*کے اہداف/ })).toBeTruthy();
+  });
+});
+
+describe('G34 FR-HRM-PRF-02 (B159) goals of the company and of a unit', () => {
+  const HR_ROUND = MY_HR as unknown as MyCycle;
+  const at = (round: MyCycle = HR_ROUND, permissions = [...READ, 'hrm.goals.manage'], locale: 'en' | 'ur' = 'en', refuse?: Response) => {
+    serve((m, u) => {
+      if (u === '/api/hrm/performance/my') return json({ employments: [], cycles: [round] });
+      if (u.endsWith('/goal-tree')) return json(TREE);
+      if (u.startsWith('/api/org/org-units')) return json({ items: [{ id: 'u1', code: 'PROD', nameI18n: { en: 'Production', ur: 'پیداوار' } }] });
+      if (m === 'POST' && u === '/api/hrm/performance/goals') return refuse ?? json({ id: 'g9' }, 201);
+      return json({ items: [] });
+    });
+    show(<GoalTreeScreen />, shell(permissions), '/performance/tree', locale);
+  };
+  const fill = async (dialog: HTMLElement) => {
+    const pick = async (button: RegExp, option: string) => { await userEvent.click(within(dialog).getByRole('button', { name: button })); await userEvent.click(await screen.findByRole('option', { name: option })); };
+    await pick(/Framework/, 'KPI');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Title/ }), 'Grow the company');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Weight/ }), '100');
+    await pick(/Target direction/, 'No figure: a percentage of completion');
+  };
+
+  it('shows the real tree with the unit by its name to HR who takes no part in the round', async () => {
+    at();
+    const tree = await screen.findByRole('list', { name: 'Goal tree' });
+    expect(within(tree).getByRole('link', { name: 'Grow the company' })).toBeTruthy();
+    const unit = TREE.items.find((g) => g.level === 'unit' && g.orgUnitName) as (typeof TREE.items)[number];
+    const card = within(tree).getByRole('link', { name: unit.title }).closest('.erp-perf-node') as HTMLElement;
+    expect(within(card).getByText((unit.orgUnitName as { en: string }).en)).toBeTruthy();
+  });
+
+  it('makes a goal of the company, and one of a unit only once the unit is chosen', async () => {
+    at();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add goal' }));
+    let dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Goal for/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Person', 'Company', 'Unit']);
+    await userEvent.click(screen.getByRole('option', { name: 'Company' }));
+    await fill(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add goal' }));
+    await waitFor(() => expect(posts()[0]).toMatchObject({ url: '/api/hrm/performance/goals', body: { cycleId: HR_ROUND.cycleId, companyGoal: true, title: 'Grow the company' } }));
+    expect(posts()[0]?.body).not.toHaveProperty('orgUnitId');
+    expect(posts()[0]?.body).not.toHaveProperty('ownerEmploymentId');
+
+    cleanup(); at();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add goal' }));
+    dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Goal for/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Unit' }));
+    await fill(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add goal' }));
+    expect(posts()).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: /Unit the goal belongs to/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Production/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add goal' }));
+    await waitFor(() => expect(posts()[0]).toMatchObject({ body: { orgUnitId: 'u1' } }));
+  });
+
+  it('offers no such goal where the server names no level, and none without the right', async () => {
+    at({ ...HR_ROUND, goalLevels: [] });
+    await screen.findByRole('list', { name: 'Goal tree' });
+    expect(screen.queryByRole('button', { name: 'Add goal' })).toBeNull();
+    cleanup(); at(HR_ROUND, READ);
+    await screen.findByRole('list', { name: 'Goal tree' });
+    expect(screen.queryByRole('button', { name: 'Add goal' })).toBeNull();
   });
 });
 

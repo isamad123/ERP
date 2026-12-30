@@ -10022,6 +10022,8 @@ Who reviews whom in a cycle (self, manager, skip-level, peer, 360). Requirements
 | source | text | yes |  | who put the reviewer on: system (self, manager, skip-level), employee (proposed peer), manager or hr (S1.49b, Q2) |
 | subject_employment_id | uuid | yes |  | fk hrm.employments; the person being reviewed (the participant's employment), the data subject and scope locator of the row (S1.49b) |
 | decline_reason | text | yes |  | why the reviewer declined (S1.49b) |
+| announced_at | timestamp with time zone | yes |  | when the daily job told the reviewer that the review waits (G34, R-3868) |
+| reminder_stage | text | yes |  | the last reminder stage before the deadline that was sent or passed over: before:N (G34) |
 
 Constraints:
 
@@ -12694,6 +12696,7 @@ Materialized due items per employee for compliance reporting and reminders. Requ
 | waived_by | uuid | yes |  | the user who waived it; empty for rule_deactivated (S1.50b) |
 | reminder_stage | text | yes |  | the last reminder stage sent: before:N, due or overdue (S1.50b) |
 | reminded_on | date | yes |  | company date of the last reminder (S1.50b) |
+| round_no | integer | yes |  | the place of the round among those of the person and the rule, from 1; the database gives it when it is left out (G34, R-3881) |
 
 Constraints:
 
@@ -12703,7 +12706,6 @@ Constraints:
 - `fk_training_requirements_learning_record_id` FOREIGN KEY (company_id, learning_record_id) REFERENCES hrm.learning_records(company_id, id)
 - `fk_training_requirements_rule_id` FOREIGN KEY (company_id, rule_id) REFERENCES hrm.mandatory_training_rules(company_id, id)
 - `pk_training_requirements` PRIMARY KEY (id)
-- `uq_training_requirements_rule_id_employment_id_due_date` UNIQUE (rule_id, employment_id, due_date)
 
 Indexes:
 
@@ -12711,6 +12713,12 @@ Indexes:
 - `ix_training_requirements_company_id_employment_id` CREATE INDEX ix_training_requirements_company_id_employment_id ON hrm.training_requirements USING btree (company_id, employment_id)
 - `ix_training_requirements_company_id_learning_record_id` CREATE INDEX ix_training_requirements_company_id_learning_record_id ON hrm.training_requirements USING btree (company_id, learning_record_id)
 - `ix_training_requirements_company_id_rule_id` CREATE INDEX ix_training_requirements_company_id_rule_id ON hrm.training_requirements USING btree (company_id, rule_id)
+- `uq_training_requirements_rule_id_employment_id_due_date` CREATE UNIQUE INDEX uq_training_requirements_rule_id_employment_id_due_date ON hrm.training_requirements USING btree (rule_id, employment_id, due_date) WHERE (round_no IS NULL)
+- `uq_training_requirements_rule_id_employment_id_round_no` CREATE UNIQUE INDEX uq_training_requirements_rule_id_employment_id_round_no ON hrm.training_requirements USING btree (rule_id, employment_id, round_no) NULLS NOT DISTINCT WHERE (round_no IS NOT NULL)
+
+Triggers:
+
+- `tg_training_requirements_round` CREATE TRIGGER tg_training_requirements_round BEFORE INSERT ON hrm.training_requirements FOR EACH ROW EXECUTE FUNCTION hrm.tg_training_requirements_round()
 
 ### hrm.travel_advance_entries
 
@@ -16303,6 +16311,7 @@ Constraints:
 - `hrm.tg_trail_points_rules` 
 - `hrm.tg_trail_policies_frozen` 
 - `hrm.tg_trail_sessions_rules` 
+- `hrm.tg_training_requirements_round` 
 - `hrm.tg_travel_advance_entries_balance` 
 - `hrm.tg_travel_requests_rules` 
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1

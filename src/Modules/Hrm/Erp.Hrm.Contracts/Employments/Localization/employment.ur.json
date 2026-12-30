@@ -55,6 +55,7 @@
   "errors.hrm.contract.overlaps": "اس ملازمت کا ایک اور معاہدہ ان تاریخوں پر محیط ہے۔",
   "errors.hrm.contract.renewal_start": "تجدید شدہ معاہدہ پچھلے معاہدے کے ختم ہونے کے بعد شروع ہوتا ہے۔",
   "errors.hrm.contract.terms": "معاہدے کی شرائط زیادہ سے زیادہ 16 کلو بائٹ کی نام شدہ قدروں کا مجموعہ ہونی چاہئیں۔",
+  "errors.hrm.employment.own_fields": "آپ کی اپنی ملازمت کے اضافی خانے کوئی دوسرا شخص بھرتا ہے۔",
   "errors.hrm.employment.after_end": "ملازمت اس تاریخ سے پہلے ختم ہو جاتی ہے، اس لیے اس سے کوئی تبدیلی نہیں ہو سکتی۔",
   "errors.hrm.employment.already_confirmed": "یہ ملازمت پہلے ہی مستقل ہو چکی ہے۔ اس کے بجائے تصدیق کی درستی کریں۔",
   "errors.hrm.employment.already_employed": "اس شخص کی پہلے ہی ایک موجودہ بنیادی ملازمت ہے۔",

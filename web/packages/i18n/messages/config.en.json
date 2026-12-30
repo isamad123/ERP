@@ -339,6 +339,7 @@
   "cf.field.seq": "Order",
   "cf.field.seq.help": "A whole number: smaller numbers come first.",
   "cf.field.required": "Required",
+  "cf.field.required.where": "A compulsory field is asked for on the web pages. It is not asked where it cannot be typed: the phone app, the public careers page, file imports and what the system makes by itself. Fill it in on the web later.",
   "cf.field.unique": "Unique (no two records may hold the same value)",
   "cf.field.validation": "Validation",
   "cf.field.default": "Default value",

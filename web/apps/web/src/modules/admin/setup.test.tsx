@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import HR from '../../../../../../tests/WebAnswers/readiness-hr.json';
 import SetupScreen from './setup';
 import { untouched } from '../../api/setup';
 import type { ModuleReadiness, ReadinessOverview, SetupStatus, SetupTask } from '../../api/setup';
@@ -216,5 +217,20 @@ describe('S1.18 ruling Q1 the first sign-in', () => {
     expect(untouched([task('step_company_profile', { manual: false, status: 'done' }), task('step_modules', { level: 'customer' })])).toBe(true);
     expect(untouched([task('step_modules', { level: 'customer', status: 'skipped' }), task('step_users', { level: 'customer' })])).toBe(false);
     expect(untouched([])).toBe(false);
+  });
+});
+
+describe('FR-ADM-ONB-03 the list of human resources and payroll, as the server answers it (gap part G16)', () => {
+  it('names what is missing, in words, with a link to its page, and asks a reason to go live', async () => {
+    serve({ sent: [], overview: overview(STEPS, [HR as unknown as ModuleReadiness]) });
+    open(WRITE, '/setup?view=checklist');
+    const table = await screen.findByRole('table', { name: 'Human resources and payroll' });
+    for (const item of HR.items) expect(within(table).queryByText(item.titleKey)).toBeNull();
+    expect(within(table).getByText('No leave type is in use for this company.')).toBeTruthy();
+    expect(within(table).getByRole('link', { name: 'Fix this: Pay group set up' }).getAttribute('href')).toBe('/payroll/pay-groups');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Go live: Human resources and payroll' }));
+    const dialog = await screen.findByRole('dialog');
+    expect((within(dialog).getByRole('button', { name: 'Go live' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

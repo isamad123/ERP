@@ -20,6 +20,9 @@ internal sealed class NamedRows(HrmDbContext db, IPermissionChecker permissions,
     public const string FirstName = "first_name";
     public const string LastName = "last_name";
 
+    /// <summary>The JSON names of the two in the file of a report (<c>IExportRowReader.PersonNames</c>).</summary>
+    public static IReadOnlyCollection<string> Columns { get; } = ["firstName", "lastName"];
+
     private readonly Dictionary<Guid, FieldAccessMap> _maps = [];
     private bool? _readsPersons;
 

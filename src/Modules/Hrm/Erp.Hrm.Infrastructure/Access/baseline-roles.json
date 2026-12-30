@@ -926,6 +926,11 @@
           "resource": "hrm.benefit_claims",
           "field": "class:salary",
           "access": "editable"
+        },
+        {
+          "resource": "hrm.training_bonds",
+          "field": "class:salary",
+          "access": "editable"
         }
       ]
     },

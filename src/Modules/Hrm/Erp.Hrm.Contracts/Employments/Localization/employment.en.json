@@ -55,6 +55,7 @@
   "errors.hrm.contract.overlaps": "Another contract of this employment covers these dates.",
   "errors.hrm.contract.renewal_start": "A renewal starts after the renewed contract ends.",
   "errors.hrm.contract.terms": "Contract terms must be a set of named values of at most 16 KB.",
+  "errors.hrm.employment.own_fields": "Somebody else fills in the own fields of your own employment.",
   "errors.hrm.employment.after_end": "The employment ends before this date, so nothing can change from it.",
   "errors.hrm.employment.already_confirmed": "This employment is already confirmed. Correct the confirmation instead.",
   "errors.hrm.employment.already_employed": "This person already has a current main employment.",

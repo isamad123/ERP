@@ -17,7 +17,7 @@ const draftOf = (r: LearningRecord): RecordDraft => ({
   result: r.result ?? '', certificateFileId: r.certificateFileId ?? '', expiresOn: r.expiresOn ?? '',
 });
 
-export function RecordDialog({ employmentId, correcting, onClose }: { employmentId: string; correcting?: LearningRecord | undefined; onClose: () => void }) {
+export function RecordDialog({ employmentId, person, correcting, onClose }: { employmentId: string; person?: string; correcting?: LearningRecord | undefined; onClose: () => void }) {
   const { t } = useText();
   const { can } = useShell();
   const { locale } = useLocaleSettings();
@@ -47,6 +47,7 @@ export function RecordDialog({ employmentId, correcting, onClose }: { employment
         <Button variant="quiet" onPress={close}>{t('lrn.cancel')}</Button>
         <Button variant="primary" isPending={save.isPending} onPress={submit}>{correcting ? t('lrn.record.correctSave') : t('lrn.record.save')}</Button>
       </>}>
+      {person && <p><strong><bdi>{person}</bdi></strong></p>}
       {correcting && <p className="erp-muted">{t('lrn.record.correctHelp')}</p>}
       {message && <Banner tone="danger" title={message}>{null}</Banner>}
       <div className="erp-lrn-fields">

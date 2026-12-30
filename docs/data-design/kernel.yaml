@@ -1093,6 +1093,8 @@
   scope: {user: user_id}
   audit: false
   audit_reason: "machinery: a draft is a transient copy of what the person is typing; the hire or change it leads to is audited (S1.21a, CR-077)"
+  # only the person who started a draft reads it, whatever the role.
+  own_only: user_id
   api_actions: [read]
   reqs: [ADM-UXA-05]
 
@@ -1704,6 +1706,8 @@
   # S1.11b1 (CR-048): items are written by the notification consumer; a person reads, marks and searches only their own.
   added_in: {S1.11b: [dedup_key, event_group]}
   uniques_added_in: {S1.11b: [[user_id, dedup_key, "where dedup_key is not null"]]}
+  # the notices of a person are the person's: the generated reads answer them to nobody else, whatever the role.
+  own_only: user_id
   api_actions: [read]
   # S1.11b1 (CR-048): the consumer writes items and a person marks their own read; the item itself is the record (delivery audit HRM-NTF-16).
   audit: false

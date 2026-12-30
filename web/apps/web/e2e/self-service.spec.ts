@@ -231,7 +231,7 @@ test('FR_ADM_USR_10 FR_KRN_IAM_01 FR_KRN_IAM_02 FR_KRN_IAM_04 FR_KRN_NTF_04 my a
   await page.goto('/notifications');
   await page.getByRole('link', { name: 'Notification settings' }).click();
   await page.getByText('By e-mail: Documents').click();
-  await page.getByText('Hold e-mails back during quiet hours').click();
+  await page.getByText('Hold e-mails and phone alerts back during quiet hours').click();
   await page.getByRole('textbox', { name: 'From' }).fill('21:30');
   await page.getByRole('textbox', { name: 'To' }).fill('21:30');
   await page.getByRole('button', { name: 'Save' }).click();

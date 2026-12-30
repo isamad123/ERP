@@ -153,6 +153,9 @@ public sealed class EmploymentChangeRequest
     public long? RowVersion { get; init; }
 }
 
+/// <summary>The own fields of an employment as the person typed them, with the row version they saw (gap part G16, B84).</summary>
+public sealed record EmploymentCustomRequest(System.Text.Json.JsonElement? Custom, long? RowVersion);
+
 /// <summary>Link an employment to a kernel user (FR-HRM-EMP-17, ruling Q8).</summary>
 public sealed class UserLinkRequest
 {
@@ -195,6 +198,9 @@ public interface IEmploymentService
 
     /// <summary>The events of the employment with what they changed, who and when, newest effective date first (FR-HRM-EMP-11).</summary>
     Task<PeopleResult> TimelineAsync(Guid employmentId, string? kind, CancellationToken cancellationToken);
+
+    /// <summary>Changes the employment's own fields (gap part G16, B84): the values a way in could not send are filled here. Never of one's own employment.</summary>
+    Task<PeopleResult> ChangeCustomAsync(Guid employmentId, EmploymentCustomRequest request, CancellationToken cancellationToken);
 
     Task<PeopleResult> LinkUserAsync(Guid employmentId, UserLinkRequest request, CancellationToken cancellationToken);
 

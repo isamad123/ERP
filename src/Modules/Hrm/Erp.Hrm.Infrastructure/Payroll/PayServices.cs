@@ -57,6 +57,7 @@ public static class PayServices
 
         // S1.38b: lock and finalize, the reopen request and its second person, close; the HR go-live milestone that the lock needs (S1.18 ruling Q4).
         services.AddSingleton(new Erp.Kernel.Contracts.Setup.SetupManifestSource(SetupManifest));
+        Setup.HrmReadinessServices.AddHrmReadinessChecks(services); // G16: the items of the manifest
         services.AddScoped<Stages.PayRunFinalizeService>();
         services.AddScoped<IPayRunFinalizeService>(sp => sp.GetRequiredService<Stages.PayRunFinalizeService>());
         services.AddScoped<IHeldChangeHandler, Stages.PayRunReopenHandler>();

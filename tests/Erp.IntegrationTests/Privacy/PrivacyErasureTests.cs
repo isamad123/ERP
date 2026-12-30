@@ -217,6 +217,7 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
     {
         const string street = "TEST 77 Lane of the erased";
         const string holder = "TEST Holder of the account";
+        const string why = "TEST the account of the spouse";
         var r = await SettlementRig.CreateAsync(_h, fx);
         var (employment, user) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
         var (neighbour, neighbourUser) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
@@ -237,7 +238,7 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
         {
             var held = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{id}/bank-accounts", new
             {
-                reason = "TEST new account",
+                reason = why,
                 changes = new[] { new { action = "add", paymentMode = "cash", accountTitle = title, splitKind = "percent", splitValue = 10, priority = 2, validFrom = SettlementRig.Iso(r.Today) } },
             }, Ct);
             Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
@@ -246,10 +247,11 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
         Task<long> FoundAsync(string text) => _h.ScalarAsync<long>("""
             select (select count(*) from wf.workflow_instances where context::text like '%' || $1 || '%' or route_values::text like '%' || $1 || '%')
                 + (select count(*) from wf.workflow_history where details::text like '%' || $1 || '%')
-                + (select count(*) from iam.maker_checker_requests where payload::text like '%' || $1 || '%')
+                + (select count(*) from iam.maker_checker_requests where payload::text like '%' || $1 || '%' or reason like '%' || $1 || '%')
             """, Ct, text);
         Assert.True(await FoundAsync(street) >= 1);
         Assert.True(await FoundAsync(holder) >= 1);
+        Assert.Equal(2L, await FoundAsync(why));
 
         await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $1 where id = $2", Ct, r.Today.AddDays(-400), employment);
         await _h.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, user);
@@ -269,7 +271,7 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.Equal("Erased", await _h.ScalarAsync<string>("select first_name from hrm.persons where id = $1", Ct, person));
-        Assert.Equal((0L, 0L), (await FoundAsync(street), await FoundAsync(holder)));
+        Assert.Equal((0L, 0L, 1L), (await FoundAsync(street), await FoundAsync(holder), await FoundAsync(why))); // the reason somebody typed goes too; the neighbour's stays
         Assert.Equal("expired", await _h.ScalarAsync<string>("select status from iam.maker_checker_requests where subject_id = $1", Ct, employment)); // nobody approves an emptied change
 
         // The decision itself stays: who, when, with what result. A neighbour's requests are untouched.

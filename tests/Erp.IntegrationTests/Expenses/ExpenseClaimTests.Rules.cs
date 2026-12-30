@@ -180,4 +180,46 @@ public sealed partial class ExpenseClaimTests
         Assert.NotEqual(HttpStatusCode.NoContent, (await _h.DeleteAsync(maker.Value, $"{Attachments}/{file}", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user.Value, $"{Attachments}/{file}/content", Ct)).Status);
     }
+
+    [Fact]
+    public async Task X3_FR_HRM_EXP_08_a_trip_made_for_somebody_else_is_the_maker_s_while_it_waits_and_they_could_still_make_one()
+    {
+        var o = await OrgAsync();
+        var (employment, user) = await HireAsync(o);
+        async Task<Guid> MakerAsync()
+        {
+            var maker = await _h.UserAsync(Ct, null, "employee");
+            await _h.AssignAsync(maker, await _h.RoleAsync(Ct, ["hrm.travel_requests.create"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+            return maker;
+        }
+
+        async Task<Guid> MadeAsync(Guid by)
+        {
+            var made = await _h.PostAsync(by, Trips, new
+            {
+                employmentId = employment, purpose = "TEST Client visit", startDate = Iso(Today.AddDays(3)), endDate = Iso(Today.AddDays(5)), estimatedCost = 2000m, advanceRequested = 900m, submit = false,
+                legs = new[] { new { fromPlace = "Lahore", toPlace = "Karachi", travelOn = Iso(Today.AddDays(3)), mode = "air" } },
+            }, Ct);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+            return made.Json.GetProperty("id").GetGuid();
+        }
+
+        var maker = await MakerAsync();
+        var trip = await MadeAsync(maker);
+        var page = await _h.GetAsync(maker, $"{Trips}/{trip}/details", Ct);
+        Assert.True(page.Json.GetProperty("canEdit").GetBoolean() && !page.Json.GetProperty("amountsHidden").GetBoolean(), page.Body);
+
+        // Without the role that let them make trips for others it is no longer theirs; the person keeps it.
+        await _h.ExecAsync("delete from iam.user_roles where user_id = $1", Ct, maker);
+        await _h.AssignAsync(maker, await _h.RoleIdAsync("employee", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(maker, $"{Trips}/{trip}/details", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user!.Value, $"{Trips}/{trip}/details", Ct)).Status);
+
+        // Once it is decided it is the person's as well.
+        var other = await MakerAsync();
+        var decided = await MadeAsync(other);
+        await _h.ExecAsync("update hrm.travel_requests set status = 'cancelled' where id = $1", Ct, decided);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"{Trips}/{decided}/details", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user.Value, $"{Trips}/{decided}/details", Ct)).Status);
+    }
 }

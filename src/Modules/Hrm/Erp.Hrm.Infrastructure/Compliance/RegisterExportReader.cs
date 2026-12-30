@@ -24,6 +24,9 @@ internal sealed class RegisterExportReader(IServiceProvider services, string reg
     /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
     public bool LimitsToCompany => true;
 
+    /// <summary>The statutory wage register keeps its names (R-3350).</summary>
+    public IReadOnlyCollection<string> PersonNames => registerKind == ComplianceRules.WageRegister ? [] : [RegisterService.NameColumn];
+
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var keys = await services.GetRequiredService<IRegisterService>().ColumnKeysAsync(registerKind, companyId, cancellationToken).ConfigureAwait(false);

@@ -122,6 +122,7 @@
   "rev.results.final": "حتمی نتیجہ",
   "rev.results.finalRating": "حتمی درجہ: {rating}",
   "rev.results.finalScore": "حتمی اسکور: {score}",
+  "rev.results.inForce": "کیلیبریشن کے بعد نافذ درجہ: {rating}",
   "rev.results.managerScore": "مینیجر کا اسکور: {score}",
   "rev.results.byReviewer": "{name} کا {type}",
   "rev.results.submittedOn": "جمع کرایا {date}",

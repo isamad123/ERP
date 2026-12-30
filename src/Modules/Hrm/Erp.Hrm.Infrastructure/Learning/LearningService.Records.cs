@@ -117,7 +117,7 @@ internal sealed partial class LearningService
                 enrolment.Status = LearningRules.StatusOf(r.Outcome!);
                 enrolment.AttendancePct = r.AttendancePct;
                 enrolment.AssessmentScore = r.Score;
-                enrolment.Feedback = r.Feedback is { ValueKind: not JsonValueKind.Undefined and not JsonValueKind.Null } f ? JsonDocument.Parse(f.GetRawText()) : null;
+                enrolment.Feedback ??= r.Feedback is { ValueKind: not JsonValueKind.Undefined and not JsonValueKind.Null } f ? JsonDocument.Parse(f.GetRawText()) : null; // what the participant said themselves is theirs (G34, R-3884)
                 enrolment.DecidedAt = now;
                 EmploymentApplier.Bump(enrolment, now, actor.UserId);
                 if (LearningRules.EarnsRecord(r.Outcome!))
@@ -225,7 +225,8 @@ internal sealed partial class LearningService
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
         if (employment is null || !await scope.AllowsAsync(new LearningRecord { CompanyId = employment.CompanyId, EmploymentId = employment.Id }, LearningRecordAccess.Scope, "record", Source, cancellationToken).ConfigureAwait(false))
         {
-            return PeopleResult.NotFound;
+            // A manager's picker also finds the manager: said in words, for their own employment only (R-3873).
+            return employment?.UserRef == actor.UserId && employment.UserRef is not null ? PeopleResult.Forbidden(LearningRules.OwnRecord) : PeopleResult.NotFound;
         }
 
         if (input.CourseId is { } cid && !await db.Set<Course>().AnyAsync(c => c.Id == cid && c.CompanyId == employment.CompanyId && !c.IsDeleted, cancellationToken).ConfigureAwait(false))
@@ -307,6 +308,48 @@ internal sealed partial class LearningService
         return new PeopleResult(outcome, Body: new { id = row.Id, correctsRecordId = row.CorrectsRecordId, employmentId = row.EmploymentId });
     }
 
+    /// <summary>
+    /// The participant's own word on a session (G34, B164, R-3874; FR-HRM-LND-03). It is kept with the seat, because a learning record is never changed; the record shows it through its seat. Who runs the courses of
+    /// the company reads it on the roster, nobody else.
+    /// </summary>
+    public async Task<PeopleResult> GiveFeedbackAsync(Guid enrolmentId, SessionFeedbackInput input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (!await permissions.HasPermissionAsync(LearningPermissions.ReadEnrolments, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var peek = await db.Set<SessionEnrollment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == enrolmentId, cancellationToken).ConfigureAwait(false);
+        if (peek is null || !await scope.AllowsAsync(peek, SessionEnrollmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false)
+            || !await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == peek.EmploymentId && e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var errors = LearningRules.CheckFeedback(input.Rating, input.Comment);
+        if (errors.Count > 0)
+        {
+            return PeopleResult.Fields(errors);
+        }
+
+        return await InTransactionAsync(peek.SessionId, async () =>
+        {
+            var row = await db.Set<SessionEnrollment>().FirstAsync(e => e.Id == enrolmentId, cancellationToken).ConfigureAwait(false);
+            var session = await db.Set<CourseSession>().AsNoTracking().FirstAsync(s => s.Id == row.SessionId, cancellationToken).ConfigureAwait(false);
+            var now = clock.UtcNow;
+            if (!LearningRules.FeedbackOpen(row.Status, session.Status, session.EndAt, now))
+            {
+                return PeopleResult.Conflict(LearningRules.FeedbackNotOpen);
+            }
+
+            row.Feedback = JsonSerializer.SerializeToDocument(new { rating = input.Rating!.Value, comment = Trimmed(input.Comment) });
+            EmploymentApplier.Bump(row, now, actor.UserId);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, feedback = row.Feedback.RootElement });
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     // ------------------------------------------------------------------------------------------------ reads of a person's learning
 
     public async Task<PeopleResult> MyLearningAsync(Guid? employmentId, CancellationToken cancellationToken)
@@ -364,6 +407,8 @@ internal sealed partial class LearningService
                 overBudget = x.e.OverBudget,
                 endReason = x.e.EndReason,
                 instanceId = x.e.WorkflowInstanceId,
+                feedback = employment.UserRef == actor.UserId ? x.e.Feedback?.RootElement : null,
+                canGiveFeedback = employment.UserRef == actor.UserId && LearningRules.FeedbackOpen(x.e.Status, x.s.Status, x.s.EndAt, clock.UtcNow),
                 canWithdraw = x.e.Status is "enrolled" or "waitlisted" && x.s.Status is "open" && x.s.StartAt > clock.UtcNow,
             }));
         }

@@ -64022,6 +64022,26 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "announced_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reminder_stage",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -78906,10 +78926,21 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "round_no",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
-        "uq_training_requirements_rule_id_employment_id_due_date"
+        "uq_training_requirements_rule_id_employment_id_due_date",
+        "uq_training_requirements_rule_id_employment_id_round_no"
       ],
       "checks": [
         "ck_training_requirements_status"
@@ -78969,7 +79000,9 @@
         "ix_training_requirements_company_id_employment_id",
         "ix_training_requirements_company_id_learning_record_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_training_requirements_round"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.training_requirements"

@@ -19,6 +19,9 @@ public sealed record ParticipantResultInput(
 /// <summary>The results of a session's roster, recorded once the session has taken place.</summary>
 public sealed record SessionResultsInput(IReadOnlyList<ParticipantResultInput>? Results, long? RowVersion);
 
+/// <summary>What a participant thought of a session (G34, B164; FR-HRM-LND-03): a rating of 1 to 5 and, if they like, a text.</summary>
+public sealed record SessionFeedbackInput(int? Rating, string? Comment);
+
 /// <summary>Learning completed outside the company's sessions (external courses, online courses), entered by HR or a manager.</summary>
 public sealed record ExternalRecordInput(
     Guid? EmploymentId, Guid? CourseId, string? Title, DateOnly? CompletedOn, decimal? Hours, string? Outcome, decimal? Score, string? Result, Guid? CertificateFileId, DateOnly? ExpiresOn);
@@ -54,6 +57,9 @@ public interface ILearningService
     Task<PeopleResult> RequestEnrolmentAsync(EnrolmentRequestInput input, CancellationToken cancellationToken);
 
     Task<PeopleResult> WithdrawEnrolmentAsync(Guid enrolmentId, CancellationToken cancellationToken);
+
+    /// <summary>The caller's own feedback on a session they had a seat in, once it is over; sent again it replaces the earlier one.</summary>
+    Task<PeopleResult> GiveFeedbackAsync(Guid enrolmentId, SessionFeedbackInput input, CancellationToken cancellationToken);
 
     Task<PeopleResult> MyLearningAsync(Guid? employmentId, CancellationToken cancellationToken);
 

@@ -57,7 +57,7 @@ export function CascadeDialog({ parent, existing, onClose }: { parent: Goal; exi
                 {r.kind === 'person'
                   ? <EmploymentPicker companyId={companyId} label={t('perf.field.employee')} isRequired value={who} error={say('owner', 'ownerEmploymentId')}
                     onChange={(o) => patch(r.key, { ownerEmploymentId: o?.id ?? '', ownerLabel: o?.label ?? '' })} />
-                  : <UnitPicker companyId={companyId} label={t('perf.field.unit')} value={r.orgUnitId} onChange={(v) => patch(r.key, { orgUnitId: v })} error={say('owner', 'orgUnitId')} />}
+                  : <UnitPicker companyId={companyId} label={t('perf.field.orgUnit')} value={r.orgUnitId} onChange={(v) => patch(r.key, { orgUnitId: v })} error={say('owner', 'orgUnitId')} />}
                 <div className="erp-perf-wide"><TextField label={t('perf.field.title')} isRequired maxLength={200} value={r.title} onChange={(v) => patch(r.key, { title: v })} error={say('title', 'title')} /></div>
                 <TextField label={t('perf.field.weight')} isRequired isCode inputMode="numeric" value={r.weight} onChange={(v) => patch(r.key, { weight: v })} error={say('weight', 'weight')} />
                 <SelectField label={t('perf.field.direction')} isRequired value={r.direction || null} onChange={(v) => patch(r.key, { direction: v as CascadeRow['direction'] })} error={say('direction', 'direction')}

@@ -28,6 +28,7 @@ internal sealed class TrainingRequirementConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.WaivedBy).HasColumnName("waived_by").HasColumnType("uuid");
         builder.Property(e => e.ReminderStage).HasColumnName("reminder_stage").HasColumnType("text");
         builder.Property(e => e.RemindedOn).HasColumnName("reminded_on").HasColumnType("date");
+        builder.Property(e => e.RoundNo).HasColumnName("round_no").HasColumnType("integer");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -83,5 +84,11 @@ internal sealed class TrainingRequirementRepository(
     {
         var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
         return await query.Where(e => e.RuleId == ruleId && e.EmploymentId == employmentId && e.DueDate == dueDate).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.TrainingRequirement>> FindByRuleIdAndEmploymentIdAndRoundNoAsync(global::System.Guid ruleId, global::System.Guid employmentId, int? roundNo, global::System.Threading.CancellationToken cancellationToken)
+    {
+        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.RuleId == ruleId && e.EmploymentId == employmentId && e.RoundNo == roundNo).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 }

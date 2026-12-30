@@ -6656,6 +6656,31 @@ functions:
       create trigger tg_expense_claims_payment_run before insert or update on hrm.expense_claims
           for each row execute function hrm.tg_expense_claims_payment_run();
 
+  # G34 (R-3881; FR-HRM-LND-04): the rounds of a person and a rule are counted from 1 in the order they were made. The rounds of before are numbered here once: by the time they were made and, for the two one
+  # refresh made together, by their beginning; on the same day the one that was met first is the earlier. A row that comes without a number (a host of before) gets the next one.
+  - slice: S1.50b-r2
+    name: hrm.tg_training_requirements_round
+    purpose: "Gives a round of required training its place among those of the same person and rule when it is left out."
+    triggers:
+      - [hrm.training_requirements, tg_training_requirements_round]
+    sql: |
+      create or replace function hrm.tg_training_requirements_round() returns trigger
+      language plpgsql as $fn$
+      begin
+          if new.round_no is null then
+              select coalesce(max(r.round_no), 0) + 1 into new.round_no from hrm.training_requirements r where r.rule_id = new.rule_id and r.employment_id = new.employment_id;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_training_requirements_round on hrm.training_requirements;
+      create trigger tg_training_requirements_round before insert on hrm.training_requirements
+          for each row execute function hrm.tg_training_requirements_round();
+      update hrm.training_requirements t set round_no = n.no
+        from (select r.id, row_number() over (partition by r.rule_id, r.employment_id order by r.created_at, r.anchor_date nulls first, r.completed_on nulls last, r.due_date desc, r.id) as no
+                from hrm.training_requirements r) n
+       where n.id = t.id and t.round_no is null;
+
   # G8 (CR-236; FR-HRM-CMP-05, FR-XM-05, FR-XM-27, FR-XM-32; the way of hrm.tg_expense_claims_payment_run): a new claim is always "submitted" and is never deleted; a decided claim keeps
   # its amounts, its patient, its decision with the reason and receipts, and the way it is paid; an approval is never above the claim. A claim of a payment_run plan joins one
   # expense_payment run while approved and unpaid, set once and cleared only before that run's review or at its cancellation. A claim the company pays is paid only by its payment's answer,

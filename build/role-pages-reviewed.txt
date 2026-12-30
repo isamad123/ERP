@@ -267,9 +267,10 @@ polls hrm.surveys.results employee
 positions hrm.bulk_updates.apply auditor recruiter
 positions hrm.bulk_updates.create auditor recruiter
 positions hrm.bulk_updates.read recruiter
+positions hrm.employments.read recruiter
 positions hrm.jobs.create auditor recruiter
 positions hrm.jobs.read recruiter
-positions hrm.restructures.create auditor recruiter
+positions hrm.restructure_steps.read recruiter
 positions hrm.restructures.publish auditor recruiter
 positions hrm.restructures.read recruiter
 recruitment hrm.assessments.manage auditor line_manager

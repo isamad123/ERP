@@ -36,7 +36,8 @@ internal sealed class RestructureService(
     IPositionService positions,
     IEmploymentService employments,
     EmploymentApplier applier,
-    BatchApproval batchApproval) : IRestructureService
+    BatchApproval batchApproval,
+    Erp.Kernel.Contracts.Metadata.IOwnFieldDemand ownFields) : IRestructureService
 {
     private const int NameLength = 200;
     private const int ReasonLength = 500;
@@ -395,6 +396,7 @@ internal sealed class RestructureService(
         var steps = await ParsedAsync(id, cancellationToken).ConfigureAwait(false);
         var fixedPeople = (approvedPeople ?? []).ToHashSet();
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        using var notTyped = ownFields.Suppress(); // the positions a step makes have nobody to type their own fields (R-3848, R-3851)
         try
         {
             for (var i = 0; i < steps.Count; i++)

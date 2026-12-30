@@ -6,6 +6,8 @@ import { Route, Routes } from 'react-router';
 import CatalogueScreen from './learning-catalogue';
 import MyLearningScreen from './learning-my';
 import { hrmScreens } from '../hrm';
+import SEAT from '../../../../../../tests/WebAnswers/my-learning-feedback.json';
+import type { MyEnrolment } from '../../api/learning';
 import { check, course, json, mine, myEnrolment, posts, problem, record, serve, session, shell, show } from './learning-test-kit';
 
 const READ = ['hrm.courses.read', 'hrm.course_sessions.read'];
@@ -240,6 +242,46 @@ describe('FR-HRM-LND-02 My learning', () => {
     const next = screen.getByText('New title').closest('tr') as HTMLElement;
     expect(next.classList.contains('erp-lrn-replaced')).toBe(false);
     expect(within(next).getByText('(correction)')).toBeTruthy();
+  });
+
+  it('G34 FR-HRM-LND-03 (B164) says who reads the feedback, asks for a rating, sends it and shows what was said', async () => {
+    const seat = { ...SEAT, feedback: null };
+    let given: unknown = null;
+    at(mine({ enrolments: [seat as unknown as MyEnrolment] }), MY, '/learning/my', (m, u) => {
+      if (m === 'POST' && u === `/api/hrm/learning/enrolments/${SEAT.id}/feedback`) { given = SEAT.feedback; return json({ id: SEAT.id, feedback: given }); }
+      return u.startsWith('/api/hrm/learning/my') && given ? json(mine({ enrolments: [SEAT as unknown as MyEnrolment] })) : undefined;
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Give feedback: Course' }));
+    const dialog = await screen.findByRole('dialog', { name: 'What did you think of Course?' });
+    expect(within(dialog).getByText(/HR reads this with your name/)).toBeTruthy();
+    const send = within(dialog).getByRole('button', { name: 'Send feedback' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    await user.click(within(dialog).getByRole('button', { name: /Rating/ }));
+    await user.click(await screen.findByRole('option', { name: '5' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /In your words/ }), ' Useful ');
+    await user.click(send);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts()[0]).toMatchObject({ body: { rating: 5, comment: 'Useful' } });
+    expect(await screen.findByText(SEAT.feedback.comment)).toBeTruthy();
+    expect(screen.getByText(/5 of 5/)).toBeTruthy();
+  });
+
+  it('G34 FR-HRM-LND-03 (B164) keeps the text when the server refuses, and offers nothing before the session is over', async () => {
+    at(mine({ enrolments: [{ ...SEAT, feedback: null } as unknown as MyEnrolment] }), MY, '/learning/my', (m, u) => (m === 'POST' && u.endsWith('/feedback') ? problem('errors.hrm.learning.feedback_not_open', 409) : undefined));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Give feedback: Course' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Rating/ }));
+    await user.click(await screen.findByRole('option', { name: '2' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /In your words/ }), 'Too long');
+    await user.click(within(dialog).getByRole('button', { name: 'Send feedback' }));
+    expect(await within(dialog).findByText(/session is over/)).toBeTruthy();
+    expect((within(dialog).getByRole('textbox', { name: /In your words/ }) as HTMLTextAreaElement).value).toBe('Too long');
+    cleanup();
+    at(mine());
+    await screen.findByText('SAFE-1');
+    expect(screen.queryByRole('button', { name: /Give feedback/ })).toBeNull();
   });
 
   it('shows the empty states', async () => {

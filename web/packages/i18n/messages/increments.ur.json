@@ -66,6 +66,7 @@
  "inc.col.compa": "کمپا ریشو",
  "inc.col.suggested": "تجویز کردہ فیصد",
  "inc.col.rating": "درجہ بندی",
+ "inc.rating.now": "اب {rating}",
  "inc.col.proposalStatus": "حالت",
  "inc.col.actions": "کارروائیاں",
  "inc.proposal.hidden": "پوشیدہ",

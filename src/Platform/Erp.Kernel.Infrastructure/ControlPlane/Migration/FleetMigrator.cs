@@ -26,7 +26,7 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
     /// <summary>Companies where a switch a new right of a shipped role leans on is off (R-3611).</summary>
     public IReadOnlyList<string> SwitchesOff { get; init; } = [];
 
-    /// <summary>Report schedules and file exchanges that send names, which are personal now, so their files need a reason nobody gives there (R-3902).</summary>
+    /// <summary>Report schedules and file exchanges that sent names, which are personal now, so their files leave them out (R-3902).</summary>
     public IReadOnlyList<string> SendingNames { get; init; } = [];
 
     /// <summary>The customer has several companies, and every tenant administrator is one of a single company (S1.94, R-2981): a platform Super Admin gives somebody the role for all with <c>tenant admin-grant</c>.</summary>

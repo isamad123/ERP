@@ -261,6 +261,20 @@ describe('S1.99 FR-ADM-OPS-10 a scheduled report is made on a page', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('X3 R-3902 says that the files leave the names of people out, and sends a schedule made with them without them', async () => {
+    serve(() => schedule({ definition: { ...schedule().definition!, columns: ['firstName', 'code'], labels: { firstName: 'Name', code: 'Code then' } } }));
+    const plain = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.includes('/columns') ? Promise.resolve(json([...COLUMNS, { field: 'firstName', key: 'first_name', fieldClass: 'personal', access: 'visible', names: { en: 'First name' }, personName: true }])) : plain(url, init))));
+    open();
+    await change();
+    expect(within(dialog()).getByText(/leave the names of people out.*First name/)).toBeTruthy();
+    expect(within(dialog()).queryByRole('checkbox', { name: 'Name' })).toBeNull();
+    expect(within(dialog()).getByText(/Not possible in a schedule/).textContent).not.toContain('First name');
+    await userEvent.click(save());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({ columns: ['code'], labels: { code: 'Code then' } });
+  });
+
   it('offers only the companies the right covers', async () => {
     serve();
     const all = shell(MAY);

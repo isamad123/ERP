@@ -318,6 +318,9 @@ public static class WorkflowEvents
 
     /// <summary>A task passed its time limit and moved to the next level (FR-XM-32, HRM-NTF-11; slice S1.10b, ruling Q9).</summary>
     public const string TaskEscalated = "kernel.workflow.task_escalated";
+
+    /// <summary>A task is half way to its time limit and still open (part G12, R-3643); the payload names <c>recipients</c>.</summary>
+    public const string TaskReminder = "kernel.workflow.task_reminder";
     public const string DefinitionDeactivated = "kernel.workflow.definition_deactivated";
 }
 

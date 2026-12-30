@@ -42,6 +42,9 @@ internal sealed class InAppItemRepository(
     : global::Erp.BuildingBlocks.Infrastructure.Persistence.GeneratedMutableRepository<global::Erp.Kernel.Domain.Generated.Ntf.InAppItem>(context, clock, actor, scope, global::Erp.Kernel.Application.Generated.Ntf.InAppItemAccess.Scope),
     global::Erp.Kernel.Application.Generated.Ntf.IInAppItemRepository
 {
+    /// <summary>A row is its person's alone, whatever the reach of the caller's roles (design key own_only).</summary>
+    protected override global::System.Linq.IQueryable<global::Erp.Kernel.Domain.Generated.Ntf.InAppItem> Shown(global::System.Linq.IQueryable<global::Erp.Kernel.Domain.Generated.Ntf.InAppItem> rows) => rows.Where(e => e.UserId == Actor.UserId);
+
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.Generated.Ntf.InAppItem>> ListAsync(global::Erp.Kernel.Application.Generated.Ntf.InAppItemFilter filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)
     {
         global::System.ArgumentNullException.ThrowIfNull(filter);

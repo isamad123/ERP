@@ -171,6 +171,7 @@ internal sealed partial class LearningService
                     attendancePct = e.AttendancePct,
                     assessmentScore = e.AssessmentScore,
                     endReason = e.EndReason,
+                    feedback = manager ? e.Feedback?.RootElement : null, // for who runs the courses, as the form tells the participant (G34, R-3874)
                     instanceId = e.WorkflowInstanceId,
                     rowVersion = e.RowVersion,
                 });

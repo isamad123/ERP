@@ -178,6 +178,9 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
                 ["byCoding"] = byCoding,
                 ["approvedBy"] = outcome.DecidedBy,
                 ["approvedAt"] = now,
+                ["claim_no"] = claim.ClaimNo,
+                ["company_id"] = claim.CompanyId,
+                ["link"] = "/payroll/off-cycle",
             }, JsonSerializerOptions.Web),
             Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
         });

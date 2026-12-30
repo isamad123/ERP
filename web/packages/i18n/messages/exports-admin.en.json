@@ -124,6 +124,7 @@
   "sched.form.columns": "Columns",
   "sched.form.columns.all": "Choose all",
   "sched.form.columns.sensitive": "Not possible in a schedule, because such a file needs a person and a reason each time: {names}.",
+  "sched.form.columns.names": "The files leave the names of people out, because a file with names needs a person and a reason each time: {names}. The employee number says who it is about.",
   "sched.form.column.other": "In the schedule until now, but not offered to you.",
   "sched.form.format": "Kind of file",
   "sched.form.people": "Who receives it",

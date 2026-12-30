@@ -419,7 +419,7 @@ public static class OperatorCommands
 
             foreach (var sending in o.SendingNames)
             {
-                await c.Output.WriteLineAsync($"{o.Code}: REVIEW {sending}: it sends names of people, which are personal now, and a file with them needs a reason each time, so it stops; whoever looks after it takes the name columns out (the employee number stays) or somebody makes the file by hand in the export centre").ConfigureAwait(false);
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW {sending}: it sent names of people, which are personal now, so from this release its files leave the name columns out and keep the employee number; tell whoever receives them (a file with names is made by hand in the export centre, with a reason)").ConfigureAwait(false);
             }
 
             if (o.NoAdministratorOfAllCompanies)

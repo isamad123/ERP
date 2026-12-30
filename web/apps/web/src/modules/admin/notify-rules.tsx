@@ -7,7 +7,7 @@ import { Plus } from 'lucide-react';
 import { Banner, Button, CheckboxField, EmptyState, SelectField, Skeleton, StatusChip, SwitchField, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { CHANNELS, notifyApi, type CatalogueEvent, type Channel, type Rule, type RuleWrite } from '../../api/templates';
+import { RULE_CHANNELS, notifyApi, type CatalogueEvent, type Rule, type RuleChannel, type RuleWrite } from '../../api/templates';
 import { users } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
@@ -74,7 +74,7 @@ function RuleForm({ event, rule, roleOptions, onClose, onSaved }: { event: Catal
   const [company, setCompany] = useState(rule?.companyId ?? ALL);
   const [roles, setRoles] = useState<string[]>(rule?.audience.roles ?? []);
   const [people, setPeople] = useState<Record<string, string>>(() => Object.fromEntries((rule?.audience.users ?? []).map((id) => [id, ''])));
-  const [channels, setChannels] = useState<Channel[]>(rule?.channels ?? ['in_app']);
+  const [channels, setChannels] = useState<RuleChannel[]>(rule?.channels ?? ['in_app']);
   const [mandatory, setMandatory] = useState(rule?.mandatory ?? false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,7 +116,7 @@ function RuleForm({ event, rule, roleOptions, onClose, onSaved }: { event: Catal
       </div>
       <fieldset className="erp-stack">
         <legend>{t('ntfx.rule.channels')}</legend>
-        {CHANNELS.map((c) => <CheckboxField key={c} label={t(`ntfx.channel.${c}` as MessageKey)} isSelected={channels.includes(c)} onChange={(on) => setChannels(toggle(channels, c, on))} />)}
+        {RULE_CHANNELS.map((c) => <CheckboxField key={c} label={t(`ntfx.channel.${c}` as MessageKey)} isSelected={channels.includes(c)} onChange={(on) => setChannels(toggle(channels, c, on))} />)}
       </fieldset>
       <SwitchField label={t('ntfx.rule.mandatory')} isSelected={mandatory} onChange={setMandatory} />
       {nobody && <p className="erp-small erp-muted">{t('ntfx.rule.nobody')}</p>}

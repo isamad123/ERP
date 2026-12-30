@@ -331,7 +331,7 @@ public interface IFieldAccess
 /// Applies field access to API answers and requests: hidden fields are left out, masked fields show only their last four
 /// characters (ruling Q5), and a change to a field that is not editable is reported, never silently dropped.
 /// </summary>
-public static class FieldShaping
+public static partial class FieldShaping
 {
     public const string NotEditable = "errors.access.field_not_editable";
 
@@ -438,7 +438,7 @@ public static class FieldShaping
     private const int NumberDigits = 5;
 
     /// <summary>
-    /// Whether a text is a long number or code: digits, capital letters and hyphens, or a telephone number with its signs and spaces; never words, a date (<c>2001-05-14</c>, <c>14-05-2001</c>) or an amount with decimals.
+    /// Whether a text is a long number or code: digits, capital letters and hyphens, or a telephone number with its signs and spaces; never words, a date however it is written (<see cref="IsDate"/>) or an amount with decimals.
     /// </summary>
     private static bool FindsAgain(string text)
     {
@@ -451,11 +451,27 @@ public static class FieldShaping
         return text.All(c => char.IsAsciiDigit(c) || c == '-' || (letters ? char.IsAsciiLetterUpper(c) : c is '+' or ' ' or '(' or ')')) && !IsDate(text);
     }
 
+    private static readonly string[] Months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    private static readonly string[] EightDigits = ["yyyyMMdd", "ddMMyyyy", "MMddyyyy"];
+
+    /// <summary>
+    /// A date, a range of years or several dates, with any separator or none: every part is a year, a number of one or two digits or a month, or the whole is the eight digits of a day. A number that only looks like one shows less
+    /// than it could, never more.
+    /// </summary>
     private static bool IsDate(string text)
     {
-        var parts = text.Split('-');
-        return parts.Length == 3 && parts.All(p => p.All(char.IsAsciiDigit)) && (parts[0].Length, parts[1].Length, parts[2].Length) is (4, 2, 2) or (2, 2, 4);
+        var parts = DateParts().Matches(text).Select(m => m.Value).ToList();
+        static bool Year(string p) => p.Length == 4 && (p.StartsWith("19", StringComparison.Ordinal) || p.StartsWith("20", StringComparison.Ordinal));
+        if (parts is [{ Length: 8 } day])
+        {
+            return EightDigits.Any(f => DateOnly.TryParseExact(day, f, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) && d.Year is >= 1900 and < 2100);
+        }
+
+        return parts.Count > 1 && parts.All(p => char.IsAsciiDigit(p[0]) ? p.Length <= 2 || Year(p) : Months.Any(m => p.StartsWith(m, StringComparison.Ordinal)));
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex("[0-9]+|[A-Z]+")]
+    private static partial System.Text.RegularExpressions.Regex DateParts();
 
     /// <summary>
     /// True when a request leaves a field the caller may not edit as it is: no value sent, or (on update) the same value

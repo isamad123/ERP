@@ -71,8 +71,8 @@ internal sealed class RequestErasure(WorkflowCatalog catalog, IClock clock, IAud
         {
             foreach (var id in await ReadAsync(c, tx, """
                 update iam.maker_checker_requests
-                set payload = '{"erased": true}'::jsonb, status = case when status = 'pending' then 'expired' else status end, updated_at = $2, updated_by = $3, row_version = row_version + 1
-                where subject_id = any($1) and not (payload ? 'erased')
+                set payload = '{"erased": true}'::jsonb, reason = null, status = case when status = 'pending' then 'expired' else status end, updated_at = $2, updated_by = $3, row_version = row_version + 1
+                where subject_id = any($1) and (not (payload ? 'erased') or reason is not null)
                 returning id
                 """, r => r.GetGuid(0), ct, heldSubjectIds.Distinct().ToArray(), now, actorId).ConfigureAwait(false))
             {

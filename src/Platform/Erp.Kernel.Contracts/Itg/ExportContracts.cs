@@ -96,6 +96,12 @@ public interface IExportRowReader
     IReadOnlyCollection<string> NeverReturned => [];
 
     /// <summary>
+    /// JSON names of the columns of a report that name the person of a row (X3, R-3902, additive). A file somebody asks for holds them, with the reason; a file that is made by itself (a report schedule, a file exchange)
+    /// leaves them out, because nobody gives a reason there.
+    /// </summary>
+    IReadOnlyCollection<string> PersonNames => [];
+
+    /// <summary>
     /// Whether the list holds pay: a salary, a net, a deduction, a tax, or what a payslip states (R-2626). A phone is then asked for the payslip function before such an export starts and before its
     /// file is handed out; a browser never. No default on purpose: every list has to say it. A list with a column of the class <c>salary</c> is asked in any case.
     /// </summary>

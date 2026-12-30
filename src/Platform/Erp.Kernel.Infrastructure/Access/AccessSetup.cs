@@ -41,7 +41,7 @@ public sealed class AccessManifest
     /// <summary>Switches a new right of a shipped role leans on: <c>migrate</c> names every company where one is off (R-3611).</summary>
     public List<AnnouncedSwitch> AnnouncedSwitches { get; } = [];
 
-    /// <summary>Columns of a list that are personal from this release on: <c>migrate</c> names every schedule and file exchange that sends one, because such a file needs a reason each time (R-3902).</summary>
+    /// <summary>Columns of a list that are personal from this release on: <c>migrate</c> names every schedule and file exchange that sent one, because its files leave it out from now on (R-3902).</summary>
     public List<AnnouncedColumns> AnnouncedColumns { get; } = [];
 
     /// <summary>
@@ -231,7 +231,7 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
     /// <summary>Where a switch a new right leans on is off (<see cref="AccessManifest.AnnouncedSwitches"/>), as "key is off for company A, B: why" lines (R-3611). Named by <c>migrate</c>, never changed here.</summary>
     public IReadOnlyList<string> SwitchesOff { get; init; } = [];
 
-    /// <summary>Active report schedules and outgoing file exchanges that send a column that is personal now (<see cref="AccessManifest.AnnouncedColumns"/>, R-3902), by kind and name. Named by <c>migrate</c>, never changed here.</summary>
+    /// <summary>Active report schedules and outgoing file exchanges set up with a column that is personal now (<see cref="AccessManifest.AnnouncedColumns"/>, R-3902), by kind and name. Named by <c>migrate</c>, never changed here.</summary>
     public IReadOnlyList<string> SendingNames { get; init; } = [];
 
     /// <summary>The customer has several companies and tenant administrators, but none of all companies: nobody there changes what the companies share (S1.94, R-2981). Named by <c>migrate</c>, never changed here.</summary>
@@ -546,7 +546,7 @@ public static class AccessSetup
         return lines;
     }
 
-    /// <summary>What sends a file by itself with a column that is personal now (R-3902): a file with personal columns needs a reason, which nobody gives there, so it stops until the columns are taken out.</summary>
+    /// <summary>What sends a file by itself and was set up with a column that is personal now (R-3902): its files leave the column out, which whoever receives them has to know.</summary>
     private static async Task<List<string>> SendingNamesAsync(NpgsqlConnection c, NpgsqlTransaction tx, IEnumerable<AnnouncedColumns> announced, CancellationToken ct)
     {
         var pairs = announced.SelectMany(a => a.Lists.SelectMany(l => a.Columns.Select(col => (List: l, Column: col)))).ToList();

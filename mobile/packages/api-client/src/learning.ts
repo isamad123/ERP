@@ -33,6 +33,9 @@ export interface MyEnrolment {
   overBudget: boolean;
   endReason: string | null;
   canWithdraw: boolean;
+  /** The session is over and the person may say what they thought of it (B164); the rating they gave, if any. */
+  canGiveFeedback: boolean;
+  rating: number | null;
 }
 
 export interface LearningRecord {
@@ -58,7 +61,7 @@ export function readMyLearning(raw: unknown): MyLearning {
     employmentId: str(p.employmentId) ?? '',
     enrolments: list(p.enrolments).map((e) => ({
       id: str(e.id) ?? '', sessionId: str(e.sessionId) ?? '', courseCode: str(e.courseCode) ?? '', courseName: i18n(e.courseName), status: str(e.status) ?? '', startAt: str(e.startAt) ?? '', endAt: str(e.endAt) ?? '',
-      venue: str(e.venue), url: str(e.url), sessionStatus: str(e.sessionStatus) ?? '', overBudget: e.overBudget === true, endReason: str(e.endReason), canWithdraw: e.canWithdraw === true,
+      venue: str(e.venue), url: str(e.url), sessionStatus: str(e.sessionStatus) ?? '', overBudget: e.overBudget === true, endReason: str(e.endReason), canWithdraw: e.canWithdraw === true, canGiveFeedback: e.canGiveFeedback === true, rating: num(obj(e.feedback).rating),
     })),
     records: list(p.records).map((r) => ({
       id: str(r.id) ?? '', title: str(r.title) ?? '', completedOn: str(r.completedOn) ?? '', hours: num(r.hours) ?? (typeof r.hours === 'string' && r.hours !== '' ? Number(r.hours) : null),
@@ -192,6 +195,11 @@ export async function requestEnrolment(api: ApiClient, sessionId: string): Promi
   return { id: str(p.id) ?? '', status, waitingForApproval: status === 'nominated' };
 }
 
+/** What the person thought of a session that is over: 1 to 5 and a text (HR reads it with the name). */
+export async function sendFeedback(api: ApiClient, enrolmentId: string, rating: number, comment: string): Promise<void> {
+  await api.json('POST', `${ROOT}/enrolments/${enc(enrolmentId)}/feedback`, { rating, comment });
+}
+
 export async function withdrawEnrolment(api: ApiClient, enrolmentId: string): Promise<void> {
   await api.json('POST', `${ROOT}/enrolments/${enc(enrolmentId)}/withdraw`, {});
 }
@@ -199,33 +207,16 @@ export async function withdrawEnrolment(api: ApiClient, enrolmentId: string): Pr
 // ------------------------------------------------------------------ words for the screens
 /** The chip of an enrolment, requirement or certification status: a word code and a tone (text and a mark, never colour alone, MUX-05). */
 export function learningChip(status: string): { code: string; tone: Tone } {
-  switch (status) {
-    case 'enrolled':
-      return { code: 'enrolled', tone: 'ok' };
-    case 'completed':
-    case 'attended':
-    case 'valid':
-      return { code: status === 'valid' ? 'valid' : status, tone: 'ok' };
-    case 'nominated':
-      return { code: 'nominated', tone: 'wait' };
-    case 'waitlisted':
-      return { code: 'waitlisted', tone: 'wait' };
-    case 'due':
-    case 'expiring':
-      return { code: status, tone: 'wait' };
-    case 'overdue':
-    case 'expired':
-    case 'failed':
-    case 'no_show':
-      return { code: status, tone: 'bad' };
-    case 'withdrawn':
-    case 'cancelled':
-    case 'waived':
-      return { code: status, tone: 'info' };
-    default:
-      return { code: 'other', tone: 'info' };
-  }
+  const tone = (Object.keys(TONES) as Tone[]).find((k) => TONES[k]?.includes(status));
+  return tone ? { code: status, tone } : { code: 'other', tone: 'info' };
 }
+
+const TONES: Partial<Record<Tone, string[]>> = {
+  ok: ['enrolled', 'completed', 'attended', 'valid'],
+  wait: ['nominated', 'waitlisted', 'due', 'expiring'],
+  bad: ['overdue', 'expired', 'failed', 'no_show'],
+  info: ['withdrawn', 'cancelled', 'waived'],
+};
 
 /** A server refusal key as the part of a text key the app owns (`errors.hrm.learning.x` -> `x`); anything unknown is `generic`. */
 export function learningReasonCode(code: string | null): string {

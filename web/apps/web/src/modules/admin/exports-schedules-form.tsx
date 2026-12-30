@@ -97,8 +97,10 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
   const family = headingOf(v.source);
   const offered = (columns.data ?? []).filter((c) => !KEEPING.includes(c.key) && (!family || !!c.names || hasText(family + c.field)));
   const free = offered.filter((c) => c.fieldClass === null);
-  const held = offered.filter((c) => c.fieldClass !== null);
-  const others = columns.data ? v.columns.filter((c) => !free.some((o) => o.field === c)) : []; // in the schedule, and not offered to this person: named, so it can be taken out, never dropped in silence
+  const personal = offered.filter((c) => c.personName); // left out of the files by the server, also of a schedule made with them (R-3902)
+  const held = offered.filter((c) => c.fieldClass !== null && !c.personName);
+  const sent = v.columns.filter((c) => !personal.some((o) => o.field === c));
+  const others = columns.data ? sent.filter((c) => !free.some((o) => o.field === c)) : []; // in the schedule, and not offered to this person: named, so it can be taken out, never dropped in silence
   const heading = (c: ExportSourceColumn): string => {
     if (c.names) return nameOf(c.names, locale);
     const own = family ? family + c.field : '';
@@ -109,11 +111,11 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
   const dated = entries.find((e) => e.exportType === v.source)?.filters.some((f) => ['from', 'to', 'asOf', 'days'].includes(f)) ?? false;
   const kept = schedule !== null && (Object.keys(saved?.query ?? {}).some((k) => k.toLowerCase() !== 'companyid') || !!saved?.search || !!saved?.sort);
   const missing = (): MessageKey | null => (v.name.trim() === '' || v.companyId === '' ? 'sched.need.name' : !mayRun ? 'sched.need.right' : v.source === '' ? 'sched.need.list' : !columns.data || !sources.data ? 'sched.need.read'
-    : v.columns.length === 0 ? 'sched.need.columns' : people.length === 0 ? 'sched.need.people' : people.length > MOST_PEOPLE ? 'sched.need.fewer' : !TIME.test(v.runTime.trim()) ? 'sched.need.time' : null);
+    : sent.length === 0 ? 'sched.need.columns' : people.length === 0 ? 'sched.need.people' : people.length > MOST_PEOPLE ? 'sched.need.fewer' : !TIME.test(v.runTime.trim()) ? 'sched.need.time' : null);
   const body = (rowVersion: number | null): ScheduleWrite => {
     const filter = Object.fromEntries(Object.entries(saved?.query ?? {}).filter(([k]) => k.toLowerCase() !== 'companyid'));
     // A column that stays keeps its place and its heading, in whatever language they were saved; only one that is added now gets the reader's heading, at the end (R-3121).
-    const stays = (saved?.columns ?? []).filter((c) => v.columns.includes(c));
+    const stays = (saved?.columns ?? []).filter((c) => sent.includes(c));
     const added = free.filter((c) => v.columns.includes(c.field) && !stays.includes(c.field));
     return {
       name: v.name.trim(), source: v.source, format: v.format, query: limited && v.only ? { ...filter, companyId: v.companyId } : filter, search: saved?.search ?? null, sort: saved?.sort ?? null, language: saved?.language ?? locale, columns: [...stays, ...added.map((c) => c.field)],
@@ -182,6 +184,7 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
             {free.length > 1 && <div className="erp-row"><Button variant="quiet" onPress={() => set({ columns: [...others, ...free.map((c) => c.field)] })}>{t('sched.form.columns.all')}</Button></div>}
             {free.map((c) => <CheckboxField key={c.field} label={heading(c)} isSelected={v.columns.includes(c.field)} onChange={(on) => set({ columns: on ? [...v.columns, c.field] : v.columns.filter((f) => f !== c.field) })} />)}
             {others.map((c) => <CheckboxField key={c} label={saved?.labels?.[c] ?? c} help={t('sched.form.column.other')} isSelected onChange={() => set({ columns: v.columns.filter((f) => f !== c) })} />)}
+            {personal.length > 0 && <p className="erp-small">{t('sched.form.columns.names', { names: personal.map(heading).join(locale === 'ur' ? '، ' : ', ') })}</p>}
             {held.length > 0 && <p className="erp-small erp-muted">{t('sched.form.columns.sensitive', { names: held.map(heading).join(locale === 'ur' ? '، ' : ', ') })}</p>}
           </fieldset>
         )}

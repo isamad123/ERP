@@ -31,4 +31,28 @@ public sealed class ChildScopeTests
         Assert.True(missing.Count == 0, "Give these tables a scope in the data design (their own company_id, or via the parent), or a reason here: " + string.Join(", ", missing));
         Assert.Empty(Reviewed.Keys.Except(open, StringComparer.Ordinal)); // a reason that is no longer needed
     }
+
+    /// <summary>Tables found by a user alone whose generated reads answer more than the caller's own rows, with the reason. A new one is a decision (G34).</summary>
+    private static readonly Dictionary<string, string> ReadForOthers = new(StringComparer.Ordinal)
+    {
+        ["iam.users"] = "the accounts of the customer: administration works with everybody's",
+        ["iam.delegations"] = "who acts for whom: administration sees and ends them",
+        ["iam.maker_checker_requests"] = "changes that wait for a second person: the second person has to find them",
+        ["wf.workflow_tasks"] = "who has to decide what: administration moves a task on when somebody is away",
+    };
+
+    /// <summary>What belongs to one person (their notices, their drafts) is answered to that person only, whatever a role's reach: design key <c>own_only</c>, or a reason here.</summary>
+    [Fact]
+    public void G34_FR_KRN_IAM_12_a_table_found_by_a_user_alone_is_the_persons_own_or_has_a_reason()
+    {
+        var model = DesignLoader.Load(Path.Combine(RepositoryLayout.Root, "docs", "data-design"), Path.Combine(RepositoryLayout.Root, "tools", "Erp.CodeGen"));
+        var generated = Directory.EnumerateFiles(Path.Combine(RepositoryLayout.Root, "src"), "*Endpoints.g.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Select(f => System.Text.RegularExpressions.Regex.Match(File.ReadAllText(f), "Resource = \"([a-z_.]+)\"").Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+        var byUser = model.DesignTables.Where(t => t.Database == DatabaseKind.Tenant && generated.Contains(t.FullName) && t.ScopeLocators.Count == 1 && t.ScopeLocators.ContainsKey("user")).ToList();
+        Assert.Contains(byUser, t => t.FullName == "ntf.in_app_items" && t.OwnOnly == "user_id");
+        var open = byUser.Where(t => t.OwnOnly is null).Select(t => t.FullName).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(ReadForOthers.Keys.Order(StringComparer.Ordinal), open);
+    }
 }
