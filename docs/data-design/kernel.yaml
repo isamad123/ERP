@@ -20,12 +20,19 @@
     - [employee_ref, uuid, opt, links to hrm.employments.id; no FK (module boundary)]
     - [is_system, bool, req, reserved job and system users]
     - [access_valid_to, date, opt, automatic disable date]
+    - [mfa_required, bool, opt, "G28: the box 'needs an authenticator app': true = ticked by an administrator, false = unticked with a second person's approval, empty = the start value (roles and settings decide)"]
+    - [mfa_decided_at, ts, opt, "G28: when the box was last ticked or unticked by hand; the time to set the app up counts from here"]
+    - [mfa_waived_for, "text[]", opt, "G28: the reasons the box was unticked against (everybody, role:<id>); a reason that is not here ticks it again"]
   unique: [[lower(username)], [lower(email)]]
+  # G28 (CR-243, R-3451; generator name S1.05-r2: a follow-up of the slice that made sign-in): the authenticator app as a tick box of each user.
+  added_in: {S1.05-r2: [mfa_required, mfa_decided_at, mfa_waived_for]}
   # CR-012 (S1.05): status changes only through the user status service (transitions, user limit, session revocation).
-  api_read_only: [status, is_system, last_login_at]
+  api_read_only: [status, is_system, last_login_at, mfa_decided_at, mfa_waived_for]
   # S1.11b2 review finding 2 (CR-062): the address receives reset links and e-mail codes, so after create it changes only
   # through the guarded e-mail change (POST /api/iam/users/{id}/email, permission iam.users.change_email).
-  api_create_only: [email]
+  # G28: after create the box changes only through POST /api/iam/users/{id}/authenticator (unticking waits for a second person).
+  api_create_only: [email, mfa_required]
+  api_withheld: [mfa_decided_at, mfa_waived_for]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: id}
   api_actions: [read, create, update]
@@ -264,8 +271,9 @@
     - [is_sensitive, bool, req]
     - [retired_at, ts, opt, "set when no module declares the code any more; never deleted, grants nothing (CR-021)"]
     - [is_api_client, bool, req, "S1.27c: the manifest flag api_client: an API client may be given this permission as a scope"]
+    - [everyday_scope, text, opt, "G28 (R-3450): the reach with which the shipped role Employee gives this right (own or all); a role that gives no more is not a powerful one. Empty: a sensitive right that always makes a role powerful"]
   unique: [[code]]
-  added_in: {S1.06: [retired_at], S1.27c: [is_api_client]}
+  added_in: {S1.06: [retired_at], S1.27c: [is_api_client], S1.05-r2: [everyday_scope]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   api_actions: [read]
   reqs: [KRN-IAM-10, ADM-ROL-01]
