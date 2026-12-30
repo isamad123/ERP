@@ -1,26 +1,26 @@
 {
   "items": [
     {
-      "id": "01a2c54d-2cb8-7ad1-b234-3345dc28e29e",
-      "employmentId": "01a2c54d-2cb8-7da0-ab18-bdd141602f80",
+      "id": "01a2c558-86f8-7dca-b831-6e09fd10f13c",
+      "employmentId": "01a2c558-86f8-7f27-958b-328614ebdcab",
       "employeeNo": "EMP-00001",
       "status": "approved",
       "lastWorkingDay": "2026-11-20",
-      "currencyCode": "SEI",
+      "currencyCode": "RZU",
       "netAmount": 220000.0000,
-      "approvedAt": "2026-12-30T04:54:59+00:00",
+      "approvedAt": "2026-12-30T05:07:23+00:00",
       "paidAt": null,
       "acknowledgedAt": null,
       "documents": [
         {
-          "letterId": "01a2c54d-2cb8-70c8-ae0b-e38707e699d0",
+          "letterId": "01a2c558-86f8-7c5e-a69d-4911e88cfb58",
           "letterNo": "LTR-2026-00001",
           "letterType": "settlement_statement",
           "status": "issued",
           "acknowledgedAt": null
         },
         {
-          "letterId": "01a2c54d-2cb8-7678-a5ba-d87f2ffff871",
+          "letterId": "01a2c558-86f8-7aef-b56a-9ea71432f702",
           "letterNo": "LTR-2026-00002",
           "letterType": "full_final_letter",
           "status": "issued",

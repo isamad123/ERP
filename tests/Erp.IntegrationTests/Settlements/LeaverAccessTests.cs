@@ -1,9 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using Erp.BuildingBlocks.Application.Security;
-using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Contracts.Api;
-using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
@@ -71,12 +68,6 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         _ => "x",
     });
 
-    /// <summary>As the daily job does it (a scope of the API host without a request has nobody who acts).</summary>
-    private static Task<LeaverAccessOutcome> LimitAsync(SettlementRig r, Guid user, DateOnly until) => r.InCustomerScopeAsync(sp =>
-        new Kernel.Infrastructure.Identity.LeaverAccess(sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<IClock>(), new As(r.Hr)).LimitAsync(user, until, "TEST", Ct));
-
-    private sealed record As(Guid UserId) : ICurrentActor;
-
     private async Task RunJobAsync(string job)
     {
         await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
@@ -94,11 +85,13 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
     [Fact]
     public async Task G24_FR_KRN_IAM_10_FR_HRM_EMP_17_every_address_refuses_a_leaver_but_the_reviewed_ones()
     {
-        var r = await SettlementRig.CreateAsync(_h, fx);
-        var leaver = await _h.UserAsync(Ct, null, "tenant_admin", "hr_admin", "payroll_manager", "payroll_officer", "auditor", "employee"); // whatever the account still holds
-        Assert.Equal(LeaverAccessOutcome.Limited, await LimitAsync(r, leaver, r.Today.AddDays(30)));
+        // A customer of its own with every add-on: an address of a part that is not licensed would answer "not found" before anybody asks who is there.
+        var h = await AccessHarness.ForTenantAsync(fx, "lv");
+        await fx.SetClaimAsync(h.Code, "addons", new System.Text.Json.Nodes.JsonArray("mobile.apps", "iam.sod"), Ct);
+        var leaver = await h.UserAsync(Ct, null, "tenant_admin", "hr_admin", "payroll_manager", "payroll_officer", "auditor", "employee"); // whatever the account still holds
+        await h.ExecAsync("update iam.users set access_limit = 'leaver', access_valid_to = $2 where id = $1", Ct, leaver, h.Today.AddDays(30));
 
-        var addresses = ((IEndpointRouteBuilder)_h.App).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
+        var addresses = ((IEndpointRouteBuilder)h.App).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
             .SelectMany(e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"]).Select(m => (Method: m, Pattern: "/" + e.RoutePattern.RawText!.TrimStart('/'), Endpoint: e)))
             .DistinctBy(a => (a.Method, a.Pattern)).ToList();
         Assert.Equal(Open, addresses.Where(a => a.Endpoint.Metadata.GetMetadata<OpenToLeaversMetadata>() is not null).Select(a => $"{a.Method} {a.Pattern}").Order(StringComparer.Ordinal));
@@ -115,11 +108,12 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
                 return;
             }
 
-            using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(leaver));
+            using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(h.Code), h.Token(leaver));
             using var request = new HttpRequestMessage(new HttpMethod(a.Method), new Uri(Filled(a.Pattern), UriKind.Relative));
             if (a.Method is not ("GET" or "HEAD" or "DELETE"))
             {
-                request.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                var takes = a.Endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IAcceptsMetadata>()?.ContentTypes ?? [];
+                request.Content = takes.Contains("multipart/form-data") ? new MultipartFormDataContent { { new StringContent("x"), "file", "x.csv" } } : new StringContent("{}", System.Text.Encoding.UTF8, takes.Contains("application/octet-stream") ? "application/octet-stream" : "application/json");
             }
 
             using var response = await client.SendAsync(request, ct);
@@ -131,11 +125,6 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
             }
         });
         Assert.True(wrong.IsEmpty, string.Join(Environment.NewLine, wrong.Order(StringComparer.Ordinal)));
-
-        // Nobody waits for, asks or counts them either: not as a holder of a role, a second person or an administrator.
-        var admins = await _h.RoleIdAsync("tenant_admin", Ct);
-        var holders = await r.InCustomerScopeAsync(sp => sp.GetRequiredService<IRoleDirectory>().HoldersAsync(admins, r.Company, _h.Clock.UtcNow, null, Ct));
-        Assert.DoesNotContain(leaver, holders);
     }
 
     [Fact]
@@ -160,6 +149,13 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         Assert.Equal($"active|leaver|{Iso(until)}", await _h.ScalarAsync<string>("select status || '|' || access_limit || '|' || to_char(access_valid_to, 'YYYY-MM-DD') from iam.users where id = $1", Ct, user));
         Assert.Equal("completed|true|true", await _h.ScalarAsync<string>("select status || '|' || (access_limited_at is not null) || '|' || (user_disabled_at is null) from hrm.separations where id = $1", Ct, separation));
         Assert.Equal((HttpStatusCode.Forbidden, Closed), await RefusedAsync(user, S));
+
+        // Nobody waits for, asks or counts them: the role is still theirs, and they are no holder of it.
+        var role = await _h.RoleIdAsync("hr_admin", Ct);
+        var stays = await _h.UserAsync(Ct, null, "hr_admin");
+        var holders = await r.InCustomerScopeAsync(sp => sp.GetRequiredService<IRoleDirectory>().HoldersAsync(role, r.Company, _h.Clock.UtcNow, null, Ct));
+        Assert.Contains(stays, holders);
+        Assert.DoesNotContain(user, holders);
 
         var id = await r.OpenAsync(separation);
         var run = await _h.ScalarAsync<Guid>("select pay_run_id from hrm.final_settlements where id = $1", Ct, id);
