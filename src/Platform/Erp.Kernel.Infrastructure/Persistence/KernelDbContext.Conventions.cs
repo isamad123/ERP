@@ -1,6 +1,8 @@
 using System.Linq.Expressions;
 using Erp.Kernel.Application.Workflow;
+using Erp.Kernel.Domain.Generated.Ntf;
 using Erp.Kernel.Domain.Generated.Wf;
+using Erp.Kernel.Infrastructure.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -40,6 +42,10 @@ internal sealed class ConfidentialRequestConvention : IModelFinalizingConvention
             Entity(modelBuilder, type).SetQueryFilter(Expression.Lambda(
                 Expression.Call(typeof(Queryable), nameof(Queryable.Any), [typeof(WorkflowInstance)], new EntityQueryRootExpression((IEntityType)instances), Expression.Quote(same)), row));
         }
+
+        // The queue of messages holds the notices of such requests and of confidential matters (X2, R-3341): the message log answers them in its own words.
+        Expression<Func<OutboundMessage, bool>> shown = m => !EF.Functions.JsonContains(m.Payload, ConfidentialMessages.Mark);
+        Entity(modelBuilder, typeof(OutboundMessage)).SetQueryFilter(shown);
     }
 
     private static IConventionEntityType Entity(IConventionModelBuilder model, Type type) =>

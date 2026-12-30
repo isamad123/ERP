@@ -1,9 +1,7 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Access;
-using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Identity;
-using Erp.Kernel.Contracts.Workflow;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -20,12 +18,6 @@ public static class UserConsoleEndpoints
 {
     private const string Users = "iam.users";
     private const string ReadUsers = "iam.users.read";
-
-    /// <summary>Permissions whose screens need a person picker (ruling Q7): the administrator's and the approver's.</summary>
-    private static readonly string[] LookupPermissions =
-    [
-        ReadUsers, IdentityPermissions.ChangeStatus, WorkflowPermissions.TasksReassign, WorkflowPermissions.DelegationsCreate, AccessControlPermissions.AssignRoles,
-    ];
 
     public static IEndpointRouteBuilder MapUserConsoleEndpoints(this IEndpointRouteBuilder app)
     {
@@ -46,7 +38,7 @@ public static class UserConsoleEndpoints
 
         Tag(app.MapGet("/api/iam/people-lookup", async ([FromQuery] string? search, IUserConsoleService s, IPermissionChecker p, CancellationToken ct) =>
         {
-            foreach (var permission in LookupPermissions)
+            foreach (var permission in IUserConsoleService.LookupPermissions)
             {
                 if (await p.HasPermissionAsync(permission, ct).ConfigureAwait(false))
                 {

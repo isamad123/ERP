@@ -1,10 +1,14 @@
 using Erp.BuildingBlocks.Application.Audit;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Relations;
 using Erp.Hrm.Contracts.Relations;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -23,6 +27,7 @@ public static class CaseServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, CaseDecisionHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, CaseFileOwner>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRestrictedAuditEntities, CaseAuditRestriction>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IOwnMatterAuditEntities, OwnCaseEntries>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuditAnonymity, CaseAuditText>()); // S1.72b review M3: no case reason in the change log
 
         // S1.72b (CR-166): conflicts of interest, case documents and their files, exports, the anonymous-report API and held changes of case types.
@@ -49,6 +54,40 @@ public static class CaseServices
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseAnonymousNoticeJob>()); // S1.72b review R-1309 (M4): anonymous reports are announced daily
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, CaseIntakeCheckJob>()); // part G12 (B46): HR is told of a kind of complaint nobody can take in
         return services;
+    }
+}
+
+/// <summary>
+/// A party finds no entry of their case in the change log or the access log, a designated auditor neither (slice X2, review point R-3775; R-1192): the case, its members, notes, stages, actions,
+/// exports and the sender of an anonymous report. A party is recognised by the person, as everywhere.
+/// </summary>
+internal sealed class OwnCaseEntries(HrmDbContext db, ICurrentActor actor) : IOwnMatterAuditEntities
+{
+    public async Task<IReadOnlyCollection<Guid>> OwnMattersAsync(CancellationToken cancellationToken)
+    {
+        var all = db.Set<Case>().AsNoTracking();
+        var others = CaseParties.NotPartyTo(db, all, actor.UserId).Select(c => c.Id);
+        var own = await all.Where(c => !others.Contains(c.Id)).Select(c => c.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (own.Count == 0)
+        {
+            return own;
+        }
+
+        IQueryable<Guid>[] parts =
+        [
+            db.Set<CaseMember>().Where(x => own.Contains(x.CaseId)).Select(x => x.Id),
+            db.Set<CaseNote>().Where(x => own.Contains(x.CaseId)).Select(x => x.Id),
+            db.Set<CaseStageLog>().Where(x => own.Contains(x.CaseId)).Select(x => x.Id),
+            db.Set<CaseAction>().Where(x => own.Contains(x.CaseId)).Select(x => x.Id),
+            db.Set<CaseExport>().Where(x => own.Contains(x.CaseId)).Select(x => x.Id),
+            db.Set<CaseAnonymousReporter>().Where(x => own.Contains(x.CaseId)).Select(x => x.Id),
+        ];
+        foreach (var part in parts)
+        {
+            own.AddRange(await part.ToListAsync(cancellationToken).ConfigureAwait(false));
+        }
+
+        return own;
     }
 }
 

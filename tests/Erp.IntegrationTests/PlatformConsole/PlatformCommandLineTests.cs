@@ -191,7 +191,7 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(await h.AuditOfAsync(id, ct), a => a.Action == "platform.admin_link");
     }
 
-    private static readonly string[] Variables = ["ERP_CONTROL_PLANE", "ERP_SECRETS_FILE", "ERP_SECRETS_KEY", "ERP_MIGRATIONS_ROOT"];
+    private static readonly string[] Variables = ["ERP_CONTROL_PLANE", "ERP_SECRETS_FILE", "ERP_SECRETS_KEY", "ERP_OPERATOR_SECRETS_FILE", "ERP_OPERATOR_SECRETS_KEY", "ERP_MIGRATIONS_ROOT"];
     private static readonly string[] SetupVariables =
         [.. Variables, "ERP_PLATFORM_ADMIN_EMAIL", "ERP_PLATFORM_ADMIN_NAME", "ERP_PLATFORM_ADMIN2_EMAIL", "ERP_PLATFORM_ADMIN2_NAME", "ERP_PLATFORM_ACTOR"];
 
@@ -309,7 +309,7 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         {
             foreach (var (name, value) in new (string, string?)[]
             {
-                ("ERP_CONTROL_PLANE", controlPlane), ("ERP_SECRETS_FILE", fx.SecretsFile), ("ERP_SECRETS_KEY", fx.SecretsKeyBase64), ("ERP_MIGRATIONS_ROOT", Infrastructure.MigratedDatabases.Root),
+                ("ERP_CONTROL_PLANE", controlPlane), ("ERP_SECRETS_FILE", fx.SecretsFile), ("ERP_SECRETS_KEY", fx.SecretsKeyBase64), ("ERP_OPERATOR_SECRETS_FILE", fx.SecretsFile), ("ERP_OPERATOR_SECRETS_KEY", fx.SecretsKeyBase64), ("ERP_MIGRATIONS_ROOT", Infrastructure.MigratedDatabases.Root),
                 ("ERP_PLATFORM_ADMIN_EMAIL", first), ("ERP_PLATFORM_ADMIN_NAME", "First Admin"), ("ERP_PLATFORM_ADMIN2_EMAIL", second), ("ERP_PLATFORM_ADMIN2_NAME", second is null ? null : "Second Admin"),
                 ("ERP_PLATFORM_ACTOR", null),
             })
@@ -390,6 +390,9 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         Environment.SetEnvironmentVariable("ERP_CONTROL_PLANE", fx.Options.ConnectionString);
         Environment.SetEnvironmentVariable("ERP_SECRETS_FILE", fx.SecretsFile);
         Environment.SetEnvironmentVariable("ERP_SECRETS_KEY", fx.SecretsKeyBase64);
+        // X2: this fixture keeps both in one file; ClusterCredentialTests has them apart, as an installation does.
+        Environment.SetEnvironmentVariable("ERP_OPERATOR_SECRETS_FILE", fx.SecretsFile);
+        Environment.SetEnvironmentVariable("ERP_OPERATOR_SECRETS_KEY", fx.SecretsKeyBase64);
         Environment.SetEnvironmentVariable("ERP_MIGRATIONS_ROOT", Infrastructure.MigratedDatabases.Root);
         try
         {

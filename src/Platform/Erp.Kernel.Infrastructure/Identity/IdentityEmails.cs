@@ -93,6 +93,7 @@ internal static class IdentityMail
     public const string SignInCode = "identity.email_code";
     public const string EnrolmentCode = "identity.enrolment_code";
     public const string EmailChanged = "identity.email_changed";
+    public const string AccountClosed = "identity.account_closed";
 
     /// <summary>Queues the e-mail to the person's address, or to <paramref name="recipient"/> (the old address of an e-mail change).</summary>
     public static async Task QueueAsync(NpgsqlConnection c, NpgsqlTransaction tx, NotificationCatalog catalog, IFieldEncryptor? encryptor, Guid userId, string eventCode,
@@ -250,6 +251,10 @@ public sealed class IdentityEmailService(
         return true;
     }
 
+    /// <summary>Whether the caller's right covers a company the person belongs to; for anybody else there is no such person (R-3345).</summary>
+    private Task<bool> SeesAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string permission, DateTimeOffset now, CancellationToken ct) =>
+        Access.PeopleReach.SeesAsync(c, tx, caller, permission, userId, actor.UserId, DateOnly.FromDateTime(now.UtcDateTime), ct);
+
     /// <summary>Whether the caller's right covers every company the account's roles reach (S1.94, R-2982): a link or an address gives the account away.</summary>
     private async Task<bool> CoveredAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string permission, DateTimeOffset now, CancellationToken ct) =>
         await (await Access.AccountReach.OfAsync(c, tx, userId, DateOnly.FromDateTime(now.UtcDateTime), ct).ConfigureAwait(false)).CoveredByAsync(caller, permission, ct).ConfigureAwait(false);
@@ -260,7 +265,7 @@ public sealed class IdentityEmailService(
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var account = await IdentityDb.GetAccountAsync(c, tx, userId, cancellationToken).ConfigureAwait(false);
-        if (account is null)
+        if (account is null || !await SeesAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.SendInvitation, now, cancellationToken).ConfigureAwait(false))
         {
             return AdminResult.NotFound;
         }
@@ -297,7 +302,7 @@ public sealed class IdentityEmailService(
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var account = await IdentityDb.GetAccountAsync(c, tx, userId, cancellationToken).ConfigureAwait(false);
-        if (account is null)
+        if (account is null || !await SeesAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.SendPasswordReset, now, cancellationToken).ConfigureAwait(false))
         {
             return AdminResult.NotFound;
         }
@@ -331,7 +336,7 @@ public sealed class IdentityEmailService(
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var account = await IdentityDb.GetAccountAsync(c, tx, userId, cancellationToken).ConfigureAwait(false);
-        if (account is null)
+        if (account is null || !await SeesAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.ChangeEmail, now, cancellationToken).ConfigureAwait(false))
         {
             return new EmailChangeResult(AdminOutcome.NotFound);
         }

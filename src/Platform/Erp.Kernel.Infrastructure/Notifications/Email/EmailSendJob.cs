@@ -265,7 +265,8 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
                              and (u.status = 'active'
                                   or (u.status = 'invited' and $2 = 'identity.invitation')
                                   or (u.status = 'locked' and $2 = 'identity.password_reset' and cr.locked_until is not null)
-                                  or (u.status = 'locked' and $2 = 'identity.email_changed')))
+                                  or (u.status = 'locked' and $2 = 'identity.email_changed')
+                                  or (u.status in ('locked', 'disabled', 'archived') and $2 = 'identity.account_closed')))
             """, ct, user, row.EventCode ?? string.Empty, await Identity.AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false);
         return ok && !string.IsNullOrWhiteSpace(row.Recipient) ? row.Recipient : null;
     }
@@ -281,7 +282,8 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
             """, ct, row.Id, row.CreatedAt, status, attempts, providerRef ?? messageId, error, now, BaselineSeed.SystemUserId).ConfigureAwait(false);
         if (status != DeliveryStatuses.Dead && row.EventCode is { } code && catalog.Find(code) is { Audited: true })
         {
-            await DeliveryAudit.RecordAsync(c, tx, row.Id, row.CompanyId, code, row.UserId, status, error, runId, now, ct).ConfigureAwait(false);
+            var confidential = JsonSerializer.Deserialize<EmailPayload>(row.Payload, EmailOutbox.Json)!.Confidential;
+            await DeliveryAudit.RecordAsync(c, tx, row.Id, row.CompanyId, code, confidential ? null : row.UserId, status, confidential ? null : error, runId, now, ct).ConfigureAwait(false);
         }
     }
 }
@@ -300,8 +302,12 @@ public static class DeliveryAudit
             new JsonObject { ["field"] = "status", ["before"] = before, ["after"] = status },
             new JsonObject { ["field"] = "event_code", ["after"] = eventCode },
             new JsonObject { ["field"] = "channel", ["after"] = "email" },
-            new JsonObject { ["field"] = "user_id", ["after"] = userId?.ToString() },
         };
+        if (userId is { } user) // a confidential message's result is kept without the person (X2, R-3341)
+        {
+            changes.Add(new JsonObject { ["field"] = "user_id", ["after"] = user.ToString() });
+        }
+
         if (error is not null)
         {
             changes.Add(new JsonObject { ["field"] = "error", ["after"] = error });

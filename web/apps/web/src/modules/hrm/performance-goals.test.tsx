@@ -366,4 +366,10 @@ describe('FR-HRM-PRF-02 the goal detail', () => {
     expect(screen.getByRole('button', { name: 'ہدف شامل کریں' })).toBeTruthy();
     expect(screen.getByText('35٪')).toBeTruthy();
   });
+
+  it('X2 a goal without a target opens and is measured by its completion', async () => {
+    server([{ ...goal(), target: {} as never }]);
+    screenAt('/performance/goals', MANAGE);
+    expect(await screen.findByText('Percentage of completion')).toBeTruthy();
+  });
 });

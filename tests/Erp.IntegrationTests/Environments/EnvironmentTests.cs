@@ -8,6 +8,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Environments;
 using Erp.Kernel.Infrastructure.ControlPlane.Masking;
+using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Generated;
@@ -50,8 +51,8 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         }
 
         var admin = new ClusterAdministrator(fx.Secrets);
-        await using var masking = await admin.OpenAdminAsync(cluster, "postgres", Ct, MaskingEngine.StatementSeconds);
-        await using var other = await admin.OpenAdminAsync(cluster, "postgres", Ct);
+        await using var masking = await admin.OpenCustomerAsync(cluster, TenantLogins.DatabaseName(fx.CodeA), "tenant/" + fx.CodeA, Ct, MaskingEngine.StatementSeconds);
+        await using var other = await admin.OpenServerAsync(cluster, Ct);
         Assert.Equal(3_600, masking.CommandTimeout);
         Assert.Equal(new NpgsqlConnection().CommandTimeout, other.CommandTimeout);
 
@@ -186,11 +187,17 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         var h = await AccessHarness.ForTenantAsync(fx, "sb");
         await LicenseAsync(fx, h.Code);
         var hr = await h.UserAsync(Ct, null, "hr_admin");
+        await using (var owner = await h.OwnerAsync(ct: Ct))
+        {
+            await OwnWork.AskedForAsync(owner, Ct); // review point R-3771
+        }
+
         var service = Service(fx, h);
         var sandbox = await service.CreateAsync(fx.Admin, new EnvironmentRequest(h.Code, "sandbox", [], "partner@qa.example.test", ["second@qa.example.test"], 7), null, Ct);
         var uat = await service.CreateAsync(fx.Admin, new EnvironmentRequest(h.Code, "uat", [], "tester@qa.example.test", [], null), null, Ct);
         try
         {
+            await OwnWork.StandsInAsync(fx.AdminConnectionString, (await fx.TenantAsync(h.Code, Ct)).DatabaseName, Ct);
             using (var client = TenancyFixture.Client(h.App, sandbox.Hosts[0], fx.Token(sandbox.Code, user: hr)))
             using (var me = await client.GetAsync(new Uri("/api/kernel/me", UriKind.Relative), Ct))
             {

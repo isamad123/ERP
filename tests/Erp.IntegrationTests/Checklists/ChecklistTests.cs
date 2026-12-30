@@ -214,6 +214,21 @@ public sealed class ChecklistTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(clearance.Json.GetProperty("items")[0].GetProperty("isClearance").GetBoolean());
     }
 
+    /// <summary>X2 (R-3477): the right to waive is asked for the company of the checklist, whatever else the person may do there.</summary>
+    [Fact]
+    public async Task X2_R3477_FR_KRN_IAM_12_a_task_is_waived_by_whoever_holds_the_right_for_the_checklists_company()
+    {
+        var r = await HireAsync();
+        var task = (await _h.GetAsync(r.Hr, $"{Tasks}?mine=false&checklistId={r.Checklist.GetProperty("id").GetGuid()}&pageSize=200", Ct)).Json.GetProperty("items")[0].GetProperty("id").GetGuid();
+        var elsewhere = await _h.UserAsync(Ct);
+        await _h.AssignAsync(elsewhere, await _h.RoleAsync(Ct, ["hrm.checklists.read", "hrm.checklists.update", "hrm.checklist_items.read", "hrm.checklist_items.update"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(elsewhere, await RoleIdAsync("hr_admin"), await _h.CompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(elsewhere, $"{Tasks}/{task}/waive", new { note = "not here" }, Ct)).Status);
+        await _h.AssignAsync(elsewhere, await RoleIdAsync("hr_admin"), r.Org.Company, _h.Today.AddDays(-1), null, Ct);
+        var waived = await _h.PostAsync(elsewhere, $"{Tasks}/{task}/waive", new { note = "done at the interview" }, Ct);
+        Assert.True(waived.Status == HttpStatusCode.OK, waived.Body);
+    }
+
     [Fact]
     public async Task S125a_FR_HRM_ONB_01_FR_XM_32_an_owner_claims_finishes_or_marks_not_applicable_their_tasks_and_HR_waives_with_a_reason_but_never_on_its_own_checklist_and_the_checklist_completes()
     {

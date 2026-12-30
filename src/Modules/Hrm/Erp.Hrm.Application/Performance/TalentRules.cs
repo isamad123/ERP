@@ -48,6 +48,7 @@ public static class TalentRules
     public const string PlanApprovedOnce = "errors.hrm.talent.plan_approved_exists";
     public const string PlanSelfApproval = "errors.hrm.talent.plan_own_approval";
     public const string BudgetCurrency = "errors.hrm.talent.budget_currency";
+    public const string PostTwice = "errors.hrm.talent.post_twice";
     public const string UnitUnknown = "errors.hrm.talent.unit_unknown";
     public const string RoleUnknown = "errors.hrm.talent.role_unknown";
     public const string ReadinessUnknown = "errors.hrm.talent.readiness_unknown";

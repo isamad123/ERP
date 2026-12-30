@@ -198,12 +198,12 @@ public sealed partial class FleetService
 
             IReadOnlyDictionary<string, ModuleFiles> versions;
             var admin = new ClusterAdministrator(o.Secrets);
-            await using (var server = await admin.OpenAdminAsync(cluster, "postgres", ct).ConfigureAwait(false))
+            await using (var server = await admin.OpenServerAsync(cluster, ct).ConfigureAwait(false))
             {
                 await ClusterAdministrator.GrantDatabaseAsync(server, target, tenant.Code, ct).ConfigureAwait(false);
             }
 
-            await using (var restored = await admin.OpenAdminAsync(cluster, target, ct).ConfigureAwait(false))
+            await using (var restored = await admin.OpenCustomerAsync(cluster, target, tenant.AppSecretRef, ct).ConfigureAwait(false))
             {
                 // The set of files the restored copy ran (review H1), so the dashboard and the next run see it as pending again.
                 versions = ModuleFiles.Of(await PlatformDb.ReadAsync(restored, null, "select module_id, script_name, version from meta.schema_history", r => (r.GetString(0), r.GetString(1), r.GetString(2)), ct).ConfigureAwait(false));
