@@ -12,7 +12,7 @@ export interface AttendanceAdjustment
     periodId: string;
     fromDate: string;
     toDate: string;
-    kind: 'attendance' | 'leave_cancellation' | 'overtime';
+    kind: 'attendance' | 'leave_cancellation' | 'overtime' | 'penalty_waiver';
     leaveRequestId: string | null;
     oldSummary: unknown;
     newSummary: unknown;
@@ -1345,6 +1345,7 @@ export interface DutyRequest
     purpose: string;
     workflowInstanceId: string | null;
     fileIds: string[] | null;
+    siteId: string | null;
     status: 'submitted' | 'approved' | 'rejected' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -4989,6 +4990,8 @@ export interface Roster
     publishedAt: string | null;
     publishedBy: string | null;
     copiedFromRosterId: string | null;
+    readyAt: string | null;
+    readyBy: string | null;
     status: 'draft' | 'published' | 'archived';
     createdAt: string;
     createdBy: string;

@@ -90,6 +90,9 @@ echo "  ok    refused before the first step: no second administrator, and the sa
 "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --generate-keys yes --start yes
 [ "$(. "$STATE/api.env"; printf '%s' "$Network__TrustedProxies")" = "127.0.0.1,::1" ] || { echo "api.env does not trust the proxy on this machine" >&2; exit 3; }
 echo "  ok    api.env trusts the proxy on this machine"
+# Without the mark of the installation no customer can be deleted (R-3721).
+for store in "$(. "$STATE/api.env"; printf '%s' "$Files__Root")" "$STATE/backups"; do [ -s "$store/erp-installation.json" ] || { echo "$store does not carry the installation's mark" >&2; exit 3; }; done
+echo "  ok    the file store and the backup folder carry the mark of this installation"
 # The hosts hold what their own settings file gives them, never what install.sh worked with (S1.76d review, M4).
 for host in api worker; do
   first="$(cat "$STATE/$host.pid")"; family="$first $(pgrep -P "$first" || true)"

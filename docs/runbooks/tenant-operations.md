@@ -17,6 +17,7 @@ the examples below leave the two options out for brevity). The set-up and read c
 | `ERP_PLATFORM_ACTOR` | Platform user the command runs as (defaults to the admin) |
 | `ERP_CLUSTER_ADMIN_PASSWORD` | Only for `cluster add` |
 | `ERP_BACKUP_KEY` | Backup encryption key (base64 of 32 bytes); see tenant-backup-restore.md |
+| `ERP_BACKUP_FOLDER` | The folder of the product's backups; `migrate` and `installation mark` write the installation's mark into it (`customer-leaves.md`) |
 | `ERP_MIGRATIONS_ROOT` | Optional; defaults to the migration files shipped next to the executable |
 | `ERP_TEMPLATES_ROOT` | Optional; folder of the edition templates for `entitlement draft` (defaults to `EntitlementTemplates` next to the executable) |
 
@@ -379,6 +380,7 @@ e-mails and the company code name it from then on, the old one stays served (R-3
 settings `cfg.branding.accent_colour` and `cfg.branding.accent_text_colour` (#rrggbb, WCAG AA contrast refused otherwise). Sender name and reply-to: docs/runbooks/mail-setup.md.
 
 ### Moving a customer to another cluster or region (FR-KRN-TEN-06, R-1252)
+On the console: the customer's page, tab "Server" (G19, R-3379): `provisioning` asks, a platform admin approves, `provisioning` starts it, and the page shows the state, the moves so far with the database each left, and "End the move that was cut off". The same with commands:
 1. `cluster status --name <target> --status active` (only an active cluster takes customers).
 2. `tenant move-request --tenant <code> --cluster <target> --reason <text> --as <you>`; a second platform admin approves request `tenant_move` on the console.
 3. `tenant move --tenant <code> --cluster <target> --as <you>`: connections stop, an encrypted backup is made, restored on the target under the customer's own logins
@@ -387,7 +389,7 @@ settings `cfg.branding.accent_colour` and `cfg.branding.accent_text_colour` (#rr
 4. `tenant move-list --tenant <code>` names the source database each move left; the product never drops it: drop it by hand after the retention you choose.
 5. **If the `tenant move` process was killed** (lost session, crash), the customer stays in maintenance. Run `tenant move-abort --tenant <code> --reason <text> --as <you>`
    (review M3, R-1388): when the control plane already points at the target it records the move as switched; otherwise it gives the source its connections back, lifts
-   maintenance, drops the copy on the target and ends the move `interrupted`; the approval can be used again within its 7 days.
+   maintenance, drops the copy on the target and ends the move `interrupted`; the approval can be used again within its 7 days. It refuses while the move still runs, in whichever process.
 
 Only the production database moves (review L3): a UAT or sandbox copy stays on the source cluster, in its region. Retire it (`tenant environment retire`) and make it again after
 the move if it must follow the customer.

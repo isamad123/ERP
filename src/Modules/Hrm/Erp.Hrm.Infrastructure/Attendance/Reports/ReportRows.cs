@@ -172,7 +172,7 @@ internal sealed class OvertimeRow
     [Column("status")] public string Status { get; set; } = string.Empty;
 }
 
-/// <summary>A row of <c>hrm.rpt_att_location_sites</c> (slice S1.64c, FR-HRM-RPT-09, R-978): counts of phone punches per company, site and day; no position, cell or person.</summary>
+/// <summary>A row of <c>hrm.rpt_att_location_site_days</c> (slice S1.64c, FR-HRM-RPT-09, R-978): counts of phone punches per company, site and day; no position, cell or person.</summary>
 internal sealed class LocationSiteRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
@@ -188,6 +188,7 @@ internal sealed class LocationSiteRow
     [Column("suspect")] public long Suspect { get; set; }
     [Column("exceptions")] public long Exceptions { get; set; }
     [Column("sent_later")] public long SentLater { get; set; }
+    [Column("at_field_duty")] public long AtFieldDuty { get; set; }
 }
 
 /// <summary>A row of <c>hrm.rpt_att_location_weeks</c> (slice S1.64c, FR-HRM-RPT-10, R-978): punches and the exception rate per company, site and week (Monday).</summary>

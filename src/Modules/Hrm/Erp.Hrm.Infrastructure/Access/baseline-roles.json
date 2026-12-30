@@ -280,7 +280,13 @@
         "hrm.feedback_entries.read_team",
         "hrm.check_ins.use",
         "hrm.improvement_plans.read_own",
-        "hrm.improvement_plans.manage"
+        "hrm.improvement_plans.manage",
+        "hrm.field_duty_assignments.manage",
+        "hrm.rosters.read",
+        "hrm.rosters.create",
+        "hrm.rosters.update",
+        "hrm.roster_lines.read",
+        "hrm.shifts.read"
       ],
       "scopes": {
         "*": "direct_team",
@@ -299,7 +305,9 @@
         "iam.delegations": "own",
         "hrm.review_cycles": "all",
         "hrm.expense_categories": "all",
-        "hrm.increment_cycles": "all"
+        "hrm.increment_cycles": "all",
+        "hrm.rosters": "own",
+        "hrm.shifts": "all"
       },
       "fields": [
         {

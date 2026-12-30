@@ -70,6 +70,8 @@
   "psl.notice.none": "Not sent yet",
   "rpt.title": "Payroll reports",
   "rpt.heading": "Payroll reports",
+  "rpt.tab.runs": "Reports of a run",
+  "rpt.tab.exceptions": "Overridden rules",
   "rpt.denied": "You may not open the payroll reports.",
   "rpt.loading": "Loading",
   "rpt.error": "The report could not be loaded.",

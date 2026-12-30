@@ -93,9 +93,9 @@ public sealed class JobPolicyTests(TenancyFixture fx) : IAsyncLifetime
             await lifecycle.ResumeAsync(fx.Admin, _rig.Code, "S1.11a test", CancellationToken.None);
         }
 
-        // The kernel's licence refresh is the one product job marked for suspended customers (ruling Q6).
+        // Product jobs marked for suspended customers, no other: the licence refresh (ruling Q6) and, since G19 (R-3372), the two that make the copy of all data and clear it away: a customer who leaves takes it while closed.
         var specs = JobManifest.Parse(JobManifest.KernelJson);
-        Assert.Equal(["kernel.licence_refresh"], specs.Where(s => s.RunsIn.Contains(JobModes.Suspended)).Select(s => s.Code));
+        Assert.Equal(["kernel.export_expire", "kernel.licence_refresh", "kernel.portable_export"], specs.Where(s => s.RunsIn.Contains(JobModes.Suspended)).Select(s => s.Code).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(specs, s => s.Code == "kernel.workflow_escalate" && s.RunsIn.Contains(JobModes.ReadOnly));
     }
 

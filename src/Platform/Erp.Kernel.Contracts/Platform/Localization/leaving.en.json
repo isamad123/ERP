@@ -1,0 +1,11 @@
+{
+  "platform.leaving.greeting": "Hello {name},",
+  "platform.leaving.closed.subject": "{customer} is closed; please take your data",
+  "platform.leaving.closed.body": "{customer} was closed today, as agreed. Your people can no longer work in it. Your administrator can still sign in and take the copy of all company data, with the attached files, on the page \"Copy of all company data\". Please say there when you have received the copy, or that you do not want one.",
+  "platform.leaving.closed.when": "Nothing is deleted before {day}. After that day your data can be deleted for good: the database, the files, the backups and the keys. You then get a signed certificate.",
+  "platform.leaving.closed.stay": "If the closing is a mistake, tell us before that day: until the deletion begins, everything can be opened again.",
+  "platform.leaving.deleted.subject": "The data of {customer} was deleted: certificate {number}",
+  "platform.leaving.deleted.body": "The data of {customer} was deleted for good on {day}: the database, the files, the backups and the keys that belonged to it. The certificate is below. It says what was destroyed, what we keep and why.",
+  "platform.leaving.deleted.outside": "Copies of the whole machine from before the deletion exist until {day}. They are then overwritten.",
+  "platform.leaving.deleted.keep": "Please keep this message. The certificate is signed; save the part between the lines as a file to have the signature checked later."
+}

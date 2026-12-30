@@ -61,6 +61,31 @@
    }
   },
   {
+   "code": "hrm.pay.periods_missing",
+   "source": "hrm.pay.periods_missing",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "pay_group_code", "type": "text", "class": "general"},
+    {"name": "last_date", "type": "date", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["payroll_officer", "payroll_manager"]},
+   "texts": {
+    "en": {"title": "Pay group {pay_group_code} needs its next pay periods", "body": "The last pay period of pay group {pay_group_code} ends on {last_date}. Generate the periods of the next year on the payroll calendar. Without them attendance has no result and nobody of the group can be paid."},
+    "ur": {"title": "پے گروپ {pay_group_code} کو اگلے تنخواہی دور درکار ہیں", "body": "پے گروپ {pay_group_code} کا آخری تنخواہی دور {last_date} کو ختم ہوتا ہے۔ پے رول کیلنڈر پر اگلے سال کے دور بنائیں۔ ان کے بغیر حاضری کا کوئی نتیجہ نہیں بنتا اور گروپ میں کسی کو ادائیگی نہیں ہو سکتی۔"}
+   }
+  },
+  {"code": "hrm.attendance.penalty_given_back", "source": "hrm.attendance.penalty_given_back", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "from_date", "type": "date", "class": "general"}, {"name": "to_date", "type": "date", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"]}, "texts": {"en": {"title": "A deduction for lateness was taken back", "body": "A correction of a closed month took back the deduction for lateness from {from_date} to {to_date}. Leave is back on your balance from the first day of the next open month. Money comes with your next salary."}, "ur": {"title": "تاخیر کی کٹوتی واپس لے لی گئی", "body": "بند مہینے کی درستی سے {from_date} تا {to_date} کی تاخیر کی کٹوتی واپس لے لی گئی ہے۔ چھٹی اگلے کھلے مہینے کے پہلے دن سے آپ کے بیلنس میں واپس ہے۔ رقم آپ کی اگلی تنخواہ کے ساتھ آئے گی۔"}}},
+  {"code": "hrm.attendance.penalty_leave_kept", "source": "hrm.attendance.penalty_leave_kept", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "from_date", "type": "date", "class": "general"}, {"name": "to_date", "type": "date", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"roles": ["hr_admin"]}, "texts": {"en": {"title": "Leave taken for lateness could not be given back", "body": "The attendance of employee {employee_no} was corrected. The leave taken for lateness from {from_date} to {to_date} is no longer due, but its leave year is closed. Give it back with an adjustment of the balance if it should be."}, "ur": {"title": "تاخیر پر کاٹی گئی چھٹی واپس نہ ہو سکی", "body": "ملازم {employee_no} کی حاضری درست کی گئی۔ {from_date} تا {to_date} کی تاخیر پر کاٹی گئی چھٹی اب واجب نہیں، مگر اس کا چھٹی کا سال بند ہو چکا ہے۔ اگر واپس ہونی چاہیے تو بیلنس کی ایڈجسٹمنٹ سے واپس کریں۔"}}},
+  {"code": "hrm.attendance.penalty_given_back_moved", "source": "hrm.attendance.penalty_given_back_moved", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "from_date", "type": "date", "class": "general"}, {"name": "to_date", "type": "date", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"]}, "texts": {"en": {"title": "A deduction for lateness was taken back", "body": "A correction of a closed month took back the deduction for lateness from {from_date} to {to_date} in your earlier company. The leave is on your balance in your new company."}, "ur": {"title": "تاخیر کی کٹوتی واپس لے لی گئی", "body": "بند مہینے کی درستی سے آپ کی پچھلی کمپنی میں {from_date} تا {to_date} کی تاخیر کی کٹوتی واپس لے لی گئی ہے۔ چھٹی آپ کی نئی کمپنی میں آپ کے بیلنس میں ہے۔"}}},
+  {"code": "hrm.attendance.penalty_given_back_ended", "source": "hrm.attendance.penalty_given_back_ended", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "from_date", "type": "date", "class": "general"}, {"name": "to_date", "type": "date", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"]}, "texts": {"en": {"title": "A deduction for lateness was taken back", "body": "A correction of a closed month took back the deduction for lateness from {from_date} to {to_date}. Your employment there has ended, so it is not on a leave balance and not in a salary by itself. HR has been told and settles what you still get."}, "ur": {"title": "تاخیر کی کٹوتی واپس لے لی گئی", "body": "بند مہینے کی درستی سے {from_date} تا {to_date} کی تاخیر کی کٹوتی واپس لے لی گئی ہے۔ وہاں آپ کی ملازمت ختم ہو چکی ہے، اس لیے یہ خود بخود چھٹی کے بیلنس یا تنخواہ میں نہیں آتی۔ ایچ آر کو بتا دیا گیا ہے اور وہی طے کرے گا کہ آپ کو کیا ملنا باقی ہے۔"}}},
+  {"code": "hrm.attendance.penalty_taken_again", "source": "hrm.attendance.penalty_taken_again", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "from_date", "type": "date", "class": "general"}, {"name": "to_date", "type": "date", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"]}, "texts": {"en": {"title": "A deduction for lateness applies again", "body": "A later correction of a closed month makes the deduction for lateness from {from_date} to {to_date} due again. Leave is taken from your balance from the first day of the next open month. Money is taken from your next salary."}, "ur": {"title": "تاخیر کی کٹوتی دوبارہ لاگو ہو گئی", "body": "بند مہینے کی بعد کی درستی سے {from_date} تا {to_date} کی تاخیر کی کٹوتی دوبارہ واجب ہو گئی ہے۔ چھٹی اگلے کھلے مہینے کے پہلے دن سے آپ کے بیلنس سے لی جاتی ہے۔ رقم آپ کی اگلی تنخواہ سے کاٹی جاتی ہے۔"}}},
+  {"code": "hrm.attendance.penalty_to_settle", "source": "hrm.attendance.penalty_to_settle", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "from_date", "type": "date", "class": "general"}, {"name": "to_date", "type": "date", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"roles": ["hr_admin"]}, "texts": {"en": {"title": "A correction of lateness is left for you to settle", "body": "The attendance of employee {employee_no} was corrected. What this changes about the lateness from {from_date} to {to_date} did not follow by itself, because the employment has ended or the leave year is closed. Leave stays in the old company. For money, check the open payroll and the final settlement. Open the correction to see the days."}, "ur": {"title": "تاخیر کی ایک درستی آپ کو طے کرنی ہے", "body": "ملازم {employee_no} کی حاضری درست کی گئی۔ اس سے {from_date} تا {to_date} کی تاخیر میں جو بدلا وہ خود بخود لاگو نہیں ہوا، کیونکہ ملازمت ختم ہو چکی ہے یا چھٹی کا سال بند ہے۔ چھٹی پرانی کمپنی میں رہتی ہے۔ رقم کے لیے کھلا پے رول اور حتمی تصفیہ دیکھیں۔ دن دیکھنے کے لیے درستی کھولیں۔"}}},
+  {
    "code": "hrm.roster.published",
    "source": "hrm.roster.published",
    "group": "system",
@@ -78,8 +103,28 @@
    ],
    "audience": {"users": ["employee_user_id", "manager_user_id"]},
    "texts": {
-    "en": {"title": "Roster {roster_name} published or changed", "body": "The roster {roster_name} ({period_start} to {period_end}) has days that concern employee {employee_no}. Open the roster to see the shifts. {reason}"},
-    "ur": {"title": "روسٹر {roster_name} شائع یا تبدیل ہوا", "body": "روسٹر {roster_name} ({period_start} تا {period_end}) میں ملازم {employee_no} سے متعلق دن ہیں۔ شفٹیں دیکھنے کے لیے روسٹر کھولیں۔ {reason}"}
+    "en": {"title": "Roster {roster_name} published or changed", "body": "The roster {roster_name} ({period_start} to {period_end}) has days that concern employee {employee_no}. Open this message to see the shifts. {reason}"},
+    "ur": {"title": "روسٹر {roster_name} شائع یا تبدیل ہوا", "body": "روسٹر {roster_name} ({period_start} تا {period_end}) میں ملازم {employee_no} سے متعلق دن ہیں۔ شفٹیں دیکھنے کے لیے یہ پیغام کھولیں۔ {reason}"}
+   }
+  },
+  {
+   "code": "hrm.roster.ready",
+   "source": "hrm.roster.ready",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "roster_name", "type": "text", "class": "general"},
+    {"name": "period_start", "type": "date", "class": "general"},
+    {"name": "period_end", "type": "date", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["hr_admin"]},
+   "texts": {
+    "en": {"title": "Roster {roster_name} is ready to publish", "body": "The roster {roster_name} ({period_start} to {period_end}) is planned. Open it, look at the checks and publish it, so that the people see their shifts."},
+    "ur": {"title": "روسٹر {roster_name} شائع کرنے کے لیے تیار ہے", "body": "روسٹر {roster_name} ({period_start} تا {period_end}) مکمل ہے۔ اسے کھولیں، جانچ دیکھیں اور شائع کریں تاکہ لوگ اپنی شفٹیں دیکھ سکیں۔"}
    }
   },
   {

@@ -63,8 +63,9 @@ public sealed partial class PayGateTests
             "/api/hrm/attendance/exceptions", "/api/hrm/attendance/location-notice", "/api/hrm/attendance/my-day", "/api/hrm/attendance/my-kiosk-pin",
             "/api/hrm/attendance/my-journey", "/api/hrm/attendance/my-location-exceptions", "/api/hrm/attendance/my-locations",
             "/api/hrm/attendance/punch-log", "/api/hrm/employments/{id:guid}/attendance-days", "/api/hrm/employments/{id:guid}/attendance-days/{date}/explain",
+            "/api/hrm/employments/{id:guid}/attendance-penalties/left",
             "/api/hrm/employments/{id:guid}/holidays", "/api/hrm/holidays", "/api/hrm/me/attendance/days/{date}",
-            "/api/hrm/me/attendance/month", "/api/hrm/shifts/effective", "/api/hrm/trails/my",
+            "/api/hrm/me/attendance/month", "/api/hrm/shifts/effective", "/api/hrm/shifts/planned", "/api/hrm/attendance/duty-places", "/api/hrm/trails/my",
             "/api/hrm/trails/my/day",
         ],
         ["Leave in days and hours, never its value in money."] =

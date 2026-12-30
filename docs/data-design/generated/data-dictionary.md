@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 415 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 415 tables. Control-plane database: 35 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 415 tables. Control-plane database: 34 tables. E
 | customer | org | 14 |
 | customer | ref | 9 |
 | customer | wf | 7 |
-| control plane | cp | 34 |
+| control plane | cp | 35 |
 
 ## Customer database
 
@@ -1712,7 +1712,7 @@ A change to attendance or leave of a locked period, carried into the next open p
 
 Constraints:
 
-- `ck_attendance_adjustments_kind` CHECK ((kind = ANY (ARRAY['attendance'::text, 'leave_cancellation'::text, 'overtime'::text])))
+- `ck_attendance_adjustments_kind` CHECK ((kind = ANY (ARRAY['attendance'::text, 'leave_cancellation'::text, 'overtime'::text, 'penalty_waiver'::text])))
 - `ck_attendance_adjustments_status` CHECK ((status = ANY (ARRAY['submitted'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'applied'::text])))
 - `fk_attendance_adjustments_applied_in_run_id` FOREIGN KEY (company_id, applied_in_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_attendance_adjustments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
@@ -3545,7 +3545,7 @@ An employee's salary structure, effective-dated; a revision closes one row and o
 
 Constraints:
 
-- `ck_compensation_assignments_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_compensation_assignments_valid_to` CHECK (((valid_to IS NULL) OR (valid_to >= valid_from)))
 - `ex_compensation_assignments_employment_id` EXCLUDE USING gist (employment_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
 - `fk_compensation_assignments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_compensation_assignments_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
@@ -3982,6 +3982,7 @@ On-duty, official visit and work-from-home requests (ATT-14). Requirements: ATT-
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | file_ids | uuid[] | yes |  | proof files of the request, kept when it is decided (S1.30b, R-161; the files are owned through IAttachmentOwner, type hrm.duty_requests) |
+| site_id | uuid | yes |  | the hrm.attendance_sites row that is the place of a field duty: its approval lets the person check in there on the days of the request (plain uuid: a site is never deleted; G25, R-3786) |
 
 Constraints:
 
@@ -3997,6 +3998,7 @@ Indexes:
 
 - `ix_duty_requests_company_id_employment_id` CREATE INDEX ix_duty_requests_company_id_employment_id ON hrm.duty_requests USING btree (company_id, employment_id)
 - `ix_duty_requests_company_id_workflow_instance_id` CREATE INDEX ix_duty_requests_company_id_workflow_instance_id ON hrm.duty_requests USING btree (company_id, workflow_instance_id)
+- `ix_duty_requests_site_id` CREATE INDEX ix_duty_requests_site_id ON hrm.duty_requests USING btree (site_id)
 - `ix_duty_requests_status_start_at_end_at` CREATE INDEX ix_duty_requests_status_start_at_end_at ON hrm.duty_requests USING btree (status, start_at, end_at)
 
 ### hrm.early_salary_releases
@@ -4756,6 +4758,7 @@ A dated field-duty assignment of an employee for attendance mode D: the attendan
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| duty_request_id | uuid | yes |  | the approved hrm.duty_requests row this assignment came from (plain uuid: a request is never deleted; G25, R-3786) |
 
 Constraints:
 
@@ -4776,6 +4779,7 @@ Indexes:
 - `ix_field_duty_assignments_company_id_task_id` CREATE INDEX ix_field_duty_assignments_company_id_task_id ON hrm.field_duty_assignments USING btree (company_id, task_id)
 - `ix_field_duty_assignments_employment_id` CREATE INDEX ix_field_duty_assignments_employment_id ON hrm.field_duty_assignments USING btree (employment_id)
 - `ix_field_duty_assignments_task_id` CREATE INDEX ix_field_duty_assignments_task_id ON hrm.field_duty_assignments USING btree (task_id)
+- `uq_field_duty_assignments_duty_request_id` CREATE UNIQUE INDEX uq_field_duty_assignments_duty_request_id ON hrm.field_duty_assignments USING btree (duty_request_id) NULLS NOT DISTINCT WHERE (duty_request_id IS NOT NULL)
 
 Triggers:
 
@@ -7104,6 +7108,7 @@ Partitioned by range; 37 partitions.
 | task_event_kind | text | yes |  | the task event that captured the position (S1.67a, TFA-37) |
 | purged_at | timestamp with time zone | yes |  | when the position and grid cell were cleared (S1.64c: the purge job after retention_until, or an approved erasure); the verdict stays |
 | purge_reason | text | yes |  | why the position was cleared (S1.64c) |
+| at_field_duty | boolean | no | false | default false; the punch was at the place of a field duty of that day, whatever the verdict against the person's own sites (G25, FR-HRM-ATT-39) |
 
 Constraints:
 
@@ -10207,6 +10212,8 @@ Requirements: ATT-07. Source: hrm-time.yaml.
 | published_at | timestamp with time zone | yes |  | when the roster was published (S1.28a) |
 | published_by | uuid | yes |  | the user who published it (S1.28a) |
 | copied_from_roster_id | uuid | yes |  | fk hrm.rosters; the roster this one was copied forward from (S1.28a) |
+| ready_at | timestamp with time zone | yes |  | when the planner said the draft is ready to publish; any change of the draft empties it (G25) |
+| ready_by | uuid | yes |  | the user who said so (G25) |
 
 Constraints:
 
@@ -16155,6 +16162,7 @@ Constraints:
 - `hrm.rebuild_attendance_month_totals` 
 - `hrm.rpt_att_absenteeism_between` 
 - `hrm.rpt_att_muster_monthly_between` 
+- `hrm.statutory_table_correction_refusal` 
 - `hrm.statutory_table_fixed_reason` 
 - `hrm.tg_applications_rules` 
 - `hrm.tg_attendance_adjustments_rules` 
@@ -16750,7 +16758,7 @@ A change one platform user asks for and another approves before it happens (make
 Constraints:
 
 - `ck_platform_requests_applied_after_decision` CHECK (((applied_by IS NULL) OR (decided_by IS NOT NULL)))
-- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text, 'push_relay_unblock'::text, 'tenant_move'::text, 'licence_clock_reset'::text])))
+- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text, 'push_relay_unblock'::text, 'tenant_move'::text, 'licence_clock_reset'::text, 'tenant_close'::text, 'tenant_delete'::text])))
 - `ck_platform_requests_not_own` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
 - `ck_platform_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'expired'::text, 'applied'::text, 'failed'::text])))
 - `fk_platform_requests_applied_by` FOREIGN KEY (applied_by) REFERENCES cp.platform_users(id)
@@ -17229,6 +17237,7 @@ The one production database of each tenant (UAT and sandbox are Release 1.1). Re
 | masking_report | jsonb | yes |  | S1.63b: rows changed per table and the scan for production values (counts and hashes only, never a value) |
 | outbound_allowlist | jsonb | yes |  | S1.63b: e-mail addresses a UAT or sandbox copy may send to (test recipients); empty sends nothing |
 | expires_at | timestamp with time zone | yes |  | S1.63b: a sandbox is retired at this time by the expiry run |
+| files_held | integer | yes |  | S1.138 (part G19, R-3375): files a person of the customer put on hold when the figures were measured; a count, never a name or a reason |
 
 Constraints:
 
@@ -17363,6 +17372,83 @@ Indexes:
 - `ix_tenant_moves_tenant_database_id` CREATE INDEX ix_tenant_moves_tenant_database_id ON cp.tenant_moves USING btree (tenant_database_id)
 - `ix_tenant_moves_tenant_id_started_at` CREATE INDEX ix_tenant_moves_tenant_id_started_at ON cp.tenant_moves USING btree (tenant_id, started_at)
 - `ix_tenant_moves_to_cluster_id` CREATE INDEX ix_tenant_moves_to_cluster_id ON cp.tenant_moves USING btree (to_cluster_id)
+
+### cp.tenant_offboardings
+
+A customer who leaves: the closing, the copy handed over or declined, the deletion and its certificate (slice S1.138, part G19, CR-238). Requirements: ADM-PLT-11, KRN-TEN-10. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| tenant_id | uuid | no |  | fk cp.tenants |
+| close_request_id | uuid | no |  | fk cp.platform_requests; the approved tenant_close request |
+| closed_at | timestamp with time zone | no |  | the waiting time runs from here |
+| status_before | text | no |  | what the customer was when they were closed, and is again if they stay (R-3725) |
+| reason | text | no |  |  |
+| contact_name | text | no |  | the customer's contact for the leaving |
+| contact_email | text | no |  |  |
+| agreed_until | date | yes |  | a day agreed with the customer before which nothing is deleted |
+| notice_sent_at | timestamp with time zone | yes |  | when the notice of the closing went to the contact |
+| copy_state | text | yes |  | empty while nothing was said about the full copy |
+| copy_stated_via | text | yes |  | customer: an administrator of the customer on the page of the copy; vendor: recorded in the console |
+| copy_stated_by | text | yes |  | who said it: the user name at the customer, or the platform person who recorded it |
+| copy_statement | text | yes |  | the words: the reason for no copy, or how the vendor learned it |
+| copy_stated_at | timestamp with time zone | yes |  |  |
+| copy_export_id | uuid | yes |  | the copy that was received (its id in the customer's database) |
+| copy_manifest_sha256 | text | yes |  | the checksum of that copy's list of contents, so the customer can prove which copy it was |
+| delete_request_id | uuid | yes |  | fk cp.platform_requests; the approved tenant_delete request the deletion was started with |
+| legal_keep_days | integer | yes |  | the setting of the legal period when the deletion was started |
+| outside_copies_until | date | yes |  | the last day on which a copy outside the product's reach (a backup of the whole machine) still exists; empty with a note: there is none |
+| outside_copies_note | text | yes |  |  |
+| outside_confirmed_at | timestamp with time zone | yes |  | when a person confirmed that those copies are gone |
+| outside_confirmed_by | uuid | yes |  | fk cp.platform_users |
+| deletion_started_at | timestamp with time zone | yes |  |  |
+| deletion_started_by | uuid | yes |  | fk cp.platform_users |
+| progress | jsonb | yes |  | the steps done with their counts and times; no customer value |
+| error_code | text | yes |  | why the deletion stopped; it goes on when it is started again |
+| deleted_at | timestamp with time zone | yes |  | when nothing of the customer was found any more |
+| cancelled_at | timestamp with time zone | yes |  | when the closing was taken back |
+| repeats_certificate_no | text | yes |  | the certificate of an earlier deletion this one repeats after a backup from before it was restored (R-3378) |
+| certificate_no | text | yes |  | unique; D-<year>-<number> |
+| certificate | jsonb | yes |  | what the certificate says; the signature is over its canonical form |
+| certificate_signature | text | yes |  | base64, ECDSA P-256 with SHA-256 |
+| certificate_key_id | text | yes |  | the platform key that signed it (cp.signing_keys) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_tenant_offboardings_begun` CHECK (((status <> ALL (ARRAY['deleting'::text, 'deleted'::text])) OR ((delete_request_id IS NOT NULL) AND (deletion_started_at IS NOT NULL) AND (deletion_started_by IS NOT NULL))))
+- `ck_tenant_offboardings_certificate_key_id_code` CHECK ((((length(certificate_key_id) >= 1) AND (length(certificate_key_id) <= 40)) AND (certificate_key_id = btrim(certificate_key_id))))
+- `ck_tenant_offboardings_certificate_no_code` CHECK ((((length(certificate_no) >= 1) AND (length(certificate_no) <= 40)) AND (certificate_no = btrim(certificate_no))))
+- `ck_tenant_offboardings_copy` CHECK (((copy_state IS NULL) OR ((copy_stated_via IS NOT NULL) AND (copy_stated_by IS NOT NULL) AND (copy_stated_at IS NOT NULL))))
+- `ck_tenant_offboardings_copy_state` CHECK ((copy_state = ANY (ARRAY['received'::text, 'declined'::text])))
+- `ck_tenant_offboardings_copy_stated_via` CHECK ((copy_stated_via = ANY (ARRAY['customer'::text, 'vendor'::text])))
+- `ck_tenant_offboardings_error_code_code` CHECK ((((length(error_code) >= 1) AND (length(error_code) <= 40)) AND (error_code = btrim(error_code))))
+- `ck_tenant_offboardings_proof` CHECK (((status <> 'deleted'::text) OR ((deleted_at IS NOT NULL) AND (certificate IS NOT NULL) AND (certificate_signature IS NOT NULL))))
+- `ck_tenant_offboardings_repeats_certificate_no_code` CHECK ((((length(repeats_certificate_no) >= 1) AND (length(repeats_certificate_no) <= 40)) AND (repeats_certificate_no = btrim(repeats_certificate_no))))
+- `ck_tenant_offboardings_status` CHECK ((status = ANY (ARRAY['closed'::text, 'deleting'::text, 'deleted'::text, 'cancelled'::text])))
+- `ck_tenant_offboardings_status_before` CHECK ((status_before = ANY (ARRAY['active'::text, 'suspended'::text])))
+- `fk_tenant_offboardings_close_request_id` FOREIGN KEY (close_request_id) REFERENCES cp.platform_requests(id)
+- `fk_tenant_offboardings_delete_request_id` FOREIGN KEY (delete_request_id) REFERENCES cp.platform_requests(id)
+- `fk_tenant_offboardings_deletion_started_by` FOREIGN KEY (deletion_started_by) REFERENCES cp.platform_users(id)
+- `fk_tenant_offboardings_outside_confirmed_by` FOREIGN KEY (outside_confirmed_by) REFERENCES cp.platform_users(id)
+- `fk_tenant_offboardings_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
+- `pk_tenant_offboardings` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_tenant_offboardings_close_request_id` CREATE INDEX ix_tenant_offboardings_close_request_id ON cp.tenant_offboardings USING btree (close_request_id)
+- `ix_tenant_offboardings_delete_request_id` CREATE INDEX ix_tenant_offboardings_delete_request_id ON cp.tenant_offboardings USING btree (delete_request_id)
+- `ix_tenant_offboardings_deletion_started_by` CREATE INDEX ix_tenant_offboardings_deletion_started_by ON cp.tenant_offboardings USING btree (deletion_started_by)
+- `ix_tenant_offboardings_outside_confirmed_by` CREATE INDEX ix_tenant_offboardings_outside_confirmed_by ON cp.tenant_offboardings USING btree (outside_confirmed_by)
+- `ix_tenant_offboardings_tenant_id_closed_at` CREATE INDEX ix_tenant_offboardings_tenant_id_closed_at ON cp.tenant_offboardings USING btree (tenant_id, closed_at)
+- `uq_tenant_offboardings_certificate_no` CREATE UNIQUE INDEX uq_tenant_offboardings_certificate_no ON cp.tenant_offboardings USING btree (certificate_no) NULLS NOT DISTINCT WHERE (certificate_no IS NOT NULL)
+- `uq_tenant_offboardings_tenant_id` CREATE UNIQUE INDEX uq_tenant_offboardings_tenant_id ON cp.tenant_offboardings USING btree (tenant_id) WHERE (status = ANY (ARRAY['closed'::text, 'deleting'::text]))
 
 ### cp.tenant_pack_versions
 

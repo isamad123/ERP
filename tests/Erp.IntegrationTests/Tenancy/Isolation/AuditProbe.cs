@@ -111,6 +111,7 @@ public sealed class AuditProbe(IsolationFixture fx, WebApplication app)
             "GET /api/aud/history/{entityType}/{id:guid}" => ($"/api/aud/history/iam.roles/{m.RoleId}", null),
             "GET /api/aud/access-log" => ($"/api/aud/access-log?userId={m.UserRef}", null),
             "GET /api/aud/security-events" => ($"/api/aud/security-events?subject={m.Marker}", null),
+            "GET /api/aud/exceptions" => ("/api/aud/exceptions", null),
             "GET /api/aud/my-sign-ins" => ("/api/aud/my-sign-ins", null),
             "POST /api/aud/verify" => ("/api/aud/verify", JsonSerializer.Serialize(new { from = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), to = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) })),
             _ => throw new InvalidOperationException($"No probe target for audit endpoint {key}; extend AuditProbe."),
@@ -135,7 +136,7 @@ public sealed class AuditProbe(IsolationFixture fx, WebApplication app)
         await ExecAsync(c, "select aud.append_changes($1::jsonb)", ct, changes);
         await ExecAsync(c, "select aud.append_access($1, $2, $3, 'hrm.pay_results', null, $4, 'view', 1, null, $3)", ct, Guid.CreateVersion7(now), now, userRef, new[] { marker });
         await ExecAsync(c, "select aud.append_security_event($1, $2, 'iam.sign_in_succeeded', $3, $4, 'info', $5::jsonb, $6)", ct,
-            Guid.CreateVersion7(now), now, system.ToString(), marker, JsonSerializer.Serialize(new { outcome = "success", marker }), system);
+            Guid.CreateVersion7(now), now, system.ToString(), marker, JsonSerializer.Serialize(new { outcome = "success", marker, payload = new { kind = "override", reason = marker } }), system); // G7: also a line of the exception report
         return new Material(role, userRef, marker);
     }
 

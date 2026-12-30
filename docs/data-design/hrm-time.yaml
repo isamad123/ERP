@@ -134,11 +134,14 @@
     - [published_at, ts, opt, "when the roster was published (S1.28a)"]
     - [published_by, uuid, opt, "the user who published it (S1.28a)"]
     - [copied_from_roster_id, uuid, opt, "fk hrm.rosters; the roster this one was copied forward from (S1.28a)"]
+    - [ready_at, ts, opt, "when the planner said the draft is ready to publish; any change of the draft empties it (G25)"]
+    - [ready_by, uuid, opt, "the user who said so (G25)"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
-  scope: {company: company_id, org_unit: org_unit_id}
+  # G25 (CR-258, R-3780): a roster is also placed by the user who made it, so a line manager (data scope own) reaches the rosters they made and no other.
+  scope: {company: company_id, org_unit: org_unit_id, user: created_by}
   # S1.28a (CR-085 S1.28a detail; slice S1.28 Build items 4 and 5, FR-HRM-ATT-07): generated writes closed; the HR roster service builds,
   # copies forward, checks and publishes.
-  added_in: {S1.28a: [published_at, published_by, copied_from_roster_id]}
+  added_in: {S1.28a: [published_at, published_by, copied_from_roster_id], S1.125: [ready_at, ready_by]}
   checks_added_in:
     S1.28a:
       - "a roster ends on or after the day it starts"
@@ -407,6 +410,7 @@
     - [purpose, text, req]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
     - [file_ids, "uuid[]", opt, "proof files of the request, kept when it is decided (S1.30b, R-161; the files are owned through IAttachmentOwner, type hrm.duty_requests)"]
+    - [site_id, uuid, opt, "the hrm.attendance_sites row that is the place of a field duty: its approval lets the person check in there on the days of the request (plain uuid: a site is never deleted; G25, R-3786)"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   # S1.84a (R-2280): the files of the record are one field of it.
   field_class: {file_ids: personal}
@@ -415,8 +419,8 @@
   # cancelled by the HR attendance request service (the acting user is created_by); generated writes closed.
   enum_added_in: {S1.30a: {kind: [field_duty]}}
   # S1.30b (CR-090 S1.30b detail a, R-161): proof files like the regularization request has; an index for the dashboard's "on duty today".
-  added_in: {S1.30b: [file_ids]}
-  indexes_added_in: {S1.30b: [[status, start_at, end_at]]}
+  added_in: {S1.30b: [file_ids], S1.125: [site_id]}
+  indexes_added_in: {S1.30b: [[status, start_at, end_at]], S1.125: [[site_id]]}
   api_actions: [read]
   reqs: [ATT-14]
 
@@ -494,7 +498,7 @@
     - [period_id, uuid, req, "fk hrm.attendance_periods; the locked period of the dates"]
     - [from_date, date, req]
     - [to_date, date, req]
-    - [kind, "enum(attendance,leave_cancellation,overtime)", req, "a day's result, approved leave cancelled, or overtime of a locked day"]
+    - [kind, "enum(attendance,leave_cancellation,overtime,penalty_waiver)", req, "a day's result, approved leave cancelled, or overtime of a locked day"]
     - [leave_request_id, uuid, opt, "fk hrm.leave_requests; the approved leave cancelled (kind leave_cancellation)"]
     - [old_summary, json, req, "the locked result of each day (result, minutes, leave, overtime) as payroll read it"]
     - [new_summary, json, req, "the corrected result of each day"]
@@ -511,6 +515,8 @@
   # IAttendanceAdjustments. Generated writes closed.
   scope: {company: company_id, employment: employment_id}
   added_in: S1.31
+  # G7 (CR-257, R-3761; FR-HRM-ATT-13, FR-XM-26): the waiver of a deduction for lateness of a closed month.
+  enum_added_in: {S1.107: {kind: [penalty_waiver]}}
   api_actions: [read]
   # S1.07 audit key (CR-026), set by S1.31 (CR-091 S1.31 detail): the facts never change and the row is never removed; each status move is added to
   # status_history with who and when, so the change log skips the table like the other append-only ones.
@@ -764,10 +770,11 @@
     - [task_event_kind, "enum(start,progress,checkpoint,submission,other)", opt, "the task event that captured the position (S1.67a, TFA-37)"]
     - [purged_at, ts, opt, "when the position and grid cell were cleared (S1.64c: the purge job after retention_until, or an approved erasure); the verdict stays"]
     - [purge_reason, "enum(retention,erasure)", opt, "why the position was cleared (S1.64c)"]
+    - [at_field_duty, bool, req, "default false; the punch was at the place of a field duty of that day, whatever the verdict against the person's own sites (G25, FR-HRM-ATT-39)"]
   checks: ["mode in ('A', 'B', 'C', 'D')", "jsonb_typeof(risk_flags) = 'object'", "position is null or retention_until is not null", "position is null or location_status = 'ok'", "distance_m is null or distance_m >= 0"]
   # S1.64c (CR-150; slice S1.64 Build item 15, FR-HRM-ATT-77, FR-KRN-DOC-12, PRV-02; R-972): the purge clears a kept position and its grid cell, never the verdict,
   # so a purged row looks like one written while no retention was set (R-871). Only these columns change, only once, only to empty (rule hrm.tg_location_evidence_purge).
-  added_in: {table: S1.64b, S1.67a: [subject_kind, task_id, task_event_kind], S1.64c: [purged_at, purge_reason]}
+  added_in: {table: S1.64b, S1.67a: [subject_kind, task_id, task_event_kind], S1.64c: [purged_at, purge_reason], S1.125: [at_field_duty]}
   updatable_added_in:
     S1.64c:
       columns: [position, grid_cell, purged_at, purge_reason]

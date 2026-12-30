@@ -41,7 +41,7 @@ export interface ExecDrill {
 
 export interface ExecMapAnswer {
   level: 'aggregated' | 'event'; generatedAt: string; floor: number;
-  summary: { companyId: string; date: string; sites: { siteId: string; code: string | null; name: Record<string, string> | null }[]; bySite: { siteId: string | null; suppressed: boolean; punches?: number; people?: number; inside?: number; outside?: number; exceptions?: number; sentLater?: number }[] };
+  summary: { companyId: string; date: string; sites: { siteId: string; code: string | null; name: Record<string, string> | null }[]; bySite: { siteId: string | null; suppressed: boolean; punches?: number; people?: number; inside?: number; outside?: number; atFieldDuty?: number; exceptions?: number; sentLater?: number }[] };
 }
 
 export interface ExecFilter { companyId?: string | undefined; from?: string | undefined; to?: string | undefined; unitId?: string | undefined; locationId?: string | undefined; region?: string | undefined; codes?: string | undefined }

@@ -41,6 +41,9 @@ public static class TaxNames
     /// <summary>Held new statutory table version (a second person while <c>hrm.pay.change_approval</c> is on).</summary>
     public const string TableVersionKind = "hrm.statutory_table.version";
 
+    /// <summary>Held correction of a table version from its first day (G7, R-3764): always a second person.</summary>
+    public const string TableCorrectionKind = "hrm.statutory_table.correct";
+
     /// <summary>The pack object type of a statutory table version (R-405): key <c>&lt;code&gt;/&lt;yyyy-MM-dd&gt;</c>.</summary>
     public const string TablePackObjectType = "statutory_table";
 }

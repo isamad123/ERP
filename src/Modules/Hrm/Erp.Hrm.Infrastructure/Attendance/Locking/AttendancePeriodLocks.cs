@@ -390,7 +390,11 @@ internal static class AttendancePeriodQueries
     /// </summary>
     public static async Task<(int Unprocessed, int Exceptions, int Waiting)> OpenItemsAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct)
     {
+        // A day counts as not worked out while it has no result, and while a change of its plan, leave or punches still waits to be worked out (R-3811): once the period is locked the engine leaves the day alone.
         var unprocessed = await db.Database.SqlQuery<int>($"""
+            with waiting as materialized (
+                select m.aggregate_id as employment_id, (m.payload->>'from')::date as first_day, (m.payload->>'to')::date as last_day
+                from hrm.outbox_messages m where m.published_at is null and m.event_type = {AttendanceEngineEvents.DaysRequeued})
             select count(*)::int as "Value" from (
                 select distinct a.employment_id, d::date as day
                 from hrm.employment_assignments a
@@ -400,6 +404,7 @@ internal static class AttendancePeriodQueries
                 where a.pay_group_id = {p.PayGroupId} and a.valid_from <= {p.PeriodEnd} and (a.valid_to is null or a.valid_to > {p.PeriodStart})
             ) x
             where not exists (select 1 from hrm.attendance_days ad where ad.employment_id = x.employment_id and ad.work_date = x.day and ad.superseded_at is null)
+               or exists (select 1 from waiting w where w.employment_id = x.employment_id and x.day between w.first_day and w.last_day)
             """).SingleAsync(ct).ConfigureAwait(false);
         var exceptions = await db.Database.SqlQuery<int>($"""
             select count(*)::int as "Value" from hrm.attendance_exceptions x

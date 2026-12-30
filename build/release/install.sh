@@ -88,6 +88,7 @@ for v in ERP_PG_HOST ERP_PG_PORT ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP
          ERP_FILES_S3_BUCKET ERP_FILES_S3_SERVICE_URL ERP_FILES_S3_REGION ERP_FILES_S3_ACCESS_KEY_ID ERP_FILES_S3_SECRET_KEY_REF; do
   [[ "${!v:-}" != *"'"* ]] || fail "$v in $ENV_FILE holds a single quote; choose another value (nothing was changed)"
 done
+[[ "${ERP_LEGAL_KEEP_DAYS:-}" =~ ^[0-9]{0,5}$ ]] || fail "ERP_LEGAL_KEEP_DAYS in $ENV_FILE is a whole number of days, or empty (nothing was changed)"
 INSTANCE="${ERP_INSTANCE:-}" OWN=""
 [ "${ERP_FILES_STORE:-local}" != s3 ] || [ -n "${ERP_FILES_S3_BUCKET:-}" ] || fail "ERP_FILES_STORE=s3 needs ERP_FILES_S3_BUCKET in $ENV_FILE (docs/runbooks/file-store.md; nothing was changed)"
 SUFFIX="${INSTANCE:+-$INSTANCE}"
@@ -321,6 +322,7 @@ EOF
   echo "Texts__ShippedPath=$HERE/web/shipped-texts.json"
   echo "Migrations__Root=$HERE/migrator/migrations"
   echo "Backup__Folder=$ERP_STATE/backups"
+  [ -z "${ERP_LEGAL_KEEP_DAYS:-}" ] || echo "Platform__Offboarding__LegalKeepDays=$ERP_LEGAL_KEEP_DAYS" # G19 (R-3373): without it no customer can ever be deleted
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
   echo "Network__TrustedProxies=$TRUSTED_PROXIES"
   echo "ASPNETCORE_URLS=$API_URLS"
@@ -346,9 +348,14 @@ EOF
   echo "ERP_PLATFORM_ADMIN_NAME=$ERP_PLATFORM_ADMIN_NAME"
   [ -z "$ERP_PLATFORM_ADMIN2_EMAIL" ] || printf '%s\n' "ERP_PLATFORM_ADMIN2_EMAIL=$ERP_PLATFORM_ADMIN2_EMAIL" "ERP_PLATFORM_ADMIN2_NAME=$ERP_PLATFORM_ADMIN2_NAME"
   echo "Deployment__Mode=$DEPLOYMENT_MODE"
+  echo "ERP_BACKUP_FOLDER=$ERP_STATE/backups"
   file_store
 } | sed "s/'/'\\\\''/g" | quoted | put "$SETTINGS/migrator.env"
 umask 022
+
+# The mark of this installation in the file store and the backup folder (G19, R-3721): without it no customer can be deleted, so a store that cannot be marked now is said, and stops nothing else.
+MARK=("${M[@]}"); [ -z "$INSTANCE" ] || MARK=(instance_sandbox "$INSTANCE" "$FILES_ROOT $ERP_STATE/backups" dotnet "$HERE/migrator/Erp.Host.Migrator.dll")
+(set -a; . "$SETTINGS/migrator.env"; set +a; "${MARK[@]}" installation mark) || echo "   the stores are not all marked (above); see docs/runbooks/customer-leaves.md before a customer is deleted"
 
 # The hosts' own folders belong to the service user (finding 6), the settings files and units to root (R-3328).
 if [ "$(id -u)" = 0 ]; then

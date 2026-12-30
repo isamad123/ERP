@@ -27,7 +27,8 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
     private const string Select = """
         select id, status, requested_by, approved_by, reason, created_at, finished_at, expires_at, manifest_sha256, error_key, parts::text,
                case when status = 'done' then manifest -> 'omittedTables' end::text, case when status = 'done' then manifest -> 'omittedColumns' end::text,
-               case when status = 'done' then jsonb_path_query_array(manifest, '$.files[*].table') end::text
+               case when status = 'done' then jsonb_path_query_array(manifest, '$.files[*].table') end::text,
+               case when status = 'done' then manifest -> 'attachments' end::text
         from itg.portable_exports
         """;
 
@@ -165,7 +166,15 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
             [.. parts.Select((p, i) => new PortableExportPartView(i + 1, p.Name, p.Size, p.Sha256))])
         {
             LeftOut = r.IsDBNull(11) ? [] : LeftOut(r.GetString(11), r.IsDBNull(12) ? "[]" : r.GetString(12), r.IsDBNull(13) ? "[]" : r.GetString(13)),
+            Files = r.IsDBNull(14) ? null : FilesOf(r.GetString(14)),
         };
+
+        static PortableExportFiles FilesOf(string json)
+        {
+            var o = JsonNode.Parse(json)!;
+            return new PortableExportFiles((int)o["files"]!, (long)o["bytes"]!, o["lost"]!.AsArray().Count,
+                [.. o["omitted"]!.AsArray().Select(k => new PortableExportFilesLeftOut((string)k!["ownerType"]!, (string)k["reason"]!, k["files"] is null))]);
+        }
     }
 
     /// <summary>The manifest's lists of what is missing, counted by area and reason. A table that is in the copy without some of its rows counts too: something of it is missing.</summary>

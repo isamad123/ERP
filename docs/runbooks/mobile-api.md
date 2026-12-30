@@ -196,6 +196,8 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   Refusals: `errors.hrm.attendance.my.month_invalid`, `.month_future`; another person's employment is 404.
 - `GET /api/hrm/me/attendance/days/{date}`: the day's result and explanation, its punches (time, receipt time, direction, source, location result, duplicate, correction;
   never the network address or a position), exceptions and requests, and `locked`. The person's own positions stay the access-logged `GET /api/hrm/attendance/my-locations`.
+- G25: a punch at the place of a field duty of the day carries `atFieldDuty: true` beside its verdict, in the answer to the punch, in the day's events and in `/my-locations`; the app then shows "at your field duty place"
+  instead of the verdict, and no distance. `GET /api/hrm/shifts/planned` answers the plan of the next 28 days (tab "My shifts", online only, nothing kept). The link of a published roster, `/me/shifts/<employment>/<day>`, opens that tab.
 - A correction (`POST /api/hrm/attendance/regularization-requests`: `workDate` or `exceptionId`, `requestedInTime`/`requestedOutTime` `HH:mm`, `requestedOutDayOffset` 1 for the
   next morning, `reason`) is the mobile command `hrm.attendance.regularization`: it may be queued offline and sent with `Idempotency-Key`; the answer is the receipt (202,
   outcome `accepted`, `resultRef` = request id) plus `request`; a replay of the key answers the stored receipt only (no `request`): rely on `resultRef`. Refused with

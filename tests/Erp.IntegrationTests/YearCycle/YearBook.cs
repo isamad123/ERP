@@ -310,12 +310,14 @@ internal sealed partial class YearBook
 
         // Arrears: what each earlier month should have paid, as known now, less what it has been paid.
         decimal arrears = 0m;
+        decimal basicArrears = 0m;
         foreach (var earlier in paid.Keys.Order().ToList())
         {
             var should = Earned(s, earlier, known);
             var had = paid[earlier];
             slip.Add(main, should.Basic - had.Basic, earlier);
             slip.Add(Parts.House, should.House - had.House, earlier);
+            basicArrears += should.Basic - had.Basic;
             arrears += should.Basic - had.Basic + should.House - had.House;
             paid[earlier] = should;
         }
@@ -332,6 +334,10 @@ internal sealed partial class YearBook
                 slip.Add(Parts.Overtime, pay);
                 regular += pay;
                 slip.Add(Parts.Late, Math.Max(0, late.Count - TestRules.LateDaysFree) * TestRules.LatePerDay);
+                foreach (var back in YearScript.GivenBack.Where(b => MonthPaying(b.On) == month && _script.Months.Contains(b.Month)))
+                {
+                    slip.Add(Parts.Late, -LateBackOf(back), back.Month); // the closed month keeps its deduction; the next one gives it back
+                }
             }
 
             var paidOut = -_leave.Where(e => e.Person == s.Key && e.Kind == "encashment" && e.On == YearScript.MonthEnd(month) && month.Month == 12).Sum(e => e.Quantity); // the leave year's end
@@ -359,8 +365,10 @@ internal sealed partial class YearBook
 
         if (s.Contributes)
         {
-            slip.Add(Parts.FundEmployee, Money(own.Basic * TestRules.FundRate));
-            slip.Add(Parts.FundEmployer, Money(own.Basic * TestRules.FundRate));
+            // The TEST fund counts a difference of earlier months in the month it is paid; the TEST social contribution does not count it (R-3767).
+            var fundBase = Math.Max(0m, own.Basic + basicArrears);
+            slip.Add(Parts.FundEmployee, Money(fundBase * TestRules.FundRate));
+            slip.Add(Parts.FundEmployer, Money(fundBase * TestRules.FundRate));
             var capped = Math.Min(own.Basic, TestRules.SocialCeiling);
             slip.Add(Parts.SocialEmployee, Whole(capped * TestRules.SocialEmployee));
             slip.Add(Parts.SocialEmployer, Whole(capped * TestRules.SocialEmployer));

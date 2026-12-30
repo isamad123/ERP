@@ -19,7 +19,8 @@
   "appendOnly": false,
   "scope": {
     "company": "companyId",
-    "org_unit": "orgUnitId"
+    "org_unit": "orgUnitId",
+    "user": "createdBy"
   },
   "listFields": [
     "companyId",
@@ -134,6 +135,26 @@
       "filter": true,
       "labelKey": "fields.hrm.rosters.copied_from_roster_id",
       "references": "hrm.rosters"
+    },
+    {
+      "column": "ready_at",
+      "field": "readyAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.rosters.ready_at"
+    },
+    {
+      "column": "ready_by",
+      "field": "readyBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.rosters.ready_by"
     },
     {
       "column": "status",

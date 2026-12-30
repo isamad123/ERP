@@ -218,6 +218,9 @@ public interface IFieldDutyService
 {
     Task<PeopleResult> ListAsync(Guid? employmentId, Guid? companyId, CancellationToken cancellationToken);
 
+    /// <summary>Id, code and name of the sites a field duty in the company may name (G25).</summary>
+    Task<PeopleResult> SitesAsync(Guid? companyId, CancellationToken cancellationToken);
+
     Task<PeopleResult> CreateAsync(FieldDutyWrite write, CancellationToken cancellationToken);
 
     Task<PeopleResult> CancelAsync(Guid id, FieldDutyCancel cancel, CancellationToken cancellationToken);

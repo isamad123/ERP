@@ -105,7 +105,7 @@ public static class TenantResolution
                 case TenantAccessMode.NotFound:
                     await ProblemAsync(context, StatusCodes.Status404NotFound, NotFound).ConfigureAwait(false);
                     return;
-                case TenantAccessMode.Unavailable when tenant.DatabaseStatus == "maintenance" && tenant.Status is "active" or "suspended":
+                case TenantAccessMode.Unavailable when tenant.DatabaseStatus == "maintenance" && tenant.Status is "active" or "suspended" or "offboarding":
                     // Slice S1.63a (R-673): every customer endpoint answers the same fixed body, administrators' too (the schema may be half migrated);
                     // the web application's files still load (no data is read), so the page can say so. The vendor's console and migrator keep working.
                     if (context.GetEndpoint() is null && !context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
@@ -149,7 +149,7 @@ public static class TenantResolution
             var refusal = mode switch
             {
                 TenantAccessMode.Locked when !AllowedWhenLocked(endpoint) =>
-                    (StatusCodes.Status403Forbidden, tenant.Status == "suspended" ? Locked : LicenceLocked),
+                    (StatusCodes.Status403Forbidden, tenant.Status is "suspended" or "offboarding" ? Locked : LicenceLocked),
                 TenantAccessMode.ReadOnly when !IsReadOnlyMethod(context.Request.Method) && !AllowedWhenReadOnly(endpoint)
                     && endpoint.Metadata.GetMetadata<AllowedWhenReadOnlyNotLockedMetadata>() is null => (StatusCodes.Status403Forbidden, ReadOnly),
                 _ => ((int Status, string Title)?)null,

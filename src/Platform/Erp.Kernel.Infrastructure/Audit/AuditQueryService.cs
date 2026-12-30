@@ -515,7 +515,7 @@ public sealed class AuditQueryService(
         await AuditDb.AppendAccessAsync(connection, audit.ActorUserId ?? BaselineSeed.SystemUserId, entityType, entityId, shown, action, rows, audit.CorrelationId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
     }
 
-    private static string Cursor(DateTimeOffset at, Guid id) =>
+    public static string Cursor(DateTimeOffset at, Guid id) =>
         ((at.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks) / 10).ToString(CultureInfo.InvariantCulture) + "~" + id.ToString("N");
 
     /// <summary>A cursor from <see cref="Cursor"/>; anything else is refused as an invalid filter.</summary>

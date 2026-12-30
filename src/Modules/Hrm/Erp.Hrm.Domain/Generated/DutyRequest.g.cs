@@ -39,6 +39,9 @@ public sealed partial class DutyRequest : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>file_ids: proof files of the request, kept when it is decided (S1.30b, R-161; the files are owned through IAttachmentOwner, type hrm.duty_requests)</summary>
     public global::System.Guid[]? FileIds { get; set; }
 
+    /// <summary>site_id: the hrm.attendance_sites row that is the place of a field duty: its approval lets the person check in there on the days of the request (plain uuid: a site is never deleted; G25, R-3786)</summary>
+    public global::System.Guid? SiteId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

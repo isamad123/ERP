@@ -22,12 +22,12 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
     /// A connection for work on the server itself (databases, logins, their rights), always to the server's own database <c>postgres</c>. What stands in a customer's database is worked on with
     /// that customer's own login (<see cref="OpenCustomerAsync"/>), whoever does it (R-3771): there is no way here to open a customer's database with the login of the server.
     /// </summary>
-    public async Task<NpgsqlConnection> OpenServerAsync(ClusterInfo cluster, CancellationToken cancellationToken) =>
-        await OpenServerAsync(cluster, await CredentialAsync(cluster, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    public async Task<NpgsqlConnection> OpenServerAsync(ClusterInfo cluster, CancellationToken cancellationToken, int? commandSeconds = null) =>
+        await OpenServerAsync(cluster, await CredentialAsync(cluster, cancellationToken).ConfigureAwait(false), cancellationToken, commandSeconds).ConfigureAwait(false);
 
     /// <summary>The same with a credential that is only being tried (<see cref="ClusterCredentials"/>).</summary>
-    internal static Task<NpgsqlConnection> OpenServerAsync(ClusterInfo cluster, DatabaseCredential credential, CancellationToken cancellationToken) =>
-        OpenAsync(cluster, "postgres", credential, "erp-provisioning", null, cancellationToken, "pg_catalog, pg_temp");
+    internal static Task<NpgsqlConnection> OpenServerAsync(ClusterInfo cluster, DatabaseCredential credential, CancellationToken cancellationToken, int? commandSeconds = null) =>
+        OpenAsync(cluster, "postgres", credential, "erp-provisioning", commandSeconds, cancellationToken, "pg_catalog, pg_temp");
 
     /// <summary>A customer's database (or a restored copy of it) opened with the customer's own owner login, the only login that works in it (R-3771).</summary>
     public async Task<NpgsqlConnection> OpenCustomerAsync(ClusterInfo cluster, string database, string appSecretRef, CancellationToken cancellationToken, int? commandSeconds = null) =>
@@ -104,21 +104,45 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
 
     /// <summary>
     /// Lets the owner of a copy hold the copy's triggers off while it is masked (<c>session_replication_role</c>), or ends that right again; the login works in its own copy only.
-    /// <paramref name="server"/> is a connection to the server itself. Two at the same moment go one after the other: PostgreSQL keeps these rights in one row per parameter.
+    /// <paramref name="server"/> is a connection to the server itself. Two at the same moment go one after the other: PostgreSQL keeps these rights in one row per parameter. It also keeps who gave a
+    /// right, and only they can end it: so the console's login of the server gives and ends it, whoever asks.
     /// </summary>
-    public static async Task MayHoldTriggersAsync(NpgsqlConnection server, string login, bool allow, CancellationToken cancellationToken)
+    public static async Task MayHoldTriggersAsync(NpgsqlConnection server, string clusterName, string login, bool allow, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(server);
+        var console = ClusterConsoleLogin.NameOf(clusterName);
+        var asConsole = await Sql.ScalarAsync<bool>(server, null, "select current_user <> $1 and exists (select 1 from pg_roles where rolname = $1) and pg_has_role(current_user, $1, 'set')",
+            cancellationToken, console).ConfigureAwait(false);
         await Sql.ExecuteAsync(server, null, "select pg_advisory_lock(hashtext('erp.cluster_console_login'))", cancellationToken).ConfigureAwait(false);
         try
         {
+            if (asConsole)
+            {
+                await Sql.ExecuteAsync(server, null, $"set role {Sql.Identifier(console)}", cancellationToken).ConfigureAwait(false);
+            }
+
             await Sql.ExecuteAsync(server, null, allow
                 ? $"grant set on parameter session_replication_role to {Sql.Identifier(login)}"
                 : $"revoke set on parameter session_replication_role from {Sql.Identifier(login)}", cancellationToken).ConfigureAwait(false);
         }
         finally
         {
+            if (asConsole)
+            {
+                await Sql.ExecuteAsync(server, null, "reset role", CancellationToken.None).ConfigureAwait(false);
+            }
+
             await Sql.ExecuteAsync(server, null, "select pg_advisory_unlock(hashtext('erp.cluster_console_login'))", CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Removes a login whose databases are gone, if it is there, with a right a masking that was cut short left to it.</summary>
+    public static async Task DropLoginAsync(NpgsqlConnection server, string clusterName, string login, CancellationToken cancellationToken)
+    {
+        if (await Sql.ScalarAsync<bool>(server, null, "select exists (select 1 from pg_roles where rolname = $1)", cancellationToken, login).ConfigureAwait(false))
+        {
+            await MayHoldTriggersAsync(server, clusterName, login, allow: false, cancellationToken).ConfigureAwait(false);
+            await Sql.ExecuteAsync(server, null, $"drop role if exists {Sql.Identifier(login)}", cancellationToken).ConfigureAwait(false);
         }
     }
 

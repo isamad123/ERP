@@ -144,6 +144,7 @@ public static class WorkerHost
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListReader, Erp.Kernel.Infrastructure.Metadata.OptionListReader>(); // CR-122
         services.AddHrmAttendanceWorker(); // S1.27a attendance purge
         services.AddHrmDocumentsWorker(); // S1.24a document expiry and overdue request reminders
+        services.AddHrmCopiedFileOwners(); // G19 (R-3370): the records asked for each file of a copy of all data
         services.AddHrmPublicationsWorker(); // S1.24c daily audience and reminders
         services.AddHrmJournalWorker(); // S1.45 accounting events of finalized runs, loans and claims
         services.AddHrmChecklistsWorker(); // S1.25a onboarding checklist at hire and its reminders

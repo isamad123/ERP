@@ -10,10 +10,10 @@ export interface MapCentre { latitude: number; longitude: number }
 export interface MapSite { siteId: string; locationId: string; code: string | null; name: Record<string, string> | null; status: string; centre: MapCentre | null }
 export interface MapException { id: string; kind: string; status: string }
 export interface MapPointRow {
-  eventId: string; employmentId: string; employeeNo: string; workDate: string; capturedAt: string; direction: string | null; result: string; siteId: string | null;
+  eventId: string; employmentId: string; employeeNo: string; workDate: string; capturedAt: string; direction: string | null; result: string; atFieldDuty: boolean; siteId: string | null;
   syncedLater: boolean; exception: MapException | null; distanceM: number | null; latitude: number | null; longitude: number | null; accuracyM: number | null; cell: string | null;
 }
-export interface MapCounts { points: number; people: number; inside: number; outside: number; exceptions: number; openExceptions: number; syncedLater: number }
+export interface MapCounts { points: number; people: number; inside: number; outside: number; atFieldDuty: number; exceptions: number; openExceptions: number; syncedLater: number }
 export interface MapAnswer {
   companyId: string; from: string; to: string; oneDay: boolean; precision: Precision; evidence: boolean; exact?: boolean; truncated: boolean;
   map: { tileUrl: string | null; attribution: string | null }; sites: MapSite[]; counts: MapCounts; points: MapPointRow[];
@@ -23,13 +23,13 @@ export interface MapQuery {
   employmentId?: string | undefined; precision?: Precision | undefined; purpose?: string | undefined;
 }
 
-export interface SiteCount { siteId: string | null; punches: number; people: number; inside: number; outside: number; exceptions: number; sentLater: number }
+export interface SiteCount { siteId: string | null; punches: number; people: number; inside: number; outside: number; atFieldDuty: number; exceptions: number; sentLater: number }
 export interface SummaryAnswer { companyId: string; date: string; sites: MapSite[]; bySite: SiteCount[] }
 
 export interface RiskFlags { mock_reported?: boolean; mock_seen_on_device?: boolean; clock_skew?: boolean; late_sync?: boolean; sent_later_said_online?: boolean }
 export interface Evidence {
   eventId: string; employmentId: string; employeeNo: string; workDate: string; capturedAt: string; deviceTime: string | null; receivedAt: string; direction: string | null;
-  duplicate: boolean | null; locationStatus: string; result: string; mode: string; policyVersionId: string; siteId: string | null; fenceId: string | null; distanceM: number | null;
+  duplicate: boolean | null; locationStatus: string; result: string; atFieldDuty: boolean; mode: string; policyVersionId: string; siteId: string | null; fenceId: string | null; distanceM: number | null;
   distanceBand: string | null; networkStatus: string; syncedLater: boolean; platform: string | null; appVersion: string | null; riskFlags: RiskFlags; reason: string | null;
   position: { latitude: number; longitude: number; accuracyM: number | null } | null; positionHidden?: boolean; cell: string | null; retentionUntil: string | null; purgedAt: string | null;
   purgeReason: string | null;
@@ -57,7 +57,7 @@ export interface NoticeAge { since: string; purposeChanged: boolean; retentionCh
 
 export interface OwnException { id: string; kind: string; status: string; severity: string | null; review: string | null; decidedAt: string | null }
 export interface OwnLocation {
-  eventId: string; workDate: string; capturedAt: string; receivedAt: string; syncedLater: boolean; direction: string | null; duplicate: boolean; result: string | null;
+  eventId: string; workDate: string; capturedAt: string; receivedAt: string; syncedLater: boolean; direction: string | null; duplicate: boolean; result: string | null; atFieldDuty: boolean;
   distanceBand: string | null; distanceM: number | null; siteId: string | null; mode: string | null; position: { latitude: number; longitude: number; accuracyM: number | null } | null;
   exception: OwnException | null;
 }

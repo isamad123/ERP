@@ -3,11 +3,13 @@ using System.Globalization;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -80,6 +82,31 @@ public sealed class RetroCauseConsumer(IServiceProvider services, IClock clock) 
 
         var trueUp = new RetroTrueUp(db, [.. services.GetServices<IStatutoryCalculator>().OrderBy(c => c.Code, StringComparer.Ordinal)]);
         await trueUp.RunAsync(employmentId, fromDate, only, cause, actor, clock.UtcNow, write: true, adjust: null, cancellationToken).ConfigureAwait(false);
+        if (message.EventType == AttendanceLockEvents.AdjustmentApproved && Date(p, "fromDate") is { } first && Date(p, "toDate") is { } last)
+        {
+            // G7 (R-3760): lateness is counted per calendar month, so a corrected day also changes deductions of another pay period of that month (weekly pay, a month that runs from the 21st):
+            // every period with a deduction of those months, whether this correction takes it back or makes it due again (R-3823).
+            var (monthStart, monthEnd) = (LatenessAndOvertime.Month(first).First, LatenessAndOvertime.Month(last).Last);
+            var days = await db.Set<AttendancePenalty>().AsNoTracking()
+                .Where(x => x.EmploymentId == employmentId && x.WorkDate >= monthStart && x.WorkDate <= monthEnd && x.Status == "applied" && x.Action == PenaltyRule.PayDeduction)
+                .Select(x => x.WorkDate).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var other in days.Count > 0 ? await OthersAsync(db, employmentId, only!.Value, days, cancellationToken).ConfigureAwait(false) : [])
+            {
+                await trueUp.RunAsync(employmentId, DateOnly.MinValue, other, cause, actor, clock.UtcNow, write: true, adjust: null, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>The other pay periods the person was paid in that hold one of the days.</summary>
+    private static async Task<List<Guid>> OthersAsync(HrmDbContext db, Guid employmentId, Guid only, List<DateOnly> days, CancellationToken ct)
+    {
+        var (first, last) = (days.Min(), days.Max());
+        var periods = await (from x in db.Set<PayResult>().AsNoTracking()
+                             join p in db.Set<PayPeriod>().AsNoTracking() on x.PayPeriodId equals p.Id
+                             where x.EmploymentId == employmentId && x.PayPeriodId != only && p.StartDate <= last && p.EndDate >= first
+                             orderby p.StartDate
+                             select new { p.Id, p.StartDate, p.EndDate }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        return [.. periods.Where(p => days.Exists(d => d >= p.StartDate && d <= p.EndDate)).OrderBy(p => p.StartDate).Select(p => p.Id)];
     }
 
     internal static DateOnly? Date(JsonElement p, string name) =>

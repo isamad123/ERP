@@ -17,6 +17,7 @@ public sealed class PlatformRolesTests
             [PlatformPermissions.Backups] = PlatformRoles.Support,
             [PlatformPermissions.UsersManage] = PlatformRoles.PlatformAdmin,
             [PlatformPermissions.TenantsLegalHold] = PlatformRoles.PlatformAdmin, // S1.17b, ruling Q8
+            [PlatformPermissions.TenantsDelete] = PlatformRoles.PlatformAdmin, // G19 (R-3372): provisioning asks, a platform admin starts
         };
         foreach (var (permission, only) in duties)
         {

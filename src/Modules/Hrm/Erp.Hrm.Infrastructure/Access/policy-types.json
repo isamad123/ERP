@@ -1646,6 +1646,14 @@
                   "paid_days"
                 ],
                 "title": "hrm.policy.param.contribution_scheme.base_pro_rata"
+              },
+              "arrears": {
+                "type": "string",
+                "enum": [
+                  "this_month",
+                  "not_counted"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.base_arrears"
               }
             }
           },
@@ -1857,6 +1865,16 @@
                   ]
                 },
                 "title": "hrm.policy.param.gratuity.excluded_separation_kinds"
+              },
+              "excludedExitReasons": {
+                "type": "array",
+                "maxItems": 30,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.gratuity.excluded_exit_reasons"
               },
               "rule": {
                 "type": "object",

@@ -27,14 +27,23 @@ public sealed record RestoreVerification(string TargetDatabase, int TablesCompar
 /// </summary>
 public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretStore secrets, IClock clock, string? postgresBinFolder = null)
 {
+    /// <summary>The ending of a backup that is not complete yet.</summary>
+    public const string BeingWritten = ".writing";
+
     public async Task<long> BackupAsync(PlatformActor actor, string code, string outputPath, byte[] key, CancellationToken cancellationToken)
     {
         var tenant = await FindAsync(code, cancellationToken).ConfigureAwait(false);
         var credential = await CredentialAsync(tenant, TenantLogins.Backup, cancellationToken).ConfigureAwait(false);
 
-        // Created before anything else and outside the clean-up below: an existing file makes the command fail and is
-        // never touched (S1.03 review finding 1). Only the file this call created is deleted on failure.
-        var file = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
+        // An existing file makes the command fail and is never touched (S1.03 review finding 1). The backup is written under a name of its own and gets its real one when it is complete, so whoever looks into the
+        // folder meanwhile never takes a half-written file for a backup (R-3727). Only the file this call created is deleted on failure.
+        if (File.Exists(outputPath))
+        {
+            throw new IOException($"The file '{outputPath}' already exists.");
+        }
+
+        var writing = outputPath + "." + Guid.NewGuid().ToString("N")[..8] + BeingWritten;
+        var file = new FileStream(writing, FileMode.CreateNew, FileAccess.Write);
         (Process Process, Task<string> Errors)? dump = null;
         long bytes;
         try
@@ -59,12 +68,13 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
             dump = null;
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             await file.DisposeAsync().ConfigureAwait(false);
+            File.Move(writing, outputPath, overwrite: false);
         }
         catch
         {
             Stop(dump);
             await file.DisposeAsync().ConfigureAwait(false);
-            File.Delete(outputPath); // never leave a partial backup that looks complete
+            File.Delete(writing); // never leave a partial backup that looks complete
             throw;
         }
 
@@ -99,11 +109,11 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
     /// recorded as a restore drill.
     /// </summary>
     internal async Task<RestoreVerification> RestoreForMoveAsync(PlatformActor actor, string code, string appSecretRef, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, CancellationToken cancellationToken,
-        Func<string, CancellationToken, Task>? beforeVerify = null) =>
-        await RestoreIntoAsync(actor, code, appSecretRef, inputPath, cluster, targetDatabase, key, recordDrill: false, cancellationToken, beforeVerify).ConfigureAwait(false);
+        Func<NpgsqlConnection, CancellationToken, Task>? created = null, Func<string, CancellationToken, Task>? beforeVerify = null) =>
+        await RestoreIntoAsync(actor, code, appSecretRef, inputPath, cluster, targetDatabase, key, recordDrill: false, cancellationToken, created, beforeVerify).ConfigureAwait(false);
 
     private async Task<RestoreVerification> RestoreIntoAsync(PlatformActor actor, string code, string appSecretRef, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, bool recordDrill,
-        CancellationToken cancellationToken, Func<string, CancellationToken, Task>? beforeVerify = null)
+        CancellationToken cancellationToken, Func<NpgsqlConnection, CancellationToken, Task>? created = null, Func<string, CancellationToken, Task>? beforeVerify = null)
     {
         // Read before the target exists, so a missing secret leaves nothing behind (S1.03 review finding 5).
         var admin = new ClusterAdministrator(secrets);
@@ -128,6 +138,10 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
             await using (var connection = await admin.OpenServerAsync(cluster, cancellationToken).ConfigureAwait(false))
             {
                 await Sql.ExecuteAsync(connection, null, $"revoke all on database {Sql.Identifier(targetDatabase)} from public", cancellationToken).ConfigureAwait(false);
+                if (created is not null)
+                {
+                    await created(connection, cancellationToken).ConfigureAwait(false); // while the database is still empty: whoever asked for it marks it as theirs
+                }
             }
 
             restore = Start("pg_restore", ["--no-password", "--exit-on-error", "--host", cluster.Host, "--port", cluster.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--username", owner.Username, "--dbname", targetDatabase], owner.Password, redirectInput: true);

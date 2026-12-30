@@ -2791,6 +2791,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         "GET /api/hrm/tax-declaration-queue", "GET /api/hrm/tax-declaration-views/{id:guid}", "POST /api/hrm/tax-declarations/{id:guid}/lines/{lineId:guid}/decide",
         "GET /api/hrm/employments/{id:guid}/previous-employer-income", "POST /api/hrm/employments/{id:guid}/previous-employer-income",
         "POST /api/hrm/pay/tax/preview", "GET /api/hrm/pay-results/{id:guid}/tax-explanation", "GET /api/hrm/pay/tax/tables", "POST /api/hrm/pay/tax/tables",
+        "POST /api/hrm/pay/tax/tables/{id:guid}/correct", "POST /api/hrm/pay-groups/{id:guid}/periods/remove", "GET /api/hrm/pay/exceptions", // G7: corrections in payroll
     };
 
     /// <summary>
@@ -2914,6 +2915,30 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     code = "probe.rate_" + Guid.NewGuid().ToString("N")[..8], kind = "rate", validFrom = "2090-07-01", description = new { en = "Probe TEST rate" },
                     rows = new[] { new { seq = 1, rate = 0.1m } },
                 }), markers);
+            case "POST /api/hrm/pay/tax/tables/{id:guid}/correct":
+            {
+                var wrong = Guid.CreateVersion7();
+                await Exec("""
+                    insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+                    values ($1, $3, $4, 'tenant', 'slab', '{"en": "Probe TEST"}'::jsonb, '2090-07-01', now(), $2, now(), $2)
+                    """, wrong, by, "probe.wrong_" + Guid.NewGuid().ToString("N")[..8], m.Org.Company);
+                markers.Add(wrong.ToString());
+                return ($"/api/hrm/pay/tax/tables/{wrong}/correct", Json(new { takeAway = true, reason = "Probe", rowVersion = 1 }), markers);
+            }
+
+            case "POST /api/hrm/pay-groups/{id:guid}/periods/remove":
+                await PostAsync(fx.HostA, tokenA, $"/api/hrm/pay-groups/{m.PayGroup}/periods/generate", new { taxYear = 2031 }, ct);
+                return ($"/api/hrm/pay-groups/{m.PayGroup}/periods/remove", Json(new { taxYear = 2031 }), markers);
+
+            case "GET /api/hrm/pay/exceptions":
+            {
+                var why = "probe" + Guid.NewGuid().ToString("N")[..12];
+                await Exec("select aud.append_security_event($1, now(), 'hrm.pay_run.reopened', $2::text, 'probe', 'info', $3::jsonb, $4)", Guid.CreateVersion7(), by.ToString(),
+                    Json(new { payload = new { kind = "override", pay_run_id = m.PayRun, reason = why } }), by);
+                markers.Add(why);
+                return (endpoint.Pattern, null, markers);
+            }
+
             default: // the lists: B's own; A's own on its host
                 return (endpoint.Pattern, null, markers);
         }
@@ -3253,6 +3278,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "PUT /api/hrm/rosters/{id:guid}/days" => ($"/api/hrm/rosters/{m.Roster}/days", Json(new { changes = new[] { new { employmentId = m.Employment, workDate = "2030-03-05", dayType = "weekly_off" } } })),
             "GET /api/hrm/rosters/{id:guid}/checks" => ($"/api/hrm/rosters/{m.Roster}/checks", null),
             "POST /api/hrm/rosters/{id:guid}/publish" => ($"/api/hrm/rosters/{m.Roster}/publish", Json(new { rowVersion = m.RosterVersion })),
+            "POST /api/hrm/rosters/{id:guid}/ready" => ($"/api/hrm/rosters/{m.Roster}/ready", Json(new { rowVersion = m.RosterVersion })), // G25
+            "DELETE /api/hrm/rosters/{id:guid}" => ($"/api/hrm/rosters/{m.Roster}?rowVersion={m.RosterVersion}", null),
+            "GET /api/hrm/shifts/planned" => ($"/api/hrm/shifts/planned?employment={m.Employment}&from=2030-03-04&to=2030-03-10", null),
+            "GET /api/hrm/attendance/duty-places" => ($"/api/hrm/attendance/duty-places?employment={m.Employment}", null),
             // S1.28b: holidays with Hijri dates, an employment's holidays and optional-holiday choice, and the effective shift of a day.
             "GET /api/hrm/holidays" => ($"/api/hrm/holidays?companyId={m.Org.Company}&year=2030", null),
             "GET /api/hrm/employments/{id:guid}/holidays" => ($"/api/hrm/employments/{m.Employment}/holidays?year=2030", null),
@@ -3330,6 +3359,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim" => ($"/api/hrm/attendance/overtime-entries/{m.Overtime}/claim", Json(new { reason = "Probe claim" })),
             "POST /api/hrm/attendance/overtime-entries/{id:guid}/allow" => ($"/api/hrm/attendance/overtime-entries/{ProbeCard(m.Employment, "overtime")}/allow", Json(new { minutes = 30 })), // G10
             "POST /api/hrm/attendance/overtime-requests" => ("/api/hrm/attendance/overtime-requests", Json(new { employmentId = m.Employment, workDate = "2030-03-05", minutes = 60, reason = "Probe overtime" })),
+            "GET /api/hrm/employments/{id:guid}/attendance-penalties/left" => ($"/api/hrm/employments/{m.Employment}/attendance-penalties/left?from=2024-06-01&to=2024-06-30", null),
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver" => ($"/api/hrm/attendance/penalties/{m.Penalty}/waiver", Json(new { reason = "Probe waiver" })),
             // S1.31: the lock console on A's July pay period (open, past its cut-off) and August period (locked by a calculated run), an adjustment of an
             // August day and A's waiting adjustment (both written directly in the material, standing in for payroll's calculation).
@@ -4011,6 +4041,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var shift = await PostAsync(host, token, "/api/hrm/shifts", new { companyId = org.Company, code = "SH" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe shift" }, shiftType = "fixed", startTime = "08:00", endTime = "16:00", crossesMidnight = false, minFullDayMinutes = 420 }, ct);
         var roster = await PostAsync(host, token, "/api/hrm/rosters", new { companyId = org.Company, name = "Probe week", orgUnitId = org.OrgUnit, periodStart = "2030-03-04", periodEnd = "2030-03-10" }, ct);
         await PutAsync(host, token, $"/api/hrm/rosters/{roster.GetProperty("id").GetGuid()}/days", new { changes = new[] { new { employmentId = employment, workDate = "2030-03-04", dayType = "working", shiftId = shift.GetProperty("id").GetGuid() } } }, ct);
+        roster = await GetAsync(host, token, $"/api/hrm/rosters/{roster.GetProperty("id").GetGuid()}", ct); // with its day it has a new version (G25, R-3809)
         // S1.27b: the biometric switch of the company, a pushing and a pulling device at A's location, a consented mapping, a mapping with a removal task and an unmapped punch.
         await PutAsync(host, token, "/api/cfg/settings/hrm.att.biometric_enabled", new { layer = "company", scopeId = org.Company, value = true, reason = "probe" }, ct);
         var pushDevice = await PostAsync(host, token, "/api/hrm/attendance/devices", new { companyId = org.Company, locationId = location, serialNo = "SN" + Guid.NewGuid().ToString("N")[..10], provider = "generic_push", credentials = PushSecret }, ct);

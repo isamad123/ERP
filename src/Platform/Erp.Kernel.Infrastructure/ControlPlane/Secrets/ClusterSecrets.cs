@@ -21,9 +21,9 @@ public static class ClusterSecretRefs
         return reference.StartsWith(Prefix, StringComparison.Ordinal) && reference.EndsWith(AdministratorSuffix, StringComparison.Ordinal);
     }
 
-    /// <summary>The store, for the removal of a folder: the credentials of the database servers are never removed that way.</summary>
+    /// <summary>The store, for a whole folder of it: the credentials of the database servers are no folder anybody counts or removes.</summary>
     internal static ISecretStore NotOfAServer(string folder, ISecretStore store) =>
-        folder is not null && folder.StartsWith(Prefix, StringComparison.Ordinal) ? throw new InvalidOperationException("The credentials of a database server are not removed as a folder.") : store;
+        folder is not null && folder.StartsWith(Prefix, StringComparison.Ordinal) ? throw new InvalidOperationException("The credentials of a database server are not counted or removed as a folder.") : store;
 }
 
 /// <summary>The operator program's view: administrator credentials in the operator's store, everything else in the store of the hosts.</summary>
@@ -34,6 +34,8 @@ public sealed class OperatorSecretStore(ISecretStore hosts, ISecretStore operato
     public Task PutAsync(string reference, string value, CancellationToken cancellationToken) => Of(reference).PutAsync(reference, value, cancellationToken);
 
     public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken) => ClusterSecretRefs.NotOfAServer(folder, hosts).RemoveFolderAsync(folder, cancellationToken);
+
+    public Task<int> CountFolderAsync(string folder, CancellationToken cancellationToken) => ClusterSecretRefs.NotOfAServer(folder, hosts).CountFolderAsync(folder, cancellationToken);
 
     private ISecretStore Of(string reference) => ClusterSecretRefs.IsAdministrator(reference) ? operators : hosts;
 }
@@ -50,6 +52,8 @@ public sealed class HostSecretStore(ISecretStore store) : ISecretStore
             : store.PutAsync(reference, value, cancellationToken);
 
     public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken) => ClusterSecretRefs.NotOfAServer(folder, store).RemoveFolderAsync(folder, cancellationToken);
+
+    public Task<int> CountFolderAsync(string folder, CancellationToken cancellationToken) => ClusterSecretRefs.NotOfAServer(folder, store).CountFolderAsync(folder, cancellationToken);
 
     /// <summary>Whether the hosts' store still keeps an administrator's credential of an older release (the worker warns at start).</summary>
     public async Task<bool> HoldsAdministratorAsync(IEnumerable<string> references, CancellationToken cancellationToken)

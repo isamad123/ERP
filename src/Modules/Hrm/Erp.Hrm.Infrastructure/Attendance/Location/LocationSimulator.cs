@@ -96,7 +96,7 @@ internal sealed class LocationSimulator(
                           join e in db.Set<AttendanceEvent>().AsNoTracking() on new { Id = v.EventId, Date = v.EventDate } equals new { e.Id, Date = e.EventDate }
                           where v.CompanyId == company && v.EventDate >= since && v.EventDate <= today
                           orderby v.EventDate, v.Id
-                          select new { v.EmploymentId, v.EventDate, v.CapturedAt, v.Position, v.AccuracyM, v.LocationStatus, v.Result, v.NetworkStatus, v.RiskFlags, v.Reason, e.Direction, e.IsException })
+                          select new { v.EmploymentId, v.EventDate, v.CapturedAt, v.Position, v.AccuracyM, v.LocationStatus, v.Result, v.AtFieldDuty, v.NetworkStatus, v.RiskFlags, v.Reason, e.Direction, e.IsException })
             .Take(MaxPunches + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         var truncated = rows.Count > MaxPunches;
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
@@ -138,7 +138,7 @@ internal sealed class LocationSimulator(
 
             var flags = r.RiskFlags.RootElement;
             bool Flag(string name) => flags.TryGetProperty(name, out var f) && f.ValueKind == JsonValueKind.True;
-            var facts = new CaptureFacts(r.Direction, status, judgements, mine is { Sites.Count: > 0 }, false, Flag("mock_reported"), Flag("mock_seen_on_device"), Flag("clock_skew"),
+            var facts = new CaptureFacts(r.Direction, status, judgements, mine is { Sites.Count: > 0 }, r.AtFieldDuty, r.AccuracyM, Flag("mock_reported"), Flag("mock_seen_on_device"), Flag("clock_skew"),
                 Flag("late_sync"), r.NetworkStatus == "offline", r.Reason);
             var decision = LocationCaptureRules.Decide(draft, facts);
 

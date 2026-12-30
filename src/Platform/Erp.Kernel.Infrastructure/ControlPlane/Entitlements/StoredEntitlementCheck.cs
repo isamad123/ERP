@@ -21,7 +21,7 @@ public static class StoredEntitlementCheck
         var rows = new List<(string Code, int Version, string Status, string Claims)>();
         await using (var command = Sql.Command(controlPlane, null, """
             select t.code, e.version, e.status, e.claims::text from cp.entitlements e join cp.tenants t on t.id = e.tenant_id
-            where e.status <> 'superseded' and t.status in ('active', 'suspended') and ($1::text is null or t.code = $1)
+            where e.status <> 'superseded' and t.status in ('active', 'suspended', 'offboarding') and ($1::text is null or t.code = $1)
             order by t.code, e.version
             """, [onlyTenantCode]))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))

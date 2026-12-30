@@ -1,0 +1,78 @@
+{
+  "employmentId": "01a2c530-e670-7200-8588-28fd7f7f5d72",
+  "employeeNo": "EMP-00001",
+  "kind": "attendance",
+  "fromDate": "2026-12-21",
+  "toDate": "2026-12-21",
+  "canSubmit": true,
+  "refusal": null,
+  "days": [
+    {
+      "date": "2026-12-21",
+      "locked": true,
+      "periodId": "01a2c530-e670-7594-be1d-ba181ca89f38",
+      "payPeriodId": "01a2c530-e670-76f5-a84b-ce9571420b41",
+      "old": {
+        "result": "present",
+        "workedMinutes": 485,
+        "lateMinutes": 0,
+        "earlyMinutes": 0,
+        "overtimeMinutes": 0,
+        "unpaidLeave": 0,
+        "paidLeave": 0,
+        "lateWaived": false,
+        "earlyWaived": false
+      },
+      "new": {
+        "result": "late",
+        "workedMinutes": 485,
+        "lateMinutes": 25,
+        "earlyMinutes": 0,
+        "overtimeMinutes": 0,
+        "unpaidLeave": 0,
+        "paidLeave": 0,
+        "lateWaived": false,
+        "earlyWaived": false
+      }
+    }
+  ],
+  "leave": null,
+  "leaveDays": [],
+  "overtime": [],
+  "penalties": [],
+  "givenBack": [],
+  "ended": false,
+  "takenAgain": [
+    {
+      "penaltyId": "01a2c530-e670-7298-b6b6-d6decf1be776",
+      "workDate": "2026-12-22",
+      "kind": "late",
+      "action": "leave",
+      "minutes": 25,
+      "minutesLeft": 25,
+      "leaveTypeCode": "CLP",
+      "leaveQuantity": 0.500000,
+      "possible": true
+    }
+  ],
+  "payPeriods": [
+    {
+      "payPeriodId": "01a2c530-e670-76f5-a84b-ce9571420b41",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-31",
+      "payStatus": "future",
+      "role": "locked"
+    },
+    {
+      "payPeriodId": "01a2c530-e670-7c8e-9a12-12794992c24e",
+      "startDate": "2027-01-01",
+      "endDate": "2027-01-31",
+      "payStatus": "future",
+      "role": "target"
+    }
+  ],
+  "modules": [
+    "attendance",
+    "payroll"
+  ]
+}

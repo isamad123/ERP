@@ -28,7 +28,7 @@ namespace Erp.IntegrationTests.Attendance;
 /// Dates come from the company's day in Asia/Karachi on the harness clock.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Employments = "/api/hrm/employments";
     private static readonly TimeZoneInfo Karachi = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
@@ -61,7 +61,7 @@ public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifeti
     /// A company with an HR user, an approver (baseline HR Admin), a pay group with periods, a day shift 09:00 to 18:00 and the attendance policy; Monday
     /// is a Monday at least a week back whose week up to Friday lies in one calendar month (the month of the allowance and the caps).
     /// </summary>
-    private async Task<Org> OrgAsync(Dictionary<string, object> policy)
+    private async Task<Org> OrgAsync(Dictionary<string, object> policy, string frequency = "monthly", string? weekStartsOn = null)
     {
         var company = await _h.CompanyAsync(Ct);
         var hr = await _h.UserAsync(Ct);
@@ -75,12 +75,12 @@ public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifeti
         }
 
         var code = "PG" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        var group = await _h.PostAsync(hr, "/api/hrm/pay-groups", new { companyId = company, code, nameI18n = new { en = "Group " + code, ur = "گروپ " + code }, frequency = "monthly", taxYearStartMonth = 1, cutOffDay = 25, paymentDay = 28 }, Ct);
+        var group = await _h.PostAsync(hr, "/api/hrm/pay-groups", new { companyId = company, code, nameI18n = new { en = "Group " + code, ur = "گروپ " + code }, frequency, taxYearStartMonth = 1, cutOffDay = weekStartsOn is null ? 25 : 0, paymentDay = weekStartsOn is null ? 28 : 1 }, Ct);
         Assert.True(group.Status == HttpStatusCode.Created, group.Body);
         var payGroup = group.Json.GetProperty("id").GetGuid();
         foreach (var year in new[] { monday.AddDays(-40).Year, Today.AddDays(20).Year }.Distinct())
         {
-            var generated = await _h.PostAsync(hr, $"/api/hrm/pay-groups/{payGroup}/periods/generate", new { taxYear = year }, Ct);
+            var generated = await _h.PostAsync(hr, $"/api/hrm/pay-groups/{payGroup}/periods/generate", new { taxYear = year, weekStartsOn }, Ct);
             Assert.True(generated.Status == HttpStatusCode.Created, generated.Body);
         }
 
@@ -477,7 +477,7 @@ public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task FR_XM_26_a_locked_day_refuses_claims_and_waivers_and_an_approval_waiting_since_before_the_lock()
+    public async Task FR_XM_26_a_locked_day_refuses_claims_and_an_approval_waiting_since_before_the_lock_and_carries_a_waiver_into_the_next_open_month()
     {
         var policy = Base();
         policy["latePenalty"] = new { allowedPerMonth = 0, action = "warning" };
@@ -498,7 +498,9 @@ public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifeti
         var claim = await _h.PostAsync(user.Value, $"/api/hrm/attendance/overtime-entries/{entries[0]}/claim", new { reason = "Late" }, Ct);
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.attendance.request.period_locked"), (claim.Status, claim.Text("title")));
         var waiver = await _h.PostAsync(user.Value, $"/api/hrm/attendance/penalties/{penalty}/waiver", new { reason = "Late" }, Ct);
-        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.attendance.request.period_locked"), (waiver.Status, waiver.Text("title")));
+        Assert.True(waiver.Status == HttpStatusCode.Accepted, waiver.Body); // G7 (R-3761): the closed day keeps its deduction; the waiver is an adjustment of the next open month
+        Assert.Equal("penalty_waiver|submitted", await _h.ScalarAsync<string>("select kind || '|' || status from hrm.attendance_adjustments where id = $1", Ct, waiver.Json.GetProperty("id").GetGuid()));
+        Assert.Equal("applied", await _h.ScalarAsync<string>("select status from hrm.attendance_penalties where id = $1", Ct, penalty));
         var approve = await _h.PostAsync(o.Approver, $"/api/wf/tasks/{await TaskOfAsync(waiting)}/approve", new { comment = "ok" }, Ct);
         Assert.NotEqual(HttpStatusCode.OK, approve.Status);
         Assert.Contains("errors.hrm.attendance.request.period_locked", approve.Body, StringComparison.Ordinal);

@@ -32,9 +32,9 @@ public sealed partial class PayGateTests
             "PUT /api/iam/roles/{id:guid}/data-scopes", "PUT /api/iam/roles/{id:guid}/field-policies", "PUT /api/iam/roles/{id:guid}/permissions",
             "PUT /api/iam/security-alert-rules/{id:guid}", "PUT /api/iam/settings/{key}", "PUT /api/iam/sod/rules/{id:guid}", "PUT /api/iam/user-groups/{id:guid}",
         ],
-        ["The change trail around the values: who looked at which fields, security events, archives and their check. The pages that show values ask the gate."] =
+        ["The change trail around the values: who looked at which fields, security events, overridden rules (G7: when, what, who and why, never a value), archives and their check. The pages that show values ask the gate."] =
         [
-            "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/security-events", "POST /api/aud/archives/{id:guid}/verify", "POST /api/aud/verify",
+            "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/exceptions", "GET /api/aud/security-events", "POST /api/aud/archives/{id:guid}/verify", "POST /api/aud/verify",
         ],
         ["Set-up of the customer: settings, flags, texts, labels, translations, option lists, custom fields and objects, numbering, packs, status models, readiness, the licence. Rules and names, about nobody; an amount in a setting is the company's rule."] =
         [
@@ -91,6 +91,9 @@ public sealed partial class PayGateTests
         [
             "DELETE /api/itg/scheduled-reports/{id:guid}", "GET /api/itg/exports/", "GET /api/itg/exports/sources", "GET /api/itg/exports/sources/{code}/columns",
             "GET /api/itg/exports/{id:guid}", "GET /api/itg/file-exchanges/", "GET /api/itg/file-exchanges/{id:guid}", "GET /api/itg/file-exchanges/{id:guid}/runs",
+            // G19: the closing of a customer who leaves: dates, who said what about the copy, ids of copies; a refusal is a fixed key.
+            "GET /api/itg/portable-exports/closing", "GET /api/itg/portable-exports/rights", "POST /api/itg/portable-exports/rights", "POST /api/itg/portable-exports/rights/{requestId:guid}/approve",
+            "POST /api/itg/portable-exports/declined", "POST /api/itg/portable-exports/{id:guid}/received",
             "GET /api/itg/portable-exports/", "GET /api/itg/portable-exports/waiting", "GET /api/itg/portable-exports/{id:guid}", "GET /api/itg/scheduled-reports/",
             "GET /api/itg/scheduled-reports/failures", "GET /api/itg/scheduled-reports/{id:guid}", "GET /api/itg/scheduled-reports/{id:guid}/runs", "POST /api/itg/exports/check",
             "POST /api/itg/file-exchanges/", "POST /api/itg/file-exchanges/{id:guid}/pause", "POST /api/itg/file-exchanges/{id:guid}/resume", "POST /api/itg/file-exchanges/{id:guid}/run",

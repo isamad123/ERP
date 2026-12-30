@@ -9,5 +9,8 @@
   "errors.portable_export.not_ready": "This export is not ready.",
   "errors.portable_export.failed": "The export could not be made.",
   "portable.held.contents": "Contents",
-  "portable.held.all_data": "All company data (settings and business records, without passwords, keys or confidential cases)"
+  "portable.held.all_data": "All company data (settings, business records and their attached files, without passwords, keys or confidential cases)",
+  "errors.portable_export.not_received": "Download every file of a copy that was made after the closing first.",
+  "errors.portable_export.read_left_out": "Read what the copy does not hold and tick it.",
+  "errors.portable_export.not_closed": "Your company is not closed, or the deletion has begun."
 }

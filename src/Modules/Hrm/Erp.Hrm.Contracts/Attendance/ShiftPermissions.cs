@@ -20,13 +20,13 @@ public static class ShiftPermissions
     /// <summary>Create a roster, assign shifts, copy it forward, edit its days and see its checks (FR-HRM-ATT-07).</summary>
     public const string RostersCreate = "hrm.rosters.create";
 
-    /// <summary>Edit a roster that is still a draft (FR-HRM-ATT-07).</summary>
+    /// <summary>Edit a roster that is still a draft, say it is ready to publish, or throw it away (FR-HRM-ATT-07).</summary>
     public const string RostersUpdate = "hrm.rosters.update";
 
     /// <summary>Publish a roster and tell the people on it (FR-HRM-ATT-07).</summary>
     public const string RostersPublish = "hrm.rosters.publish";
 
-    /// <summary>Change days of a published roster, with a reason (FR-HRM-ATT-07).</summary>
+    /// <summary>Change days of a published roster or add people to it, with a reason (FR-HRM-ATT-07).</summary>
     public const string RostersAmend = "hrm.rosters.amend";
 
     /// <summary>The weekly off days an employee's shift policy gives in a period (FR-HRM-ATT-06).</summary>
@@ -45,6 +45,11 @@ public static class RosterEvents
     /// One event per employee, so each person is told once per publication or change.
     /// </summary>
     public const string Published = "hrm.roster.published";
+
+    /// <summary>
+    /// The planner of a draft says it is ready to publish (G25, R-3780): {roster_id, roster_name, period_start, period_end, company_id, ready_by, link}. Raised once until the draft changes again.
+    /// </summary>
+    public const string Ready = "hrm.roster.ready";
 
     public const string AggregateType = "hrm.roster";
 }

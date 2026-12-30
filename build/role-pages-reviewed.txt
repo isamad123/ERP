@@ -124,7 +124,10 @@ recruitment hrm.recruitment_reports.read line_manager
 recruitment hrm.scorecard_templates.read line_manager
 recruitment hrm.scorecards.read_all auditor line_manager
 recruitment hrm.talent_pools.read auditor line_manager
-rosters hrm.attendance_sites.read auditor
+rosters hrm.attendance_sites.read auditor line_manager
+rosters hrm.grades.read line_manager
+rosters itg.exports.run line_manager
+my-shifts hrm.team.read employee
 scheduled-reports hrm.reports.hr.read tenant_admin
 sensitive-fields iam.access.preview auditor
 strength-report hrm.employments.read recruiter
@@ -274,7 +277,9 @@ recruitment hrm.offers.manage auditor line_manager
 recruitment hrm.reference_checks.manage auditor line_manager
 recruitment hrm.requisitions.manage auditor
 settlements iam.users.read payroll_officer payroll_manager
-shifts itg.exports.run employee
+shifts itg.exports.run employee line_manager
+attendance-requests hrm.duty_requests.create auditor
+field-duty hrm.field_duty_assignments.manage auditor
 survey-page hrm.policies.read employee
 surveys hrm.policies.read employee
 task-page hrm.employments.read tenant_admin company_admin business_user approver system_admin recruiter executive case_officer case_auditor attendance_screen
@@ -365,7 +370,6 @@ cases iam.users.read business_user approver system_admin employee line_manager h
 [open] Found by this check and not closed yet: named in the hand-off of part G1.
 compliance hrm.pay_runs.read hr_admin
 delegations iam.delegations.read company_admin
-field-duty hrm.attendance_sites.read auditor line_manager
 
 [map] The map of the whole company for managers: no ready-made role holds it, until part G35 adds one for named persons (R-983, R-1053, R-3476).
 location-map hrm.location_map.executive line_manager hr_admin

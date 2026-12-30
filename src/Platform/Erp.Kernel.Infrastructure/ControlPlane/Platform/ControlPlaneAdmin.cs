@@ -199,6 +199,9 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.push_relay_usage", "select"),
         ("cp.push_relay_deliveries", "select"),
         ("cp.push_relay_windows", "select, insert, update (closed_at, closed_by, updated_at, updated_by, row_version)"), // review S1.77 H1
+        // G19 (R-3374): a customer who leaves says on their own page that the copy was received or declined; closing and deleting are written with the console login.
+        ("cp.tenant_offboardings", "select, update (copy_state, copy_stated_via, copy_stated_by, copy_statement, copy_stated_at, copy_export_id, copy_manifest_sha256, updated_at, updated_by, row_version)"),
+        ("cp.tenant_moves", "select"), // G19 (R-3379): the pages of a move and of a customer who leaves
     ];
 
     /// <summary>Everything the role <see cref="ApiRole"/> may do: <see cref="ApiTables"/> to read, and <see cref="ApiPlatformGrants"/>.</summary>
@@ -235,6 +238,9 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         // S1.74a-r1 (R-1259): a revoked licence is refused at apply and upload; S1.74a2 (R-1378): on premises the consented online step applies the vendor's signed list
         ("cp.licence_revocations", "select, insert"),
         ("cp.tenant_pack_versions", "select, insert, update, delete"), // S1.74b (R-1512): the tenant report records the packs each customer database runs; a pack taken out has its row removed
+        // G19 (R-3372): the closing, the deletion with its progress and certificate. The approvals stay closed to this login: whoever changes customers can neither read nor write them (R-3372).
+        ("cp.tenant_offboardings", "select, insert, update"),
+        ("cp.tenant_moves", "select, insert, update"), // G19 (R-3379): a move started on the console
     ];
 
     /// <summary>

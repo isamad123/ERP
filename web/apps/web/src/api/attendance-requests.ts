@@ -14,7 +14,9 @@ export interface ExceptionFilter { companyId?: string; status?: string; kind?: s
 export interface RegularizationBody {
   employmentId?: string; exceptionId?: string; workDate?: string; requestedInTime?: string; requestedInDayOffset?: number; requestedOutTime?: string; requestedOutDayOffset?: number; reason: string;
 }
-export interface DutyBody { employmentId?: string; kind: string; startDate: string; endDate: string; startTime?: string; endTime?: string; purpose: string }
+export interface DutyBody { employmentId?: string; kind: string; startDate: string; endDate: string; startTime?: string; endTime?: string; purpose: string; siteId?: string }
+/** A site of the company by name only (G25; tests/WebAnswers/duty-places.json and field-duty.json are real answers). */
+export interface PlaceName { id: string; code: string; name: Record<string, string> }
 export interface Requested { id: string; employmentId: string; status: string; instanceId: string; onBehalf: boolean; rowVersion: number }
 
 const query = (values: Record<string, string | undefined>) => {
@@ -26,6 +28,7 @@ export const attendanceRequestsApi = {
   exceptions: (filter: ExceptionFilter, signal?: AbortSignal) => requestJson<ExceptionQueue>('GET', '/api/hrm/attendance/exceptions' + query({ ...filter, limit: '200' }), { signal }),
   regularize: (body: RegularizationBody) => requestJson<Requested>('POST', '/api/hrm/attendance/regularization-requests', { body }),
   duty: (body: DutyBody) => requestJson<Requested>('POST', '/api/hrm/attendance/duty-requests', { body }),
+  dutyPlaces: async (employment: string | undefined, signal?: AbortSignal) => (await requestJson<{ sites: PlaceName[] }>('GET', '/api/hrm/attendance/duty-places' + query({ employment }), { signal })).sites,
   withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${instanceId}/withdraw`, { body: { reason } }),
 };
 

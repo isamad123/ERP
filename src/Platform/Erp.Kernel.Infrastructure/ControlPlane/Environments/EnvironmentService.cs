@@ -428,7 +428,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         {
             await using (var server = await admin.OpenServerAsync(plan.Cluster, ct).ConfigureAwait(false))
             {
-                await ClusterAdministrator.MayHoldTriggersAsync(server, copyOwner, allow: true, ct).ConfigureAwait(false);
+                await ClusterAdministrator.MayHoldTriggersAsync(server, plan.Cluster.Name, copyOwner, allow: true, ct).ConfigureAwait(false);
             }
 
             await using var copy = await admin.OpenCustomerAsync(plan.Cluster, plan.DatabaseName, plan.AppSecretRef, ct, MaskingEngine.StatementSeconds).ConfigureAwait(false);
@@ -438,7 +438,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(secret); // the per-copy secret is never kept
             await using var ended = await admin.OpenServerAsync(plan.Cluster, CancellationToken.None).ConfigureAwait(false);
-            await ClusterAdministrator.MayHoldTriggersAsync(ended, copyOwner, allow: false, CancellationToken.None).ConfigureAwait(false);
+            await ClusterAdministrator.MayHoldTriggersAsync(ended, plan.Cluster.Name, copyOwner, allow: false, CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -675,7 +675,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         await using var server = await new ClusterAdministrator(secrets).OpenServerAsync(cluster, ct).ConfigureAwait(false);
         foreach (var (kind, _) in TenantLogins.All)
         {
-            await Sql.ExecuteAsync(server, null, $"drop role if exists {Sql.Identifier(TenantLogins.EnvironmentLoginName(customer, env, kind))}", ct).ConfigureAwait(false);
+            await ClusterAdministrator.DropLoginAsync(server, cluster.Name, TenantLogins.EnvironmentLoginName(customer, env, kind), ct).ConfigureAwait(false);
         }
     }
 
