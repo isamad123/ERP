@@ -50,8 +50,20 @@ internal sealed class CandidateService(
             return PeopleResult.Forbidden();
         }
 
+        var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (query.PostingId is { } asked && own.Contains(asked))
+        {
+            return PeopleResult.Forbidden(RecruitmentErrors.OwnPosting);
+        }
+
+        // Who applied for a posting does not read its other applicants as staff (R-3959): they are left out of the list, whatever else they applied for.
         var applications = await ScopedApplicationsAsync(query.CompanyId, query.PostingId, null, null, cancellationToken, RecruitmentPermissions.CandidatesRead).ConfigureAwait(false);
         var candidates = db.Set<Candidate>().AsNoTracking().Where(c => applications.Any(a => a.CandidateId == c.Id));
+        if (own.Count > 0)
+        {
+            candidates = candidates.Where(c => !db.Set<JobApplication>().Any(a => a.CandidateId == c.Id && own.Contains(a.PostingId)));
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var term = query.Search.Trim();
@@ -97,6 +109,11 @@ internal sealed class CandidateService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalForCandidateAsync(db, id, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var access = (await CandidateMapsAsync(applications, cancellationToken).ConfigureAwait(false))[candidate.Id];
         var shaped = FieldShaping.Shape(CandidateJson(candidate), CandidateAccess.Fields, access);
         await LogAsync(CandidateAccess.Fields, [shaped], [access], candidate.Id, cancellationToken).ConfigureAwait(false);
@@ -135,6 +152,11 @@ internal sealed class CandidateService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalForCandidateAsync(db, id, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var access = (await CandidateMapsAsync(inView, cancellationToken).ConfigureAwait(false))[candidate.Id];
         if (access.Of("national_id_last4") < FieldAccessLevel.ReadOnly)
         {
@@ -160,7 +182,13 @@ internal sealed class CandidateService(
             return PeopleResult.Forbidden();
         }
 
-        var rows = await ScopedApplicationsAsync(query.CompanyId, query.PostingId, query.Status, query.ReviewNeeded, cancellationToken).ConfigureAwait(false);
+        var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (query.PostingId is { } asked && own.Contains(asked))
+        {
+            return PeopleResult.Forbidden(RecruitmentErrors.OwnPosting);
+        }
+
+        var rows = (await ScopedApplicationsAsync(query.CompanyId, query.PostingId, query.Status, query.ReviewNeeded, cancellationToken).ConfigureAwait(false)).Where(a => !own.Contains(a.PostingId)); // R-3959
         var (page, size) = RecruitmentSupport.Paging(query.Page, query.PageSize);
         var total = await rows.CountAsync(cancellationToken).ConfigureAwait(false);
         var list = await (from a in rows
@@ -205,6 +233,11 @@ internal sealed class CandidateService(
         if (row is null || !await scope.AllowsAsync(row, ApplicationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalAsync(db, row.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
         }
 
         var posting = await db.Set<JobPosting>().AsNoTracking().FirstAsync(p => p.Id == row.PostingId, cancellationToken).ConfigureAwait(false);

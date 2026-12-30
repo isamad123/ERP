@@ -11,6 +11,50 @@ namespace Erp.IntegrationTests.Recruitment;
 /// </summary>
 public sealed partial class OfferTests
 {
+    /// <summary>Who applied for a posting does nothing with its offers, their own and a rival's, with the shipped role that does all of it otherwise (R-3959).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_10_FR_XM_32_X4_R3959_who_applied_for_a_posting_does_nothing_with_its_offers()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var applicant = await _h.UserAsync(Ct, null, "hr_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(applicant, $"{Staff}/offers/{c.Offer}", Ct)).Status); // nobody's application yet
+        var (application, candidate, _) = await c.Rig.ApplyAsync();
+        await _h.ExecAsync("update hrm.applications set recruiter_user_id = $1 where id = $2", Ct, c.Rig.Recruiter, application);
+        var own = await CreateAsync(_h, c.Rig.Recruiter, Draft(application, c.Component, _h.Clock.UtcNow.AddDays(7)));
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", c.Rig.Company, new Dictionary<string, object?> { ["user_ref"] = applicant, ["status"] = "active" }, Ct))["id"]!;
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, candidate, employment);
+
+        foreach (var offer in new[] { own, c.Offer })
+        {
+            var version = await VersionAsync(_h, offer);
+            var answers = new List<(string Step, Erp.IntegrationTests.Identity.Answer Answer)>
+            {
+                ("read", await _h.GetAsync(applicant, $"{Staff}/offers/{offer}", Ct)),
+                ("prefill", await _h.GetAsync(applicant, $"{Staff}/offers/{offer}/hire", Ct)),
+                ("change", await _h.PutAsync(applicant, $"{Staff}/offers/{offer}", await ChangeAsync(_h, offer, c.Component, _h.Clock.UtcNow.AddDays(9)), Ct)),
+            };
+            foreach (var step in new[] { "submit", "send", "resend", "withdraw", "new-version", "countersign", "hire", "compensation" })
+            {
+                answers.Add((step, await _h.PostAsync(applicant, $"{Staff}/offers/{offer}/{step}", new { rowVersion = version, reason = "TEST", hire = new { } }, Ct)));
+            }
+
+            foreach (var (step, answer) in answers)
+            {
+                var ownWords = offer == own && step is "countersign" or "hire" or "compensation" && offer == own;
+                Assert.True(answer.Status == HttpStatusCode.Forbidden, step + ": " + answer.Body);
+                Assert.True(answer.Body.Contains(ownWords ? "errors.hrm.offer.own_candidate" : "errors.hrm.recruitment.own_posting", StringComparison.Ordinal), step + ": " + answer.Body);
+            }
+
+            Assert.Equal((version, "draft"), (await VersionAsync(_h, offer), await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, offer)));
+        }
+
+        var list = await _h.GetAsync(applicant, $"{Staff}/offers?applicationId={c.Application}", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.DoesNotContain("amount", list.Body, StringComparison.OrdinalIgnoreCase); // the list never holds one
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}", await ChangeAsync(_h, c.Offer, c.Component, _h.Clock.UtcNow.AddDays(9)), Ct)).Status);
+    }
+
     [Fact]
     public async Task FR_HRM_REC_10_the_link_alone_shows_no_terms_or_amount_and_the_code_opens_them_without_spending_it()
     {

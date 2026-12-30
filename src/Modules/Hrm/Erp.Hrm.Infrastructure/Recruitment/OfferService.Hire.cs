@@ -68,6 +68,11 @@ internal sealed partial class OfferService
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var candidate = await db.Set<Candidate>().AsNoTracking().FirstAsync(c => c.Id == offer.CandidateId, cancellationToken).ConfigureAwait(false);
         var requisition = await db.Set<Requisition>().AsNoTracking().FirstAsync(r => r.Id == application.RequisitionId, cancellationToken).ConfigureAwait(false);
         // The values follow the candidate field plan of this application (review S1.66c M2, R-1317): a field the caller's role hides is absent, a masked one is not offered as a contact.
@@ -437,7 +442,7 @@ internal sealed partial class OfferService
         }
 
         var offer = await db.Set<Offer>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken).ConfigureAwait(false);
-        if (offer is null || await ApplicationOfAsync(offer, RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false) is null)
+        if (offer is null || await ApplicationOfAsync(offer, RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false) is not { } applicationOf)
         {
             return PeopleResult.NotFound;
         }
@@ -445,6 +450,11 @@ internal sealed partial class OfferService
         if (await IsCandidateAsync(offer.CandidateId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnCandidate);
+        }
+
+        if (await OwnApplications.RefusalAsync(db, applicationOf.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
         }
 
         if (offer.EmploymentId is null)

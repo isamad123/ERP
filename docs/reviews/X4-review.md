@@ -6,6 +6,8 @@ Numbers R-3952 to R-3959. Measured against `docs/slices/X4-own-employments.md`, 
 Findings about protection are named here only by number (R-2640); their details are with the coordinator.
 
 **VERDICT: DO NOT MERGE YET.** High 0, Medium 4 (one of them is not of this part and need not hold the merge), Low 4.
+**The latest verdict is in the re-check at the end of this page.**
+
 The core holds: the approval engine and the held changes ask the person at the start and again at every decision, and a request left with the person alone goes on to somebody else or waits; it never approves itself. What is missing are a few places beside the engine, and one step that now looks for its approver by the wrong sign-in.
 
 ## Findings
@@ -39,3 +41,36 @@ Three faults at once, against the 48 cases of this part named "X4": one is notic
 - **The architecture test** passes on the reviewed head and finds the four usual ways of writing. What it does not see is with the coordinator.
 
 Not repeated here: the long suites the builder ran. No run of the required checks was listed by GitHub for this head at the time of the review; they must be green before the merge.
+
+---
+
+# Re-check of the repairs, head `973ecfbb3e088639e9a33b68560fd692f0eed7e4`
+
+Read: the two commits of X4 after the join of `claude/pensive-thompson-5rhpe1` at `49ca7999`; of the join itself only the one place both sides changed (the registration of the services), which is right.
+Asked again: all findings of the first round and the ruling of the coordinator on R-3959. **Run** and **read** as above; the throwaway test is not in the repository.
+
+**VERDICT: DO NOT MERGE YET.** High 0, Medium 2, Low 1 new; every other finding is repaired.
+
+| No | Now |
+|---|---|
+| R-3952 | **Repaired**, run. The architecture test sees a sign-in that is read into a name first and compared later. |
+| R-3953 | **Repaired**, run. The engine keeps the order of the module; every service names the employment's own sign-in first, the raise and the settlement too. |
+| R-3954 | **Repaired**, run, in all the places named. |
+| R-3955 | Open, Low; may wait. |
+| R-3956 | **Repaired**, run. Both faults of the first round have a test. |
+| R-3957 | The list of people is gone from the answers, as asked. **It breaks something else, see below: Medium.** The count and the button are as they were (Low, may wait). |
+| R-3958 | **Repaired** where it was done (run); the rest is Low and may wait. Details with the coordinator. |
+| R-3959 | **Repaired in part**, run: what was built holds for an employment with and without a sign-in and for merged records. **Medium: something is left.** Details with the coordinator (R-2640). |
+
+## What holds the merge
+
+- **R-3957, Medium, run: the frozen contract of the phone app 1.1 is broken.** Two frozen scenarios fail against this head, `leave_draft_send_and_manager_decides` (steps 8 and 14) and `leave_question_is_asked_and_answered` (steps 3, 8 and 10): `$.request.subjectUserIds: gone`, for `GET /api/wf/tasks/{id}` and `GET /api/wf/instances/{id}`. The test `FR_HRM_ROA_02_the_frozen_calls_of_the_released_app_get_the_answers_they_got` is part of the required check `build-and-test`, so it would be red. The app itself does not read the field. Repair: 1.1 is open until its release is tagged (`tests/Contracts/mobile/README.md`), so record these two scenarios again and say so in the report and the contract register; or keep the field with an answer that names nobody new.
+- **R-3959, Medium, run:** details with the coordinator.
+
+## Faults put in on purpose, second round
+
+Four faults at once: three are noticed (the order of the people named, two accounts as two payroll approvers, a merged candidate record). **One is not noticed** (Low, R-3956): the escalation of a step where every approval counts may again pick another account of somebody who approved already. The approval itself is still refused, so nothing is decided wrongly; the task would wait with the wrong account. One case in the test of R-3954 is enough.
+
+## Run on this head
+
+The classes of approvals together, escalation, own employments, offers and pipeline: 97 passed. The cases of the other repaired places (case export and hold, field duty, check-in, payroll approvers, company fund, benefit claims, payments, retention of a case): 10 passed. The whole architecture suite passed. The frozen calls of leave: 2 of 4 failed, as said above. No CI was started.

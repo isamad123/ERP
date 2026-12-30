@@ -167,7 +167,7 @@ public sealed partial class WorkflowEngine
         }
 
         var withheld = await WithheldAsync(work, request, tasks, history, cancellationToken).ConfigureAwait(false);
-        var view = InstanceView(request);
+        var view = await InstanceViewAsync(work, request, cancellationToken).ConfigureAwait(false);
         return withheld.Count == 0
             ? new RequestDetail(view, tasks, history)
             : new RequestDetail(view with { Values = Without(view.Values, withheld) }, tasks, [.. history.Select(h => h with { Details = WithoutValues(h.Details, withheld) })]);

@@ -67,6 +67,8 @@ public sealed class OwnEmploymentTests(TenancyFixture fx) : IAsyncLifetime
             }
 
             Assert.Equal(HttpStatusCode.NotFound, (await _w.GetAsync(other, $"/api/wf/tasks/{task}", Ct)).Status);
+            var shown = await _w.GetAsync(colleague, $"/api/wf/tasks/{task}", Ct); // the person once, as the module named them (R-3957)
+            Assert.Equal(about ?? [], shown.Json.GetProperty("request").GetProperty("subjectUserIds").EnumerateArray().Select(u => u.GetGuid()));
             Assert.Equal("running", await _w.StatusAsync(instance, Ct));
             var decided = await _w.PostAsync(colleague, $"/api/wf/tasks/{task}/approve", new { }, Ct);
             Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
@@ -176,6 +178,25 @@ public sealed class OwnEmploymentTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Contains("errors.workflow.reassign_target_has_task", (await _w.PostAsync(admin, $"/api/wf/tasks/{theirs}/reassign", new { toUserId = second, reason = "leave" }, Ct)).Body, StringComparison.Ordinal);
             Assert.Equal("running", await _w.StatusAsync(instance, Ct));
             Assert.Equal("approved", (await _w.PostAsync(colleague, $"/api/wf/tasks/{theirs}/approve", new { }, Ct)).Text("status"));
+        }
+
+        // A late task never goes up to somebody who approved already by their other account.
+        var rising = await StartedAsync();
+        var first1 = (await TaskOfAsync(rising, one)) is null ? other : one;
+        Assert.Equal("running", (await _w.PostAsync(first1, $"/api/wf/tasks/{(await TaskOfAsync(rising, first1))!.Value}/approve", new { }, Ct)).Text("status"));
+        _w.Directory.Managers[colleague] = [first1 == one ? other : one];
+        try
+        {
+            _w.ClockAt(_w.H.Clock.UtcNow.AddDays(10));
+            await _w.EscalateAsync(Ct);
+            Assert.Null(await TaskOfAsync(rising, one, other));
+            Assert.NotNull(await TaskOfAsync(rising, colleague));
+            Assert.Contains("nobody_above", string.Join(' ', (await _w.HistoryAsync(rising, Ct)).Select(h => h.Details)), StringComparison.Ordinal);
+        }
+        finally
+        {
+            _w.Directory.Managers.TryRemove(colleague, out _);
+            _w.H.Clock.Reset();
         }
 
         // The two accounts alone are never two approvers.

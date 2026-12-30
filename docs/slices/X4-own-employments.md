@@ -24,7 +24,7 @@ Nobody approves, decides or enters something about themselves. A person may have
 - **R-3953, R-3954, R-3959** (after the review `docs/reviews/X4-review.md`): the people of a request keep the module's order; two accounts of one person are one approver where each approval counts; who applied for a posting does nothing as staff on its applications.
 
 ## Data, permissions, addresses
-None new. The answers about a request no longer carry `subjectUserIds` (R-3957).
+None new. `subjectUserIds` of a request names each person once (R-3957).
 
 ## Acceptance
 Each kind has a case for a person with two employments, the second without a sign-in or with another one; every approval type is asked with a row of its table; an ordinary person with one employment sees no difference (the existing tests pass unchanged in what they expect).

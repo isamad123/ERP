@@ -67,6 +67,11 @@ internal sealed class CandidateTools(
                 return PeopleResult.NotFound;
             }
 
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
+            }
+
             var resumeIds = await db.Set<ApplicationFile>().AsNoTracking().Where(f => f.ApplicationId == applicationId && f.Kind == "resume").Select(f => f.FileId).ToListAsync(cancellationToken).ConfigureAwait(false);
             if (resumeIds.Count == 0)
             {
@@ -135,6 +140,11 @@ internal sealed class CandidateTools(
             if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             if (application.RowVersion != confirm.RowVersion)
@@ -228,12 +238,18 @@ internal sealed class CandidateTools(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalForCandidateAsync(db, candidateId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
+        var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
         var phone = candidate.PhoneHash;
         var identifier = candidate.NationalIdHmac;
         var others = await db.Set<Candidate>().AsNoTracking()
             .Where(c => c.Id != candidateId && c.MergedIntoId == null && c.AnonymisedAt == null
                 && ((phone != null && c.PhoneHash == phone) || (identifier != null && c.NationalIdHmac == identifier)))
-            .Where(c => inView.Any(a => a.CandidateId == c.Id)).Take(20).ToListAsync(cancellationToken).ConfigureAwait(false);
+            .Where(c => inView.Any(a => a.CandidateId == c.Id) && !inView.Any(a => a.CandidateId == c.Id && own.Contains(a.PostingId))).Take(20).ToListAsync(cancellationToken).ConfigureAwait(false);
         var items = new List<JsonObject>();
         foreach (var other in others)
         {
@@ -273,6 +289,16 @@ internal sealed class CandidateTools(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalForCandidateAsync(db, sourceId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
+        if (await OwnApplications.RefusalForCandidateAsync(db, targetId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } also)
+        {
+            return also;
+        }
+
         var problem = await MergePlanner.PreviewAsync(db, scope, sourceId, targetId, cancellationToken).ConfigureAwait(false);
         return problem.Refusal is { } refusal
             ? refusal
@@ -305,6 +331,16 @@ internal sealed class CandidateTools(
         if (source != target && !await MayMergeAsync(source, target, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalForCandidateAsync(db, source, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
+        if (await OwnApplications.RefusalForCandidateAsync(db, target, actor.UserId, cancellationToken).ConfigureAwait(false) is { } also)
+        {
+            return also;
         }
 
         var plan = await MergePlanner.PreviewAsync(db, scope, source, target, cancellationToken).ConfigureAwait(false);
