@@ -353,5 +353,7 @@
   "emp.photo.removed": "Photo removed",
   "emp.photo.new": "New photo",
   "emp.photo.hidden": "The new photo cannot be shown to you.",
-  "emp.act.bulk": "Change many"
+  "emp.act.bulk": "Change many",
+  "emp.contractEnd.waiting": "The new expected end date waits for approval.",
+  "emp.contractEnd.not_recorded": "The employee's expected end date was not changed. Ask HR to correct it."
 }

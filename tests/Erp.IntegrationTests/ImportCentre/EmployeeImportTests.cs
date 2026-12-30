@@ -205,6 +205,6 @@ public sealed class EmployeeImportTests(TenancyFixture fx) : IAsyncLifetime
 
         var hr = (await _rig.GetAsync("/api/itg/imports/types", Ct, _hr)).Json.EnumerateArray().Single(t => t.GetProperty("code").GetString() == "hrm.employees");
         Assert.True(hr.GetProperty("canRun").GetBoolean());
-        Assert.Equal(21, hr.GetProperty("columns").GetArrayLength());
+        Assert.Equal(24, hr.GetProperty("columns").GetArrayLength()); // place of work, cost centre and expected end date (G3, A2)
     }
 }

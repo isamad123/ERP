@@ -29,7 +29,7 @@ public sealed partial class PeopleUnitTests
     public void FR_HRM_EMP_16_Q3_identifier_kinds_are_pack_data_marked_provisional_and_a_passport_is_any_countrys()
     {
         var kinds = PeopleCatalogue.Default.IdentifierKinds;
-        Assert.Equal(["cnic", "nicop", "passport", "ntn", "eobi", "social_security"], kinds.Select(k => k.Code));
+        Assert.Equal(["cnic", "nicop", "passport", "ntn", "eobi", "social_security", "domicile"], kinds.Select(k => k.Code));
         Assert.All(kinds, k => Assert.Equal("provisional", k.Status));
         Assert.All(kinds, k => Assert.True(PeopleCatalogue.Default.Matches(k, k.Example), k.Code + " example"));
         Assert.All(kinds, k => Assert.Matches(@"\p{IsArabic}", k.Name["ur"]));

@@ -1,0 +1,45 @@
+{
+  "id": "01a2c648-51b0-7145-bd00-0bf4648fefbd",
+  "companyId": "01a2c648-5497-74fc-b470-e95f18e34db2",
+  "personId": "01a2c648-55a1-799a-a583-fe0d1e9c815d",
+  "employeeNo": "EMP-00001",
+  "employeeType": "permanent",
+  "joiningDate": "2026-10-31",
+  "serviceStartDate": "2026-10-31",
+  "confirmationDate": null,
+  "expectedEndDate": "2027-10-26",
+  "separationDate": null,
+  "previousEmploymentId": null,
+  "userRef": null,
+  "isPrimary": true,
+  "status": "active",
+  "rowVersion": 1,
+  "asOf": "2026-12-30",
+  "assignment": {
+    "id": "01a2c648-51b0-72c7-8a73-8c906967b9d0",
+    "eventId": "01a2c648-51b0-759e-8c7e-24a4dbc140cf",
+    "orgUnitId": "01a2c648-54ef-7b63-88f0-00df14a07ce6",
+    "branchId": "019bc0e2-1280-7427-a49c-3300a3fc585e",
+    "locationId": "01a2c648-5547-7b9e-b932-f1b0cb07223c",
+    "positionId": null,
+    "gradeId": "01a2c648-5578-70f3-a1d4-0304376334ea",
+    "title": "Officer",
+    "managerEmploymentId": null,
+    "payGroupId": null,
+    "costAllocation": [
+      {
+        "pct": 0.6,
+        "department": "01a2c648-54ef-7b63-88f0-00df14a07ce6"
+      },
+      {
+        "pct": 0.4,
+        "cost_center_ref": "CC-7"
+      }
+    ],
+    "fte": 1.000000,
+    "workSchedule": null,
+    "isActing": false,
+    "validFrom": "2026-10-31",
+    "validTo": null
+  }
+}
