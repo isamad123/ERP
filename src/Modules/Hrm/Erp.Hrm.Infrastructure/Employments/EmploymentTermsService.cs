@@ -339,6 +339,11 @@ internal sealed class EmploymentTermsService(
                 return PeopleResult.Conflict(PersonService.Concurrency);
             }
 
+            if (await applier.ReviewDecidesAsync(employment!.Id, await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false), ct).ConfigureAwait(false) is { } review)
+            {
+                return PeopleResult.Conflict(review); // G30
+            }
+
             var changed = extend ? ExtendFields : DecisionFields;
             if (await NotEditableAsync(record, changed, ct).ConfigureAwait(false) is { Count: > 0 } denied)
             {
@@ -411,7 +416,14 @@ internal sealed class EmploymentTermsService(
 
         // The confirmation is an employment event (BR-02 checked there): it applies at once, waits for the approval route when the
         // company lists confirmations (FR-XM-32), or takes effect on its date; the probation closes when it applies (EmploymentApplier).
-        var date = request.Date ?? await applier.TodayAsync(employment!.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        var today = await applier.TodayAsync(employment!.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        if (await applier.ReviewDecidesAsync(employment.Id, today, cancellationToken).ConfigureAwait(false) is { } review)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(review); // G30
+        }
+
+        var date = request.Date ?? today;
         db.ChangeTracker.Clear();
         return await employments.RecordChangeAsync(employmentId, new EmploymentChangeRequest
         {

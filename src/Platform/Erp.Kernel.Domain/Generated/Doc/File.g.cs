@@ -75,6 +75,9 @@ public sealed partial class File : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>expiry_reminded_days: smallest expiry reminder threshold already sent for this expiry date (CR-051)</summary>
     public int? ExpiryRemindedDays { get; set; }
 
+    /// <summary>type_given_at: when a file kept without a type got the one its record says (G9, R-3309); a rule of keeping saved before then never archives or destroys the file by itself, it is listed for review</summary>
+    public global::System.DateTimeOffset? TypeGivenAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

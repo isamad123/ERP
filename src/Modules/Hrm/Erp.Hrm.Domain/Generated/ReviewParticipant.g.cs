@@ -54,6 +54,12 @@ public sealed partial class ReviewParticipant : global::Erp.BuildingBlocks.Domai
     /// <summary>acknowledgement_comment: what the employee wrote when acknowledging the signed-off review (S1.49b)</summary>
     public string? AcknowledgementComment { get; set; }
 
+    /// <summary>peer_shown_at: when the combined result of the peers was first shown (G33, R-3557)</summary>
+    public global::System.DateTimeOffset? PeerShownAt { get; set; }
+
+    /// <summary>all_round_shown_at: when the combined result of the 360 review was first shown (G33, R-3557)</summary>
+    public global::System.DateTimeOffset? AllRoundShownAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

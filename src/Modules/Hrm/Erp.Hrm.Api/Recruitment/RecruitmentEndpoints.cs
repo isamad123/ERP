@@ -42,6 +42,16 @@ public static class RecruitmentEndpoints
         Tag(app.MapPost(Base + "/requisitions/{id:guid}/close", async (Guid id, RecruitmentAction body, IRequisitionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CloseAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.requisitions", RecruitmentPermissions.RequisitionsManage);
 
+        // What the forms offer, and the texts adverts and offers start from (G15, R-3533). The texts belong to the whole customer, so writing them asks the right for all companies.
+        Tag(app.MapGet(Base + "/choices", async (IRecruitmentTemplates s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ChoicesAsync(ct).ConfigureAwait(false))), "catalog", "hrm.requisitions", RecruitmentPermissions.RequisitionsRead);
+        Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(app.MapGet(Base + "/templates", async (IRecruitmentTemplates s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(ct).ConfigureAwait(false))), RecruitmentPermissions.PipelinesManage), "catalog", "hrm.pipelines", RecruitmentPermissions.PipelinesManage);
+        Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(app.MapPost(Base + "/templates", async (RecruitmentTemplateWrite body, IRecruitmentTemplates s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), RecruitmentPermissions.PipelinesManage), "create", "hrm.pipelines", RecruitmentPermissions.PipelinesManage);
+        Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(app.MapPut(Base + "/templates/{id:guid}", async (Guid id, RecruitmentTemplateWrite body, IRecruitmentTemplates s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UpdateAsync(id, body, ct).ConfigureAwait(false))), RecruitmentPermissions.PipelinesManage), "record_action", "hrm.pipelines", RecruitmentPermissions.PipelinesManage);
+
         // Postings and screening questions
         Tag(app.MapGet(Base + "/postings", async (Guid? companyId, Guid? requisitionId, string? status, int? page, int? pageSize, IPostingService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(new PostingQuery(companyId, requisitionId, status, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))),
@@ -175,6 +185,8 @@ public static class RecruitmentEndpoints
         // Offers, hires, talent pools and erasure (slice S1.66c; FR-HRM-REC-10 to -12, BR-12)
         Tag(app.MapGet(Base + "/offers", async (Guid? applicationId, string? status, int? page, int? pageSize, IOfferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(new OfferQuery(applicationId, status, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))), "catalog", "hrm.offers", RecruitmentPermissions.OffersRead);
+        Tag(app.MapGet(Base + "/applications/{id:guid}/pay-items", async (Guid id, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PayItemsAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.applications", RecruitmentPermissions.OffersManage);
         Tag(app.MapGet(Base + "/offers/{id:guid}", async (Guid id, IOfferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.offers", RecruitmentPermissions.OffersRead);
         Tag(app.MapPost(Base + "/offers", async (OfferWrite body, IOfferService s, CancellationToken ct) =>
@@ -193,8 +205,8 @@ public static class RecruitmentEndpoints
             PersonEndpoints.Answer(await s.NewVersionAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.offers", RecruitmentPermissions.OffersManage);
         Tag(app.MapPost(Base + "/offers/{id:guid}/countersign", async (Guid id, OfferAction body, IOfferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CountersignAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.offers", RecruitmentPermissions.OffersCountersign);
-        Tag(app.MapGet(Base + "/offers/{id:guid}/hire", async (Guid id, IOfferService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.HirePrefillAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersHire);
+        Tag(app.MapGet(Base + "/offers/{id:guid}/hire", async (Guid id, Guid? employmentId, IOfferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.HirePrefillAsync(id, employmentId, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersHire);
         Tag(app.MapPost(Base + "/offers/{id:guid}/hire", async (Guid id, OfferHire body, IOfferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.HireAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.offers", RecruitmentPermissions.OffersHire);
         Tag(app.MapPost(Base + "/offers/{id:guid}/compensation", async (Guid id, OfferHire body, IOfferService s, CancellationToken ct) =>

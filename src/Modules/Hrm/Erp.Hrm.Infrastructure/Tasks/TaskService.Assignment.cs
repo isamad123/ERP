@@ -48,7 +48,8 @@ internal sealed partial class TaskService
         }
 
         var warnings = await WarningsAsync(task, people.People.Select(p => p.EmploymentId).ToList(), cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { people = people.People.Select(p => new { p.EmploymentId, p.EmployeeNo, p.Via }), warnings });
+        var named = await NamesAsync(people.People.Select(p => p.EmploymentId), cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { people = people.People.Select(p => new { p.EmploymentId, p.EmployeeNo, named.GetValueOrDefault(p.EmploymentId)?.Name, p.Via }), warnings });
     }
 
     public async Task<PeopleResult> AssignAsync(Guid id, TaskAssignment assignment, CancellationToken cancellationToken)

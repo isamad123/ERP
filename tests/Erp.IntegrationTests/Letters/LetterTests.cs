@@ -187,13 +187,13 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
         Assert.Equal("cancelled", cancelled.Json.GetProperty("cancelled").GetProperty("status").GetString());
         Assert.Equal(number, cancelled.Json.GetProperty("cancelled").GetProperty("letterNo").GetString());
-        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_voids where number = $1", Ct, number));
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_voids v join cfg.numbering_schemes s on s.id = v.scheme_id where v.number = $1 and s.company_id = $2", Ct, number, r.Org.Company));
         var again = cancelled.Json.GetProperty("reissued");
         Assert.Equal("draft", again.GetProperty("status").GetString());
         Assert.Equal(id, again.GetProperty("replacesLetterId").GetGuid());
 
         // The next letter gets the next number: numbers are never reused (FR-XM-06).
-        var next = await IssueAsync(r.Hr, await DraftAsync(r, "salary_certificate"));
+        var next = await IssueAsync(r.Hr, await DraftAsync(r, "experience"));
         Assert.NotEqual(number, next.GetProperty("letterNo").GetString());
     }
 

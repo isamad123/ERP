@@ -25,7 +25,7 @@ function server(c = cycle(), people = [participant(), participant({ id: 'p2', em
   serve((method, url) => {
     const own = extra?.(method, url);
     if (own) return own;
-    if (url === '/api/hrm/performance/cycles/cy1') return json({ cycle: c, participantsByStatus: {} });
+    if (url === '/api/hrm/performance/cycles/cy1') return json({ cycle: c, participantsByStatus: {}, minRespondents: 0 });
     if (url.startsWith('/api/hrm/performance/cycles/cy1/participants?')) return json({ cycleId: 'cy1', items: people });
     if (url.startsWith('/api/hrm/form-definitions')) return json(forms);
     if (url === '/api/hrm/policy-types') return json({ items: [], operators: ['in', 'not_in', 'equals'], employeeTypes: [{ code: 'permanent', name: { en: 'Permanent' } }] });
@@ -117,6 +117,27 @@ describe('FR-HRM-PRF-01 the cycle set-up page', () => {
     expect(screen.getByRole('checkbox', { name: 'Peer', checked: false })).toBeTruthy();
     expect(screen.getByText('Who takes part')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open the cycle' })).toBeTruthy();
+  });
+
+  it('G33 (B158) warns before a round with peers is opened while no smallest number is set, and only then', async () => {
+    const warning = 'The answers of peers and 360 raters will be shown to nobody';
+    server();
+    screenAt('/performance/cycles/cy1', MANAGE);
+    const user = userEvent.setup();
+    await screen.findByRole('textbox', { name: /^Name/ });
+    expect(screen.queryByText(warning)).toBeNull(); // self and manager only
+    await user.click(screen.getByRole('checkbox', { name: 'Peer' }));
+    expect(screen.getByText(warning)).toBeTruthy();
+    cleanup();
+    server(cycle({ reviewTypes: ['self', 'manager', '360'] }));
+    screenAt('/performance/cycles/cy1', MANAGE);
+    await user.click(await screen.findByRole('button', { name: 'Open the cycle' }));
+    expect(within(await screen.findByRole('dialog')).getByText(warning)).toBeTruthy();
+    cleanup();
+    serve((_m, u) => (u === '/api/hrm/performance/cycles/cy1' ? json({ cycle: cycle({ reviewTypes: ['self', 'manager', 'peer'] }), participantsByStatus: {}, minRespondents: 3 }) : json({ items: [] })));
+    screenAt('/performance/cycles/cy1', MANAGE);
+    await screen.findByRole('textbox', { name: /^Name/ });
+    expect(screen.queryByText(warning)).toBeNull();
   });
 
   it('lists only appraisal forms in the form select', async () => {
@@ -334,7 +355,7 @@ describe('FR-HRM-PRF-01 the participants', () => {
     screenAt('/performance/cycles/cy1', MANAGE);
     expect(await screen.findByText('No participants yet')).toBeTruthy();
     cleanup();
-    serve((_m, u) => (u === '/api/hrm/performance/cycles/cy1' ? json({ cycle: cycle(), participantsByStatus: {} }) : u.includes('/participants') ? problem('errors.generic', 500) : json({})));
+    serve((_m, u) => (u === '/api/hrm/performance/cycles/cy1' ? json({ cycle: cycle(), participantsByStatus: {}, minRespondents: 0 }) : u.includes('/participants') ? problem('errors.generic', 500) : json({})));
     screenAt('/performance/cycles/cy1', MANAGE);
     expect(await screen.findByText('The participants could not be loaded.')).toBeTruthy();
   });

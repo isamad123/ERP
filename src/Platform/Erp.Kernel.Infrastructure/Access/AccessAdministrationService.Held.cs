@@ -168,4 +168,12 @@ internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnum
             new { action = request.Kind, subject_type = request.SubjectType, subject_id = request.SubjectId }, cancellationToken).ConfigureAwait(false);
         return id;
     }
+
+    public async Task EndAsync(Guid requestId, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var tx = (NpgsqlTransaction)transaction;
+        var c = tx.Connection ?? throw new InvalidOperationException("The transaction has no connection.");
+        await IdentityDb.ExecuteAsync(c, tx, "update iam.maker_checker_requests set status = 'expired', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and status = 'pending'",
+            cancellationToken, requestId, clock.UtcNow, actor.UserId).ConfigureAwait(false);
+    }
 }

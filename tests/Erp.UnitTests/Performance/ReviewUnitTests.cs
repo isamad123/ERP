@@ -53,6 +53,30 @@ public sealed class ReviewUnitTests
     public void FR_HRM_PRF_04_anonymous_answers_need_the_minimum_and_never_fewer_than_two_people(int answered, int minimum, bool shown) =>
         Assert.Equal(shown, ReviewRules.MinimumMet(answered, minimum));
 
+    [Theory]
+    [InlineData("submitted submitted submitted", 3, true, 3)]
+    [InlineData("submitted submitted submitted declined cancelled", 3, true, 4)]
+    [InlineData("submitted submitted submitted pending", 3, false, 4)] // enough have answered, one is still asked
+    [InlineData("submitted submitted submitted proposed", 3, false, 3)] // a proposal may still bring an answer
+    [InlineData("submitted submitted submitted something_new", 3, false, 3)] // a status nobody thought of counts as open
+    [InlineData("submitted submitted declined", 3, false, null)] // all finished, too few: the number invited is not said either
+    [InlineData("submitted cancelled cancelled", 2, false, null)]
+    [InlineData("submitted submitted submitted", 0, false, null)] // no smallest number set
+    [InlineData("", 2, false, 0)] // nobody was ever asked: that is no secret (R-3586)
+    public void R3571_FR_HRM_PRF_04_a_combined_result_opens_when_nobody_is_still_asked_and_no_number_gives_the_answers_away(string statuses, int minimum, bool shown, int? invited)
+    {
+        var all = statuses.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(shown, ReviewRules.CombinedShown(all.Any(ReviewRules.StillAsked), all.Count(s => s == "submitted"), minimum));
+        Assert.Equal(invited, ReviewRules.InvitedShown(all, minimum));
+
+        // R-3557: exactly while the combined result is shown the group is complete; a named kind never is.
+        Assert.Equal(shown, ReviewRules.GroupIsComplete("peer", all, minimum));
+        Assert.Equal(shown, ReviewRules.GroupIsComplete("360", all, minimum));
+        Assert.False(ReviewRules.GroupIsComplete("manager", all, minimum));
+        Assert.True(ReviewRules.GroupIsComplete("peer", all, minimum, DateTimeOffset.UnixEpoch));
+        Assert.False(ReviewRules.GroupIsComplete("manager", all, minimum, DateTimeOffset.UnixEpoch));
+    }
+
     [Fact]
     public void FR_HRM_PRF_04_the_combined_result_averages_in_decimal_counts_choices_and_keeps_comments_without_names_or_order()
     {

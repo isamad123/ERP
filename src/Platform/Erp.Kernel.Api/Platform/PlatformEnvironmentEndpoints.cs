@@ -30,7 +30,7 @@ public static partial class PlatformEndpoints
         Signed(api.MapPost("/environments/{code}/retire", (string code, PlatformRetireBody body, IPlatformEnvironments s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Manage, "platform.environments.retire", ct: ct, run: async caller =>
         {
             var result = await s.RetireAsync(caller, code, body.Reason, Request(http), ct).ConfigureAwait(false);
-            return result.Done ? Results.NoContent() : result.NotFound ? Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound) : Problem(StatusCodes.Status400BadRequest, result.Error ?? PlatformErrors.InvalidRequest);
+            return result.Done ? Results.NoContent() : result.NotFound ? Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound) : Problem(ErrorStatus(result.Error), result.Error ?? PlatformErrors.InvalidRequest);
         })), "action", Manage);
     }
 }

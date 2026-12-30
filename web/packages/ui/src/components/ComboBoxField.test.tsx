@@ -37,3 +37,27 @@ test('R-3271 the choice stays when the field is left, also when the search for t
   await userEvent.clear(box);
   await waitFor(() => expect(screen.getByText('nobody')).toBeTruthy());
 });
+
+test('R-3791 a box opened before its first search has answered says that it is searching, never that nothing matches', async () => {
+  let answer: (found: Option[]) => void = () => undefined;
+  const slow = () => new Promise<Option[]>((done) => { answer = done; });
+  render(<I18nRoot locale="en"><ComboBoxField label="Person" search={slow} value={null} /></I18nRoot>);
+  await userEvent.click(screen.getByRole('button'));
+  expect(screen.queryByText('No matches')).toBeNull();
+  expect(screen.getByText('Searching…')).toBeTruthy();
+  await act(() => new Promise((done) => { setTimeout(done, 20); })); // the first search does not wait for typing
+  await act(async () => { answer([LAILA]); });
+  expect(await screen.findByRole('option', { name: /Laila Seed/ })).toBeTruthy();
+});
+
+test('R-3791 Enter pressed before the list of the new letters is there chooses nobody from the list before', async () => {
+  const told: (Option | null)[] = [];
+  const everybody: Option[] = [{ id: 'p0', label: 'Ahmed Seed' }, LAILA];
+  const search = async (text: string) => everybody.filter((o) => o.label.toLowerCase().includes(text.toLowerCase()));
+  render(<I18nRoot locale="en"><ComboBoxField label="Person" search={search} value={null} onChange={(o) => told.push(o)} /></I18nRoot>);
+  const box = screen.getByRole('combobox', { name: 'Person' });
+  await userEvent.click(screen.getByRole('button'));
+  await screen.findByRole('option', { name: /Ahmed Seed/ });
+  await userEvent.type(box, 'Lai{ArrowDown}{Enter}');
+  expect(told.filter((o) => o !== null)).toEqual([]);
+});

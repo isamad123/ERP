@@ -15,7 +15,7 @@ export interface Me { id: string; email: string; displayName: string; role: stri
 
 export interface PlatformUser {
   id: string; email: string; displayName: string; role: string; status: 'active' | 'disabled';
-  activated: boolean; locked: boolean; lastSignInAt: string | null; createdAt: string;
+  activated: boolean; locked: boolean; lastSignInAt: string | null; createdAt: string; linkOnServer?: boolean;
 }
 
 /** The answer of an admin's action on a person (S1.17b): the person and whether their link was e-mailed to them (it is never shown), or the request that holds the change. */
@@ -160,6 +160,8 @@ export interface ProvisionBody {
 export interface OperationState {
   kind: string; code: string; status: 'running' | 'succeeded' | 'failed' | 'unknown'; steps: string[]; done: string[]; current: string | null;
   failedStep: string | null; error: string | null; startedAt: string; endedAt: string | null; smoke: SmokeResult | null;
+  /** G31: the tables and columns that stopped the masking of a test copy; never a value. */
+  places?: string[] | null;
 }
 
 export interface SmokeResult { code: string; passed: boolean; checks: { name: string; passed: boolean; detail: string | null }[] }

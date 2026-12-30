@@ -1,0 +1,156 @@
+{
+  "task": {
+    "id": "01a2c141-1288-766d-aaa5-cb3836050109",
+    "taskNo": "TSK-2026-000001",
+    "companyId": "01a2c141-e314-77fd-8880-405490a75fc4",
+    "type": {
+      "code": "tcec0db0b0f",
+      "versionNo": 1,
+      "name": {
+        "en": "Site visit tcec0db0b0f",
+        "ur": "سائٹ کا دورہ tcec0db0b0f"
+      }
+    },
+    "templateId": null,
+    "title": "Inspect the meter",
+    "description": null,
+    "instructions": "Read the meter and photograph it.",
+    "deliverables": null,
+    "priority": "high",
+    "status": "acknowledged",
+    "closureReason": null,
+    "overdue": false,
+    "startDate": null,
+    "dueAt": "2026-12-31T10:03:17+00:00",
+    "expectedMinutes": null,
+    "orgUnitId": null,
+    "locationId": null,
+    "projectRef": null,
+    "assignerUserId": "01a2c141-e4b7-758b-8f5b-97a82de5d42d",
+    "createdBy": "01a2c141-e4b7-758b-8f5b-97a82de5d42d",
+    "reviewerRule": "line_manager",
+    "reviewerEmploymentId": null,
+    "completionMode": "shared",
+    "isGroup": false,
+    "parentTaskId": null,
+    "locationPolicy": {},
+    "evidenceRules": {
+      "photos": 0,
+      "documents": 0,
+      "signature": false,
+      "summaryRequired": false,
+      "workMinutesRequired": false
+    },
+    "checkpointsOrdered": false,
+    "assignedLocation": null,
+    "dependsOn": [],
+    "blockStart": false,
+    "reworkCount": 0,
+    "reviewInstanceId": null,
+    "acknowledgedAt": "2026-12-29T10:03:17+00:00",
+    "startedAt": null,
+    "submittedAt": null,
+    "completedAt": null,
+    "closedAt": null,
+    "blockedReason": null,
+    "reassignFlaggedAt": null,
+    "activityCode": null,
+    "orgUnit": null,
+    "location": null,
+    "activity": null,
+    "dependencies": [],
+    "custom": {},
+    "assignees": [
+      {
+        "employmentId": "01a2c141-1288-7450-be48-110c713548e0",
+        "employeeNo": "EMP-00002",
+        "via": "employee",
+        "name": "t101502"
+      },
+      {
+        "employmentId": "01a2c141-1288-7abf-b0ad-19702d03be60",
+        "employeeNo": "EMP-00003",
+        "via": "employee",
+        "name": "t101514"
+      }
+    ],
+    "formerAssignees": [],
+    "rowVersion": 3,
+    "checkpoints": [],
+    "locationEvents": []
+  },
+  "history": {
+    "taskId": "01a2c141-1288-766d-aaa5-cb3836050109",
+    "items": [
+      {
+        "id": "01aacd2f-9df0-7092-b8cb-49029ccd83bb",
+        "kind": "created",
+        "actorUserId": "01a2c141-e4b7-758b-8f5b-97a82de5d42d",
+        "actor": {
+          "employmentId": "01a2c141-1288-709f-8b21-761d553ed8a6",
+          "employeeNo": "EMP-00001",
+          "name": null
+        },
+        "capturedAt": "2026-12-29T10:03:17+00:00",
+        "receivedAt": "2026-12-29T10:03:17+00:00",
+        "fromStatus": null,
+        "toStatus": "draft",
+        "reason": null,
+        "comment": null,
+        "visibility": "all",
+        "workMinutes": null,
+        "details": {
+          "type": "tcec0db0b0f",
+          "template": null
+        },
+        "fromPhone": false
+      },
+      {
+        "id": "01aacd2f-9df0-7093-8b60-d6e907726edb",
+        "kind": "status",
+        "actorUserId": "01a2c141-e4b7-758b-8f5b-97a82de5d42d",
+        "actor": {
+          "employmentId": "01a2c141-1288-709f-8b21-761d553ed8a6",
+          "employeeNo": "EMP-00001",
+          "name": null
+        },
+        "capturedAt": "2026-12-29T10:03:17+00:00",
+        "receivedAt": "2026-12-29T10:03:17+00:00",
+        "fromStatus": "draft",
+        "toStatus": "assigned",
+        "reason": null,
+        "comment": null,
+        "visibility": "all",
+        "workMinutes": null,
+        "details": {
+          "action": "assign",
+          "assignees": 2,
+          "cross_entity": false
+        },
+        "fromPhone": false
+      },
+      {
+        "id": "01aacd2f-9df0-7094-ae25-26616333f849",
+        "kind": "status",
+        "actorUserId": "01a2c141-e549-7d6a-b1db-3ae2a9d3b6fb",
+        "actor": {
+          "employmentId": "01a2c141-1288-7450-be48-110c713548e0",
+          "employeeNo": "EMP-00002",
+          "name": "t101502"
+        },
+        "capturedAt": "2026-12-29T10:03:17+00:00",
+        "receivedAt": "2026-12-29T10:03:17+00:00",
+        "fromStatus": "assigned",
+        "toStatus": "acknowledged",
+        "reason": null,
+        "comment": null,
+        "visibility": "all",
+        "workMinutes": null,
+        "details": {
+          "action": "acknowledge"
+        },
+        "fromPhone": false
+      }
+    ]
+  }
+}

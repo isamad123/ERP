@@ -65,6 +65,7 @@ export default function FormBuilder() {
   const editable = current?.status === 'draft' && writable && draft !== null;
   const problem = save.error ?? publish.error ?? next.error ?? retire.error;
   const fields = problem instanceof ApiProblem ? problem.fieldErrors : {};
+  const named = problem instanceof ApiProblem && Array.isArray(problem.extensions.policies) ? problem.extensions.policies as string[] : []; // the policies that name a form in use (R-3708)
   const update = (index: number, patch: Partial<FormBlock>) => setDraft((d) => (d ? { ...d, blocks: d.blocks.map((b, i) => (i === index ? { ...b, ...patch } : b)) } : d));
   const addBlock = (kind: BlockKind) => setDraft((d) => (d ? { ...d, blocks: [...d.blocks, newBlock(d.blocks, kind, d.scales[0]?.code)] } : d));
   return (
@@ -81,7 +82,7 @@ export default function FormBuilder() {
         {writable && form.isActive && <Button variant="secondary" isPending={retire.isPending} onPress={() => retire.mutate()}>{t('form.retire')}</Button>}
       </section>
       {!form.isActive && <Banner tone="info">{t('form.isRetired')}</Banner>}
-      {problem && <Banner tone="danger">{refusal(problem)}</Banner>}
+      {problem && <Banner tone="danger">{refusal(problem)}{named.length > 0 && <> <bdi>{named.join(', ')}</bdi></>}</Banner>}
       {current && current.status !== 'draft' && <Banner tone="info">{t('form.readOnly')}</Banner>}
       {draft && (
         <>

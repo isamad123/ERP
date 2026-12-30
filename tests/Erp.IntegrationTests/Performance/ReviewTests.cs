@@ -155,9 +155,9 @@ public sealed class ReviewTests(TenancyFixture fx) : IAsyncLifetime
         var rig = await ReviewRig.CreateAsync(_h, 3, 2);
         var participant = await rig.ParticipantOfAsync(rig.Subject);
         var declined = await rig.AddPeerAsync(participant, rig.Peers[0]);
-        var cancelled = await rig.AddPeerAsync(participant, rig.Peers[1]);
+        var cancelled = await rig.AddPeerAsync(participant, rig.Peers[1]); // ended with every open request of the kind
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Peers[0].User, $"{P}/assignments/{declined}/decline", new { reason = "I do not know them" }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{P}/assignments/{cancelled}/cancel", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{P}/participants/{participant}/assignments/stop", new { reviewType = "peer" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(rig.Peers[0].User, $"{P}/assignments/{declined}/submit", new { }, Ct)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(rig.Peers[1].User, $"{P}/assignments/{cancelled}/form", Ct)).Status);
 

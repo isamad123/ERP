@@ -22,7 +22,8 @@
       "completedAt": null,
       "rowVersion": 1,
       "actionKind": null,
-      "actionRef": null
+      "actionRef": null,
+      "actionDone": null
     },
     {
       "id": "01a2bd7f-0560-7f0e-9e54-b07a7c299a54",
@@ -46,7 +47,8 @@
       "completedAt": null,
       "rowVersion": 1,
       "actionKind": null,
-      "actionRef": null
+      "actionRef": null,
+      "actionDone": null
     },
     {
       "id": "01a2bd7f-0560-7349-8cb3-c89253ad20b3",
@@ -71,7 +73,8 @@
       "completedAt": "2026-12-28T16:32:28+00:00",
       "rowVersion": 3,
       "actionKind": null,
-      "actionRef": null
+      "actionRef": null,
+      "actionDone": null
     },
     {
       "id": "01a2bd7f-0560-749e-be82-dcad0ac2614b",
@@ -95,7 +98,8 @@
       "completedAt": "2026-12-28T16:32:28+00:00",
       "rowVersion": 2,
       "actionKind": null,
-      "actionRef": null
+      "actionRef": null,
+      "actionDone": null
     }
   ],
   "total": 4

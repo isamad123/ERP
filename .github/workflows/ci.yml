@@ -280,13 +280,13 @@ jobs:
           - name: 10
             filter: "--filter-namespace Erp.IntegrationTests.FileExchange"
           - name: 11
-            filter: "--filter-namespace Erp.IntegrationTests.Sync --filter-namespace Erp.IntegrationTests.Fleet --filter-namespace Erp.IntegrationTests.Location --filter-namespace Erp.IntegrationTests.Jobs --filter-namespace Erp.IntegrationTests.Audit --filter-namespace Erp.IntegrationTests.Packs --filter-namespace Erp.IntegrationTests.Environments"
+            filter: "--filter-namespace Erp.IntegrationTests.Sync --filter-namespace Erp.IntegrationTests.Fleet --filter-namespace Erp.IntegrationTests.Location --filter-namespace Erp.IntegrationTests.Jobs --filter-namespace Erp.IntegrationTests.Audit --filter-namespace Erp.IntegrationTests.Packs"
           - name: 12
             filter: "--filter-namespace Erp.IntegrationTests.PushRelay --filter-namespace Erp.IntegrationTests.Relations"
           - name: 13
             filter: "--filter-namespace Erp.IntegrationTests.ApiClients --filter-namespace Erp.IntegrationTests.Loans --filter-namespace Erp.IntegrationTests.Web --filter-namespace Erp.IntegrationTests.ReportSchedules --filter-namespace Erp.IntegrationTests.Trails --filter-namespace Erp.IntegrationTests.Drill --filter-namespace Erp.IntegrationTests.Payslips --filter-namespace Erp.IntegrationTests.DataDesign --filter-namespace Erp.IntegrationTests.Webhooks"
           - name: 14
-            filter: "--filter-namespace Erp.IntegrationTests.PlatformConsole"
+            filter: "--filter-namespace Erp.IntegrationTests.PlatformConsole --filter-namespace Erp.IntegrationTests.Environments"
           - name: 15
             filter: "--filter-namespace Erp.IntegrationTests.ExportCentre --filter-namespace Erp.IntegrationTests.Tenancy --filter-namespace Erp.IntegrationTests.Workflow --filter-namespace Erp.IntegrationTests.SupportAccess --filter-namespace Erp.IntegrationTests.Org --filter-namespace Erp.IntegrationTests.Views"
           - name: 4 (the rest)
@@ -676,7 +676,7 @@ jobs:
           - name: 5
             files: "rtl-sweep"
           - name: 6
-            files: "admin-devices first-payroll journeys parallel periods-width careers sites location cases engagement talent salary hr-pages pickers"
+            files: "admin-devices first-payroll journeys parallel periods-width careers sites location cases engagement talent salary hr-pages pickers offer-hire"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

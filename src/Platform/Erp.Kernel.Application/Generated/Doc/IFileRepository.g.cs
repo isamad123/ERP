@@ -67,6 +67,7 @@ public static class FileAccess
         new("archived_at", "ArchivedAt", null),
         new("key_version", "KeyVersion", null),
         new("expiry_reminded_days", "ExpiryRemindedDays", null),
+        new("type_given_at", "TypeGivenAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

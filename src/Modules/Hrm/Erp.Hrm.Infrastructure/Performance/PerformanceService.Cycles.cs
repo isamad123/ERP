@@ -8,6 +8,8 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Policies;
 using Microsoft.EntityFrameworkCore;
 
+using Erp.Hrm.Infrastructure.Performance.Reviews;
+
 namespace Erp.Hrm.Infrastructure.Performance;
 
 internal sealed partial class PerformanceService
@@ -77,6 +79,7 @@ internal sealed partial class PerformanceService
         {
             cycle = CycleView(cycle, counts.Where(x => x.Key != PerformanceStatus.Excluded).Sum(x => x.N)),
             participantsByStatus = counts.ToDictionary(x => x.Key, x => x.N),
+            minRespondents = await ReviewService.MinRespondentsAsync(settings, cycle.CompanyId, cancellationToken).ConfigureAwait(false), // G33: 0 = peer and 360 results are never shown; the page says so before the round is opened
         });
     }
 

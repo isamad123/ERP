@@ -10365,6 +10365,7 @@
       "indexes": [
         "ix_tenant_databases_status_expires_at",
         "ix_tenant_databases_tenant_id",
+        "ix_tenant_databases_db_cluster_id",
         "ix_tenant_databases_parent_tenant_database_id"
       ],
       "triggers": [],
@@ -11885,6 +11886,16 @@
           "name": "expiry_reminded_days",
           "kind": "Int4",
           "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "type_given_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
           "not_null": false,
           "has_default": false,
           "generated": false,
@@ -14548,6 +14559,16 @@
           "name": "score_summary",
           "kind": "Json",
           "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "rejection_told_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
           "not_null": false,
           "has_default": false,
           "generated": false,
@@ -41442,6 +41463,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "public_from",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -48322,6 +48353,26 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "move_event_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "pay_request_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -48402,6 +48453,7 @@
         "ix_offers_application_id",
         "ix_offers_employment_id",
         "ix_offers_token_hash",
+        "ix_offers_move_event_id",
         "ix_offers_previous_offer_id",
         "ix_offers_workflow_instance_id",
         "ix_offers_document_file_id"
@@ -61388,6 +61440,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "is_move",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -61440,7 +61502,8 @@
       ],
       "indexes": [
         "ix_requisition_hires_requisition_id",
-        "ix_requisition_hires_offer_id"
+        "ix_requisition_hires_offer_id",
+        "ix_requisition_hires_employment_id"
       ],
       "triggers": [
         "tg_requisition_hires_append_only",
@@ -63710,6 +63773,26 @@
           "name": "acknowledgement_comment",
           "kind": "Text",
           "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "peer_shown_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "all_round_shown_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
           "not_null": false,
           "has_default": false,
           "generated": false,

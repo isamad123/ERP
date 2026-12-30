@@ -15,8 +15,8 @@ internal sealed partial class ReviewService
 {
     /// <summary>
     /// The results of one person's review as the caller may see them (slice S1.49b Build items 6 and 8; CR-113, Q4). The person reviewed sees nothing until the review is signed off; their line manager and HR
-    /// see the answers as they come in. Self, manager and skip-level answers are named; peer and 360 answers come only as combined numbers and comments once at least <c>hrm.prf.min_respondents</c> people answered,
-    /// and below that nothing from those raters is shown (no score, no comment, not even how many answered). Ratings follow field security: a caller who may not open the personal fields sees none.
+    /// see the answers as they come in. Self, manager and skip-level answers are named; peer and 360 answers come only as combined numbers and comments once nobody of that kind is still asked (R-3571) and at least <c>hrm.prf.min_respondents</c> people answered,
+    /// and before that nothing from those raters is shown (no score, no comment, not even how many answered). Ratings follow field security: a caller who may not open the personal fields sees none.
     /// </summary>
     public async Task<PeopleResult> ResultsAsync(Guid participantId, CancellationToken cancellationToken)
     {
@@ -56,6 +56,8 @@ internal sealed partial class ReviewService
         {
             foreach (var type in ReviewRules.Types.Where(t => cycle.ReviewTypes.Contains(t)))
             {
+                // Read before the answers: whoever is finished here has their answer in the list below, so the combined result is the whole one (R-3571).
+                var statuses = await db.Set<ReviewAssignment>().AsNoTracking().Where(a => a.ParticipantId == p.Id && a.ReviewType == type).Select(a => a.Status).ToListAsync(cancellationToken).ConfigureAwait(false);
                 var answers = await AnswersAsync(p.Id, type, cancellationToken).ConfigureAwait(false);
                 var shown = await ResponseAccessAsync([.. answers.Select(x => x.Response)], cancellationToken).ConfigureAwait(false);
                 var canAnswers = shown.Values.All(v => v.Answers);
@@ -67,14 +69,16 @@ internal sealed partial class ReviewService
 
                 if (ReviewRules.IsAnonymous(type))
                 {
-                    var invited = await db.Set<ReviewAssignment>().AsNoTracking().CountAsync(a => a.ParticipantId == p.Id && a.ReviewType == type && (a.Status == "pending" || a.Status == "submitted" || a.Status == "declined"), cancellationToken).ConfigureAwait(false);
-                    if (!ReviewRules.MinimumMet(answers.Count, min))
+                    var invited = ReviewRules.InvitedShown(statuses, min);
+                    var waiting = statuses.Exists(ReviewRules.StillAsked);
+                    if (!ReviewRules.CombinedShown(waiting, answers.Count, min))
                     {
-                        // Below the minimum nothing of these raters is returned: no score, no comment, not even the number who answered.
-                        groups.Add(new { reviewType = type, anonymous = true, withheld = true, invited, minRespondents = min });
+                        // While somebody is still asked, or below the minimum, nothing of these raters is returned: no score, no comment, not even the number who answered or how many are still asked.
+                        groups.Add(new { reviewType = type, anonymous = true, withheld = true, waiting, invited, minRespondents = min });
                         continue;
                     }
 
+                    await RecordShownAsync(p, cycle, type, cancellationToken).ConfigureAwait(false);
                     var aggregate = ReviewRules.Aggregate(schema, [.. answers.Select(x => FormRules.ReduceAnswers(schema, [FormRoles.Manager], x.Response.Answers.RootElement))], [.. answers.Select(x => x.Response.Score)]);
                     groups.Add(new
                     {

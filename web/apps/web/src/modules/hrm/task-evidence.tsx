@@ -8,7 +8,7 @@ import { Download, Eye, Paperclip, X } from 'lucide-react';
 import { Banner, Button, Dialog, EmptyState, IconButton, Skeleton } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { EVIDENCE_ACCEPT, FILE_KINDS, tasksApi, type Submission, type SubmissionFile } from '../../api/tasks';
-import { TASKS_KEY, useRefusal, useWhen } from './tasks-parts';
+import { personLabel, TASKS_KEY, useRefusal, useWhen } from './tasks-parts';
 import { minutesParts } from './tasks-model';
 import './tasks-messages';
 
@@ -89,7 +89,7 @@ function FileLine({ file }: { file: SubmissionFile }) {
   );
 }
 
-function SubmissionView({ submission, employeeNo }: { submission: Submission; employeeNo?: string }) {
+function SubmissionView({ submission }: { submission: Submission }) {
   const { t } = useText();
   const when = useWhen();
   const { numbers } = useLocaleSettings();
@@ -100,11 +100,11 @@ function SubmissionView({ submission, employeeNo }: { submission: Submission; em
     <section className="erp-card erp-stack" aria-label={t('tf.submission.revision', { n: formatInteger(submission.revisionNo, numbers) })}>
       <h4>{t('tf.submission.revision', { n: formatInteger(submission.revisionNo, numbers) })}</h4>
       <dl className="erp-facts">
-        <dt>{t('tf.submission.submittedAt')}</dt><dd>{when.moment(submission.submittedAt)}{employeeNo && <> · <bdi>{employeeNo}</bdi></>}</dd>
+        <dt>{t('tf.submission.submittedAt')}</dt><dd>{when.moment(submission.submittedAt)}{submission.submitter && <> · <bdi>{personLabel(submission.submitter)}</bdi></>}</dd>
         {submission.summary && <><dt>{t('tf.submission.summary')}</dt><dd><bdi>{submission.summary}</bdi></dd></>}
         {minutes && <><dt>{t('tf.submission.time')}</dt><dd>{t('tf.duration', { hours: formatInteger(minutes.hours, numbers), minutes: formatInteger(minutes.minutes, numbers) })}</dd></>}
         {submission.recipientName && <><dt>{t('tf.submission.recipient')}</dt><dd><bdi>{submission.recipientName}</bdi>{submission.signedAt && <> · {when.moment(submission.signedAt)}</>}</dd></>}
-        {submission.decidedAt && <><dt>{t('tf.submission.decision')}</dt><dd>{t(`tf.submission.status.${submission.status}` as MessageKey)} · {when.moment(submission.decidedAt)}{submission.decisionComment && <> · <bdi>{submission.decisionComment}</bdi></>}</dd></>}
+        {submission.decidedAt && <><dt>{t('tf.submission.decision')}</dt><dd>{t(`tf.submission.status.${submission.status}` as MessageKey)} · {when.moment(submission.decidedAt)}{submission.decider && <> · <bdi>{personLabel(submission.decider)}</bdi></>}{submission.decisionComment && <> · <bdi>{submission.decisionComment}</bdi></>}</dd></>}
       </dl>
       <h5>{t('tf.submission.files')}</h5>
       {files.length === 0 && !signature ? <span className="erp-muted">{t('tf.submission.noFiles')}</span> : (
