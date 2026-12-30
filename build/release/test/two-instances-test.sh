@@ -388,24 +388,38 @@ status=/var/lib/erp-backup/test.continuous conf=/etc/postgresql/16/test/conf.d/z
 sed -i 's/ 10000 "%p"/ 3 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2
 much() { data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; data "select pg_switch_wal()" > /dev/null; }
 handed() { for _ in $(seq 1 120); do [ -z "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null)" ] && return; sleep 0.5; done; die "the log is not handed over"; }
-mv "$WORK/store-test-log" "$WORK/gone"; much; handed; much; handed
+at_other() { # moment, further words: a restore of test from the continuous copy; the text is in $WORK/back
+  local moment="$1"; shift; "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$moment" "$@" > "$WORK/back" 2>&1; }
+back() { grep -o 'erp_r_acme_[0-9]*' "$WORK/back" | head -1; }
+away() { psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc "drop database $(back)"; sleep 2; } # a drop and a copy in the same second is a case of its own (R-3878, section 10b)
+rows() { psql -h /run/erp-test-db -p 5433 -U postgres -d "$(back)" -qAtXc "select string_agg(n::text, ',' order by n) from public.$1"; } # of that table in the database that was brought back
+brought() { rows "$1"; away; }
+named() { grep -o 'it reaches until [0-9:. -]*' "$1" | sed 's/it reaches until //; s/ *$//'; }
+data "create table public.gaps (n int); insert into public.gaps values (1)"; continuous test --run copy > /dev/null
+mv "$WORK/store-test-log" "$WORK/gone"; much; handed; much; handed; data "insert into public.gaps values (2)"; sleep 1; inside="$(date -u '+%F %T')"; sleep 1; data "insert into public.gaps values (3)"; much; handed
 [ -e /srv/erp-test/log-out/gap ] && ok "beyond its limit the waiting log is thrown away, and none of it stays on the database's own disk" || die "no gap was noted"
 rm /var/lib/erp-backup/test.copy; systemctl start erp-copy-test.service 2> /dev/null && die "a copy without a place" || true
 mv "$WORK/gone" "$WORK/store-test-log"
+# The first copy after that lacks work, and a restore must say so (R-3877).
+systemctl start erp-copy-test.service || true
+refused "a moment whose work was thrown away is refused, with the moment the copy does reach" "work before that moment is missing in the copy (log was thrown away" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$inside"; until="$(named "$WORK/refused")"
+at_other latest --bring-back erp_t_acme || { cat "$WORK/back" >&2; die "the last moment of a copy with a gap"; }
+grep -q "as of $until UTC stands" "$WORK/back" && grep -q "what was confirmed after $until UTC is not in it" "$WORK/back" && ok "the last moment is that moment, and the restore says so" || { cat "$WORK/back" >&2; die "which moment came back is not said"; }
+is "with the work until then" 1 "$(brought gaps)"
 for _ in $(seq 1 40); do systemctl start erp-copy-test.service || true; [ ! -e /var/lib/erp-backup/test.copy ] || break; sleep 3; done
 [ -e /var/lib/erp-backup/test.copy ] && ok "when the place answers again, the copy goes on by itself, with a new base copy" || { journalctl -n 30 --no-pager -u erp-copy-test -u erp-base-test >&2; die "the copy did not go on"; }
 echo $(($(date +%s) - 90000)) > /var/lib/erp-backup/test.copy; echo "more than 3 MB waited to be copied" > $status/broken; watch; grep -lq "Log was thrown away: more than 3 MB waited" "$WORK"/mails/*.eml && ok "its e-mail says why log was thrown away" || die "the reason is not in the e-mail"; rm $status/broken
 sed -i 's/ 3 "%p"/ 10000 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2; continuous test --run copy > /dev/null; watch
+refused "after the new base copy a moment inside the gap is refused as well" "it reaches until $until UTC only" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$inside"; data "drop table public.gaps"
 for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --at latest > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore of the continuous copy of $i"; }; grep "  ok " "$WORK/trial"; ok "trial restore of the continuous copy of $i"; done
 # A piece is missing at the other place: the restore must say so, and until when it reaches, not come back with less and call it good. The moment it names has the last work in it (R-3748).
 data "create table public.holes (n int)"; data "insert into public.holes values (1)"; data "select pg_switch_wal()" > /dev/null; sleep 2; hole="$(data "insert into public.holes values (2); select pg_walfile_name(pg_switch_wal() - 1)")"; data "insert into public.holes values (3)"; handed
 mv /srv/erp-test/log-out/$hole.gz "$WORK/piece.gz"; continuous test --run copy > /dev/null
 refused "a trial finds a missing piece of the log, and says until when it reaches" "a piece of the log is missing: it reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at latest; tail -1 "$WORK/refused"
-until="$(grep -o 'it reaches until [0-9: -]*' "$WORK/refused" | sed 's/it reaches until //; s/ *$//')"
-"$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$until" --bring-back erp_t_acme > "$WORK/back" 2>&1 || { cat "$WORK/back" >&2; die "the moment it named"; }; back="$(grep -o 'erp_r_acme_[0-9]*' "$WORK/back" | head -1)"
-is "the moment it names holds the last work before the hole" 1 "$(psql -h /run/erp-test-db -p 5433 -U postgres -d "$back" -qAtXc "select max(n) from public.holes")"; psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc "drop database $back"
+at_other "$(named "$WORK/refused")" --bring-back erp_t_acme || { cat "$WORK/back" >&2; die "the moment it named"; }
+is "the moment it names holds the last work before the hole" 1 "$(brought holes)"
 mv "$WORK/piece.gz" /srv/erp-test/log-out/$hole.gz; continuous test --run copy > /dev/null
-"$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d "@$(cat /var/lib/erp-backup/test.copy)" '+%F %T')" > "$WORK/back" 2>&1 && ok "a moment after the last work is no reason to refuse" || { cat "$WORK/back" >&2; die "the moment of the copy itself"; }
+at_other "$(date -u -d "@$(cat /var/lib/erp-backup/test.copy)" '+%F %T')" && ok "a moment after the last work is no reason to refuse" || { cat "$WORK/back" >&2; die "the moment of the copy itself"; }
 data "drop table public.holes"
 ! grep -rqa "Acme prod" "$WORK/store-prod-log" && ok "the place holds nothing readable" || die "the continuous copy is not encrypted"
 refused "a moment that was not copied yet is refused" "reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d '+1 hour' '+%F %T')"
@@ -422,6 +436,21 @@ kill -STOP "$archiver"; data "create table public.later (n int); drop table publ
 [ "$(when)" -lt "$later" ] && ok "a copy claims only the work before it began" || die "a copy claims work it does not hold"
 data "create table public.later (n int); drop table public.later"; was="$(when)"; kill -STOP "$archiver"
 refused "a copy without its last piece of the log is not complete" "not handed over within a minute" "$NEW/deploy/server/continuous.sh" --instance test --run copy; kill -CONT "$archiver"; is "and does not count as one" "$was" "$(when)"; handed
+# That copy went out all the same. While it is the last one, a moment after the last work is refused; the next complete copy has it (R-3877).
+data "create table public.late (n int); insert into public.late values (1)"; continuous test --run copy > /dev/null; kill -STOP "$archiver"; data "insert into public.late values (2)"; sleep 1; after="$(date -u '+%F %T')"; sleep 1
+continuous test --run copy > /dev/null 2>&1 && die "a copy without its last piece" || true
+refused "a moment whose work was not handed over is refused, with the moment the copy does reach" "(its last piece of the log was not handed over within a minute): it reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$after"
+at_other "$(named "$WORK/refused")" --bring-back erp_t_acme || { cat "$WORK/back" >&2; die "the moment it named"; }; is "the moment it names has the work until then" 1 "$(rows late)"
+kill -CONT "$archiver"; away; handed; continuous test --run copy > /dev/null; at_other "$after" --bring-back erp_t_acme || { cat "$WORK/back" >&2; die "the next complete copy was not taken"; }
+is "with the next complete copy that moment comes back whole" "1,2" "$(brought late)"; data "drop table public.late"
+# PostgreSQL marks a database before it drops it; when the drop is cut short, it stays like that and lets nobody in (R-3878).
+server() { psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "$1"; }
+marked() { server "update pg_database set datconnlimit = $2 where datname = '$1'"; }
+server "create database erp_left"; marked erp_left -2; continuous test --run copy > /dev/null
+at_other latest --bring-back erp_t_acme && grep -q "erp_left is left out" "$WORK/back" && ok "a database whose drop was cut short stops no restore; it is named" || { cat "$WORK/back" >&2; die "a restore with a database half dropped"; }; away
+"$NEW/deploy/server/backup.sh" --instance test > "$WORK/back" 2>&1 && grep -q "erp_left is left out" "$WORK/back" && ok "nor the daily backup" || { cat "$WORK/back" >&2; die "a backup with a database half dropped"; }
+refused "the one that is asked for is refused" "erp_left is needed" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at latest --bring-back erp_left; server "drop database erp_left"
+marked erp_t_acme -2; refused "a backup without a database a customer uses is refused" "erp_t_acme is needed" "$NEW/deploy/server/backup.sh" --instance test; marked erp_t_acme -1; data "select 1" > /dev/null
 was="$(cat $status/bases)"; rm -f $status/trying; continuous test --run base > "$WORK/copy-run" 2>&1 & one=$!; for _ in $(seq 1 100); do [ -e $status/trying ] && break; sleep 0.1; done
 runuser -u erp-test-db -- touch /srv/erp-test/log-out/gap; ! wait $one && grep -q "thrown away meanwhile" "$WORK/copy-run" && ok "a base copy during which log was thrown away fails" || { cat "$WORK/copy-run" >&2; die "a base copy with a gap"; }
 is "and is not on the list" "$was" "$(cat $status/bases)"; runuser -u erp-test-db -- rm /srv/erp-test/log-out/gap
@@ -543,7 +572,7 @@ log "12b. one customer goes back to the minute before a mistake"
 data "insert into public.moments values (3)"; people="$(data "select count(*) from iam.users")"; sleep 2; moment="$(date -u '+%F %T')"; sleep 2
 data "delete from public.moments; insert into public.moments values (4)"; continuous test --run copy
 "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$moment" --bring-back erp_t_acme > "$WORK/back" 2>&1 || { cat "$WORK/back" >&2; die "going back to a moment"; }; cat "$WORK/back"
-back="$(grep -o 'erp_r_acme_[0-9]*' "$WORK/back" | head -1)"
+back="$(back)"
 is "the customer still works on the present one" 4 "$(data "select string_agg(n::text, ',' order by n) from public.moments")"
 systemctl stop erp-api-test erp-worker-test
 ERP_PG_ADMIN_PASSWORD="$(env_of test ERP_PG_ADMIN_PASSWORD)" "$NEW/deploy/put-in-service.sh" --code acme --restored "$back" --pg-host 127.0.0.1 --pg-port 5433 > "$WORK/switched" 2>&1 || { cat "$WORK/switched" >&2; die "changing over"; }

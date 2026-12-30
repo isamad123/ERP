@@ -218,7 +218,7 @@ are lost, at most about 10.** Every moment of the last 14 days can be brought ba
 - **Every 5 minutes** a copy. **Every day** a new base copy, from which a restore starts. Whatever is older than 16 days is given up at the other place and cleaned away once a week, so people who were erased in the product are gone from here after about 23 days at the latest.
 - **An e-mail within the hour when it stops:** every 15 minutes somebody looks whether the last complete copy is younger than 30 minutes. The e-mail holds the last messages; a second one comes after a day, and one when it works again.
 - **The other provider does not answer:** people go on working. The log waits on the server, up to 10 GB and never into the last tenth of the disk; beyond that it is thrown away, so that the database never stops because of its backup. When the provider
-  answers again, the copy goes on by itself: what waited is carried off, and if something was thrown away, a new base copy is made. The moments between the first piece thrown away and that base copy cannot be brought back. Until then the loss would be larger; the e-mail
+  answers again, the copy goes on by itself: what waited is carried off, and if something was thrown away, a new base copy is made. The moments between the first piece thrown away and that base copy cannot be brought back; a restore that is asked for one refuses and names the last moment it can bring back. Until then the loss would be larger; the e-mail
   says since when, and why log was thrown away.
 - **The daily check** shows until when the copy reaches, and reminds of the trial after 40 days. Do both trials every month: this one and the one of step 8. They are two different ways, so one mistake does not spoil both.
 
@@ -265,6 +265,9 @@ files, numbered documents) and ask the owner. Times are UTC: 10:14 in Pakistan i
 sudo psql -h /run/erp-prod-db -U postgres -d erp_control_plane -c "select t.code, d.database_name from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id"     # which database
 sudo deploy/server/restore.sh --instance prod --trial yes --at "2026-12-29 05:13" --bring-back <database>
 ```
+**When it refuses because work before that moment is missing**, it names the moment the copy does reach: run it again with exactly that moment, fraction of the second included, and tell the customer what is lacking. `--at latest` takes the last moment there is; its lines say which one that was.
+A line "… is left out" names a database whose deletion was cut short; nobody can open it, and nothing is lost.
+
 Nobody notices that yet: the copy stands beside the one in service, and the last lines say its name (`erp_r_…`). It needs free disk for all databases once and this one a second time. Then, in an agreed quiet moment, stop both hosts and change over (all customers of
 `prod` are offline for a minute):
 ```bash

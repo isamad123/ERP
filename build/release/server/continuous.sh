@@ -81,6 +81,7 @@ if [ "$START" = yes ]; then
   systemctl daemon-reload; systemctl enable -q --now "erp-copy-$I.timer" "erp-base-$I.timer"
   if [ -n "$MAIL" ]; then "$HERE/server/check.sh" --watch yes --schedule yes --mail "$MAIL"
   elif [ ! -e "$INSTANCE_UNITS/erp-watch.timer" ]; then echo "NOTE: nobody is told yet when it stops: check.sh --watch yes --schedule yes --mail <installation>"; fi
+  [ "$(instance_value "$I" Files__Store)" != s3 ] || echo "NOTE: the files of $I lie in the bucket $(instance_value "$I" Files__S3__Bucket) and are not in this copy: let that provider keep versions of them"
   echo "the first base copy and the first copy begin; when this window is closed, the timers go on with them"
   "$SELF" --instance "$I" --run base; "$SELF" --instance "$I" --run copy
   echo "continuous copy of $I: every 5 minutes, with a base copy every day at $BASE_AT UTC. Now prove it: restore.sh --instance $I --trial yes --at latest"
@@ -113,7 +114,8 @@ if [ "$RUN" = base ]; then
   read -r size free < <(df -B1 --output=size,avail "$OUT" | tail -1); [ $((free * 10)) -ge "$size" ] || fail "less than a tenth of the disk is free: the log would be thrown away again. Make room first (the runbook, step 12)"
   [ ! -e "$OUT/gap" ] || { echo "log was thrown away: the next copy carries off what waits, and then starts a new base copy by itself"; exit 0; }
   date +%s > "$NOTES/trying"
-  began="$(date +%s)" first="$(sql "select pg_walfile_name(pg_current_wal_lsn())")"; [[ "$first" =~ ^[0-9A-F]{24}$ ]] || fail "the database server does not answer"
+  # + 1: exactly between two pieces PostgreSQL names the one before, which nobody needs any more; the restore looks for this one (R-3877).
+  began="$(date +%s)" first="$(sql "select pg_walfile_name(pg_current_wal_lsn() + 1)")"; [[ "$first" =~ ^[0-9A-F]{24}$ ]] || fail "the database server does not answer"
   # Read by the server's own program, which also checks every page's checksum, and stored without lying down on this disk. The log it needs goes out with the copies. A copy cut short is stored,
   # too, but nobody ever uses it: only what is noted in "bases" counts.
   pg /usr/lib/postgresql/16/bin/pg_basebackup -D - -Ft -X none --checkpoint=fast -l "ERP base copy" 2> "$WORK/base.log" \
@@ -158,7 +160,10 @@ fi
 [ -d "$FILES" ] && [ ! -L "$FILES" ] || fail "$FILES is not an ordinary folder"
 instance_secret_store "$I" "$WORK/secret-store.json" || fail "nothing was copied"
 cp "$NOTES/bases" "$WORK/bases" 2> /dev/null || : > "$WORK/bases"
-{ echo "instance=$I"; echo "moment=$moment"; echo "release=$(cat "$(instance_release "$I")/VERSION")"; echo "control=$(instance_cp_field "$I" Database)"; echo "files=$FILES"; } > "$WORK/about"
+# Whether this copy holds everything until its moment stands in it: a restore cannot see from the log alone that its end is missing (R-3877). The marks let it choose without opening each copy.
+lacks=""; [ "$complete" = yes ] || lacks="$complete"; [ -z "$gap" ] || lacks="log was thrown away: $gap"
+[ -z "$lacks" ] || tags+=(--tag incomplete); [ -s "$WORK/bases" ] || tags+=(--tag no-base)
+{ echo "instance=$I"; echo "moment=$moment"; echo "complete=$([ -z "$lacks" ] && echo yes || echo no)"; echo "lacks=$lacks"; echo "release=$(cat "$(instance_release "$I")/VERSION")"; echo "control=$(instance_cp_field "$I" Database)"; echo "files=$FILES"; } > "$WORK/about"
 send() { "${R[@]}" backup --host "erp-$I" "${tags[@]}" --time "$(date -d "@$moment" '+%F %T')" --exclude '.*.tmp' "$WORK" "$OUT" "$FILES"; }
 send || { [ $? = 3 ] && send; } || fail "the other place did not take the copy" # 3 = a file went away while it was read: once more
 drop() { # the pieces of this copy that are older than a piece; the lists of the timelines (.history) stay, and so does what came meanwhile

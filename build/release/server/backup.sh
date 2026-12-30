@@ -50,11 +50,10 @@ rm -rf "$WORK"; install -d -m 700 "$WORK"; trap 'rm -rf "$WORK"' EXIT
 
 ROWS="select n.nspname || '.' || c.relname || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from only %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
   from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') order by 1"
-[ "$(pg psql -d postgres -qAtXc "select 1 from pg_database where datname = '$CP'")" = 1 ] || fail "the control database $CP is missing"
+instance_databases "$CP" "" > "$WORK/databases" || fail "nothing was stored"
 bytes="$(pg psql -d postgres -qAtXc "select coalesce(sum(pg_database_size(datname)), 0) from pg_database where not datistemplate")"
 instance_room "/srv/erp-$I" $((bytes / 2)) "the backup"
 for folder in "$FILES" "$(dirname "$SECRETS")"; do [ -d "$folder" ] && [ ! -L "$folder" ] || fail "$folder is not an ordinary folder"; done
-pg psql -d postgres -qAtXc "select datname from pg_database where not datistemplate and datname <> 'postgres' order by datname <> '$CP', datname" > "$WORK/databases"
 while read -r db; do
   # One open transaction gives pg_dump and the count the same moment.
   [[ "$db" =~ ^[a-z_][a-z0-9_]*$ ]] || fail "a database has a name this product does not make: $(printf %q "$db")" # it becomes a file name
@@ -72,6 +71,7 @@ done < "$WORK/databases"
 pg pg_dumpall --globals-only > "$WORK/globals.sql"
 { echo "instance=$I"; echo "taken=$(date -u +%FT%TZ)"; echo "release=$(cat "$(instance_release "$I")/VERSION")"; echo "port=$PORT"; echo "control=$CP"; echo "files=$FILES"; echo "secrets=$SECRETS"; echo "bytes=$bytes"; } > "$WORK/about"
 instance_secret_store "$I" "$WORK/secret-store.json" || fail "nothing was stored"
+[ "$(instance_value "$I" Files__Store)" != s3 ] || echo "  NOTE  the files of $I lie in the bucket $(instance_value "$I" Files__S3__Bucket) and are not in this backup: let that provider keep versions of them" >&2
 store backup -q --host "erp-$I" --tag complete "$WORK" "$FILES"
 store forget -q --host "erp-$I" --tag complete --keep-daily 14 --keep-weekly 8 --keep-monthly 12
 if [ "$(date -u +%u)" = 7 ]; then store prune -q; store check -q --read-data-subset=5%; fi

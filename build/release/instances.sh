@@ -124,6 +124,22 @@ instance_own_store() {
   done
 }
 
+# instance_databases <control database> <a database that must be there, or nothing>: the databases of the server that PGHOST names, the control database first; the caller brings pg. PostgreSQL marks a
+# database before it drops it, and then lets nobody in: when the drop was cut short it stays like that. Such a one is named and left out, unless somebody needs it (R-3878).
+instance_databases() {
+  local dropped used db
+  [ "$(pg psql -d postgres -qAtXc "select datconnlimit from pg_database where datname = '$1' and datconnlimit <> -2")" ] || { echo "the control database $1 is missing, or marked as deleted" >&2; return 1; }
+  dropped="$(pg psql -d postgres -qAtXc "select datname from pg_database where datconnlimit = -2 order by 1")" || return 1
+  if [ -n "$dropped" ]; then
+    used="$(pg psql -d "$1" -qAtXc "select database_name from cp.tenant_databases where status <> 'retired'")" || return 1
+    while read -r db; do
+      ! grep -qxF -- "$db" <<< "$used"$'\n'"$2" || { echo "$(printf %q "$db") is needed, but PostgreSQL marked it as deleted: nobody can open it any more" >&2; return 1; }
+      echo "  NOTE  $(printf %q "$db") is left out: PostgreSQL marked it as deleted, and nobody can open it; remove what is left of it with DROP DATABASE" >&2
+    done <<< "$dropped"
+  fi
+  pg psql -d postgres -qAtXc "select datname from pg_database where not datistemplate and datconnlimit <> -2 and datname <> 'postgres' order by datname <> '$1', datname"
+}
+
 # instance_pg_conf <name>: the settings of the database server belong to root; its user reads them (R-3744). Refuses when something else than plain files and folders lies there.
 instance_pg_conf() {
   local conf="/etc/postgresql/16/$1" group="erp-$1-db" odd log=""
