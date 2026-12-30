@@ -314,9 +314,9 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal((0L, 1L), (await h.CountAsync(C, "select count(*) from iam.trusted_devices where user_id = $1 and revoked_at is null", Ct, user), await h.CountAsync(C, "select count(*) from iam.trusted_devices where user_id = $1", Ct, user)));
 
-        // The old sessions: the browser's cannot be renewed and its token is closed at once; the phone is told to erase.
+        // The old sessions: the browser's cannot be renewed and its token ends at the next request (X2, R-3342), so the page asks for a new sign-in; the phone is told to erase.
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(C, browser.Text("refreshToken")!, Ct)).Status);
-        Assert.Equal("errors.user.leaver_closed", (await h.GetAsync(C, "/api/iam/me/sessions", browser.Text("accessToken"), Ct)).Text("title"));
+        Assert.Equal("errors.iam.session.ended", (await h.GetAsync(C, "/api/iam/me/sessions", browser.Text("accessToken"), Ct)).Text("title"));
         Assert.Equal("errors.iam.device.wipe_required", (await h.GetAsync(C, "/api/iam/me/devices", phone.Text("accessToken"), Ct)).Text("title"));
 
         // The app: the same phone is told about the erase first, another one where to go.
