@@ -69,7 +69,7 @@ public sealed class PayRunStagesPerformanceTests(TenancyFixture fx) : IAsyncLife
         await _h.ExecAsync("update hrm.pay_run_employees set run_status = 'locked' where pay_run_id = $1 and status <> 'excluded'", Ct, previous);
 
         var approver = await _h.UserAsync(Ct, null, "payroll_approver"); // before the review: the route's step is the payroll approvers'
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = rig.Company }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = rig.Company, overrideReason = "test company, not fully set up" }, Ct)).Status);
         var run = await rig.RunAsync();
         var times = new List<(string Stage, TimeSpan Time)>();
         async Task<T> TimedAsync<T>(string stage, Func<Task<T>> action)
@@ -147,7 +147,7 @@ public sealed class PayRunStagesPerformanceTests(TenancyFixture fx) : IAsyncLife
         await CloneAsync(template, EarlyEmployees - 1);
         await _h.ExecAsync("update hrm.pay_groups set early_release_enabled = true where id = $1", Ct, rig.Group); // the held switch has its own test (EarlySalaryTests)
         var approver = await _h.UserAsync(Ct, null, "payroll_approver");
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = rig.Company }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = rig.Company, overrideReason = "test company, not fully set up" }, Ct)).Status);
         var times = new List<(string Stage, TimeSpan Time)>();
         async Task<Answer> TimedAsync(string stage, HttpStatusCode expected, Func<Task<Answer>> action)
         {

@@ -5,10 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useDocumentTitle } from '@erp/engine';
 import { Button, EmptyState, ErrorPanel, IconButton, Link, PageHeader, Skeleton } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { performanceApi, type Goal } from '../../api/performance';
+import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { CascadeDialog } from './performance-cascade';
+import { GoalFormDialog } from './performance-goal-form';
 import { CycleSelect } from './performance-goals';
 import { buildTree, canCascade, pickCycle, type TreeNode } from './performance-model';
 import { GoalChip, PERF, ProgressBar, isForbidden, usePercent, usePerfMessage } from './performance-parts';
@@ -22,6 +24,7 @@ export default function GoalTreeScreen() {
   const [chosen, setChosen] = useState('');
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [cascading, setCascading] = useState<TreeNode | null>(null);
+  const [adding, setAdding] = useState(false);
   useDocumentTitle(t('nav.goalTree'));
   const allowed = can('hrm.goals.read');
   const my = useQuery({ queryKey: ['hrm', 'performance', 'my'], queryFn: ({ signal }) => performanceApi.my(signal), enabled: allowed });
@@ -29,7 +32,8 @@ export default function GoalTreeScreen() {
   const tree = useQuery({ queryKey: ['hrm', 'performance', 'tree', cycle?.cycleId ?? ''], queryFn: ({ signal }) => performanceApi.tree(cycle?.cycleId as string, signal), enabled: allowed && !!cycle });
   const roots = useMemo(() => buildTree(tree.data ?? []), [tree.data]);
   const manage = writable && cycle?.status !== 'closed' && can('hrm.goals.manage');
-  const heading = <PageHeader title={t('nav.goalTree')} description={t('perf.tree.description')} />;
+  const canAdd = manage && !!cycle?.goalLevels.length && (cycle.status === 'goal_setting' || cycle.status === 'in_progress'); // goals of the company and of units are handed down from here (B159)
+  const heading = <PageHeader title={t('nav.goalTree')} description={t('perf.tree.description')} actions={canAdd && <Button variant="primary" onPress={() => setAdding(true)}>{t('perf.goal.add')}</Button>} />;
   if (!allowed) return <div className="erp-page">{heading}<EmptyState title={t('perf.denied')}>{t('perf.denied.body')}</EmptyState></div>;
   if (my.isPending) return <div className="erp-page">{heading}<Skeleton lines={6} /></div>;
   if (my.isError) {
@@ -54,20 +58,22 @@ export default function GoalTreeScreen() {
             {roots.map((n) => <Node key={n.goal.id} node={n} depth={0} toggled={toggled} onToggle={(id, open) => setToggled((m) => ({ ...m, [id]: open }))} manage={manage} onCascade={setCascading} />)}
           </ul>)}
       </div>
+      {adding && <GoalFormDialog mode={{ kind: 'add', cycleId: cycle.cycleId, companyId: cycle.companyId, forOwner: true, levels: cycle.goalLevels }} onClose={() => setAdding(false)} />}
       {cascading && <CascadeDialog parent={cascading.goal} existing={cascading.children.map((c) => c.goal)} onClose={() => setCascading(null)} />}
     </div>
   );
 }
 
-function ownerText(g: Goal, unitLabel: string, companyLabel: string): string {
+function ownerText(g: Goal, locale: string, unitLabel: string, companyLabel: string): string {
   if (g.level === 'company') return companyLabel;
-  if (g.level === 'unit') return g.ownerName ? `${g.ownerNo ?? ''} ${g.ownerName}`.trim() : unitLabel;
+  if (g.level === 'unit') return nameOf(g.orgUnitName, locale) || unitLabel;
   return `${g.ownerNo ?? ''} ${g.ownerName ?? ''}`.trim();
 }
 
 function Node({ node, depth, toggled, onToggle, manage, onCascade }: { node: TreeNode; depth: number; toggled: Record<string, boolean>; onToggle: (id: string, open: boolean) => void; manage: boolean; onCascade: (n: TreeNode) => void }) {
   const { t } = useText();
   const percent = usePercent();
+  const { locale } = useLocaleSettings();
   const g = node.goal;
   const hasChildren = node.children.length > 0;
   const open = hasChildren && (toggled[g.id] ?? depth === 0);
@@ -83,7 +89,7 @@ function Node({ node, depth, toggled, onToggle, manage, onCascade }: { node: Tre
           <GoalChip status={g.status} waiting={g.waiting} />
         </div>
         <div className="erp-perf-node-head">
-          <span><bdi>{ownerText(g, t('perf.level.unit'), t('perf.level.company'))}</bdi></span>
+          <span><bdi>{ownerText(g, locale, t('perf.level.unit'), t('perf.level.company'))}</bdi></span>
           <span>{t('perf.tree.weight', { weight: percent(g.weight) })}</span>
           <ProgressBar progress={g.progress} label={t('perf.progress.of', { goal: g.title })} />
           {canCascade(g, manage) && <Button variant="secondary" aria-label={t('perf.tree.cascadeFor', { goal: g.title })} onPress={() => onCascade(node)}>{t('perf.tree.cascade')}</Button>}

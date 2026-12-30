@@ -26,6 +26,10 @@ internal sealed partial class TrainingService
         var courses = await db.Set<Course>().AsNoTracking().Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
         var recordIds = rows.Where(r => r.LearningRecordId != null).Select(r => r.LearningRecordId!.Value).ToList();
         var expiries = await db.Set<LearningRecord>().AsNoTracking().Where(r => recordIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.ExpiresOn, ct).ConfigureAwait(false);
+        // An open round that follows a completed one is a renewal: the list says so, as the report counts it (B165).
+        var openOf = rows.Where(r => TrainingRules.IsOpen(r.Status)).Select(r => r.EmploymentId).Distinct().ToList();
+        var renewed = (await db.Set<TrainingRequirement>().AsNoTracking().Where(r => openOf.Contains(r.EmploymentId) && ruleIds.Contains(r.RuleId) && r.Status == TrainingStatus.Completed).Select(r => new { r.RuleId, r.EmploymentId })
+            .ToListAsync(ct).ConfigureAwait(false)).Select(r => (r.RuleId, r.EmploymentId)).ToHashSet();
         return new
         {
             total,
@@ -48,6 +52,7 @@ internal sealed partial class TrainingService
                     courseName = course is null ? null : Names(course.NameI18n),
                     dueDate = r.DueDate,
                     status = r.Status,
+                    renewal = TrainingRules.IsOpen(r.Status) && renewed.Contains((r.RuleId, r.EmploymentId)),
                     daysOverdue = today is { } t && TrainingRules.IsOpen(r.Status) && r.DueDate < t ? t.DayNumber - r.DueDate.DayNumber : (int?)null,
                     completedOn = r.CompletedOn,
                     learningRecordId = r.LearningRecordId,

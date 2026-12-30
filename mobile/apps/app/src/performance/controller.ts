@@ -42,13 +42,13 @@ export class PerformanceController extends Guarded {
     return this.read((api) => fetchMyGoals(api, cycleId));
   }
 
-  /** What is missing before a progress update is sent (a percent from 0 to 100, or a comment). The server checks again. */
-  progressGaps(percent: string, comment: string): GoalProgressGap[] {
-    return goalProgressGaps(percent, comment);
+  /** What is missing before a progress update is sent: the figure reached for a goal with a target figure, else a percent from 0 to 100. The server checks again. */
+  progressGaps(goal: PerformanceGoal, text: string): GoalProgressGap[] {
+    return goalProgressGaps(text, goal.targetValue !== null);
   }
 
-  recordProgress(goalId: string, percent: string, comment: string): Promise<Acted<void>> {
-    return this.act((api) => recordProgress(api, goalId, progressBody(percent, comment)));
+  recordProgress(goal: PerformanceGoal, text: string, comment: string): Promise<Acted<void>> {
+    return this.act((api) => recordProgress(api, goal.id, progressBody(text, comment, goal.targetValue !== null)));
   }
 
   reviews(): Promise<Loaded<ReviewTask[]>> {

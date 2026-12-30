@@ -13,12 +13,12 @@ export const cycle = (extra: Partial<Cycle> = {}): Cycle => ({
 });
 
 export const myCycle = (extra: Partial<MyCycle> = {}): MyCycle => ({
-  cycleId: 'cy1', name: 'Annual review 2026', cycleType: 'annual', periodStart: '2026-01-01', periodEnd: '2026-12-31', status: 'goal_setting', phases: PHASES, participantId: 'p1', employmentId: 'e1',
+  cycleId: 'cy1', companyId: COMPANY, goalLevels: [], name: 'Annual review 2026', cycleType: 'annual', periodStart: '2026-01-01', periodEnd: '2026-12-31', status: 'goal_setting', phases: PHASES, participantId: 'p1', employmentId: 'e1',
   participantStatus: 'not_started', goalsByStatus: { draft: 1, agreed: 1 }, teamSize: 2, ...extra,
 });
 
 export const goal = (extra: Partial<Goal> = {}): Goal => ({
-  id: 'g1', cycleId: 'cy1', ownerEmploymentId: 'e1', ownerNo: 'E-1', ownerName: 'Mona Me', orgUnitId: null, level: 'person', parentGoalId: null, framework: 'kpi', title: 'Raise sales', description: 'Sell more.',
+  id: 'g1', cycleId: 'cy1', ownerEmploymentId: 'e1', ownerNo: 'E-1', ownerName: 'Mona Me', orgUnitId: null, orgUnitName: null, level: 'person', parentGoalId: null, framework: 'kpi', title: 'Raise sales', description: 'Sell more.',
   weight: 0.4, target: { value: 100, unit: 'orders', direction: 'higher', start: 10 }, actual: { value: 40 }, dueDate: '2026-12-01', perspective: null, versionNo: 1, previousGoalId: null, progress: 0.35,
   status: 'in_progress', waiting: false, approvedAt: '2026-02-01T05:00:00Z', pendingVersionId: null, children: 0, rowVersion: 3, ...extra,
 });

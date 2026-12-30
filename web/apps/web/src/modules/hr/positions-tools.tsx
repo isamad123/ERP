@@ -2,7 +2,7 @@
 // every write goes through the services, which check permissions, scope and approvals again. A refusal is shown in the server's words.
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, EmptyState, PageHeader, SelectField, Skeleton, Tabs, TextField, useToast } from '@erp/ui';
+import { Banner, Button, EmptyState, PageHeader, Skeleton, Tabs, TextField, useToast } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { posTools, type Row } from '../../api/postools';
@@ -10,6 +10,7 @@ import { useShell } from '../../shell/context';
 import { linked } from '../../shell/linked';
 import './positions-tools-messages';
 import JobDialog from './positions-job';
+import Restructures from './positions-restructure';
 
 function useRefusalText() {
   const { t, server } = useText();
@@ -66,63 +67,6 @@ function Jobs() {
         <Button variant="quiet" aria-label={t('ptl.job.openNamed', { code: String(row.jobCode ?? '') })} onPress={() => setOpened(row.id)}>{t('ptl.job.open')}</Button>
         <Button variant="quiet" onPress={() => run(() => posTools.jobStatus(row.id, row.status === 'active' ? 'retired' : 'active', row.rowVersion))}>{row.status === 'active' ? t('ptl.jobs.retire') : t('ptl.jobs.activate')}</Button></>)} />
       {opened && <JobDialog id={opened} onClose={() => setOpened(null)} />}
-    </section>
-  );
-}
-
-function Restructures() {
-  const { t } = useText();
-  const { activeCompany } = useShell();
-  const refusal = useRefusalText();
-  const { run, pending, problem } = useAct('/api/hrm/restructures');
-  const [name, setName] = useState('');
-  const [date, setDate] = useState(today());
-  const [reasonCode, setReasonCode] = useState('business_need');
-  const [open, setOpen] = useState(() => linked('restructure'));
-  const [kind, setKind] = useState('merge');
-  const [from, setFrom] = useState('');
-  const [into, setInto] = useState('');
-  const [position, setPosition] = useState('');
-  const [reportsTo, setReportsTo] = useState('');
-  const [json, setJson] = useState('');
-  const [local, setLocal] = useState<string | null>(null);
-  const impact = useQuery({ queryKey: ['ptl', 'impact', open], enabled: open !== null, queryFn: ({ signal }) => posTools.impact(open ?? '', signal) });
-  const plan = (): unknown => {
-    if (kind === 'merge') return { from, into, addBudget: true };
-    if (kind === 'move') return { position, reportsTo: reportsTo || undefined, moveHolders: true };
-    return JSON.parse(json) as unknown;
-  };
-  const setStep = (id: string) => {
-    try { const p = plan(); setLocal(null); run(() => posTools.setSteps(id, [{ kind, plan: p }])); } catch { setLocal(t('ptl.rs.badJson')); }
-  };
-  const kinds = [{ id: 'merge', label: t('ptl.rs.kind.merge') }, { id: 'move', label: t('ptl.rs.kind.move') }, { id: 'split', label: t('ptl.rs.kind.split') }, { id: 'reassign', label: t('ptl.rs.kind.reassign') }];
-  return (
-    <section>
-      <p>{t('ptl.rs.description')}</p>
-      {(problem ?? local) && <Banner tone="danger">{problem ?? local}</Banner>}
-      <form onSubmit={(e) => { e.preventDefault(); if (activeCompany) run(() => posTools.createRestructure({ companyId: activeCompany.id, name, effectiveDate: date, reasonCode })); }}>
-        <TextField label={t('ptl.name')} value={name} onChange={setName} isRequired />
-        <TextField label={t('ptl.date')} value={date} onChange={setDate} isRequired />
-        <TextField label={t('ptl.reasonCode')} value={reasonCode} onChange={setReasonCode} isRequired />
-        <Button type="submit" variant="primary" isPending={pending} isDisabled={!activeCompany || !name}>{t('ptl.create')}</Button>
-      </form>
-      <RowList path="/api/hrm/restructures" columns={['name', 'effectiveDate', 'status']} actions={(row) => (
-        <Button variant="quiet" onPress={() => setOpen(row.id)}>{t('ptl.rs.impact')}</Button>)} />
-      {open && (
-        <div role="group" aria-label={t('ptl.rs.impact')}>
-          <SelectField label={t('ptl.rs.kind')} options={kinds} value={kind} onChange={setKind} />
-          {kind === 'merge' && <><TextField label={t('ptl.rs.from')} value={from} onChange={setFrom} /><TextField label={t('ptl.rs.into')} value={into} onChange={setInto} /></>}
-          {kind === 'move' && <><TextField label={t('ptl.rs.position')} value={position} onChange={setPosition} /><TextField label={t('ptl.rs.reportsTo')} value={reportsTo} onChange={setReportsTo} /></>}
-          {(kind === 'split' || kind === 'reassign') && <TextField label={t('ptl.rs.plan')} value={json} onChange={setJson} />}
-          <Button variant="secondary" isPending={pending} onPress={() => setStep(open)}>{t('ptl.rs.addStep')}</Button>
-          <Button variant="secondary" onPress={() => run(() => posTools.restructureAction(open, 'submit'))}>{t('ptl.rs.submit')}</Button>
-          <Button variant="primary" onPress={() => run(() => posTools.restructureAction(open, 'publish'))}>{t('ptl.rs.publish')}</Button>
-          <Button variant="quiet" onPress={() => run(() => posTools.restructureAction(open, 'cancel'))}>{t('ptl.rs.cancel')}</Button>
-          {impact.isPending && <Skeleton lines={3} />}
-          {impact.isError && <Banner tone="danger">{refusal(impact.error)}</Banner>}
-          {impact.data && <pre dir="ltr" className="erp-code">{JSON.stringify(impact.data.impact, null, 2)}</pre>}
-        </div>
-      )}
     </section>
   );
 }

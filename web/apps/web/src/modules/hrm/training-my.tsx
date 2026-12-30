@@ -40,7 +40,7 @@ export function MyTraining() {
                   <tr key={r.id}>
                     <th scope="row"><bdi>{r.courseCode}</bdi> {nameIn(r.courseName, locale)}</th>
                     <td>{when.day(r.dueDate)}</td>
-                    <td><RequirementChip status={r.status} /></td>
+                    <td><RequirementChip status={r.status} />{r.renewal && <p className="erp-small erp-muted">{t('trn.req.renewal')}</p>}</td>
                     <td>{r.status === 'overdue' ? formatInteger(r.daysOverdue, numbers) : ''}</td>
                   </tr>))}
               </tbody>

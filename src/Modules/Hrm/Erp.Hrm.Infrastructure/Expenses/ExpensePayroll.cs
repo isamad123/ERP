@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Generated;
@@ -185,6 +186,14 @@ internal sealed class ExpensePaymentReturnService(HrmDbContext db, IClock clock)
         {
             claim.Status = "reimbursed";
             claim.ReimbursedAt = answer.At;
+            // Part G12 (B136, R-3647): the person is told it was paid; no amount.
+            var user = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == claim.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            db.Add(new OutboxMessage
+            {
+                Id = Guid.CreateVersion7(clock.UtcNow), OccurredAt = clock.UtcNow, EventType = ExpenseEvents.ClaimReimbursed, AggregateType = ExpenseEvents.AggregateType, AggregateId = claim.Id,
+                Payload = JsonSerializer.SerializeToDocument(new { claimId = claim.Id, claim_no = claim.ClaimNo, company_id = claim.CompanyId, userId = user, link = "/me/expenses" }, JsonSerializerOptions.Web),
+                Headers = JsonSerializer.SerializeToDocument(new { actor = answer.By ?? claim.UpdatedBy }, JsonSerializerOptions.Web),
+            });
         }
 
         EmploymentApplier.Bump(claim, clock.UtcNow, answer.By ?? claim.UpdatedBy);

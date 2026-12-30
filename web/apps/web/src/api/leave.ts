@@ -9,6 +9,7 @@ export type LeavePart = 'full' | 'first_half' | 'second_half';
 
 /** The body of a preview, a request, a draft change or a change of approved leave (server `LeaveRequestInput`). */
 export interface LeaveBody {
+  custom?: Record<string, unknown>;
   employmentId?: string;
   leaveTypeId: string;
   startDate: string;
@@ -111,6 +112,7 @@ export interface MyBalances {
 export interface DetailDay { date: string; quantity: number; kind: string; isPaid: boolean; status: string }
 
 export interface LeaveDetails {
+  custom?: Record<string, unknown>;
   id: string;
   requestNo: string;
   companyId: string;

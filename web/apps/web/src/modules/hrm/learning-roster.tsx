@@ -11,6 +11,7 @@ import { systemClock } from '../../session/clock';
 import { useShell } from '../../shell/context';
 import { OUTCOMES, checkResults, fractionToPct, isSeated, nameIn, resultBody, resultDrafts, type ResultDraft } from './learning-model';
 import { EnrolmentChip, LEARNING, Seats, SessionChip, CertificateUpload, isForbidden, isMissing, useLearningRefusal, useNumber, useWhen } from './learning-parts';
+import { FeedbackText } from './learning-feedback';
 import { SessionActions } from './learning-session-actions';
 import './learning.css';
 import './learning-messages';
@@ -72,6 +73,7 @@ function RosterBody({ view }: { view: SessionView }) {
             <thead><tr>
               <th scope="col">{t('lrn.field.employeeNo')}</th><th scope="col">{t('lrn.field.name')}</th><th scope="col">{t('lrn.field.status')}</th><th scope="col">{t('lrn.roster.position')}</th>
               <th scope="col">{t('lrn.roster.flags')}</th><th scope="col">{t('lrn.record.attendance.short')}</th><th scope="col">{t('lrn.record.score')}</th>
+              {view.canManage && <th scope="col">{t('lrn.feedback')}</th>}
             </tr></thead>
             <tbody>
               {view.roster.map((r) => (
@@ -83,6 +85,7 @@ function RosterBody({ view }: { view: SessionView }) {
                   <td>{r.nominated && <span>{t('lrn.roster.nominated')}</span>}{r.nominated && r.overBudget ? ', ' : ''}{r.overBudget && <span className="erp-lrn-warn">{t('lrn.roster.overBudget')}</span>}</td>
                   <td>{r.attendancePct ? t('lrn.record.attended', { percent: number(fractionToPct(r.attendancePct)) }) : ''}</td>
                   <td>{r.assessmentScore ? number(r.assessmentScore) : ''}</td>
+                  {view.canManage && <td>{r.feedback && <FeedbackText value={r.feedback} />}</td>}
                 </tr>))}
             </tbody>
           </table>

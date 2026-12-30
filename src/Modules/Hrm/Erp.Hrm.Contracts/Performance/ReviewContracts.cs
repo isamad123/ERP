@@ -64,7 +64,11 @@ public sealed record ReviewOutcome(
     string Suggestion,
     bool Eligible,
     string? NotEligibleReason,
-    DateTimeOffset SignedOffAt);
+    DateTimeOffset SignedOffAt)
+{
+    /// <summary>The rating to work with (G34, B162; additive): the newest approved calibration, else <see cref="FinalRating"/>, which stays the review's own. The suggestion is read at it (R-3872).</summary>
+    public string RatingInForce { get; init; } = FinalRating;
+}
 
 /// <summary>
 /// The outcomes of signed-off reviews as the increment and promotion proposals of S1.44 read them (slice S1.49b, PRF-09; D-10: modules talk through contracts and events). In process; the caller's

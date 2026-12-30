@@ -651,6 +651,26 @@ settings:
     name: {en: "Optional holiday choice closes (days before)", ur: "اختیاری تعطیل کا انتخاب بند (دن پہلے)"}
     description: {en: "A choice can be made or changed until this many days before the holiday", ur: "انتخاب تعطیل سے اتنے دن پہلے تک کیا یا بدلا جا سکتا ہے"}
     help: {en: "With 0 a choice can be changed up to the day of the holiday itself. With 7 it closes seven days before. The rule applies to each holiday on its own.", ur: "0 ہو تو انتخاب تعطیل کے دن تک بدلا جا سکتا ہے۔ 7 ہو تو تعطیل سے سات دن پہلے بند ہو جاتا ہے۔ قاعدہ ہر تعطیل پر الگ لاگو ہوتا ہے۔"}
+  - key: hrm.att.checkin_reminder_minutes
+    type: int
+    default: 0
+    validation: {min: 0, max: 480}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Check-in reminder (minutes after the shift starts)", ur: "آمد کی یاد دہانی (شفٹ شروع ہونے کے منٹ بعد)"}
+    description: {en: "Remind a person who has not checked in this long after their shift started", ur: "جو شخص شفٹ شروع ہونے کے اتنی دیر بعد تک آمد درج نہ کرے اسے یاد دلائیں"}
+    help: {en: "0 sends no reminder. 30 is a common start. Only the person is reminded, once, on a rostered working day without approved leave or duty. Flexible shifts are not reminded. The person's alert choices and quiet hours apply.", ur: "0 کا مطلب کوئی یاد دہانی نہیں۔ عام طور پر 30 سے آغاز کیا جاتا ہے۔ صرف اسی شخص کو، ایک بار، روسٹر والے کام کے دن یاد دلایا جاتا ہے جب منظور شدہ چھٹی یا ڈیوٹی نہ ہو۔ لچکدار شفٹ پر یاد دہانی نہیں ہوتی۔ شخص کے الرٹ کے انتخاب اور خاموشی کے اوقات لاگو ہوتے ہیں۔"}
+
+  - key: hrm.att.checkout_reminder_minutes
+    type: int
+    default: 0
+    validation: {min: 0, max: 480}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Check-out reminder (minutes after the shift ends)", ur: "روانگی کی یاد دہانی (شفٹ ختم ہونے کے منٹ بعد)"}
+    description: {en: "Remind a person who checked in and has not checked out this long after their shift ended", ur: "جو شخص آمد درج کرے مگر شفٹ ختم ہونے کے اتنی دیر بعد تک روانگی درج نہ کرے اسے یاد دلائیں"}
+    help: {en: "0 sends no reminder. 60 is a common start. Only a person who checked in and not out is reminded, once. Flexible shifts are not reminded. The person's alert choices and quiet hours apply.", ur: "0 کا مطلب کوئی یاد دہانی نہیں۔ عام طور پر 60 سے آغاز کیا جاتا ہے۔ صرف اسی شخص کو، ایک بار، یاد دلایا جاتا ہے جس نے آمد درج کی مگر روانگی نہیں۔ لچکدار شفٹ پر یاد دہانی نہیں ہوتی۔ شخص کے الرٹ کے انتخاب اور خاموشی کے اوقات لاگو ہوتے ہیں۔"}
+
   - key: hrm.att.dashboard_refresh_seconds
     type: int
     default: 60
@@ -1110,6 +1130,16 @@ settings:
     name: {en: "Minimum respondents for anonymous results", ur: "گمنام نتائج کے لیے کم از کم جواب دہندگان"}
     description: {en: "How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown", ur: "ساتھیوں (یا 360 درجہ بندی کرنے والوں) میں سے کتنے جواب دے چکے ہوں تو ان کے مشترکہ نتائج دکھائے جائیں؛ 0 کا مطلب گمنام نتائج کبھی نہیں دکھائے جاتے"}
     help: {en: "No number is filled in for you: until you set one, the answers of peers and 360 raters are not shown to anybody, not even as averages. When fewer people than this number have answered, neither their scores nor their comments are shown, and nothing says who answered. Peers and 360 raters are counted separately.", ur: "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، ساتھیوں اور 360 درجہ بندی کرنے والوں کے جوابات کسی کو نہیں دکھائے جاتے، اوسط کی صورت میں بھی نہیں۔ جب اس عدد سے کم لوگ جواب دیں تو ان کے اسکور اور تبصرے دونوں نہیں دکھائے جاتے اور کوئی یہ نہیں بتاتا کہ کس نے جواب دیا۔ ساتھی اور 360 درجہ بندی کرنے والے الگ گنے جاتے ہیں۔"}
+  # G34 (CR-262, R-3868; FR-HRM-PRF-01, PRF-04). Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.prf.reminder_days
+    type: list
+    default: ["7"]
+    validation: {max_items: 6}
+    layers: [tenant, company]
+    area: hr.performance
+    name: {en: "Review reminders (days before the deadline)", ur: "جائزے کی یاد دہانیاں (آخری تاریخ سے دن پہلے)"}
+    description: {en: "How many days before its deadline somebody is reminded of a review they have not sent yet; an empty list reminds nobody", ur: "جس جائزے کو کسی نے ابھی نہیں بھیجا، اس کی آخری تاریخ سے کتنے دن پہلے یاد دلایا جائے؛ خالی فہرست کسی کو یاد نہیں دلاتی"}
+    help: {en: "For example 14 and 3. Each reminder goes once. Reminders about feedback for a colleague go only to the person's own notices, never by e-mail, so that nobody else can tell who was asked.", ur: "مثلاً 14 اور 3۔ ہر یاد دہانی ایک بار جاتی ہے۔ ساتھی کے بارے میں رائے کی یاد دہانی صرف اس شخص کی اپنی اطلاعات میں آتی ہے، ای میل سے کبھی نہیں، تاکہ کوئی اور نہ جان سکے کہ کس سے پوچھا گیا۔"}
   # S1.50b (CR-105 S1.50b detail b; slice S1.50 Q5, FR-HRM-LND-04, LND-05): lead times of the training and certification reminders. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.lnd.reminder_days
     type: list

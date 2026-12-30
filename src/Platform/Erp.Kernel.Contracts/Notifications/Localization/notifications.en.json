@@ -11,6 +11,7 @@
   "errors.notification.condition_invalid": "The condition is not valid for this event.",
   "errors.notification.audience_empty": "Name at least one person, role, group or relationship.",
   "errors.notification.audience_unknown": "A person, role, group or relationship in the audience does not exist.",
+  "errors.notification.event_private": "Only the person this notice is for hears of it. No rule can send it to anybody else.",
   "errors.notification.mandatory_preference": "In-app notifications cannot be switched off.",
   "errors.notification.quiet_hours_invalid": "Quiet hours need a start and an end time, for example 22:00 and 07:00.",
   "errors.notification.changed": "Someone else changed this. Reload and try again.",

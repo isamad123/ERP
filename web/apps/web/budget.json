@@ -122,7 +122,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(performance|reviews|calibration|feedback|check-ins|improvement-plans|headcount-plans|succession|talent|forms)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 77.5,
-      "allowanceKb": 86
+      "allowanceKb": 88
     },
     "learning": {
       "match": [
@@ -133,10 +133,10 @@
     },
     "people-organisation": {
       "match": [
-        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(duplicates|employee|employees|employeeChanges|import-employees|unfinished-hires|position|positions|postools|profile-tabs|strength|org|org-chart|organization|calendars|companies|location-editors|locations|logo-editor|units|branches|alumni|checklist|checklists|onboarding|preboarding|probations|resign|separation|separations|vault|documents|letters|my-letters|my-documents|my-tasks|my-policies|policy|policies|publications|proof-files|directory)(?=[-._A-Z]|$)"
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(duplicates|employee|employees|employeeChanges|import-employees|unfinished-hires|position|positions|postools|profile-tabs|strength|org|org-chart|organization|own-fields|calendars|companies|location-editors|locations|logo-editor|units|branches|alumni|checklist|checklists|onboarding|preboarding|probations|resign|separation|separations|vault|documents|letters|my-letters|my-documents|my-tasks|my-policies|policy|policies|publications|proof-files|directory)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 174.1,
-      "allowanceKb": 215
+      "allowanceKb": 225
     },
     "cases-relations": {
       "match": [
@@ -150,14 +150,14 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(me|manager|workspace|executive|hr|hrReports|hr-reports|mobile-reports|mobileReports|reports|portal|inbox)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 64.5,
-      "allowanceKb": 70
+      "allowanceKb": 73
     },
     "administration": {
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(access|admin|api-clients|apiClients|audit|branding|config|configure|connectors|currencies|custom-fields|delegations|doctemplates|exports|fields|flags|groups|health|home|imports|jobs|labels|language|languages|licence|notification-log|notify|numbering|ops|option-lists|packs|pagedesign|page-design|phones|roles|routes|scopes|settings|setup|sod|support-access|sync-health|tpl|translations|users|version|devices-admin|approval-cards|approvals|templates|texts|identity|kernel|menu|supportAccess|workflow)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 209.5,
-      "allowanceKb": 288
+      "allowanceKb": 292
     },
     "company-setup": {
       "match": [

@@ -48,6 +48,9 @@ public sealed partial class TrainingRequirement : global::Erp.BuildingBlocks.Dom
     /// <summary>reminded_on: company date of the last reminder (S1.50b)</summary>
     public global::System.DateOnly? RemindedOn { get; set; }
 
+    /// <summary>round_no: the place of the round among those of the person and the rule, from 1; the database gives it when it is left out (G34, R-3881)</summary>
+    public int? RoundNo { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

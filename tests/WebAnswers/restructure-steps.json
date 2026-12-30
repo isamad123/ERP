@@ -1,0 +1,46 @@
+{
+  "items": [
+    {
+      "id": "01a2c55e-1ca8-742a-bf90-8ce4dfe44489",
+      "companyId": "01a2c55e-20e2-7440-85ee-039b061dea9e",
+      "restructureId": "01a2c55e-1ca8-754b-82c8-302351c7e296",
+      "stepNo": 1,
+      "kind": "merge",
+      "plan": {
+        "from": "TYPIST",
+        "into": "CLERK",
+        "addBudget": true
+      },
+      "createdAt": "2026-12-30T05:13:29+00:00",
+      "createdBy": "01a2c55e-2078-75d9-91df-927efacf3c27",
+      "updatedAt": "2026-12-30T05:13:29+00:00",
+      "updatedBy": "01a2c55e-2078-75d9-91df-927efacf3c27",
+      "rowVersion": 1
+    },
+    {
+      "id": "01a2c55e-1ca8-7f6f-85ea-c65eeca1f796",
+      "companyId": "01a2c55e-20e2-7440-85ee-039b061dea9e",
+      "restructureId": "01a2c55e-1ca8-754b-82c8-302351c7e296",
+      "stepNo": 2,
+      "kind": "split",
+      "plan": {
+        "from": "DRIVER",
+        "parts": [
+          {
+            "code": "ARCHIVIST",
+            "title": "Archivist",
+            "holders": [],
+            "budgetedFte": 1
+          }
+        ],
+        "remainingFte": 1
+      },
+      "createdAt": "2026-12-30T05:13:29+00:00",
+      "createdBy": "01a2c55e-2078-75d9-91df-927efacf3c27",
+      "updatedAt": "2026-12-30T05:13:29+00:00",
+      "updatedBy": "01a2c55e-2078-75d9-91df-927efacf3c27",
+      "rowVersion": 1
+    }
+  ],
+  "next": null
+}

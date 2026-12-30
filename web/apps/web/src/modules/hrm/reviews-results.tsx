@@ -55,6 +55,7 @@ function FinalBox({ results }: { results: ResultsShown }) {
   return (
     <div className="erp-rev-final" role="group" aria-label={t('rev.results.final')}>
       {results.final && results.final.rating !== null && <span>{t('rev.results.finalRating', { rating: String(results.final.rating) })}</span>}
+      {results.final?.inForce && results.final.inForce !== results.final.rating && <strong>{t('rev.results.inForce', { rating: results.final.inForce })}</strong>}
       {results.final && results.final.score !== null && <span>{t('rev.results.finalScore', { score: figure(results.final.score) })}</span>}
       {results.managerScore !== null && <span>{t('rev.results.managerScore', { score: figure(results.managerScore) })}</span>}
     </div>

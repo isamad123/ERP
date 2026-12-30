@@ -11,6 +11,7 @@ import { theme } from '@erp/mobile-theme';
 import { Body, Button, Card, Chip, colours, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { LearningController, LearningView } from './controller';
+import type { Acted, Loaded } from '../work/base';
 import { useLoaded } from '../work/useLoaded';
 
 type Tab = 'todo' | 'records' | 'courses';
@@ -49,6 +50,7 @@ export function LearningScreen({ controller }: { controller: LearningController 
 function Todo({ view, controller, onChanged, offline }: { view: LearningView; controller: LearningController; onChanged: () => void; offline: boolean }) {
   const { t } = useLook();
   const open = view.requirements.filter((r) => r.status === 'due' || r.status === 'overdue');
+  const over = offline ? [] : view.mine.enrolments.filter((e) => e.canGiveFeedback && e.rating === null);
   const active = view.mine.enrolments.filter((e) => ['nominated', 'enrolled', 'waitlisted'].includes(e.status));
   return (
     <View style={styles.gap}>
@@ -58,6 +60,29 @@ function Todo({ view, controller, onChanged, offline }: { view: LearningView; co
       <Card title={t('ln.enrolments.title')}>
         {active.length === 0 ? <Body muted>{t('ln.enrolments.none')}</Body> : active.map((e) => <EnrolmentLine key={e.id} row={e} controller={controller} onChanged={onChanged} offline={offline} />)}
       </Card>
+      {over.length > 0 ? <Card title={t('ln.feedback.title')}><Body muted>{t('ln.feedback.who')}</Body>{over.map((e) => <FeedbackLine key={e.id} row={e} controller={controller} onChanged={onChanged} />)}</Card> : null}
+    </View>
+  );
+}
+
+/** What the person thought of a session that is over (B164): one tap for the rating, a text if they like. */
+function FeedbackLine({ row, controller, onChanged }: { row: MyEnrolment; controller: LearningController; onChanged: () => void }) {
+  const { t, language, themeName } = useLook();
+  const c = colours(themeName);
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const { message, busy, run } = useStep();
+  return (
+    <View style={styles.item}>
+      <Body>{pick(row.courseName, language, row.courseCode)}</Body>
+      <View style={styles.row}>{[1, 2, 3, 4, 5].map((n) => <Button key={n} label={formatNumber(language, n)} secondary={rating !== n} role="tab" selected={rating === n} onPress={() => setRating(n)} />)}</View>
+      {rating > 0 ? (
+        <>
+          <TextInput accessibilityLabel={t('ln.feedback.comment')} placeholder={t('ln.feedback.comment')} value={comment} onChangeText={setComment} multiline style={[styles.input, { borderColor: c.colorBorder, color: c.colorText }]} />
+          <Button label={t('ln.feedback.send')} busy={busy} onPress={() => void run(controller.feedback(row.id, rating, comment), onChanged)} />
+        </>
+      ) : null}
+      {message ? <Body>{message}</Body> : null}
     </View>
   );
 }
@@ -76,22 +101,25 @@ function RequirementLine({ row }: { row: TrainingRequirement }) {
   );
 }
 
-function EnrolmentLine({ row, controller, onChanged, offline }: { row: MyEnrolment; controller: LearningController; onChanged: () => void; offline: boolean }) {
-  const { t, language } = useLook();
+/** One step of the person at the server: busy while it runs, and a refusal or a lost connection in words. */
+function useStep() {
+  const { t } = useLook();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const chip = learningChip(row.status);
-  const withdraw = async () => {
+  const run = async <T,>(call: Promise<Acted<T> | Loaded<T>>, done: (value: T) => void) => {
     setBusy(true);
-    try {
-      const out = await controller.withdraw(row.id);
-      if (out.kind === 'done') onChanged();
-      else if (out.kind === 'offline') setMessage(t('ln.needs_connection'));
-      else if (out.kind === 'refused') setMessage(learningReasonText(t, out.code));
-    } finally {
-      setBusy(false);
-    }
+    const out = await call;
+    setBusy(false);
+    if ('value' in out) done(out.value);
+    else if (out.kind !== 'busy') setMessage(out.kind === 'offline' ? t('ln.needs_connection') : learningReasonText(t, out.code));
   };
+  return { message, setMessage, busy, run };
+}
+
+function EnrolmentLine({ row, controller, onChanged, offline }: { row: MyEnrolment; controller: LearningController; onChanged: () => void; offline: boolean }) {
+  const { t, language } = useLook();
+  const { message, busy, run } = useStep();
+  const chip = learningChip(row.status);
   return (
     <View style={styles.item}>
       <Body>{pick(row.courseName, language, row.courseCode)}</Body>
@@ -100,7 +128,7 @@ function EnrolmentLine({ row, controller, onChanged, offline }: { row: MyEnrolme
       {row.status === 'waitlisted' ? <Body muted>{t('ln.waitlisted_note')}</Body> : null}
       {row.status === 'nominated' ? <Body muted>{t('ln.nominated_note')}</Body> : null}
       {row.url ? <Button label={t('ln.open_course')} secondary onPress={() => openCourseLink(row.url)} /> : null}
-      {row.canWithdraw && !offline ? <Button label={t('ln.withdraw')} secondary busy={busy} onPress={() => void withdraw()} /> : null}
+      {row.canWithdraw && !offline ? <Button label={t('ln.withdraw')} secondary busy={busy} onPress={() => void run(controller.withdraw(row.id), onChanged)} /> : null}
       {message ? <Body>{message}</Body> : null}
     </View>
   );
@@ -178,35 +206,14 @@ function CourseCard({ course, language, controller, onChanged }: { course: Catal
 function SessionLine({ session, controller, onChanged }: { session: LearningSessionSummary; controller: LearningController; onChanged: () => void }) {
   const { t, language } = useLook();
   const [check, setCheck] = useState<EnrolmentCheck | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const look = async () => {
-    setBusy(true);
-    try {
-      const out = await controller.check(session.id);
-      if (out.kind === 'server') setCheck(out.value);
-      else setMessage(out.kind === 'offline' ? t('ln.needs_connection') : learningReasonText(t, out.code));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const enrol = async () => {
-    setBusy(true);
-    try {
-      const out = await controller.enrol(session.id);
-      if (out.kind === 'done') { setMessage(t(out.value.waitingForApproval ? 'ln.sent.approval' : out.value.status === 'waitlisted' ? 'ln.sent.waitlist' : 'ln.sent.done')); onChanged(); }
-      else if (out.kind === 'offline') setMessage(t('ln.needs_connection'));
-      else if (out.kind === 'refused') setMessage(learningReasonText(t, out.code));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { message, setMessage, busy, run } = useStep();
+  const enrol = () => run(controller.enrol(session.id), (seat) => { setMessage(t(seat.waitingForApproval ? 'ln.sent.approval' : seat.status === 'waitlisted' ? 'ln.sent.waitlist' : 'ln.sent.done')); onChanged(); });
   return (
     <View style={styles.item}>
       <Body>{`${dayOf(language, session.startAt)}${session.venue ? ` · ${session.venue}` : ''}`}</Body>
       {session.trainer ? <Body muted>{session.trainer}</Body> : null}
       {session.seatsLeft !== null ? <Body muted>{t('ln.seats', { count: formatNumber(language, session.seatsLeft) })}</Body> : null}
-      {check === null ? <Button label={t('ln.check')} secondary busy={busy} onPress={() => void look()} /> : (
+      {check === null ? <Button label={t('ln.check')} secondary busy={busy} onPress={() => void run(controller.check(session.id), setCheck)} /> : (
         <View style={styles.gap}>
           {check.reasons.map((r) => <Body key={r}>{textOf(t, `ln.reason.${learningReasonCode(r)}`, 'ln.reason.generic')}</Body>)}
           {check.allowed && check.willWaitlist ? <Body muted>{t('ln.will_waitlist')}</Body> : null}

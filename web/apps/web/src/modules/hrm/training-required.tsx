@@ -63,6 +63,7 @@ export function RequiredTab() {
                     <td>{when.day(r.dueDate)}</td>
                     <td>
                       <RequirementChip status={r.status} />
+                      {r.renewal && <p className="erp-small erp-muted">{t('trn.req.renewal')}</p>}
                       {r.status === 'waived' && r.waivedReason && <p className="erp-small erp-muted">{t('trn.req.reasonShown', { reason: r.waivedReason })}</p>}
                       {r.status === 'completed' && r.completedOn && <p className="erp-small erp-muted">{t('trn.req.completedOn', { date: when.day(r.completedOn) })}</p>}
                     </td>

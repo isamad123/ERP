@@ -2,6 +2,8 @@
 // FR-HRM-NTF-07, FR-HRM-NTF-09, FR-KRN-LOC-01, NFR-11, NFR-12; spec 13 SHL, STA, A11Y). Real API host, real PostgreSQL; the
 // control server sets up roles, companies, the licence and notifications as later admin screens and the notification
 // consumer would. The scenarios run in order and restore the licence they change.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { accessible, display, field, fitsWidth, landHome, mainText, menu, menuEntries, noProblems, openPage, PASSWORD, person, server, shot, signOut } from './support';
 
@@ -355,6 +357,11 @@ test('FR-KRN-LOC-01 pseudo-locale: every text of the shell comes from the catalo
   await expect(page).not.toHaveURL(/\/sign-in(\?|$)/);
   if (page.url().includes('/sign-in/reminder')) await page.locator('main button').last().click();
   await expect(page.locator('.erp-shell main h1')).toBeVisible();
+  // The names of the notice groups are texts of the server, kept in both languages beside the events (G12).
+  const events = JSON.parse(readFileSync(join(process.cwd(), '..', '..', '..', 'src/Platform/Erp.Kernel.Infrastructure/Access/notification-events.json'), 'utf8')) as { groups: { en: string; ur: string }[] };
+  expect(events.groups.length).toBeGreaterThan(0);
+  expect(events.groups.filter((group) => !group.en || !group.ur)).toEqual([]);
+  const served = events.groups.map((group) => group.en);
   for (const path of ['/', '/notifications', '/no-such-page', '/payroll', '/admin/jobs/health']) {
     await page.goto(path);
     await expect(page.locator('main h1')).toBeVisible();
@@ -374,7 +381,7 @@ test('FR-KRN-LOC-01 pseudo-locale: every text of the shell comes from the catalo
         .filter((t) => /\p{L}/u.test(t) && !t.includes('⟦'));
       return [...found, ...labels];
     });
-    expect(plain, `hard-coded text on ${path}`).toEqual([]);
+    expect(plain.filter((text) => path !== '/notifications' || !served.includes(text)), `hard-coded text on ${path}`).toEqual([]);
     await shot(page, `pseudo-shell${path.replace(/[/?=]/g, '_')}`);
   }
   await admin.context.close();
