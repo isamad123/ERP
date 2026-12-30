@@ -222,6 +222,9 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
     /// <summary>The last day of every active tenant administrator is over (S1.94b): nobody there can sign in as one.</summary>
     public bool AllAdministratorsEnded { get; init; }
 
+    /// <summary>What this run did about the box "needs an authenticator app" of the users (G28, R-3453); null when there was nothing to do.</summary>
+    public AuthenticatorUpgrade? Authenticator { get; init; }
+
     /// <summary>No active tenant administrator is without an end date, or none of all companies (S1.94b, R-3182): on the day after the last of these dates nobody can administer the customer.</summary>
     public bool NoAdministratorStays { get; init; }
 }
@@ -257,7 +260,8 @@ public static class AccessSetup
             // One set-up at a time per customer database (provisioning and migrate may overlap).
             await Exec(connection, tx, "select pg_advisory_xact_lock(hashtext('iam.access_setup'))", cancellationToken).ConfigureAwait(false);
             var permissions = HandWritten.Concat(manifests.SelectMany(m => m.Permissions)).GroupBy(p => p.Code, StringComparer.Ordinal).Select(g => g.First()).ToList();
-            var (added, retired) = await RegisterAsync(connection, tx, permissions, now, cancellationToken).ConfigureAwait(false);
+            var upgrade = await AuthenticatorUpgrade.BeforeAsync(connection, tx, now, cancellationToken).ConfigureAwait(false);
+            var (added, retired) = await RegisterAsync(connection, tx, permissions, EverydayReach(manifests, permissions.Select(p => p.Code).ToList()), now, cancellationToken).ConfigureAwait(false);
             await ScopesAsync(connection, tx, manifests.SelectMany(m => m.DataScopes), now, cancellationToken).ConfigureAwait(false);
             var (rolesAdded, grants, edited, revoked, holding, lacking) = await RolesAsync(connection, tx, manifests, permissions.Select(p => p.Code).ToList(), now, cancellationToken).ConfigureAwait(false);
             var switchesOff = await SwitchesOffAsync(connection, tx, manifests.SelectMany(m => m.AnnouncedSwitches), cancellationToken).ConfigureAwait(false);
@@ -275,12 +279,13 @@ public static class AccessSetup
                 past.AddRange(await AccessDb.TextsAsync(command, cancellationToken).ConfigureAwait(false));
             }
 
+            var authenticator = await upgrade.AfterAsync(connection, tx, now, cancellationToken).ConfigureAwait(false);
             if (own)
             {
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, RolesLackingAnnounced = lacking, SwitchesOff = switchesOff, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
+            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, RolesLackingAnnounced = lacking, SwitchesOff = switchesOff, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays, Authenticator = authenticator };
         }
         finally
         {
@@ -291,7 +296,35 @@ public static class AccessSetup
         }
     }
 
-    private static async Task<(int Added, int Retired)> RegisterAsync(NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyList<PermissionDefinition> permissions, DateTimeOffset now, CancellationToken ct)
+    /// <summary>The shipped role every person of the customer holds: what it gives is the measure of an ordinary role (G28, R-3450; product owner, R-3417).</summary>
+    public const string EverydayRole = "employee";
+
+    /// <summary>The reach (<c>own</c> or <c>all</c>) with which the shipped role Employee gives each of its rights, from the manifests and never from the customer's own version of the role.</summary>
+    public static IReadOnlyDictionary<string, string> EverydayReach(IReadOnlyList<AccessManifest> manifests, IReadOnlyList<string> codes)
+    {
+        ArgumentNullException.ThrowIfNull(manifests);
+        var role = manifests.SelectMany(m => m.Roles).Where(r => string.Equals(r.Code, EverydayRole, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (role.TrueForAll(r => r.Extends))
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal); // the module that ships it is not installed
+        }
+
+        var kinds = manifests.SelectMany(m => m.DataScopes).DistinctBy(s => s.Code, StringComparer.OrdinalIgnoreCase).ToDictionary(s => s.Code, s => s.Kind, StringComparer.OrdinalIgnoreCase);
+        var scopes = role.SelectMany(r => r.Scopes ?? []).DistinctBy(s => s.Key).ToDictionary(s => s.Key, s => kinds.GetValueOrDefault(s.Value), StringComparer.Ordinal);
+        var reach = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var code in role.SelectMany(r => r.Permissions).SelectMany(p => Matching(p, codes)).Except(role.SelectMany(r => r.Except ?? []).SelectMany(p => Matching(p, codes)), StringComparer.Ordinal))
+        {
+            var kind = scopes.GetValueOrDefault(AccessDb.ResourceOf(code)) ?? scopes.GetValueOrDefault(RoleRules.AnyResource);
+            if (kind is ScopeRule.Own or ScopeRule.All)
+            {
+                reach[code] = kind;
+            }
+        }
+
+        return reach;
+    }
+
+    private static async Task<(int Added, int Retired)> RegisterAsync(NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyList<PermissionDefinition> permissions, IReadOnlyDictionary<string, string> everyday, DateTimeOffset now, CancellationToken ct)
     {
         var system = BaselineSeed.SystemUserId;
         var added = 0;
@@ -299,15 +332,15 @@ public static class AccessSetup
         {
             var description = JsonSerializer.Serialize(new Dictionary<string, string> { ["key"] = p.DescriptionKey });
             await using var command = Command(c, tx, """
-                insert into iam.permissions (id, code, module_id, description_i18n, is_sensitive, is_api_client, created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, $4, $5, $8, $6, $7, $6, $7)
+                insert into iam.permissions (id, code, module_id, description_i18n, is_sensitive, is_api_client, everyday_scope, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, $4, $5, $8, $9, $6, $7, $6, $7)
                 on conflict (code) do update set module_id = excluded.module_id, description_i18n = excluded.description_i18n,
-                    is_sensitive = excluded.is_sensitive, is_api_client = excluded.is_api_client, retired_at = null, updated_at = excluded.updated_at, updated_by = excluded.updated_by,
+                    is_sensitive = excluded.is_sensitive, is_api_client = excluded.is_api_client, everyday_scope = excluded.everyday_scope, retired_at = null, updated_at = excluded.updated_at, updated_by = excluded.updated_by,
                     row_version = iam.permissions.row_version + 1
-                where (iam.permissions.module_id, iam.permissions.description_i18n, iam.permissions.is_sensitive, iam.permissions.is_api_client, iam.permissions.retired_at)
-                    is distinct from (excluded.module_id, excluded.description_i18n, excluded.is_sensitive, excluded.is_api_client, null::timestamptz)
+                where (iam.permissions.module_id, iam.permissions.description_i18n, iam.permissions.is_sensitive, iam.permissions.is_api_client, iam.permissions.everyday_scope, iam.permissions.retired_at)
+                    is distinct from (excluded.module_id, excluded.description_i18n, excluded.is_sensitive, excluded.is_api_client, excluded.everyday_scope, null::timestamptz)
                 returning (xmax = 0)
-                """, Guid.CreateVersion7(now), p.Code, p.ModuleId, new Json(description), p.IsSensitive, now, system, p.IsApiClient);
+                """, Guid.CreateVersion7(now), p.Code, p.ModuleId, new Json(description), p.IsSensitive, now, system, p.IsApiClient, everyday.GetValueOrDefault(p.Code));
             if (await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
             {
                 added++;

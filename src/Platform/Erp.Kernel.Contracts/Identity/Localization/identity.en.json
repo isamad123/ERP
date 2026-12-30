@@ -67,5 +67,10 @@
   "errors.iam.support_grant.state": "This request has already been decided or has ended. Refresh the page to see its state.",
   "errors.iam.support_grant.instruction": "The vendor's signed request could not be checked, so it cannot be approved. Reject it and ask the vendor to request again.",
   "permissions.iam.sod.read": "See segregation-of-duties rules, what they found and who holds conflicting access",
-  "permissions.iam.sod.manage": "Add, change and end segregation-of-duties rules and acknowledge a reported conflict"
+  "permissions.iam.sod.manage": "Add, change and end segregation-of-duties rules and acknowledge a reported conflict",
+  "errors.user.mfa_own_box": "You cannot untick your own box \"Needs an authenticator app\". Ask another administrator.",
+  "errors.user.mfa_not_required": "This person does not need an authenticator app; the box is not ticked.",
+  "errors.user.mfa_changed_meanwhile": "The box or the roles of this person changed after the request was made. Look at it again and make a new request.",
+  "errors.user.mfa_off_waiting": "A request to untick this box already waits for a second person.",
+  "errors.user.mfa_off_at_start": "Leave the box out instead of sending \"no\": a new account starts with the box its roles and your settings give it. It is unticked on the page of the user."
 }

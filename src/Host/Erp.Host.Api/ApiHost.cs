@@ -206,6 +206,7 @@ public static partial class ApiHost
         services.AddScoped<IOrgUnitService, OrgUnitService>(); // S1.14b: hierarchy on a date, compare, move of a unit
         services.AddScoped<IAccessConsoleService, AccessConsoleService>();
         services.AddScoped<IAccessSettingsService>(sp => sp.GetRequiredService<AccessAdministrationService>());
+        services.AddScoped<IAuthenticatorBoxService>(sp => sp.GetRequiredService<AccessAdministrationService>());
         // Segregation of duties (S1.63c, CR-143): the rules' administration, findings and report; each module's shipped suggestions.
         services.AddScoped<ISodService>(sp => sp.GetRequiredService<AccessAdministrationService>());
         services.AddSingleton(new SodSuggestionSource(SodCatalog.KernelManifest));

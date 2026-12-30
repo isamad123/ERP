@@ -38,7 +38,7 @@ public static class KernelSettingKeys
     /// <summary>Days a trusted device is remembered (0 = off; used from slice S1.12).</summary>
     public const string IamSessionRememberDeviceDays = "iam.session.remember_device_days";
 
-    /// <summary>Second factor required at sign-in.</summary>
+    /// <summary>The box "needs an authenticator app" starts ticked for everybody.</summary>
     public const string IamMfaRequired = "iam.mfa.required";
 
     /// <summary>Days allowed to enrol a second factor once required.</summary>

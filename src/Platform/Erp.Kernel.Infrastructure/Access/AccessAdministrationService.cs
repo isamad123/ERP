@@ -335,7 +335,7 @@ public sealed partial class AccessAdministrationService(
                 where gr.role_id = $1 and gr.valid_from <= $2 and (gr.valid_to is null or gr.valid_to > $2)
             ) x join iam.users u on u.id = x.user_id and not u.is_deleted
             """, cancellationToken, roleId, Today(clock.UtcNow)).ConfigureAwait(false);
-        var privileged = await AccessDb.IsSensitiveRoleAsync(c, tx, roleId, cancellationToken).ConfigureAwait(false);
+        var privileged = await AccessDb.IsPowerfulRoleAsync(c, tx, roleId, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new RoleSummary(roleId, code, name, source, baseline, active, rowVersion, privileged, perms, scopes, fields, (int)users);
     }
@@ -532,6 +532,9 @@ public sealed partial class AccessAdministrationService(
                 return await IdentityEmailService.CheckHeldEmailChangeAsync(c, tx, change.UserId, change.Email, change.PreviousEmail, ct).ConfigureAwait(false) is { } problem
                     ? AccessResult.Invalid(problem)
                     : null;
+
+            case AccessChange.AuthenticatorOff:
+                return await ValidateAuthenticatorOffAsync(c, tx, change, ct).ConfigureAwait(false);
 
             case AccessChange.SetDataScopes:
                 foreach (var scope in change.Scopes!)
@@ -933,7 +936,7 @@ public sealed partial class AccessAdministrationService(
     }
 
     /// <summary>
-    /// Maker-checker applies when the setting is on and the change concerns a role holding a sensitive permission (before or after). A sensitive role a
+    /// Maker-checker applies when the setting is on and the change concerns a powerful role (before or after; <see cref="AccessDb.PowerfulSql"/>). A powerful role a
     /// tenant administrator gives without holding it (CR-210) waits for a second person whatever the setting says.
     /// </summary>
     private async Task<bool> NeedsSecondPersonAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
@@ -952,7 +955,7 @@ public sealed partial class AccessAdministrationService(
         {
             foreach (var role in await GroupRolesAsync(c, tx, change.GroupId!.Value, ct).ConfigureAwait(false))
             {
-                if (await AccessDb.IsSensitiveRoleAsync(c, tx, role, ct).ConfigureAwait(false))
+                if (await AccessDb.IsPowerfulRoleAsync(c, tx, role, ct).ConfigureAwait(false))
                 {
                     return true;
                 }
@@ -961,18 +964,33 @@ public sealed partial class AccessAdministrationService(
             return false;
         }
 
-        if (await AccessDb.IsSensitiveRoleAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false))
+        if (await AccessDb.IsPowerfulRoleAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false))
         {
             return true;
         }
 
-        if (change.Kind != AccessChange.SetPermissions)
+        return change.Kind is AccessChange.SetPermissions or AccessChange.SetDataScopes && await PowerfulAfterAsync(c, tx, change, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether the change makes the role a powerful one (G28, R-3450): a sensitive right added, or a wider reach for rights that were everyday ones over one's own records. Written, asked and taken back.</summary>
+    private static async Task<bool> PowerfulAfterAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
+    {
+        const string mark = "powerful_after";
+        var role = change.RoleId!.Value;
+        await tx.SaveAsync(mark, ct).ConfigureAwait(false);
+        if (change.Kind == AccessChange.SetPermissions)
         {
-            return false;
+            var (added, removed) = change.PermissionDelta(await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false));
+            await WritePermissionsAsync(c, tx, role, added, removed, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await WriteScopesAsync(c, tx, role, change.Scopes!, ct).ConfigureAwait(false);
         }
 
-        var added = change.PermissionDelta(await AccessDb.RolePermissionsAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false)).Added;
-        return await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.permissions where code = any($1) and is_sensitive and retired_at is null)", ct, (object)added.ToArray()).ConfigureAwait(false);
+        var powerful = await AccessDb.IsPowerfulRoleAsync(c, tx, role, ct).ConfigureAwait(false);
+        await tx.RollbackAsync(mark, ct).ConfigureAwait(false);
+        return powerful;
     }
 
     /// <summary>Roles a group gives today or later (assignments not yet ended).</summary>

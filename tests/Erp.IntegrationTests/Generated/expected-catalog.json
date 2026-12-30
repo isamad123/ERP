@@ -85398,7 +85398,8 @@
         "ix_users_default_company_id"
       ],
       "triggers": [
-        "tg_users_username_email_clash"
+        "tg_users_username_email_clash",
+        "tg_users_mfa_box"
       ],
       "append_only_updatable": [],
       "has_api": true,

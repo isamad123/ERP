@@ -41,19 +41,14 @@ public sealed class SecurityDashboardService(ITenantConnectionProvider tenant, I
             select count(*) from iam.users u left join iam.user_credentials cr on cr.user_id = u.id
             where not u.is_deleted and not u.is_system and (u.status = 'locked' or (u.status = 'active' and cr.locked_until > $1))
             """, cancellationToken, now).ConfigureAwait(false);
-        var mfa = (await ApiClientService.ReadAsync(c, tx, """
-            with active as (
-                select u.id, exists (select 1 from iam.mfa_devices m where m.user_id = u.id and m.status = 'active') as has_mfa,
-                       (exists (select 1 from iam.user_roles ur join iam.roles r on r.id = ur.role_id and not r.is_deleted and r.is_active
-                                join iam.role_permissions rp on rp.role_id = r.id join iam.permissions p on p.id = rp.permission_id and p.is_sensitive
-                                where ur.user_id = u.id and ur.valid_from <= $1 and (ur.valid_to is null or ur.valid_to > $1))
-                        or exists (select 1 from iam.user_group_members m join iam.user_groups g on g.id = m.group_id and not g.is_deleted
-                                   join iam.user_group_roles gr on gr.group_id = g.id join iam.roles r on r.id = gr.role_id and not r.is_deleted and r.is_active
-                                   join iam.role_permissions rp on rp.role_id = r.id join iam.permissions p on p.id = rp.permission_id and p.is_sensitive
-                                   where m.user_id = u.id and gr.valid_from <= $1 and (gr.valid_to is null or gr.valid_to > $1))) as privileged
-                from iam.users u where u.status = 'active' and not u.is_deleted and not u.is_system)
-            select count(*), count(*) filter (where has_mfa), count(*) filter (where privileged), count(*) filter (where privileged and not has_mfa) from active
-            """, r => new MfaCoverage(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3)), cancellationToken, today).ConfigureAwait(false)).Single();
+        var start = await AuthenticatorStart.ReadAsync(c, tx, cancellationToken).ConfigureAwait(false);
+        var mfa = (await ApiClientService.ReadAsync(c, tx, $"""
+            with people as (select id from iam.users where status = 'active' and not is_deleted and not is_system), {AuthenticatorDemand.Cte}, active as (
+                select d.required, d.powerful, exists (select 1 from iam.mfa_devices m where m.user_id = d.user_id and m.status = 'active') as has_mfa from demand d)
+            select count(*), count(*) filter (where has_mfa), count(*) filter (where powerful), count(*) filter (where powerful and not has_mfa),
+                   count(*) filter (where required), count(*) filter (where required and not has_mfa) from active
+            """, r => new MfaCoverage(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3)) { Required = r.GetInt64(4), RequiredWithout = r.GetInt64(5) }, cancellationToken,
+            AuthenticatorDemand.Values(start, today)).ConfigureAwait(false)).Single();
         var keys = await IdentityDb.ScalarAsync<long>(c, tx, """
             select count(*) from iam.api_clients where status = 'active' and not is_deleted and expires_at is not null and expires_at <= $1
             """, cancellationToken, now.AddDays(noticeDays)).ConfigureAwait(false);

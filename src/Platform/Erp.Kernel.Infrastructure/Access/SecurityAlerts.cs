@@ -315,15 +315,9 @@ public sealed class SecurityAlertJob : IJobHandler
                     var payload = details.TryGetProperty("payload", out var p) ? p : default;
                     var sensitive = type == AccessEvents.GroupMemberAdded
                         ? details.TryGetProperty("entity_id", out var g) && Guid.TryParse(g.GetString(), out var group)
-                          && await IdentityDb.ScalarAsync<bool>(c, tx, """
-                              select exists (select 1 from iam.user_group_roles gr join iam.role_permissions rp on rp.role_id = gr.role_id join iam.permissions pe on pe.id = rp.permission_id
-                                             where gr.group_id = $1 and pe.is_sensitive)
-                              """, ct, group).ConfigureAwait(false)
+                          && await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.user_group_roles gr where gr.group_id = $1 and " + AccessDb.PowerfulSql("gr.role_id") + ")", ct, group).ConfigureAwait(false)
                         : payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("role", out var role) && role.GetString() is { } code
-                          && await IdentityDb.ScalarAsync<bool>(c, tx, """
-                              select exists (select 1 from iam.roles ro join iam.role_permissions rp on rp.role_id = ro.id join iam.permissions pe on pe.id = rp.permission_id
-                                             where ro.code = $1 and pe.is_sensitive)
-                              """, ct, code).ConfigureAwait(false);
+                          && await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.roles ro where ro.code = $1 and " + AccessDb.PowerfulSql("ro.id") + ")", ct, code).ConfigureAwait(false);
                     count += sensitive ? 1 : 0;
                 }
 

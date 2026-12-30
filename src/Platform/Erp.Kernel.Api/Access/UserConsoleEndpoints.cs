@@ -58,6 +58,9 @@ public static class UserConsoleEndpoints
             !await p.HasPermissionAsync(IdentityPermissions.RevokeSessions, ct).ConfigureAwait(false) ? Forbidden()
                 : await s.RemoveTrustedDeviceAsync(id, deviceId, body.Reason, ct).ConfigureAwait(false) ? Results.NoContent() : NotFound()).WithTags(Users),
             "record_action", Users, IdentityPermissions.RevokeSessions);
+        // G28 (R-3417): the box "needs an authenticator app"; ticking is in force at once, unticking waits for a second person (202).
+        Tag(app.MapPost("/api/iam/users/{id:guid}/authenticator", (Guid id, AuthenticatorBoxRequest body, IAuthenticatorBoxService s, CancellationToken ct) =>
+            AccessEndpoints.Answer(s.SetRequiredAsync(id, body.Required, body.Reason, ct))).WithTags(Users), "record_action", Users, IdentityPermissions.ResetMfa);
         return app;
     }
 

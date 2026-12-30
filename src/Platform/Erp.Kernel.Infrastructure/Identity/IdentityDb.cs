@@ -179,7 +179,7 @@ internal static class IdentityDb
     }
 
     /// <summary>When the user first set a password (activation): the oldest history row.</summary>
-    public static async Task<DateTimeOffset?> ActivatedAtAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, CancellationToken ct)
+    public static async Task<DateTimeOffset?> ActivatedAtAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid userId, CancellationToken ct)
     {
         await using var command = Command(c, tx, "select min(created_at) from iam.password_history where user_id = $1", userId);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -454,6 +454,12 @@ public static class IdentityEvents
     public const string MfaEnrolled = "iam.mfa_enrolled";
     public const string MfaRemoved = "iam.mfa_removed";
     public const string MfaReset = "iam.mfa_reset";
+
+    /// <summary>An administrator ticked the box "needs an authenticator app" of a person (G28, R-3417).</summary>
+    public const string MfaDemandSet = "iam.mfa_demand_set";
+
+    /// <summary>The box was unticked, with a second person's approval where there is one (G28, R-3452).</summary>
+    public const string MfaDemandEnded = "iam.mfa_demand_ended";
     public const string SessionsRevoked = Erp.Kernel.Contracts.Identity.PhoneSessionEvents.SessionsRevoked;
     public const string ActivationTokenIssued = "iam.activation_token_issued";
     public const string RecoveryCodesRegenerated = "iam.recovery_codes_regenerated";

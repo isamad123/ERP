@@ -32,6 +32,9 @@ internal sealed record AccessChange
     /// <summary>The change of a privileged user's e-mail address (S1.11b2 review finding 2, CR-062).</summary>
     public const string ChangeUserEmail = "iam.user.change_email";
 
+    /// <summary>The box "needs an authenticator app" of a user unticked (G28, R-3452): it loosens a control, so a second person decides.</summary>
+    public const string AuthenticatorOff = "iam.user.authenticator_off";
+
     /// <summary>A new, changed or removed company bank account (slice S1.14a, FR-KRN-IAM-14, CR-070).</summary>
     public const string SaveBankAccount = "org.bank_account.save";
 
@@ -100,6 +103,12 @@ internal sealed record AccessChange
 
     public string? PreviousEmail { get; init; }
 
+    /// <summary>The reasons the box of <see cref="AuthenticatorOff"/> was ticked for when unticking was asked: it holds against these only.</summary>
+    public IReadOnlyList<string>? WaivedFor { get; init; }
+
+    /// <summary>When the box was last changed by hand before the request: a change since then makes the request void.</summary>
+    public DateTimeOffset? BoxDecidedAt { get; init; }
+
     /// <summary>The bank account change of <see cref="SaveBankAccount"/> and <see cref="DeleteBankAccount"/>.</summary>
     public Org.BankAccountChange? BankAccount { get; init; }
 
@@ -147,7 +156,7 @@ internal sealed record AccessChange
         EndAssignment => ("iam.user_roles", AssignmentId!.Value),
         EndGroupRole => ("iam.user_group_roles", AssignmentId!.Value),
         AddMember or RemoveMember or AssignGroup => ("iam.user_groups", GroupId!.Value),
-        Assign or ChangeUserEmail => ("iam.users", UserId!.Value),
+        Assign or ChangeUserEmail or AuthenticatorOff => ("iam.users", UserId!.Value),
         SetSetting or ChangeSetting => ("cfg.setting_values", SettingRowId!.Value),
         ActivateWorkflowVersion => ("wf.workflow_versions", WorkflowVersionId!.Value),
         SaveBankAccount or DeleteBankAccount => ("org.company_bank_accounts", BankAccount!.Id),
@@ -272,12 +281,22 @@ internal static class AccessDb
         return keys.ToLookup(k => k.Resource, k => k.Key, StringComparer.Ordinal);
     }
 
-    /// <summary>True when the role holds a (not retired) permission flagged sensitive: a privileged role (Q10).</summary>
-    public static async Task<bool> IsSensitiveRoleAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid roleId, CancellationToken ct) =>
-        await IdentityDb.ScalarAsync<bool>(c, tx, """
-            select exists (select 1 from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.is_sensitive
-                           where rp.role_id = $1)
-            """, ct, roleId).ConfigureAwait(false);
+    /// <summary>
+    /// The one rule for "a powerful role" (Q10; G28, R-3450): it holds a (not retired) sensitive permission beyond what the shipped role Employee gives with the same reach. The measure is written on the
+    /// permission by <see cref="AccessSetup"/> from the shipped role, never read from the customer's own version of it: a right that is not in it is powerful whatever reach the role has, because
+    /// not every right is about records. <paramref name="role"/> is an expression of the role's id.
+    /// </summary>
+    public static string PowerfulSql(string role) => $"""
+        exists (select 1 from iam.role_permissions pw_rp join iam.permissions pw_p on pw_p.id = pw_rp.permission_id and pw_p.retired_at is null and pw_p.is_sensitive
+                where pw_rp.role_id = {role} and case pw_p.everyday_scope when 'all' then false when 'own' then
+                    coalesce((select pw_s.kind from iam.role_data_scopes pw_rs join iam.data_scopes pw_s on pw_s.id = pw_rs.data_scope_id and pw_s.is_active
+                              where pw_rs.role_id = pw_rp.role_id and pw_rs.resource_type in (regexp_replace(pw_p.code, '[.][^.]+$', ''), '*') order by pw_rs.resource_type = '*' limit 1), '') <> 'own'
+                    else true end)
+        """;
+
+    /// <summary>Whether the role is a powerful one (<see cref="PowerfulSql"/>).</summary>
+    public static async Task<bool> IsPowerfulRoleAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid roleId, CancellationToken ct) =>
+        await IdentityDb.ScalarAsync<bool>(c, tx, "select " + PowerfulSql("$1"), ct, roleId).ConfigureAwait(false);
 
     public static async Task<List<string>> RolePermissionsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid roleId, CancellationToken ct)
     {

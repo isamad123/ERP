@@ -10410,3 +10410,23 @@ functions:
       where v.subject_kind = 'attendance_event'
       group by v.company_id, v.site_id, s.location_id, v.event_date;
       grant select on hrm.rpt_att_location_site_days to app_rw, app_ro, backup;
+
+  # G28 (CR-243, R-3452; generator name S1.05-r2): the box "needs an authenticator app" is never unticked without saying against which reasons, so a later reason ticks it again.
+  - slice: S1.05-r2
+    name: iam.tg_users_mfa_box
+    purpose: "The box of a user (iam.users.mfa_required) is false only together with the reasons it was unticked against, and those reasons stand only on an unticked box (R-3452); refused with constraint ck_users_mfa_box."
+    triggers:
+      - [iam.users, tg_users_mfa_box]
+    sql: |
+      create or replace function iam.tg_users_mfa_box() returns trigger
+      language plpgsql as $fn$
+      begin
+          if (new.mfa_required is false) <> (coalesce(cardinality(new.mfa_waived_for), 0) > 0) then
+              raise exception 'the authenticator box of user % is unticked without its reasons', new.id
+                  using errcode = '23514', constraint = 'ck_users_mfa_box';
+          end if;
+          return new;
+      end
+      $fn$;
+      create or replace trigger tg_users_mfa_box before insert or update of mfa_required, mfa_waived_for on iam.users
+          for each row execute function iam.tg_users_mfa_box();

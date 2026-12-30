@@ -140,7 +140,7 @@ public static class AuditTrail
                 return Severities.Critical;
             case ChainBrokenEvents.HrmCase:
                 return Severities.Critical; // a module's tamper-evident record found broken (S1.72a, R-1194): as critical as the audit chain's own
-            case IdentityEvents.UserLocked or ModuleWarningEvents.HrmKioskStopped or ModuleWarningEvents.HrmKioskPinPaused:
+            case IdentityEvents.UserLocked or IdentityEvents.MfaDemandEnded or ModuleWarningEvents.HrmKioskStopped or ModuleWarningEvents.HrmKioskPinPaused:
                 return Severities.Warning;
             case AccessEvents.SettingChanged:
                 var key = (string?)details["key"] ?? string.Empty;

@@ -149,6 +149,9 @@ public interface IMakerCheckerService
 
     Task<AccessResult> RejectAsync(Guid requestId, string? reason, CancellationToken cancellationToken);
 
+    /// <summary>Approves several gifts of one kind, each by itself; <paramref name="confirmedCount"/> is the number the person confirmed (G28, R-3455).</summary>
+    Task<TogetherResult> ApproveTogetherAsync(IReadOnlyList<Guid>? requestIds, int? confirmedCount, string? reason, CancellationToken cancellationToken);
+
     /// <summary>
     /// Pending requests for the inbox's "approvals of changes" (slice S1.12d Build item 22, ruling Q15): those of other
     /// people the caller may be asked to decide (holders of <c>iam.maker_checker.approve</c>), each with whether approving
@@ -158,6 +161,22 @@ public interface IMakerCheckerService
 
     /// <summary>The same for one kind of change, for a page that shows and decides only that kind (S1.74d3).</summary>
     Task<PendingChanges> PendingAsync(string kind, CancellationToken cancellationToken);
+}
+
+/// <summary>The box "needs an authenticator app" of a user (G28, FR-ADM-USR-21).</summary>
+public interface IAuthenticatorBoxService
+{
+    /// <summary>Ticks the box at once, or asks a second person to agree to unticking it (the answer is then pending).</summary>
+    Task<AccessResult> SetRequiredAsync(Guid userId, bool? required, string? reason, CancellationToken cancellationToken);
+}
+
+/// <summary>What became of one request approved together with others: <c>approved</c>, <c>refused</c> with the reason's key, or <c>failed</c> when there was no clear answer; the segregation-of-duties rules it met.</summary>
+public sealed record TogetherItem(Guid RequestId, string Outcome, string? Error, IReadOnlyList<SodHit> Sod);
+
+/// <summary>The answer of approving several gifts together (G28, R-3455): refused as a whole before anything was decided, or one item for each request.</summary>
+public sealed record TogetherResult(AccessOutcome Outcome, string? Error, IReadOnlyList<TogetherItem> Results)
+{
+    public static TogetherResult Refuse(AccessOutcome outcome, string error) => new(outcome, error, []);
 }
 
 /// <summary>

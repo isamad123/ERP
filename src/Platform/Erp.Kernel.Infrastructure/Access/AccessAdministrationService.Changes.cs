@@ -16,7 +16,7 @@ public sealed partial class AccessAdministrationService
     {
         if (await SecondPerson.NeededAsync(c, tx, change, Today(now), ct).ConfigureAwait(false) is { } needed
             && (await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), now, ct,
-                change.Kind == AccessChange.SetSetting ? await SecondPerson.SinceAsync(c, tx, now, ct).ConfigureAwait(false) : null).ConfigureAwait(false)).Count == 0)
+                change.Kind is AccessChange.SetSetting or AccessChange.AuthenticatorOff ? await SecondPerson.SinceAsync(c, tx, now, ct).ConfigureAwait(false) : null).ConfigureAwait(false)).Count == 0)
         {
             return AccessResult.Invalid(SecondPerson.Missing); // nobody could decide it: refused now, never left waiting (R-2980; a security setting waits for whoever could a short while ago, R-3773)
         }
@@ -179,7 +179,7 @@ public sealed partial class AccessAdministrationService
     /// </summary>
     private async Task<bool> MayDecideForAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, bool allCompanies, CancellationToken ct)
     {
-        if (change is { Kind: AccessChange.ChangeUserEmail, UserId: { } account })
+        if (change is { Kind: AccessChange.ChangeUserEmail or AccessChange.AuthenticatorOff, UserId: { } account })
         {
             var reach = await AccountReach.OfAsync(c, tx, account, Today(clock.UtcNow), ct).ConfigureAwait(false);
             return (reach.All && allCompanies)
@@ -246,16 +246,16 @@ public sealed partial class AccessAdministrationService
             return AccessResult.Forbidden(Forbidden);
         }
 
-        // A held e-mail change (S1.11b2 review finding 2, CR-062): the approver may change addresses themselves.
-        if (change is { Kind: AccessChange.ChangeUserEmail, UserId: { } account })
+        // A held e-mail change (S1.11b2 review finding 2, CR-062) or an unticked box (G28, R-3452): the approver may make the change themselves.
+        if (change is { Kind: AccessChange.ChangeUserEmail or AccessChange.AuthenticatorOff, UserId: { } account })
         {
-            const string changeEmail = Contracts.Identity.IdentityPermissions.ChangeEmail;
-            if (!await permissions.HasPermissionAsync(changeEmail, ct).ConfigureAwait(false))
+            var needed = change.Kind == AccessChange.ChangeUserEmail ? Contracts.Identity.IdentityPermissions.ChangeEmail : Contracts.Identity.IdentityPermissions.ResetMfa;
+            if (!await permissions.HasPermissionAsync(needed, ct).ConfigureAwait(false))
             {
                 return AccessResult.Forbidden(Forbidden);
             }
 
-            if (!await (await AccountReach.OfAsync(c, tx, account, Today(clock.UtcNow), ct).ConfigureAwait(false)).CoveredByAsync(caller, changeEmail, ct).ConfigureAwait(false))
+            if (!await (await AccountReach.OfAsync(c, tx, account, Today(clock.UtcNow), ct).ConfigureAwait(false)).CoveredByAsync(caller, needed, ct).ConfigureAwait(false))
             {
                 return AccessResult.Forbidden(AccountReach.NotCovered); // R-2982
             }
@@ -263,7 +263,7 @@ public sealed partial class AccessAdministrationService
 
         var ownGain = change.Kind switch
         {
-            AccessChange.Assign or AccessChange.AddMember or AccessChange.ChangeUserEmail => change.UserId == approver,
+            AccessChange.Assign or AccessChange.AddMember or AccessChange.ChangeUserEmail or AccessChange.AuthenticatorOff => change.UserId == approver,
             AccessChange.AssignGroup => await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.user_group_members where group_id = $1 and user_id = $2)", ct, change.GroupId, approver).ConfigureAwait(false),
             _ => false,
         };
@@ -389,6 +389,7 @@ public sealed partial class AccessAdministrationService
             AccessChange.SetSetting or AccessChange.ChangeSetting => await ApplySettingAsync(c, tx, change, now, by, ct).ConfigureAwait(false),
             AccessChange.SaveBankAccount or AccessChange.DeleteBankAccount when change.BankAccount is { } bank =>
                 await Org.OrganizationAdministrationService.ApplyAsync(c, tx, bank, now, by, ct).ConfigureAwait(false),
+            AccessChange.AuthenticatorOff => await ApplyAuthenticatorOffAsync(c, tx, change, now, by, ct).ConfigureAwait(false),
             AccessChange.SodRuleChange when change.Sod is not null => await ApplySodAsync(c, tx, change, now, by, ct).ConfigureAwait(false),
             AccessChange.ActivateWorkflowVersion => AccessResult.Done(await Workflow.WorkflowAdministrationService.ApplyHeldActivationAsync(c, tx, change.WorkflowVersionId!.Value, now, by, ct).ConfigureAwait(false)),
             _ => AccessResult.Invalid("errors.data.invalid_request"),
@@ -404,29 +405,26 @@ public sealed partial class AccessAdministrationService
 
         var current = await AccessDb.RolePermissionsAsync(c, tx, roleId, ct).ConfigureAwait(false);
         var (addedList, removedList) = change.PermissionDelta(current);
-        var added = addedList.ToArray();
-        var removed = removedList.ToArray();
-        await IdentityDb.ExecuteAsync(c, tx, """
-            delete from iam.role_permissions rp using iam.permissions p where rp.permission_id = p.id and rp.role_id = $1 and p.code = any($2)
-            """, ct, roleId, removed).ConfigureAwait(false);
-        await IdentityDb.ExecuteAsync(c, tx, """
-            insert into iam.role_permissions (role_id, permission_id) select $1, id from iam.permissions where code = any($2) and retired_at is null
-            on conflict do nothing
-            """, ct, roleId, added).ConfigureAwait(false);
+        await WritePermissionsAsync(c, tx, roleId, addedList, removedList, ct).ConfigureAwait(false);
         await AccessDb.TouchRoleAsync(c, tx, roleId, by, now, ct).ConfigureAwait(false);
-        await AccessDb.RaiseAsync(c, tx, AccessEvents.RolePermissionsChanged, "iam.role", roleId, by, now, new { code = role.Code, added, removed, reason = change.Reason }, ct).ConfigureAwait(false);
+        await AccessDb.RaiseAsync(c, tx, AccessEvents.RolePermissionsChanged, "iam.role", roleId, by, now, new { code = role.Code, added = addedList, removed = removedList, reason = change.Reason }, ct).ConfigureAwait(false);
         return AccessResult.Done(roleId);
     }
 
-    private static async Task<AccessResult> ApplyScopesAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateTimeOffset now, Guid by, CancellationToken ct)
+    private static async Task WritePermissionsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid roleId, IReadOnlyList<string> added, IReadOnlyList<string> removed, CancellationToken ct)
     {
-        var roleId = change.RoleId!.Value;
-        if (await AccessDb.LockRoleAsync(c, tx, roleId, ct).ConfigureAwait(false) is not { } role)
-        {
-            return AccessResult.NotFound;
-        }
+        await IdentityDb.ExecuteAsync(c, tx, """
+            delete from iam.role_permissions rp using iam.permissions p where rp.permission_id = p.id and rp.role_id = $1 and p.code = any($2)
+            """, ct, roleId, removed.ToArray()).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, """
+            insert into iam.role_permissions (role_id, permission_id) select $1, id from iam.permissions where code = any($2) and retired_at is null
+            on conflict do nothing
+            """, ct, roleId, added.ToArray()).ConfigureAwait(false);
+    }
 
-        foreach (var scope in change.Scopes!)
+    private static async Task WriteScopesAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid roleId, IReadOnlyList<RoleScopeChange> scopes, CancellationToken ct)
+    {
+        foreach (var scope in scopes)
         {
             if (scope.DataScopeId is { } id)
             {
@@ -440,7 +438,17 @@ public sealed partial class AccessAdministrationService
                 await IdentityDb.ExecuteAsync(c, tx, "delete from iam.role_data_scopes where role_id = $1 and resource_type = $2", ct, roleId, scope.Resource).ConfigureAwait(false);
             }
         }
+    }
 
+    private static async Task<AccessResult> ApplyScopesAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateTimeOffset now, Guid by, CancellationToken ct)
+    {
+        var roleId = change.RoleId!.Value;
+        if (await AccessDb.LockRoleAsync(c, tx, roleId, ct).ConfigureAwait(false) is not { } role)
+        {
+            return AccessResult.NotFound;
+        }
+
+        await WriteScopesAsync(c, tx, roleId, change.Scopes!, ct).ConfigureAwait(false);
         await AccessDb.TouchRoleAsync(c, tx, roleId, by, now, ct).ConfigureAwait(false);
         await AccessDb.RaiseAsync(c, tx, AccessEvents.RoleDataScopesChanged, "iam.role", roleId, by, now, new { code = role.Code, scopes = change.Scopes, reason = change.Reason }, ct).ConfigureAwait(false);
         return AccessResult.Done(roleId);

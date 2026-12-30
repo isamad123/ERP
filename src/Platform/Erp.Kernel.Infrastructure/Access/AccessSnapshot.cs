@@ -103,9 +103,6 @@ internal sealed class RoleRules
 
     public HashSet<string> Permissions { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>A role is privileged when it holds a permission flagged sensitive (ruling Q10).</summary>
-    public bool IsPrivileged { get; set; }
-
     public Dictionary<string, ScopeRule> Scopes { get; } = new(StringComparer.Ordinal);
 
     public Dictionary<(string Resource, string Field), FieldAccessLevel> Fields { get; } = [];
@@ -257,7 +254,7 @@ internal sealed class AccessSnapshot
         {
             AssignmentsCte + "select role_id, company_id, created_at from valid",
             AssignmentsCte + """
-                select rp.role_id, p.code, p.is_sensitive from iam.role_permissions rp
+                select rp.role_id, p.code from iam.role_permissions rp
                 join iam.permissions p on p.id = rp.permission_id and p.retired_at is null
                 where rp.role_id in (select role_id from valid)
                 """,
@@ -295,7 +292,6 @@ internal sealed class AccessSnapshot
         {
             var role = Role(reader.GetGuid(0));
             role.Permissions.Add(reader.GetString(1));
-            role.IsPrivileged |= reader.GetBoolean(2);
         }
 
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);

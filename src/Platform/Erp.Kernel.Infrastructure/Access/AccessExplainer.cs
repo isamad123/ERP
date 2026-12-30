@@ -139,7 +139,7 @@ public sealed class AccessExplainer(
     /// <summary>An engine that holds exactly one role of the user, with the resource's read permission so its record check can run, and the role's scopes and field rules.</summary>
     private AccessEngine Engine(Guid userId, Assignment assignment, RoleRules role, string resource)
     {
-        var only = new RoleRules { IsPrivileged = role.IsPrivileged };
+        var only = new RoleRules();
         only.Permissions.Add(resource + ".read");
         foreach (var (key, value) in role.Scopes)
         {
