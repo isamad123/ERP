@@ -32,13 +32,13 @@ A wrong tax table is noticed before it is used, and somebody who leaves in the m
 - **R-3861, how the sign-in is limited.** `iam.users.access_limit` says so; the last day is the existing `access_valid_to` (S1.94b), so every place that knows the last day knows this one. All sessions and phones end when it begins. Every request asks the account. The person's rights shrink to the few that are open, always for the own records only, never more than the roles gave. Wherever an active account is asked for (approver, holder of a role, owner of a scheduled job, recipient), a limited one does not count.
 - **R-3862, the web page only.** A phone app cannot be registered with a limited sign-in; the pages open in the browser of a phone. The app could show nearly nothing, and it may not grow.
 - **R-3863, days after the last working day**, because this is the one day everybody knows from the start. 0 to 1,100, so that a company can reach the certificate of the tax year.
-- **R-3864, who ends it.** Whoever may record exits for this person's company. It cannot be prolonged here; an administrator can change the last day in the account, and the account stays limited.
+- **R-3864, who ends it.** Whoever may record exits for this person's company. It cannot be prolonged here; an administrator can change the last day in the account, and the account stays limited. Switching the user off and on again gives the whole account back (somebody who came back).
 
 ## Data
 - `hrm.pay_run_employees`: `attendance_closed_through`, `attendance_closed_at` (a settlement run only; set once with the calculation, only forward; ends with the cancellation of the run). The guards of the attendance lock read it.
-- `iam.users`: `access_limit` (empty, or `leaver`), written by the kernel only.
+- `iam.users`: `access_limit` (empty, or `leaver`), written by the kernel only; `hrm.separations`: `access_limited_at` (when the exit gave the person the limited sign-in).
 - Setting `hrm.sep.leaver_access_days`. No new table, no new permission.
-- New addresses: `POST /api/hrm/separations/{id}/end-access`, `GET /api/hrm/me/settlement/{id}/documents/{letterId}`.
+- New addresses: `POST /api/hrm/separations/{id}/end-sign-in`, `GET /api/hrm/me/settlement/{id}/documents/{letterId}`.
 
 ## Acceptance
 Every line has a test that fails without the repair and names its requirement. **Every address of the program is asked with a limited sign-in**: only the list in the test answers. The year simulation gets a leaver in the middle of a month whose settlement is paid before the month ends, and passes with its other figures unchanged. English and Urdu. Pages tested with real answers of the server (R-3441). No size allowance is raised.

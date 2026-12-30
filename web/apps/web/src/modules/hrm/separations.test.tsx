@@ -600,8 +600,9 @@ describe('G24 B100 the sign-in of a person who left, with the real answer of the
   it('FR-HRM-EMP-17 HR sees the last day and ends it at once, after being asked once more', async () => {
     answer();
     show(page, shell(['hrm.separations.read', 'hrm.separations.record']), path);
-    const part = within(await screen.findByRole('region', { name: 'Sign-in after leaving' }));
-    expect(part.getByText(/tax certificates only\. Last day: .*\d{4}/)).toBeTruthy();
+    const region = await screen.findByRole('region', { name: 'Sign-in after leaving' });
+    const part = within(region);
+    expect(region.textContent).toMatch(/tax certificates only\. Last day: .*\d{4}/);
     await userEvent.click(part.getByRole('button', { name: 'End the sign-in now' }));
     expect(sent.some((c) => c.method === 'POST')).toBe(false);
     const dialog = within(await screen.findByRole('dialog'));

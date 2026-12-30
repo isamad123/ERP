@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "id": "01a2c54d-2cb8-7ad1-b234-3345dc28e29e",
+      "employmentId": "01a2c54d-2cb8-7da0-ab18-bdd141602f80",
+      "employeeNo": "EMP-00001",
+      "status": "approved",
+      "lastWorkingDay": "2026-11-20",
+      "currencyCode": "SEI",
+      "netAmount": 220000.0000,
+      "approvedAt": "2026-12-30T04:54:59+00:00",
+      "paidAt": null,
+      "acknowledgedAt": null,
+      "documents": [
+        {
+          "letterId": "01a2c54d-2cb8-70c8-ae0b-e38707e699d0",
+          "letterNo": "LTR-2026-00001",
+          "letterType": "settlement_statement",
+          "status": "issued",
+          "acknowledgedAt": null
+        },
+        {
+          "letterId": "01a2c54d-2cb8-7678-a5ba-d87f2ffff871",
+          "letterNo": "LTR-2026-00002",
+          "letterType": "full_final_letter",
+          "status": "issued",
+          "acknowledgedAt": null
+        }
+      ],
+      "canAcknowledge": true,
+      "rowVersion": 7
+    }
+  ]
+}

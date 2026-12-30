@@ -7,18 +7,18 @@ import { useShell } from '../../shell/context';
 import { MyCertificates } from './my-certificates';
 import { OwnSettlements } from './my-settlement';
 import { useDay } from './offcycle-support';
-import './settlements-messages';
+import './payslips-messages';
 
 export default function LeaverPage() {
   const { t } = useText();
   const { me } = useShell();
   const day = useDay();
-  useDocumentTitle(t('stl.left.title'));
+  useDocumentTitle(t('psl.left.title'));
   return (
     <div className="erp-page erp-stack">
-      <PageHeader title={t('stl.left.title')} description={t('stl.left.description')} />
-      {me.leaverUntil && <Banner tone="info">{t('stl.left.until', { day: day(me.leaverUntil) })}</Banner>}
-      <h2 className="erp-h3">{t('stl.my.title')}</h2>
+      <PageHeader title={t('psl.left.title')} description={t('psl.left.description')} />
+      {me.leaverUntil && <Banner tone="info">{t('psl.left.until', { day: day(me.leaverUntil) })}</Banner>}
+      <h2 className="erp-h3">{t('psl.left.settlement')}</h2>
       <OwnSettlements />
       <MyCertificates />
     </div>

@@ -1,14 +1,15 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
-using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Payslips;
 using Erp.IntegrationTests.Tenancy;
-using Erp.IntegrationTests.Tenancy.Isolation;
 using Erp.IntegrationTests.Web;
 using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Contracts.Identity;
@@ -70,7 +71,11 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         _ => "x",
     });
 
-    private Task<LeaverAccessOutcome> LimitAsync(SettlementRig r, Guid user, DateOnly until) => r.InCustomerScopeAsync(sp => sp.GetRequiredService<ILeaverAccess>().LimitAsync(user, until, "TEST", Ct));
+    /// <summary>As the daily job does it (a scope of the API host without a request has nobody who acts).</summary>
+    private static Task<LeaverAccessOutcome> LimitAsync(SettlementRig r, Guid user, DateOnly until) => r.InCustomerScopeAsync(sp =>
+        new Kernel.Infrastructure.Identity.LeaverAccess(sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<IClock>(), new As(r.Hr)).LimitAsync(user, until, "TEST", Ct));
+
+    private sealed record As(Guid UserId) : ICurrentActor;
 
     private async Task RunJobAsync(string job)
     {

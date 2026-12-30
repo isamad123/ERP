@@ -204,7 +204,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         }
 
         var ended = await IdentityDb.ScalarAsync<bool>(c, null, "select not " + AccountEnd.DaySql("u", "$2") + " from iam.users u where u.id = $1", cancellationToken, userId, await AccountEnd.TodayAsync(c, null, now, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
-        return new UserAccessView(userId, roles, groups, scopes, delegations, factors, devices) { AccessEnded = ended };
+        return new UserAccessView(userId, roles, groups, scopes, delegations, factors, devices) { AccessEnded = ended, Leaver = await LeaverAccess.LimitedAsync(c, null, userId, cancellationToken).ConfigureAwait(false) };
     }
 
     public async Task<IReadOnlyList<PersonLookupItem>> PeopleAsync(string? search, CancellationToken cancellationToken)

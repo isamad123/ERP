@@ -11,7 +11,7 @@ import ur from '@erp/i18n/messages/settlements.ur.json';
 import { COMPANY, json, posts, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import SettlementsScreen from './settlements';
 import MySettlementScreen from './my-settlement';
-import LeaverPage from './my-settlement-leaver';
+import LeaverPage from './payslips-leaver';
 import FINANCE from '../../../../../../tests/WebAnswers/settlement-finance.json';
 import LEAVER from '../../../../../../tests/WebAnswers/leaver-settlement.json';
 
@@ -196,7 +196,7 @@ describe('G24 B99 B101 with the real answer of the server', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel the settlement' }));
     const dialog = within(await screen.findByRole('dialog'));
     await userEvent.type(dialog.getByRole('textbox'), 'A punch was missing');
-    await userEvent.click(dialog.getByRole('checkbox', { name: 'Also open the attendance again' }));
+    await userEvent.click(dialog.getByRole('checkbox', { name: /^Also open the attendance again/ }));
     await userEvent.click(dialog.getByRole('button', { name: 'Cancel the settlement' }));
     expect(posts().at(-1)).toMatchObject({ url: expect.stringMatching(/\/cancel$/) as string, body: { reason: 'A punch was missing', openAttendance: true } });
   });

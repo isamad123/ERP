@@ -1,10 +1,10 @@
 {
-  "id": "01a2fe65-9580-78d2-b9a9-0b2f026844e2",
-  "companyId": "01a2c541-4764-708e-9a4f-2a14dcbc0de5",
-  "employmentId": "01a2fe65-9580-7749-87f7-6f8dafdb89f3",
+  "id": "01a2fe65-9580-745d-8de7-b4641b37f922",
+  "companyId": "01a2c54c-6f18-7811-aa2a-1d98afc04807",
+  "employmentId": "01a2fe65-9580-7d83-8f70-b5ce6cc7d0cb",
   "employeeNo": "EMP-00001",
   "employeeName": "t100044",
-  "separationId": "01a2c541-8ef6-7547-94c5-23b838b6bacb",
+  "separationId": "01a2c54c-c76f-7b02-babc-6f0108e10257",
   "separationKind": "resignation",
   "lastWorkingDay": "2027-01-09",
   "status": "calculated",
@@ -14,24 +14,24 @@
   "netAmount": null,
   "mine": false,
   "payRun": {
-    "id": "01a2fe65-9580-7de7-beb2-8ccc56f96f7b",
+    "id": "01a2fe65-9580-772c-94b6-ec7fdfc05038",
     "runNo": "PR-202701-01",
     "status": "calculated",
     "periodStart": "2027-01-01",
     "periodEnd": "2027-01-31"
   },
   "result": {
-    "id": "01a2fe65-9580-7ca3-b923-f1b2a14fdb59",
+    "id": "01a2fe65-9580-7e79-a6f9-95d7d3dd1111",
     "gross": 17419.3548,
     "deductions": 0.0000,
     "net": 17419.3548,
     "lines": [
       {
-        "componentId": "01a2fe65-9580-7e0c-ac6b-1cdafdd2fe2b",
-        "code": "C1C52E55B",
+        "componentId": "01a2fe65-9580-71fc-a792-ec4513851819",
+        "code": "C768E4963",
         "name": {
-          "en": "Component C1C52E55B",
-          "ur": "جزو C1C52E55B"
+          "en": "Component C768E4963",
+          "ur": "جزو C768E4963"
         },
         "kind": "earning",
         "amount": 17419.3548,
@@ -42,7 +42,7 @@
   },
   "lines": [
     {
-      "id": "01a2fe65-9580-785a-a99b-00dc1e9567ae",
+      "id": "01a2fe65-9580-7a37-b120-6d769a207c33",
       "kind": "gratuity",
       "source": "calculator",
       "status": "not_applicable",
@@ -53,13 +53,13 @@
       "note": null,
       "itemId": null,
       "steps": [
-        "policy test_grat_668ab262 (version 01a2fe65-9580-7ab2-832e-f06613724d6f) on 2027-01-09",
+        "policy test_grat_e29ba72d (version 01a2fe65-9580-736f-87d7-b15fecd6faaa) on 2027-01-09",
         "errors.hrm.pay.gratuity.no_scheme: the policy grants no gratuity: 0"
       ],
       "inRun": false
     },
     {
-      "id": "01a2fe65-9580-728d-a15b-0b3e6aeb034e",
+      "id": "01a2fe65-9580-7bbe-9518-26806ea0b189",
       "kind": "leave_encashment",
       "source": "calculator",
       "status": "not_applicable",
@@ -73,7 +73,7 @@
       "inRun": false
     },
     {
-      "id": "01a2fe65-9580-731a-8b53-a5ddb0ab3f86",
+      "id": "01a2fe65-9580-7204-8795-9f33f7ee173a",
       "kind": "notice_pay",
       "source": "calculator",
       "status": "not_applicable",
@@ -89,7 +89,7 @@
       "inRun": false
     },
     {
-      "id": "01a2fe65-9580-737d-9f7c-08c3977cd6ec",
+      "id": "01a2fe65-9580-72a2-a65e-8be7cb52c354",
       "kind": "notice_recovery",
       "source": "calculator",
       "status": "not_applicable",

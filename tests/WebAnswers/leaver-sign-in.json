@@ -1,0 +1,65 @@
+{
+  "separation": {
+    "id": "01a2c54d-40e0-777f-8560-380b9b885127",
+    "companyId": "01a2c54d-3003-79ee-9cdf-5b5b8fb0a6cc",
+    "employmentId": "01a2c54d-2cb8-7da0-ab18-bdd141602f80",
+    "employeeNo": "EMP-00001",
+    "employeeName": "t100203",
+    "kind": "resignation",
+    "status": "completed",
+    "submittedOn": "2026-09-02",
+    "noticePeriodDays": 30,
+    "requestedLastDay": "2026-11-20",
+    "lastWorkingDay": "2026-11-20",
+    "noticeShortfallDays": null,
+    "shortfallWaivedReason": null,
+    "exitReasonCode": null,
+    "isRehireEligible": null,
+    "rehireNote": null,
+    "reasonNote": null,
+    "workflowInstanceId": null,
+    "acceptedAt": "2026-12-30T04:55:04.211693+00:00",
+    "completedAt": "2026-12-30T04:54:59+00:00",
+    "mine": false,
+    "reversePending": false,
+    "rowVersion": 3
+  },
+  "openItems": {
+    "employmentId": "01a2c54d-2cb8-7da0-ab18-bdd141602f80",
+    "separationId": "01a2c54d-40e0-777f-8560-380b9b885127",
+    "lastWorkingDay": "2026-11-20",
+    "items": [],
+    "complete": true
+  },
+  "letters": [
+    {
+      "letterType": "resignation_acceptance",
+      "label": {
+        "en": "Resignation acceptance",
+        "ur": "استعفے کی منظوری"
+      },
+      "draftLetterId": null
+    },
+    {
+      "letterType": "relieving",
+      "label": {
+        "en": "Relieving letter",
+        "ur": "فارغ کرنے کا خط"
+      },
+      "draftLetterId": null
+    },
+    {
+      "letterType": "experience",
+      "label": {
+        "en": "Experience letter",
+        "ur": "تجربے کا خط"
+      },
+      "draftLetterId": null
+    }
+  ],
+  "leaverSignIn": {
+    "until": "2027-02-18",
+    "open": true,
+    "mayEnd": true
+  }
+}

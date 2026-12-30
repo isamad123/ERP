@@ -66,6 +66,9 @@ public sealed record UserAccessView(
 {
     /// <summary>The last day of the account is over (S1.94b); see <see cref="UserOverviewItem.AccessEnded"/>.</summary>
     public bool AccessEnded { get; init; }
+
+    /// <summary>A person who left: the sign-in reaches only their own settlement, payslips and tax certificates (gap part G24, R-3861).</summary>
+    public bool Leaver { get; init; }
 }
 
 /// <summary>A person in a picker: name, username and id only (slice S1.13 ruling Q7).</summary>
