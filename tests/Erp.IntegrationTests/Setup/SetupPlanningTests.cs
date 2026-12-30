@@ -249,8 +249,8 @@ public sealed class SetupPlanningTests(TenancyFixture fx) : IAsyncLifetime
         // Publishing makes the new position although a compulsory field on positions exists by then.
         var post = "post_" + Guid.NewGuid().ToString("N")[..8];
         Expect(HttpStatusCode.Created, await _h.PostAsync(admin, "/api/cfg/custom-fields", new { entityType = "hrm.positions", fieldKey = post, dataType = "text", label = new { en = "Post code" }, isRequired = true }, Ct));
+        var approver = await _h.UserAsync(Ct, null, "hr_admin"); // before the request: with one other HR administrator in the shared customer the task would be that person's alone
         Expect(HttpStatusCode.Accepted, await _h.PostAsync(hr, $"/api/hrm/restructures/{id}/submit", new { }, Ct));
-        var approver = await _h.UserAsync(Ct, null, "hr_admin");
         var instance = await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.restructures where id = $1", Ct, id);
         var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, instance);
         var approved = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);

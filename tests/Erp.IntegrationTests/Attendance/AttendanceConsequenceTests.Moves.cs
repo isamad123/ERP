@@ -59,6 +59,7 @@ public sealed partial class AttendanceConsequenceTests
     [Fact]
     public async Task G7_R_3818_FR_XM_30_leave_for_lateness_that_comes_back_after_a_move_goes_to_the_new_company_once_and_so_does_leave_taken_again()
     {
+        _h.Clock.ResetClearOfYearStart(40); // leave of a year that is not closed waits for its year end and would not move yet
         var (o, type, employment, user, days) = await LateWeekAsync();
         await CloseAsync(o, days[0]);
         var (_, next, there) = await MoveAsync(o, employment, "carry", "CLP");
@@ -93,6 +94,7 @@ public sealed partial class AttendanceConsequenceTests
     [InlineData("left")] // no move at all: the person has left
     public async Task G7_R_3818_FR_XM_30_leave_for_lateness_that_cannot_move_stays_and_HR_and_the_person_are_told_so(string how)
     {
+        _h.Clock.ResetClearOfYearStart(40); // leave of a year that is not closed waits for its year end and would not move yet
         var (o, type, employment, user, days) = await LateWeekAsync();
         await CloseAsync(o, days[0]);
         (Guid Company, Guid Employment, Guid Type) there = default;
@@ -131,6 +133,7 @@ public sealed partial class AttendanceConsequenceTests
     [Fact]
     public async Task G7_R_3818_FR_HRM_LVE_03_leave_usable_until_a_day_keeps_that_day_when_it_comes_back_in_the_new_company()
     {
+        _h.Clock.ResetClearOfYearStart(40); // leave of a year that is not closed waits for its year end and would not move yet
         var (o, type, employment, _, days) = await LateWeekAsync();
         var until = Today.AddDays(200);
         var lot = await _h.PostAsync(o.Hr, $"{Employments}/{employment}/leave-ledger", new { leaveTypeId = type, kind = "grant", quantity = 2, entryDate = Iso(o.Monday.AddDays(-20)), expiresOn = Iso(until), reason = "Carried over" }, Ct);
@@ -151,6 +154,7 @@ public sealed partial class AttendanceConsequenceTests
     [Fact]
     public async Task G7_review_point_R_3819_FR_XM_32_corrections_of_attendance()
     {
+        _h.Clock.ResetClearOfYearStart(40); // leave of a year that is not closed waits for its year end and would not move yet
         var (o, _, employment, user, days) = await LateWeekAsync();
         await CloseAsync(o, days[0]);
 
