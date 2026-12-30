@@ -41,7 +41,8 @@
       {"code": "early_confirmation", "name": {"en": "Early confirmation", "ur": "قبل از وقت تصدیق"}}]},
     {"code": "data_correction", "name": {"en": "Data correction", "ur": "ڈیٹا کی درستی"}, "reasons": [
       {"code": "entry_error", "name": {"en": "Entry error", "ur": "اندراج کی غلطی"}},
-      {"code": "late_information", "name": {"en": "Information received late", "ur": "تاخیر سے موصول معلومات"}}]},
+      {"code": "late_information", "name": {"en": "Information received late", "ur": "تاخیر سے موصول معلومات"}},
+      {"code": "contract", "name": {"en": "Contract entered", "ur": "معاہدہ درج کیا گیا"}}]},
     {"code": "separation", "name": {"en": "Separation", "ur": "علیحدگی"}, "reasons": [
       {"code": "transfer", "name": {"en": "Transfer to a sister company", "ur": "ذیلی کمپنی میں تبادلہ"}},
       {"code": "resignation", "name": {"en": "Resignation", "ur": "استعفیٰ"}},

@@ -12,6 +12,8 @@ import { systemClock } from '../../session/clock';
 import { useShell } from '../../shell/context';
 import { kindsOf, plainValue, REFERENCE_FIELDS, timelineRows, type ChangedField } from './employee-timeline-model';
 import { nameOf, useCompanyOptions, usePayGroups } from './employee-pickers';
+import { useJobNames } from './employee-job-names';
+import { sharesFromStored } from './employee-cost-model';
 import { useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
 import './employees.css';
@@ -42,6 +44,7 @@ export default function TimelineTab({ employmentId, companyId }: { employmentId:
   const units = useCompanyOptions('units', companyId);
   const groups = usePayGroups(companyId);
   const branches = useCompanyOptions('branches', companyId);
+  const jobName = useJobNames(companyId);
   const rows = useMemo(() => timelineRows(timeline.data?.items ?? [], today), [timeline.data, today]);
   // The old value of a field is worked out over every event, so a filter by kind never changes what an event says.
   const allRows = useMemo(() => new Map(timelineRows(all.data?.items ?? [], today).map((r) => [r.event.id, r])), [all.data, today]);
@@ -55,6 +58,10 @@ export default function TimelineTab({ employmentId, companyId }: { employmentId:
     if (ref === 'branch') return branches.options.find((o) => o.id === v)?.label ?? String(v);
     if (ref === 'payGroup') return groups.may ? groups.nameOfGroup(String(v)) : t('chg.timeline.payGroup');
     if (ref === 'employment') return t('chg.timeline.manager');
+    if (ref === 'grade' || ref === 'position' || ref === 'location') return jobName(ref, String(v)) ?? t('emp.value.hidden');
+    if (f.field === 'cost_allocation') return sharesFromStored(v).map((s) => `${s.kind === 'department' ? jobName('unit', s.department) ?? t('emp.value.hidden') : s.centre} ${s.percent}%`).join(', ');
+    if (f.field === 'is_acting') return t(v === true ? 'emp.value.yes' : 'emp.value.no');
+    if (['expected_end_date', 'service_start_date', 'joining_date', 'confirmation_date'].includes(f.field)) return day(String(v));
     if (f.field === 'employee_type') return nameOf(catalogue.data?.employeeTypes.find((x) => x.code === v)?.name, lang, String(v));
     return plainValue(v);
   };

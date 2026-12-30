@@ -65,10 +65,20 @@ done
 # Only people and hosts count: PostgreSQL's own cleaning processes come and go and are no reason to wait.
 inside="$(server postgres -c "select count(*) from pg_stat_activity where datname in ('$PRESENT', '$RESTORED') and backend_type = 'client backend'")"
 [ "$inside" = 0 ] || { echo "$inside connection(s) are still open to $PRESENT or $RESTORED: stop the API and worker hosts first; nothing was changed" >&2; exit 3; }
-# The scripts the copy ran, per module: the highest version, how many, and the checksum of their sorted names (the product's own rule, ModuleFiles.cs).
-VERSIONS="$(server "$RESTORED" -c "select coalesce(json_agg(json_build_object('m', module_id, 'v', v, 'n', n, 'd', d))::text, '') from (
+# The scripts the copy ran, per module: the highest version, how many, and the checksum of their sorted names (the product's own rule, ModuleFiles.cs). Read with the rights of the customer's
+# owner login, never with the administrator's (R-3771): by a login made for this one question.
+OWNER="$(server postgres -c "select r.rolname from pg_database d join pg_roles r on r.oid = d.datdba where d.datname = '$RESTORED' and not r.rolsuper")"
+[[ "$OWNER" =~ ^[a-z_][a-z0-9_]*$ ]] || refuse "$RESTORED belongs to no customer"
+GUEST="erp_guest_$(openssl rand -hex 6)"; export GUEST_PASSWORD; GUEST_PASSWORD="$(openssl rand -hex 32)"
+trap 'server postgres -c "drop role if exists \"$GUEST\"" > /dev/null 2>&1 || echo "the login $GUEST of this run could not be removed: drop role \"$GUEST\"" >&2' EXIT
+server postgres > /dev/null <<SQL
+\getenv password GUEST_PASSWORD
+create role "$GUEST" login noinherit password :'password' valid until 'tomorrow';
+grant "$OWNER" to "$GUEST" with inherit true, set true, admin false;
+SQL
+VERSIONS="$(PGPASSWORD="$GUEST_PASSWORD" psql -h "$PGH" -p "$PGP" -U "$GUEST" -d "$RESTORED" -v ON_ERROR_STOP=1 -qAt -c "select coalesce(json_agg(json_build_object('m', module_id, 'v', v, 'n', n, 'd', d))::text, '') from (
   select module_id, max(version collate \"C\") v, count(*) n, encode(sha256(convert_to(string_agg(script_name, E'\n' order by script_name collate \"C\"), 'UTF8')), 'hex') d
-  from (select module_id, script_name, max(version collate \"C\") as version from meta.schema_history group by 1, 2) f group by 1) x")"
+  from (select module_id, script_name, max(version collate \"C\") as version from meta.schema_history group by 1, 2) f group by 1) x")" || refuse "$RESTORED could not be read"
 [[ "$VERSIONS" == \[* ]] || refuse "$RESTORED holds no customer database (no list of scripts)"
 
 # 3. The copy: rights and name in one transaction. Until step 4 nothing points at it.

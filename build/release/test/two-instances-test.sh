@@ -101,15 +101,15 @@ wrong "the S3 bucket of prod" "the S3 bucket erp-files" "/^ERP_FILES_S3_/d; \$a 
 install prod
 wrong "no name at all" "names none: ERP_INSTANCE is missing" "/^ERP_INSTANCE=/d"
 wrong "the name of prod" "the service user is erp-prod" "s|^ERP_INSTANCE=.*|ERP_INSTANCE=prod\nERP_SERVICE_USER=erp-test|"
-for key in ERP_SECRETS_KEY ERP_BACKUP_KEY; do wrong "the key $key of prod" "the key $key" "/^$key=/d; \$a $key=$(env_of prod $key)"; done
+for key in ERP_SECRETS_KEY ERP_OPERATOR_SECRETS_KEY ERP_BACKUP_KEY; do wrong "the key $key of prod" "the key $key" "/^$key=/d; \$a $key=$(env_of prod $key)"; done
 chmod o+w /opt/erp/test; wrong "programs that others can change" "can be changed by somebody else" ""; chmod o-w /opt/erp/test
 [ ! -e /srv/erp-test/state ] && ok "a refused install leaves nothing behind" || die "a refused install made a folder"
 install test; customer test; smoke test; smoke prod
 wrong "another name on the folders of test" "the folder" "s|^ERP_INSTANCE=.*|ERP_INSTANCE=third|"
 
 log "6. nothing is shared"
-sort -u > "$WORK/all" < <(for i in prod test; do for v in ERP_PG_ADMIN_PASSWORD ERP_SECRETS_KEY ERP_BACKUP_KEY ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_WORKER_PASSWORD ERP_CP_CONSOLE_PASSWORD; do env_of $i $v; echo; done; done)
-is "fourteen keys and passwords, all different" 14 "$(grep -c . "$WORK/all")"
+sort -u > "$WORK/all" < <(for i in prod test; do for v in ERP_PG_ADMIN_PASSWORD ERP_SECRETS_KEY ERP_OPERATOR_SECRETS_KEY ERP_BACKUP_KEY ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_WORKER_PASSWORD ERP_CP_CONSOLE_PASSWORD; do env_of $i $v; echo; done; done)
+is "sixteen keys and passwords, all different" 16 "$(grep -c . "$WORK/all")"
 sys() { psql -h "/run/erp-$1-db" -p "${PG[$1]}" -U postgres -d postgres -qAtXc "select system_identifier from pg_control_system()"; }
 [ "$(sys prod)" != "$(sys test)" ] && ok "two database servers with identities of their own" || die "one database server"
 for pair in prod:test test:prod; do
@@ -136,6 +136,12 @@ Q
   is "a program started by the database administrator of $mine reads nothing of $theirs" "erp-$mine-db" "$(cat "$WORK/program")"
 done
 for f in api.env migrator.env; do ! runuser -u erp-test -- cat /etc/erp/test/settings/$f > /dev/null 2>&1 || die "the service user can read $f"; done; ok "the service user cannot read its settings files, the control-plane owner's login least of all"
+for i in prod test; do # X2 (R-3340)
+  is "the operator's store of $i is root's alone" "root 600" "$(stat -c '%U %a' "/etc/erp/$i/operator.store")"
+  is "the administrator's credential of $i stands in the operator's store only" "operator" "$(for s in "operator:/etc/erp/$i/operator.store:ERP_OPERATOR_SECRETS_KEY" "hosts:$(env_of "$i" ERP_SECRETS_FILE):ERP_SECRETS_KEY"; do
+    IFS=: read -r who file key <<< "$s"; ! ERP_SECRETS_KEY="$(env_of "$i" "$key")" python3 "$HERE/secret_store.py" names --file "$file" | grep -xF "cluster/$i/admin" > /dev/null || echo "$who"; done | paste -sd' ')"
+  is "no operator program of $i left a copy of the store behind" "" "$(find "/etc/erp/$i" -name '.operator.*')"
+done
 is "the service user can change nothing in /etc or among the programs" "" "$(runuser -u erp-test -- find /etc /opt /usr/lib/systemd -writable ! -type l 2>/dev/null | head -3 || true)"
 is "no settings file stands in a folder of the service user" "" "$(find /srv/erp-test/state -name '*.env' | head -3)"
 is "the database server's user can change nothing there either, its own settings included" "" "$(runuser -u erp-test-db -- find /etc /opt /usr/lib/systemd -writable ! -type l 2>/dev/null | head -3 || true)"
@@ -175,10 +181,11 @@ systemctl stop postgresql@16-prod; runuser -u erp-test-db -- python3 -c "$sit" 5
 is "erp-test-db sits on the database port of prod, and nobody hears it" "" "$(heard 5432)"; wait $! || true
 systemctl start postgresql@16-prod erp-api-prod erp-worker-prod; for _ in $(seq 1 120); do healthy && break; sleep 1; done; smoke prod
 is "a system service cannot open the pages of the proxy from this machine, a person's tunnel can" "closed closed" "$(for u in erp-test clamav; do id $u > /dev/null 2>&1 || { echo closed; continue; }; python3 -c "$sit" 80 4 > /dev/null & sleep 1; runuser -u $u -- timeout 3 bash -c 'exec 3<> /dev/tcp/127.0.0.1/80' 2>/dev/null && echo open || echo closed; wait $! || true; done | paste -sd' ')"
-# Links planted by a service user that was taken over: an operator program run by root must not follow them out of the installation.
+# Links planted by a service user that was taken over: an operator program run by root must not follow them out of the installation. It writes under a name nobody knows, so it does its work.
 goal="$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"; dir=/srv/erp-test/state/secrets
 runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets/secret-store.json $dir/secret-store.json.tmp
-ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password > "$WORK/planted" 2>&1 && die "the operator program followed a planted link" || true
+ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password > "$WORK/planted" 2>&1 || { tail -5 "$WORK/planted" >&2; die "a link beside its store stopped the operator program"; }
+is "the link planted there is as it was" "/srv/erp-prod/state/secrets/secret-store.json" "$(readlink $dir/secret-store.json.tmp)"
 is "a planted link does not lead root into the secret store of prod" "$goal" "$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"
 rm $dir/secret-store.json.tmp; ERP_MAIL_PASSWORD=stored "$NEW/deploy/server/migrator.sh" test mail relay-password > /dev/null; is "the operator program works, and the secret store stays the service user's" erp-test "$(stat -c %U $dir/secret-store.json)"
 # The same with the whole folder.
@@ -324,7 +331,8 @@ looked() { # user, command ...: what the user finds while the command runs
 (cd /; exec env RESTIC_PASSWORD=control runuser -u erp-test-db -- sleep 20) & control=$!; sleep 1; is "(the look finds what is there to be found)" environment "$(runuser -u erp-test-db -- bash /usr/local/bin/erp-look)"; kill $control; wait $control || true; pkill -u erp-test-db sleep || true
 is "during a backup the database server's user finds no login of the storage" none "$(looked erp-test-db "$NEW/deploy/server/backup.sh" --instance test)"
 is "nor does the service user" none "$(looked erp-test "$NEW/deploy/server/backup.sh" --instance test)"
-acme() { psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtX -v ON_ERROR_STOP=1 "$@"; }
+# What the test puts into the customer's database belongs to that database's owner, as everything of the product does.
+acme() { PGOPTIONS="-c role=erp_t_acme_owner" psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtX -v ON_ERROR_STOP=1 "$@"; }
 acme <<'Q'
 create function public.look() returns boolean language plpgsql as $f$
 declare said text;
@@ -339,9 +347,13 @@ create table public.ruled (n int check (public.look()));
 insert into public.ruled values (1);
 Q
 "$NEW/deploy/server/backup.sh" --instance test > /dev/null
+refused "a rule of a customer's database starts no program during a trial: it runs with the rights of the database's owner" "permission denied to COPY" "$NEW/deploy/server/restore.sh" --instance test --trial yes
+# And had somebody given the owner that right, the program finds nothing.
+psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc "grant pg_execute_server_program to erp_t_acme_owner"; "$NEW/deploy/server/backup.sh" --instance test > /dev/null
 refused "a program started from inside the database during a trial finds no login, no key, no network and no other folder" "seen from inside: none" "$NEW/deploy/server/restore.sh" --instance test --trial yes
+is "no login of a run is left on the server" 0 "$(psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "select count(*) from pg_roles where rolname like 'erp_guest_%'")"
 is "nothing of the trial goes on" "" "$(systemctl list-units --no-legend 'erp-restore-*'; ls -d /srv/erp-test/restore-work 2>/dev/null)"
-acme -c "drop table public.ruled; drop function public.look()"; "$NEW/deploy/server/backup.sh" --instance test > /dev/null
+psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc "revoke pg_execute_server_program from erp_t_acme_owner"; acme -c "drop table public.ruled; drop function public.look()"; "$NEW/deploy/server/backup.sh" --instance test > /dev/null
 
 psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc 'create database "../../planted"'
 refused "a database name that leads to another folder stops the backup" "a name this product does not make" "$NEW/deploy/server/backup.sh" --instance test
@@ -364,7 +376,8 @@ echo "# changed" >> /etc/erp/test/backup.env; refused "an old copy is noticed" "
 
 log "10a. the continuous copy"
 continuous() { "$NEW/deploy/server/continuous.sh" --instance "$@"; }
-data() { psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtXc "$1"; }
+data() { acme -c "$1"; }
+server() { psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "$1"; } # work on the server itself
 sed -i "s|^RESTIC_REPOSITORY_CONTINUOUS=.*|RESTIC_REPOSITORY_CONTINUOUS=$WORK/store-test|" /etc/erp/test/backup.env
 refused "it does not share a place with the daily backup" "names the same store" "$NEW/deploy/server/continuous.sh" --instance test --start yes
 for i in prod test; do sed -i "s|^RESTIC_REPOSITORY_CONTINUOUS=.*|RESTIC_REPOSITORY_CONTINUOUS=$WORK/store-$i-log|" /etc/erp/$i/backup.env; done
@@ -386,7 +399,7 @@ systemctl stop erp-copy-test.timer erp-base-test.timer; systemctl start erp-copy
 # Too much waits: it is thrown away before it can hurt the database, and the copy begins again by itself, with the limit as it is (R-3741). Here 3 MB stand for 10 GB.
 status=/var/lib/erp-backup/test.continuous conf=/etc/postgresql/16/test/conf.d/z-erp-continuous.conf
 sed -i 's/ 10000 "%p"/ 3 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2
-much() { data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; data "select pg_switch_wal()" > /dev/null; }
+much() { data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; server "select pg_switch_wal()" > /dev/null; }
 handed() { for _ in $(seq 1 120); do [ -z "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null)" ] && return; sleep 0.5; done; die "the log is not handed over"; }
 at_other() { # moment, further words: a restore of test from the continuous copy; the text is in $WORK/back
   local moment="$1"; shift; "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$moment" "$@" > "$WORK/back" 2>&1; }
@@ -413,7 +426,7 @@ sed -i 's/ 3 "%p"/ 10000 "%p"/' $conf; systemctl reload postgresql@16-test; slee
 refused "after the new base copy a moment inside the gap is refused as well" "it reaches until $until UTC only" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$inside"; data "drop table public.gaps"
 for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --at latest > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore of the continuous copy of $i"; }; grep "  ok " "$WORK/trial"; ok "trial restore of the continuous copy of $i"; done
 # A piece is missing at the other place: the restore must say so, and until when it reaches, not come back with less and call it good. The moment it names has the last work in it (R-3748).
-data "create table public.holes (n int)"; data "insert into public.holes values (1)"; data "select pg_switch_wal()" > /dev/null; sleep 2; hole="$(data "insert into public.holes values (2); select pg_walfile_name(pg_switch_wal() - 1)")"; data "insert into public.holes values (3)"; handed
+data "create table public.holes (n int)"; data "insert into public.holes values (1)"; server "select pg_switch_wal()" > /dev/null; sleep 2; data "insert into public.holes values (2)"; hole="$(server "select pg_walfile_name(pg_switch_wal() - 1)")"; data "insert into public.holes values (3)"; handed
 mv /srv/erp-test/log-out/$hole.gz "$WORK/piece.gz"; continuous test --run copy > /dev/null
 refused "a trial finds a missing piece of the log, and says until when it reaches" "a piece of the log is missing: it reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at latest; tail -1 "$WORK/refused"
 at_other "$(named "$WORK/refused")" --bring-back erp_t_acme || { cat "$WORK/back" >&2; die "the moment it named"; }
@@ -444,7 +457,6 @@ at_other "$(named "$WORK/refused")" --bring-back erp_t_acme || { cat "$WORK/back
 kill -CONT "$archiver"; away; handed; continuous test --run copy > /dev/null; at_other "$after" --bring-back erp_t_acme || { cat "$WORK/back" >&2; die "the next complete copy was not taken"; }
 is "with the next complete copy that moment comes back whole" "1,2" "$(brought late)"; data "drop table public.late"
 # PostgreSQL marks a database before it drops it; when the drop is cut short, it stays like that and lets nobody in (R-3878).
-server() { psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "$1"; }
 marked() { server "update pg_database set datconnlimit = $2 where datname = '$1'"; }
 server "create database erp_left"; marked erp_left -2; continuous test --run copy > /dev/null
 at_other latest --bring-back erp_t_acme && grep -q "erp_left is left out" "$WORK/back" && ok "a database whose drop was cut short stops no restore; it is named" || { cat "$WORK/back" >&2; die "a restore with a database half dropped"; }; away

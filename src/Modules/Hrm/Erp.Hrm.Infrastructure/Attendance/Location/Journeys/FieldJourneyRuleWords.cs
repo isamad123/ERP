@@ -17,7 +17,7 @@ internal sealed record FieldJourneyRuleLine(string Label, IReadOnlyDictionary<st
 /// The conditions of an assignment's rule in words, for the second person who approves it and for the list (review S1.81 M3, R-1995): a rule goes on taking in new people without a new
 /// approval, so whoever approves it has to read what it says. A value whose record is gone is shown by its id or code, never left out.
 /// </summary>
-internal sealed class FieldJourneyRuleWords(HrmDbContext db, IOrgStructure org, ICustomFieldCatalog customFields)
+internal sealed class FieldJourneyRuleWords(HrmDbContext db, IOrgStructure org, ICustomFieldCatalog customFields, Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists)
 {
     private static readonly string[] Languages = ["en", "ur"];
 
@@ -40,7 +40,7 @@ internal sealed class FieldJourneyRuleWords(HrmDbContext db, IOrgStructure org, 
             }
         }
 
-        foreach (var type in EmploymentCatalogue.Default.EmployeeTypes)
+        foreach (var type in await EmploymentKinds.TypesAsync(optionLists, true, ct).ConfigureAwait(false))
         {
             names[type.Code] = type.Name;
         }

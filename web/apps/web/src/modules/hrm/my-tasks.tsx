@@ -127,7 +127,7 @@ export function NoteDialog({ task, mode, onOpenChange }: { task: Task; mode: 'na
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
       <p><bdi>{task.title.en ?? Object.values(task.title)[0] ?? ''}</bdi></p>
-      <TextAreaField label={t(mode === 'na' ? 'ck.na.note' : 'ck.waive.note')} isRequired value={note} onChange={setNote} maxLength={1000} error={field ? server(field) ?? field : null} />
+      <TextAreaField label={t(mode === 'na' ? 'ck.na.note' : 'ck.waive.note')} help={t('ck.note.seen')} isRequired value={note} onChange={setNote} maxLength={1000} error={field ? server(field) ?? field : null} />
     </Dialog>
   );
 }

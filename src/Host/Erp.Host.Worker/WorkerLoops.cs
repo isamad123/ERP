@@ -1,5 +1,7 @@
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
+using Erp.Kernel.Infrastructure.ControlPlane.Secrets;
 using Erp.Kernel.Infrastructure.Jobs;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -104,7 +106,7 @@ public sealed class EventDispatcherService(EventDispatcher dispatcher, WorkerHos
 /// <c>worker.env</c> yet (R-593). It never stops the worker (ruling Q3 of slice R-578): the operator moves the login as
 /// docs/runbooks/tenant-operations.md says.
 /// </summary>
-public sealed class ControlPlaneLoginCheckService(ControlPlaneOptions options, ILogger<ControlPlaneLoginCheckService> logger) : IHostedService
+public sealed class ControlPlaneLoginCheckService(ControlPlaneOptions options, ISecretStore secrets, ILogger<ControlPlaneLoginCheckService> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -118,6 +120,12 @@ public sealed class ControlPlaneLoginCheckService(ControlPlaneOptions options, I
             else
             {
                 Narrow(logger, verdict.Login);
+            }
+
+            // X2 (R-3340): after an upgrade in a fleet run the hosts' store is cleared by an operator command.
+            if (secrets is HostSecretStore hosts && await hosts.HoldsAdministratorAsync(await ControlPlaneLoginCheck.AdministratorReferencesAsync(options, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false))
+            {
+                StoreMessage(logger, null);
             }
         }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
@@ -137,6 +145,9 @@ public sealed class ControlPlaneLoginCheckService(ControlPlaneOptions options, I
         Microsoft.Extensions.Logging.LoggerMessage.Define<string>(LogLevel.Information, new Microsoft.Extensions.Logging.EventId(1492845850, nameof(Narrow)), "The worker's control-plane login {Login} is narrow (no superuser, no role creation, not the owner of the control plane)");
 
     private static void Narrow(ILogger logger, string login) => NarrowMessage(logger, login, null);
+
+    private static readonly Action<ILogger, Exception?> StoreMessage =
+        Microsoft.Extensions.Logging.LoggerMessage.Define(LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(1377204518, nameof(StoreMessage)), "The hosts' secret store is not arranged for this release yet: run the operator command `cluster credentials` (docs/runbooks/release-and-install.md, Upgrades)");
 
     private static readonly Action<ILogger, Exception?> CheckFailedMessage =
         Microsoft.Extensions.Logging.LoggerMessage.Define(LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(1104412306, nameof(CheckFailed)), "The check of the worker's control-plane login could not run");

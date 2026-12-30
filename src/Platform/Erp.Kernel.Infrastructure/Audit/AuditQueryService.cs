@@ -99,7 +99,8 @@ public sealed class AuditQueryService(
             return null;
         }
 
-        if ((await HiddenTypesAsync(cancellationToken).ConfigureAwait(false)).Contains(entityType))
+        if ((await HiddenTypesAsync(cancellationToken).ConfigureAwait(false)).Contains(entityType) || (await OwnMattersAsync(cancellationToken).ConfigureAwait(false)).Contains(entityId)
+            || (entityType == "doc.files" && await KeptFileAsync(entityId, cancellationToken).ConfigureAwait(false)))
         {
             return null; // review S1.72 M8: a restricted record's history is for its designated readers only
         }
@@ -137,7 +138,9 @@ public sealed class AuditQueryService(
         ArgumentNullException.ThrowIfNull(query);
         var limit = Math.Clamp(query.Limit, 1, AuditLimits.MaxPage);
         var hidden = await HiddenTypesAsync(cancellationToken).ConfigureAwait(false);
-        var q = db.Set<AccessLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType));
+        var own = await OwnMattersAsync(cancellationToken).ConfigureAwait(false);
+        var q = db.Set<AccessLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType) && (e.EntityId == null || !own.Contains(e.EntityId.Value))
+            && (e.EntityType != "doc.files" || !db.Set<Domain.Generated.Doc.File>().Any(f => f.Id == e.EntityId && (hidden.Contains(f.OwnerType) || own.Contains(f.OwnerId)))));
         if (query.UserId is { } user)
         {
             q = q.Where(e => e.ActorUserId == user);
@@ -242,13 +245,48 @@ public sealed class AuditQueryService(
         return [.. hidden.Distinct(StringComparer.Ordinal)];
     }
 
+    /// <summary>A file of a record whose entries the caller does not find: its own entries are left out too.</summary>
+    private async Task<bool> KeptFileAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var hidden = await HiddenTypesAsync(cancellationToken).ConfigureAwait(false);
+        var own = await OwnMattersAsync(cancellationToken).ConfigureAwait(false);
+        return await db.Set<Domain.Generated.Doc.File>().AnyAsync(f => f.Id == id && (hidden.Contains(f.OwnerType) || own.Contains(f.OwnerId)), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The records of matters that concern the caller: no entry of them is listed to that person (<see cref="IOwnMatterAuditEntities"/>, R-3775).</summary>
+    private async Task<Guid[]> OwnMattersAsync(CancellationToken cancellationToken)
+    {
+        var own = new HashSet<Guid>();
+        foreach (var rule in services.GetServices<IOwnMatterAuditEntities>())
+        {
+            own.UnionWith(await rule.OwnMattersAsync(cancellationToken).ConfigureAwait(false));
+        }
+
+        return [.. own];
+    }
+
+    /// <summary>The events of the cases, by code: an entry about one never lists a person.</summary>
+    private static readonly string[] CaseNotices =
+    [
+        .. new[] { "attention", "deadline_passed", "attention_sensitive", "deadline_passed_sensitive" }
+            .Select(e => $$"""[{"field": "event_code", "after": "{{Notifications.ConfidentialMessages.CaseEvents}}{{e}}"}]"""),
+    ];
+
     private async Task<List<ChangeLog>> ChangeRowsAsync(ChangeQuery query, int take, CancellationToken cancellationToken)
     {
         var hidden = await HiddenTypesAsync(cancellationToken).ConfigureAwait(false);
+        var own = await OwnMattersAsync(cancellationToken).ConfigureAwait(false);
+        // Read beside the model: its filter leaves these messages out, and lifting it here would lift the filters of the requests below too.
+        var marked = db.Database.SqlQuery<Guid>($"""select m.id as "Value" from ntf.outbound_messages m where m.payload @> {Notifications.ConfidentialMessages.Mark}::jsonb""");
         // An entry about a request or a task is listed when the plain lists of the engine would answer the row (ConfidentialRequests).
-        var listed = db.Set<ChangeLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType)
+        var listed = db.Set<ChangeLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType) && !own.Contains(e.EntityId)
+            && (e.EntityType != "doc.files" || !db.Set<Domain.Generated.Doc.File>().Any(f => f.Id == e.EntityId && (hidden.Contains(f.OwnerType) || own.Contains(f.OwnerId))))
             && (e.EntityType != "wf.workflow_instances" || db.Set<Domain.Generated.Wf.WorkflowInstance>().Any(i => i.Id == e.EntityId))
-            && (e.EntityType != "wf.workflow_tasks" || db.Set<Domain.Generated.Wf.WorkflowTask>().Any(t => t.Id == e.EntityId)));
+            && (e.EntityType != "wf.workflow_tasks" || db.Set<Domain.Generated.Wf.WorkflowTask>().Any(t => t.Id == e.EntityId))
+            // The delivery result of a confidential notice names nobody (X2, R-3341), whatever the age of the entry: by the events of the cases and by the mark of the message itself (R-3779).
+            && (e.EntityType != "ntf.outbound_messages" || !EF.Functions.JsonContains(e.Changes, """[{"field": "user_id"}]""")
+                || (!CaseNotices.Any(n => EF.Functions.JsonContains(e.Changes, n))
+                    && !marked.Any(m => m == e.EntityId))));
         var q = await scopes.ApplyAsync(listed, ChangesScope, "view",
             new BuildingBlocks.Infrastructure.Persistence.DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
         if (query.UserId is { } user)

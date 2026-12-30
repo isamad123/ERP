@@ -293,7 +293,9 @@ public sealed class SettingsAdministrationService(
             var valueJson = value?.GetRawText();
             // S1.74a2 (R-1378, FR-KRN-ENT-11): consent to online activation or usage reporting is given only with a second person; withdrawing it never waits.
             // S1.81b (R-1947): the same for a module's setting registered as a SettingWithdrawal.
-            if (definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value) && !withdrawals.Any(w => w.Is(key, value)))
+            // X2 (R-3343): loosening a security setting of the whole customer waits as well, while somebody else may decide it.
+            if ((definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value) && !withdrawals.Any(w => w.Is(key, value)))
+                || await access.WaitsForSecondPersonAsync(c, tx, key, layer, scopeId, valueJson, by, now, ct).ConfigureAwait(false))
             {
                 return value is null && !await ExistsAsync(c, tx, key, layer, scopeId, ct).ConfigureAwait(false)
                     ? AccessResult.Invalid(SettingsErrors.NothingToReset)

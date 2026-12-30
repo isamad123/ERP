@@ -318,21 +318,34 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
     /// <summary>
     /// Gives the restored copy to its own logins: every object production's owner login owns in the copy is handed to the copy's owner login (objects of
     /// extensions stay with the extension), the database's default privileges are given again for the copy's owner, and only the copy's logins may connect.
-    /// <c>reassign owned</c> is not used: it would also hand over production's database, which the same login owns.
+    /// <c>reassign owned</c> is not used: it would also hand over production's database, which the same login owns. Production's owner hands them over itself
+    /// (R-3771): for that time it is a member of the copy's owner.
     /// </summary>
     private async Task RehomeAsync(ClusterAdministrator admin, Plan plan, CancellationToken ct)
     {
         string Login(string kind) => TenantLogins.EnvironmentLoginName(plan.CustomerCode, plan.EnvType, kind);
         var productionOwner = TenantLogins.LoginName(plan.CustomerCode, TenantLogins.Owner);
         var copyOwner = Login(TenantLogins.Owner);
-        await using (var server = await admin.OpenAdminAsync(plan.Cluster, "postgres", ct).ConfigureAwait(false))
+        await using (var server = await admin.OpenServerAsync(plan.Cluster, ct).ConfigureAwait(false))
         {
-            await admin.EnsureLoginsAsync(server, plan.AppSecretRef, Login, ct).ConfigureAwait(false);
+            await admin.EnsureLoginsAsync(server, plan.Cluster.Name, plan.AppSecretRef, Login, ct).ConfigureAwait(false);
             await Sql.ExecuteAsync(server, null, $"alter database {Sql.Identifier(plan.DatabaseName)} owner to {Sql.Identifier(copyOwner)}", ct).ConfigureAwait(false);
             await ClusterAdministrator.GrantDatabaseAsync(server, plan.DatabaseName, Login, ct).ConfigureAwait(false);
+            await Sql.ExecuteAsync(server, null, $"grant {Sql.Identifier(copyOwner)} to {Sql.Identifier(productionOwner)} with inherit true, set true, admin false", ct).ConfigureAwait(false);
+            try
+            {
+                await HandOverAsync(admin, plan, productionOwner, copyOwner, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                await Sql.ExecuteAsync(server, null, $"revoke {Sql.Identifier(copyOwner)} from {Sql.Identifier(productionOwner)}", CancellationToken.None).ConfigureAwait(false);
+            }
         }
+    }
 
-        await using var copy = await admin.OpenAdminAsync(plan.Cluster, plan.DatabaseName, ct).ConfigureAwait(false);
+    private static async Task HandOverAsync(ClusterAdministrator admin, Plan plan, string productionOwner, string copyOwner, CancellationToken ct)
+    {
+        await using var copy = await admin.OpenCustomerAsync(plan.Cluster, plan.DatabaseName, "tenant/" + plan.CustomerCode, ct).ConfigureAwait(false);
         var statements = new List<string>();
         await using (var command = Sql.Command(copy, null, """
             with owner as (select oid from pg_roles where rolname = $1),
@@ -409,15 +422,23 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         var inputs = new MaskingInputs(profiles, [.. plan.Modules, MigrationSet.Kernel], classification,
             await TenantFieldKeys.LoadAsync(secrets, plan.CustomerCode, ct).ConfigureAwait(false), new AesGcmFieldEncryptor(copyKey, TenantFieldKeys.KeyVersion), copyFileKey, files, plan.Code);
         // S1.76c (R-1815): one statement of the masking or of the scan after it reads a whole table; at 10,000 employees that took longer than the driver's 30 seconds and the copy was refused.
-        await using var copy = await admin.OpenAdminAsync(plan.Cluster, plan.DatabaseName, ct, MaskingEngine.StatementSeconds).ConfigureAwait(false);
+        var copyOwner = TenantLogins.EnvironmentLoginName(plan.CustomerCode, plan.EnvType, TenantLogins.Owner);
         var secret = MaskingValues.NewSecret();
         try
         {
+            await using (var server = await admin.OpenServerAsync(plan.Cluster, ct).ConfigureAwait(false))
+            {
+                await ClusterAdministrator.MayHoldTriggersAsync(server, plan.Cluster.Name, copyOwner, allow: true, ct).ConfigureAwait(false);
+            }
+
+            await using var copy = await admin.OpenCustomerAsync(plan.Cluster, plan.DatabaseName, plan.AppSecretRef, ct, MaskingEngine.StatementSeconds).ConfigureAwait(false);
             return await new MaskingEngine(secret).RunAsync(copy, inputs, ct).ConfigureAwait(false);
         }
         finally
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(secret); // the per-copy secret is never kept
+            await using var ended = await admin.OpenServerAsync(plan.Cluster, CancellationToken.None).ConfigureAwait(false);
+            await ClusterAdministrator.MayHoldTriggersAsync(ended, plan.Cluster.Name, copyOwner, allow: false, CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -651,10 +672,10 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
 
     private async Task DropLoginsAsync(ClusterInfo cluster, string customer, string env, CancellationToken ct)
     {
-        await using var server = await new ClusterAdministrator(secrets).OpenAdminAsync(cluster, "postgres", ct).ConfigureAwait(false);
+        await using var server = await new ClusterAdministrator(secrets).OpenServerAsync(cluster, ct).ConfigureAwait(false);
         foreach (var (kind, _) in TenantLogins.All)
         {
-            await Sql.ExecuteAsync(server, null, $"drop role if exists {Sql.Identifier(TenantLogins.EnvironmentLoginName(customer, env, kind))}", ct).ConfigureAwait(false);
+            await ClusterAdministrator.DropLoginAsync(server, cluster.Name, TenantLogins.EnvironmentLoginName(customer, env, kind), ct).ConfigureAwait(false);
         }
     }
 
@@ -732,7 +753,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             return; // never anything but a copy's database
         }
 
-        await using var server = await new ClusterAdministrator(secrets).OpenAdminAsync(cluster, "postgres", ct).ConfigureAwait(false);
+        await using var server = await new ClusterAdministrator(secrets).OpenServerAsync(cluster, ct).ConfigureAwait(false);
         await Sql.ExecuteAsync(server, null, $"drop database if exists {Sql.Identifier(database)} with (force)", ct).ConfigureAwait(false);
     }
 

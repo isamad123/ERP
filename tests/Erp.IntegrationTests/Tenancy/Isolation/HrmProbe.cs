@@ -3946,6 +3946,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         }
 
         var contract = await PostAsync(host, token, $"/api/hrm/employments/{employment}/contracts", new { startDate = "2024-01-01", endDate = "2024-12-31", terms = new { hours = "40" } }, ct);
+        // G3 (R-3837): the newest contract decides the employee's end date, so a later one stands here; the contracts the probe then records are older and leave the employment (and its version) as it is.
+        await PostAsync(host, token, $"/api/hrm/employments/{employment}/contracts", new { startDate = "2030-01-01", endDate = "2030-12-31" }, ct);
+        linkedVersion = (await GetAsync(host, token, $"/api/hrm/employments/{employment}", ct)).GetProperty("rowVersion").GetInt64();
         var probation = (await GetAsync(host, token, $"/api/hrm/probation-records?employmentId={employment}", ct)).GetProperty("items")[0];
 
         // S1.20d: a cash payment account (written directly: a change through the API waits for a second person) and an EOBI registration.

@@ -244,7 +244,7 @@ internal sealed partial class OfferService
                     return PeopleResult.Fields(new Dictionary<string, string[]> { ["structureId"] = [chosen?.Problem ?? Payroll.CompensationPlanner.StructureUnknown] });
                 }
 
-                if (!string.IsNullOrWhiteSpace(hire.ReasonCode) && !EmploymentCatalogue.Default.IsReason("salary_revision", hire.ReasonCode.Trim()))
+                if (!string.IsNullOrWhiteSpace(hire.ReasonCode) && !await EmploymentKinds.IsReasonAsync(options, "salary_revision", hire.ReasonCode.Trim(), cancellationToken).ConfigureAwait(false))
                 {
                     return PeopleResult.Fields(new Dictionary<string, string[]> { ["reasonCode"] = [Payroll.CompensationPlanner.ReasonUnknown] });
                 }

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Contracts.Access;
-using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 
@@ -21,15 +20,6 @@ public sealed partial class AccessAdministrationService : IAccessSettingsService
 
     /// <summary>Permission to change settings (held by Tenant Admin through <c>cfg.*</c>), now also for the <c>iam.*</c> keys here.</summary>
     public const string ManageSettings = "cfg.setting_values.update";
-
-    /// <summary>Settings whose switching off needs a second administrator when the customer has two or more (finding 5).</summary>
-    private static readonly string[] TwoPersonSwitches = [IdentitySettings.MakerCheckerSensitiveRoles, IdentitySettings.MfaRequiredForPrivileged];
-
-    /// <summary>
-    /// Numbers whose raising loosens a security floor (R-1251; review S1.74a1 M6): a longer API client token life and a longer interval between key rotations. Raising
-    /// one needs a second administrator when the customer has two or more, like switching off the switches above; lowering applies at once.
-    /// </summary>
-    private static readonly string[] TwoPersonRaises = [KernelSettingKeys.IamApiClientTokenMinutes, KernelSettingKeys.IamKeysRotationDays];
 
     // ================================================================== data scopes (FR-KRN-IAM-12, FR-ADM-ROL-06)
 
@@ -200,19 +190,8 @@ public sealed partial class AccessAdministrationService : IAccessSettingsService
                 return invalid;
             }
 
-            // Switching off maker-checker or privileged MFA needs a second administrator when there is one (finding 5); a
-            // reset switches to the shipped default.
-            var after = valueJson ?? await IdentityDb.ScalarAsync<string>(c, tx, "select default_value::text from cfg.settings where key = $1", cancellationToken, key).ConfigureAwait(false);
-            if (TwoPersonSwitches.Contains(key) && change.SettingLayer == "tenant" && after == "false"
-                && await AccessDb.SettingOnAsync(c, tx, key, cancellationToken).ConfigureAwait(false)
-                && (await TenantAdminGuard.CountAsync(c, tx, Today(now), cancellationToken).ConfigureAwait(false)).Active >= 2)
-            {
-                return await SubmitAsync(c, tx, change, now, by, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (TwoPersonRaises.Contains(key) && int.TryParse(after, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var raised)
-                && raised > await AccessDb.SettingIntAsync(c, tx, key, int.MaxValue, cancellationToken).ConfigureAwait(false)
-                && (await TenantAdminGuard.CountAsync(c, tx, Today(now), cancellationToken).ConfigureAwait(false)).Active >= 2)
+            // Loosening a security setting needs a second administrator while there is one (S1.06 review finding 5; for every one of them since slice X2, R-3343).
+            if (await WaitsForSecondPersonAsync(c, tx, key, change.SettingLayer, scopeId, valueJson, by, now, cancellationToken).ConfigureAwait(false))
             {
                 return await SubmitAsync(c, tx, change, now, by, cancellationToken).ConfigureAwait(false);
             }
@@ -221,6 +200,31 @@ public sealed partial class AccessAdministrationService : IAccessSettingsService
         }, cancellationToken).ConfigureAwait(false);
         SettingsChanged(result);
         return result;
+    }
+
+    /// <summary>
+    /// Whether the change loosens a security setting (<see cref="Application.Settings.SecurityFloors"/>) and somebody else may decide it, or could until a short while ago (R-3773). The only
+    /// administrator of all companies, who could approve it, changes it alone; everybody else waits, and is refused with the way out when nobody could decide (R-2980). A reset is compared with what then holds: the customer's value or the default.
+    /// </summary>
+    internal async Task<bool> WaitsForSecondPersonAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, string layer, Guid? scopeId, string? valueJson, Guid by, DateTimeOffset now, CancellationToken ct)
+    {
+        if (layer == "company" || !Application.Settings.SecurityFloors.Keys.Contains(key))
+        {
+            return false;
+        }
+
+        // What holds without the layer's own value, and what holds now.
+        var inherited = await IdentityDb.ScalarAsync<string>(c, tx, """
+            select coalesce((select v.value from cfg.setting_values v where v.setting_key = s.key and v.layer = 'tenant' and $2 <> 'tenant'),
+                            (select v.value from cfg.setting_values v where v.setting_key = s.key and v.layer = 'pack'), s.default_value)::text
+            from cfg.settings s where s.key = $1
+            """, ct, key, layer).ConfigureAwait(false);
+        var before = await IdentityDb.ScalarAsync<string?>(c, tx, "select value::text from cfg.setting_values where setting_key = $1 and layer = $2 and scope_id is not distinct from $3", ct, key, layer, scopeId).ConfigureAwait(false) ?? inherited;
+        using var old = JsonDocument.Parse(before ?? "null");
+        using var next = JsonDocument.Parse(valueJson ?? inherited ?? "null");
+        return Application.Settings.SecurityFloors.Loosens(key, old.RootElement, next.RootElement)
+            && (!await caller.CoversCompanyAsync(AccessControlPermissions.ApproveChanges, null, ct).ConfigureAwait(false)
+                || (await SecondPerson.OthersAsync(c, tx, by, SecondPerson.OfSettings, [], now, ct, await SecondPerson.SinceAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false)).Count > 0);
     }
 
     /// <summary>

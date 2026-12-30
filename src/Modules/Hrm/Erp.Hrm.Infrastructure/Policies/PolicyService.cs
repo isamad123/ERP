@@ -72,7 +72,7 @@ internal sealed partial class PolicyService(
             code = t.Code, module = t.Module, name = t.Name, description = t.Description, cardinality = t.Cardinality, required = t.Required,
             attributes = t.Attributes, schema = t.Schema,
         });
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items, operators = PolicyRules.Operators, employeeTypes = EmploymentCatalogue.Default.EmployeeTypes });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items, operators = PolicyRules.Operators, employeeTypes = await EmploymentKinds.TypesAsync(options, true, cancellationToken).ConfigureAwait(false) });
     }
 
     public async Task<PeopleResult> DetailAsync(Guid policyId, CancellationToken cancellationToken)

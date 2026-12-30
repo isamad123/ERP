@@ -27,6 +27,7 @@ public static class DeviceRefusals
     public const string RiskBlocked = "errors.iam.device.risk_blocked";
     public const string NotLicensed = "errors.iam.device.not_licensed";
     public const string NotAllowed = "errors.iam.device.not_allowed";
+    public const string RequestOutdated = "errors.iam.device.request_outdated";
     public const string OwnDevice = "errors.iam.device.own_device";
     public const string ReasonRequired = "errors.iam.device.reason_required";
     public const string SessionEnded = "errors.iam.session.ended";
@@ -183,12 +184,12 @@ public interface IDeviceRequestChecker
 }
 
 /// <summary>
-/// Every request of a signed-in person without a phone's session (a browser) is refused once the last day of the account is over (S1.94b, R-3110); a phone's request asks it in
-/// <see cref="IDeviceRequestChecker"/>.
+/// Every request of a signed-in person without a phone's session (a browser) is refused once the last day of the account is over (S1.94b, R-3110), once the account is locked, disabled or
+/// archived, and once its session was ended, on every host at its next request (slice X2, R-3342); a phone's request asks it in <see cref="IDeviceRequestChecker"/>.
 /// </summary>
 public interface IAccountRequestChecker
 {
-    Task<bool> HasEndedAsync(Guid userId, CancellationToken cancellationToken);
+    Task<bool> HasEndedAsync(Guid userId, Guid? sessionId, CancellationToken cancellationToken);
 }
 
 /// <summary>The signed-in request's device-bound session, set by the per-request check (scoped); empty for a browser session.</summary>

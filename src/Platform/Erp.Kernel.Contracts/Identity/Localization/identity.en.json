@@ -54,6 +54,7 @@
   "errors.iam.device.not_licensed": "The mobile app is not part of your organization's licence.",
   "errors.iam.device.not_trusted": "This function needs a phone your administrator has trusted.",
   "errors.iam.device.not_allowed": "The phone's current state does not allow this change.",
+  "errors.iam.device.request_outdated": "The phone was blocked or decided on after this request was made. Ask again if it should be trusted.",
   "errors.iam.device.own_device": "You cannot trust your own phone; another administrator must decide.",
   "errors.iam.device.reason_required": "Enter a reason.",
   "errors.iam.session.ended": "Your session has ended. Sign in again.",

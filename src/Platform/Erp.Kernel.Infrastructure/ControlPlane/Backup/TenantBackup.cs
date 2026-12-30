@@ -21,7 +21,8 @@ public sealed record RestoreVerification(string TargetDatabase, int TablesCompar
 /// Per-customer backup and restore (S1.03 build item 7, FR-ADM-DAT-08): pg_dump of one customer database as its backup
 /// login, encrypted with <see cref="BackupCipher"/>, with a <see cref="BackupManifest"/> (customer, and every table's row count
 /// and content checksum taken in the dump's own snapshot) in front of the dump. Restore goes into a new database on the same
-/// server, refuses another customer's file, and compares the copy table by table with the manifest. Results are recorded on
+/// server, refuses another customer's file, and compares the copy table by table with the manifest; both run as the customer's
+/// owner login, the server's login only makes and drops the database (R-3771). Results are recorded on
 /// cp.tenant_databases (last_backup_at, last_restore_test_at) and in cp.platform_audit.
 /// </summary>
 public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretStore secrets, IClock clock, string? postgresBinFolder = null)
@@ -99,7 +100,7 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
             cluster = await TenantProvisioner.ReadClusterAsync(cp, null, clusterName!, cancellationToken).ConfigureAwait(false);
         }
 
-        return await RestoreIntoAsync(actor, code, inputPath, cluster, targetDatabase, key, recordDrill: true, cancellationToken).ConfigureAwait(false);
+        return await RestoreIntoAsync(actor, code, tenant.AppSecretRef, inputPath, cluster, targetDatabase, key, recordDrill: true, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -107,18 +108,18 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
     /// owned by the customer's owner login (created on that server first by the caller), and compares it table by table with the backup's manifest. It is not
     /// recorded as a restore drill.
     /// </summary>
-    internal async Task<RestoreVerification> RestoreForMoveAsync(PlatformActor actor, string code, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, CancellationToken cancellationToken,
+    internal async Task<RestoreVerification> RestoreForMoveAsync(PlatformActor actor, string code, string appSecretRef, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, CancellationToken cancellationToken,
         Func<NpgsqlConnection, CancellationToken, Task>? created = null, Func<string, CancellationToken, Task>? beforeVerify = null) =>
-        await RestoreIntoAsync(actor, code, inputPath, cluster, targetDatabase, key, recordDrill: false, cancellationToken, created, beforeVerify).ConfigureAwait(false);
+        await RestoreIntoAsync(actor, code, appSecretRef, inputPath, cluster, targetDatabase, key, recordDrill: false, cancellationToken, created, beforeVerify).ConfigureAwait(false);
 
-    private async Task<RestoreVerification> RestoreIntoAsync(PlatformActor actor, string code, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, bool recordDrill,
+    private async Task<RestoreVerification> RestoreIntoAsync(PlatformActor actor, string code, string appSecretRef, string inputPath, ClusterInfo cluster, string targetDatabase, byte[] key, bool recordDrill,
         CancellationToken cancellationToken, Func<NpgsqlConnection, CancellationToken, Task>? created = null, Func<string, CancellationToken, Task>? beforeVerify = null)
     {
         // Read before the target exists, so a missing secret leaves nothing behind (S1.03 review finding 5).
-        var adminCredential = DatabaseCredential.Parse(await secrets.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No administrator credential is stored for cluster {cluster.Name}."));
         var admin = new ClusterAdministrator(secrets);
-        await using (var connection = await admin.OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false))
+        // The restore and the comparison run as the customer's owner login (R-3771): what stands in the backup gets the rights the customer's database has anyway, never the server's.
+        var owner = await admin.OwnerAsync(appSecretRef, cancellationToken).ConfigureAwait(false);
+        await using (var connection = await admin.OpenServerAsync(cluster, cancellationToken).ConfigureAwait(false))
         {
             await EnsureToolMatchesServerAsync("pg_restore", connection, cancellationToken).ConfigureAwait(false);
             if (await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_database where datname = $1)", cancellationToken, targetDatabase).ConfigureAwait(false))
@@ -134,7 +135,7 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
         (Process Process, Task<string> Errors)? restore = null;
         try
         {
-            await using (var connection = await admin.OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false))
+            await using (var connection = await admin.OpenServerAsync(cluster, cancellationToken).ConfigureAwait(false))
             {
                 await Sql.ExecuteAsync(connection, null, $"revoke all on database {Sql.Identifier(targetDatabase)} from public", cancellationToken).ConfigureAwait(false);
                 if (created is not null)
@@ -143,7 +144,7 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
                 }
             }
 
-            restore = Start("pg_restore", ["--no-password", "--exit-on-error", "--host", cluster.Host, "--port", cluster.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--username", adminCredential.Username, "--dbname", targetDatabase], adminCredential.Password, redirectInput: true);
+            restore = Start("pg_restore", ["--no-password", "--exit-on-error", "--host", cluster.Host, "--port", cluster.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--username", owner.Username, "--dbname", targetDatabase], owner.Password, redirectInput: true);
             try
             {
                 await using var file = new FileStream(inputPath, FileMode.Open, FileAccess.Read);
@@ -169,7 +170,7 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
         {
             // Remove the half-restored database this call created; the source is never touched.
             Stop(restore);
-            await using var connection = await admin.OpenAdminAsync(cluster, "postgres", CancellationToken.None).ConfigureAwait(false);
+            await using var connection = await admin.OpenServerAsync(cluster, CancellationToken.None).ConfigureAwait(false);
             await Sql.ExecuteAsync(connection, null, $"drop database if exists {Sql.Identifier(targetDatabase)} with (force)", CancellationToken.None).ConfigureAwait(false);
             throw;
         }
@@ -181,12 +182,12 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
 
         // The copy is compared with what the backup recorded when it was taken, not with the live database (finding 2).
         RestoreVerification verification;
-        await using (var target = await admin.OpenAdminAsync(cluster, targetDatabase, cancellationToken).ConfigureAwait(false))
+        await using (var target = await admin.OpenCustomerAsync(cluster, targetDatabase, appSecretRef, cancellationToken).ConfigureAwait(false))
         await using (var transaction = await target.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false))
         {
             await FixOutputSettingsAsync(target, transaction, cancellationToken).ConfigureAwait(false);
             var expected = manifest.Tables;
-            var actual = await FingerprintAsync(target, transaction, cancellationToken).ConfigureAwait(false);
+            var actual = await FingerprintAsync(target, transaction, cancellationToken, copy: true).ConfigureAwait(false);
             var differences = expected.Keys.Union(actual.Keys, StringComparer.Ordinal)
                 .Where(t => !expected.TryGetValue(t, out var e) || !actual.TryGetValue(t, out var a) || e != a)
                 .Order(StringComparer.Ordinal)
@@ -213,13 +214,15 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
     /// Row count and an order-independent content checksum of every table (partitions are counted through their parent):
     /// the sum of the first 8 bytes of each row's md5, so the memory used does not grow with the table. Another session's temporary
     /// tables are not part of the database's data (pg_dump leaves them out too) and cannot be read: they are skipped (R-539, found by the
-    /// S1.53b restore drill: a backup failed while any session held a temporary table).
+    /// S1.53b restore drill: a backup failed while any session held a temporary table). A table the login may not read stops a backup; in a restored copy
+    /// (<paramref name="copy"/>) it is a difference: the copy's owner can read everything the backup brought.
     /// </summary>
-    private static async Task<Dictionary<string, string>> FingerprintAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    private static async Task<Dictionary<string, string>> FingerprintAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken, bool copy = false)
     {
         var tables = new List<string>();
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
         await using (var command = Sql.Command(connection, transaction, """
-            select format('%I.%I', n.nspname, c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            select format('%I.%I', n.nspname, c.relname), has_schema_privilege(n.oid, 'usage') and has_table_privilege(c.oid, 'select') from pg_class c join pg_namespace n on n.oid = c.relnamespace
             where c.relkind in ('r', 'p') and not c.relispartition and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_toast%'
               and c.relpersistence <> 't'
             order by 1
@@ -228,11 +231,16 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
+                if (copy && !reader.GetBoolean(1))
+                {
+                    result[reader.GetString(0)] = "not readable";
+                    continue;
+                }
+
                 tables.Add(reader.GetString(0));
             }
         }
 
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var table in tables)
         {
             // The name comes from pg_class quoted by format('%I'); it is not user input.

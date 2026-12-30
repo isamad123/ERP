@@ -50,6 +50,7 @@ public sealed partial class WorkflowEngine
                 code = action.Code,
                 recipients,
                 link = Link(request),
+                confidential = request.Type.Confidential,
             }, ct).ConfigureAwait(false);
         }
     }
