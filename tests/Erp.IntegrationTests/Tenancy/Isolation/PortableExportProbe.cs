@@ -91,6 +91,13 @@ public sealed class PortableExportProbe(IsolationFixture fx, WebApplication app)
         return key switch
         {
             "GET /api/itg/portable-exports/waiting" => new Plan(Base + "/waiting", () => null, Ok, Ok),
+            // G19: neither customer is closed; naming A's copy changes nothing in B and tells nothing about it.
+            "GET /api/itg/portable-exports/closing" => new Plan(Base + "/closing", () => null, Ok, Ok),
+            "POST /api/itg/portable-exports/declined" => new Plan(Base + "/declined", () => Json(new { reason = "no copy is wanted" }), HttpStatusCode.Conflict, HttpStatusCode.Conflict),
+            "POST /api/itg/portable-exports/{id:guid}/received" => new Plan($"{Base}/{m.Export}/received", () => Json(new { leftOutRead = true }), HttpStatusCode.Conflict, HttpStatusCode.Conflict),
+            "GET /api/itg/portable-exports/rights" => new Plan(Base + "/rights", () => null, HttpStatusCode.Conflict, HttpStatusCode.Conflict),
+            "POST /api/itg/portable-exports/rights" => new Plan(Base + "/rights", () => Json(new { user = m.Admin, roleId = m.Admin, reason = "probe" }), HttpStatusCode.Conflict, HttpStatusCode.Conflict),
+            "POST /api/itg/portable-exports/rights/{requestId:guid}/approve" => new Plan($"{Base}/rights/{m.Request}/approve", () => Json(new { reason = "probe" }), HttpStatusCode.Conflict, HttpStatusCode.Conflict),
             "GET /api/itg/portable-exports" => new Plan(Base, () => null, Ok, Ok),
             // A blank reason reaches the handler in either customer and asks for nothing.
             "POST /api/itg/portable-exports" => new Plan(Base, () => Json(new { reason = " " }), HttpStatusCode.BadRequest, HttpStatusCode.BadRequest),

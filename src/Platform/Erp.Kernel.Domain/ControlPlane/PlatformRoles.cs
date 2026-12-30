@@ -19,7 +19,8 @@ public static class PlatformRoles
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
         [PlatformAdmin] = [PlatformPermissions.UsersManage, PlatformPermissions.AuditRead, PlatformPermissions.TenantsRead, PlatformPermissions.Approve, PlatformPermissions.TenantAdminRecovery, PlatformPermissions.TenantsLegalHold,
-            PlatformPermissions.FleetRead, PlatformPermissions.EnvironmentsRead, PlatformPermissions.SupportRead, PlatformPermissions.PushRelayRead, PlatformPermissions.PushRelayManage],
+            PlatformPermissions.FleetRead, PlatformPermissions.EnvironmentsRead, PlatformPermissions.SupportRead, PlatformPermissions.PushRelayRead, PlatformPermissions.PushRelayManage,
+            PlatformPermissions.TenantsDelete],
         [Provisioning] = [PlatformPermissions.TenantsRead, PlatformPermissions.TenantsProvision, PlatformPermissions.TenantsLifecycle, PlatformPermissions.TenantsMail, PlatformPermissions.PacksPublish,
             PlatformPermissions.FleetRead, PlatformPermissions.FleetRun, PlatformPermissions.FleetRetry, PlatformPermissions.EnvironmentsRead, PlatformPermissions.EnvironmentsManage],
         [Licensing] = [PlatformPermissions.TenantsRead, PlatformPermissions.EntitlementsManage, PlatformPermissions.Approve, PlatformPermissions.PushRelayRead, PlatformPermissions.PushRelayManage],
@@ -47,6 +48,9 @@ public static class PlatformPermissions
     public const string TenantsRead = "platform.tenants.read";
     public const string TenantsProvision = "platform.tenants.provision";
     public const string TenantsLifecycle = "platform.tenants.lifecycle";
+
+    /// <summary>Starting an approved deletion of a customer who left (G19, R-3372; platform admins only, never the person who asked: provisioning asks).</summary>
+    public const string TenantsDelete = "platform.tenants.delete";
     public const string TenantsMail = "platform.tenants.mail";
     public const string TenantAdminRecovery = "platform.tenants.admin_recovery";
 

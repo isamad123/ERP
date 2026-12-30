@@ -12,10 +12,10 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Product owner | A1 to A20 |
 | Payroll and tax professional | B1 to B13 |
 | Accountant | C1 to C5 |
-| Lawyer | D1 to D8 |
+| Lawyer | D1 to D10 |
 | Native Urdu reviewer | E1 to E3 |
 | Outside security tester | F1 |
-| Hosting and operations | G1 to G18 |
+| Hosting and operations | G1 to G19 |
 | Firebase, Google Play, a real phone | H1 to H10 |
 | The customer's own people | I1 to I20 |
 | Build team, final round | J1 to J14 |
@@ -82,6 +82,8 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | D6 | **Work-time trails** (route between check-in and check-out, chosen people with consent): the legal review. The program does not start a trail before HR records who made the review and when. | C (if trails) | The review recorded in the program | CR-199, R-1910 |
 | D7 | Anonymous reports and employee cases: the notice texts of the public report page. | C (if used) | Texts approved | S1.72 |
 | D8 | **Fingerprint and face machines:** is the date on which the employee agreed enough, or is a signed text needed, and how long is it kept? | C (if such machines) | Written opinion | R-280 |
+| D9 | **A customer who leaves:** how many days must their data be kept after the closing before it may be deleted (payroll and tax papers included), and who must keep it, the vendor or the customer? Without this number the program deletes no customer. | R | A number of days in writing, entered as `ERP_LEGAL_KEEP_DAYS` | R-3373, G19 |
+| D10 | **What the vendor keeps after a deletion** (code, name, contract, licence and usage figures, the contact, the vendor's own log, the certificate): for how long, and may the contact's name and address be among it? The program deletes none of it by itself. | R | Written opinion | R-3377, G19 |
 
 ## E. Native Urdu reviewer
 | # | What | When | Done when | Behind it |
@@ -116,6 +118,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | G16 | A time window for upgrading a large customer (filling the monthly attendance totals took 42 to 49 s for 9 million day rows on a database made before S1.52b). Very large one-step jobs, such as comparing a run of 10,000 people with the old system, are run outside working hours. | C (if large) | Window agreed | 1.0: 7; R-572, R-1816, R-1892 |
 | G17 | **Somebody outside the server watches that the background program lives**: it sends the alerts, so it cannot report its own end. | C | The watch rings when the program is stopped once on purpose | R-025 |
 | G18 | **Production and test on one server** (`docs/runbooks/single-server-ubuntu.md`): the owner knows that one fault stops both (R-3212), has decided how much work may be lost (R-3215), and has the settings and keys in the vault, proved by a trial restore with the copy from there (R-3320). | C (if one server) | Both smoke tests, one trial restore of each, the Monday e-mail of the daily check, the two decisions written down | CR-229 |
+| G19 | **Deleting a customer who left** (`docs/runbooks/customer-leaves.md`): the legal period of D9 is set on the server of the console; the exchange folder is named there too where one is used; a test customer was closed and deleted once and the certificate checked with openssl. | R | The certificate of the test customer; the page of a real customer no longer says "Not set on this server" | R-3373, R-3376 |
 
 ## H. Firebase, Google Play, a real phone
 | # | What | Who | When | Done when | Behind it |

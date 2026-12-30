@@ -53,6 +53,18 @@ public sealed partial class PlatformMailer(MailOptions options, ISecretStore sec
         }, cancellationToken);
     }
 
+    public Task<bool> SendClosingNoticeAsync(string email, string contactName, string customerName, DateOnly notBefore, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        return SendAsync(from => Offboarding.LeavingMails.Closed(from, email, contactName, customerName, notBefore), cancellationToken);
+    }
+
+    public Task<bool> SendDeletionCertificateAsync(string email, string contactName, string customerName, string number, DateTimeOffset deletedAt, DateOnly? outsideCopiesUntil, string certificateFile, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        return SendAsync(from => Offboarding.LeavingMails.Deleted(from, email, contactName, customerName, number, deletedAt, outsideCopiesUntil, certificateFile), cancellationToken);
+    }
+
     private async Task<bool> SendAsync(Func<string, OutgoingEmail> compose, CancellationToken cancellationToken)
     {
         if (options.SmtpHost is null || options.FromAddress is not { } from)

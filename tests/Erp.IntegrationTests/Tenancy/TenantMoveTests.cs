@@ -171,7 +171,7 @@ public sealed class TenantMoveTests(TenancyFixture fx)
         string? copy = null;
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        // The move's process "dies" after the restore: it never comes back while the operator recovers.
+        // The move's process "dies" after the restore: its hold is cut, and it never comes back while the operator recovers. While it is held nobody ends it (R-3720).
         var moves = new TenantMoves(fx.Options, fx.Secrets, fx.Clock, async (database, ct) =>
         {
             copy = database;
@@ -185,6 +185,16 @@ public sealed class TenantMoveTests(TenancyFixture fx)
 
         var operatorMoves = new TenantMoves(fx.Options, fx.Secrets, fx.Clock);
         await Assert.ThrowsAsync<ArgumentException>(() => operatorMoves.AbortAsync(fx.Admin, code, " ", Ct));
+        await Assert.ThrowsAsync<TenantMoveRunsException>(() => operatorMoves.AbortAsync(fx.Admin, code, "too early", Ct));
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            await TenancyFixture.CountAsync(cp, "select count(pg_terminate_backend(pid))::int from pg_stat_activity where application_name = 'erp-tenant_move' and datname = current_database()", Ct);
+            while (await TenancyFixture.CountAsync(cp, "select count(*)::int from pg_stat_activity where application_name = 'erp-tenant_move' and datname = current_database()", Ct) > 0)
+            {
+                await Task.Delay(20, Ct);
+            }
+        }
+
         var aborted = await operatorMoves.AbortAsync(fx.Admin, code, "operator session lost", Ct);
         Assert.False(aborted.WasSwitched);
         Assert.True(aborted.TargetDropped);

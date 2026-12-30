@@ -11,6 +11,7 @@ using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Forms;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Kernel.Contracts.Packs;
+using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Domain.Identity;
 
 namespace Erp.UnitTests;
@@ -64,6 +65,17 @@ public sealed class WebWordTests
         ("Attendance adjustments, given back", "periods", "adj.back.", () => Column("hrm-time.yaml", "hrm.attendance_penalties", "action").Concat(Column("hrm-time.yaml", "hrm.attendance_penalties", "kind"))),
         ("Attendance adjustments, due again", "periods", "adj.again.", () => Column("hrm-time.yaml", "hrm.attendance_penalties", "action")),
         ("Packs", "packs", "packs.type.", PackObjectTypes),
+        ("Console, a customer who leaves", "platformLeaving", "pcl.stop.", () => Constants(typeof(OffboardingStops))),
+        ("Console, a customer who leaves", "platformLeaving", "pcl.step.", () => OffboardingSteps.All),
+        ("Console, a customer who leaves", "platformLeaving", "pcl.found.", () => Constants(typeof(OffboardingFound))),
+        ("Console, a customer who leaves", "platformLeaving", "pcl.kept.", () => OffboardingKept.All),
+        ("Console, a customer who leaves", "platformLeaving", "pcl.copy.", () => [CopyStatements.Received, CopyStatements.Declined]),
+        ("Console, a customer who leaves", "platformLeaving", "pcl.copy.by.", () => [CopyStatements.ByCustomer, CopyStatements.ByVendor]),
+        ("Console, a customer who leaves", "platformLeaving", "errors.platform.offboarding.", () => Constants(typeof(OffboardingErrors)).Select(k => k["errors.platform.offboarding.".Length..])),
+        ("Console, a move", "platformLeaving", "pcl.move.state.", () => Column("control-plane.yaml", "cp.tenant_moves", "status")),
+        ("Console, requests", "platformCustomers", "pcc.kind.", () => Constants(typeof(PlatformRequestKinds))),
+        ("Console, customers", "platformCustomers", "pcc.status.", () => Column("control-plane.yaml", "cp.tenants", "status")),
+        ("The customer's copy", "exports-admin", "port.close.", () => [CopyStatements.Received, CopyStatements.Declined]),
         ("Reviews", "reviews", "rev.type.", () => Column("hrm-talent.yaml", "hrm.review_assignments", "review_type")),
         ("Reviews", "reviews", "rev.status.", () => Column("hrm-talent.yaml", "hrm.review_assignments", "status")),
         ("Reviews", "performance", "perf.participant.", () => Column("hrm-talent.yaml", "hrm.review_participants", "status")),

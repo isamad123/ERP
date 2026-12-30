@@ -73,6 +73,8 @@ public static partial class PortableExportRules
         ["iam.security_alert_rules"] = "iam.security_alerts.read", ["iam.api_client_usage"] = "iam.api_clients.read", ["itg.accounting_event_exports"] = "itg.accounting_events.read",
         // S1.82b follow-up (review #436 L10, R-2620): early salary amounts are read with the right of the early-releases list.
         ["hrm.early_salary_releases"] = "hrm.pay.results.read", ["hrm.early_salary_transactions"] = "hrm.pay.results.read",
+        // G19 (R-3371): the right that shows every section of a filled-in form on its page too. Reviews and exit interviews stay out by the row rule below.
+        ["hrm.form_responses"] = "hrm.form_definitions.design",
     };
 
     /// <summary>Set-up tables with no resource of their own and nothing about a person's life in them: the export permission is enough.</summary>

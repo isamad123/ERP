@@ -22,6 +22,15 @@ tables:
     checks:
       - text: "from_cluster_id <> to_cluster_id"
         check: { name: ck_tenant_moves_clusters, sql: "from_cluster_id <> to_cluster_id" }
+  # S1.138 (part G19, CR-238, R-3372 to R-3379): a statement about the copy names who made it; a deletion names its approved request and who started it; a deleted customer has a signed certificate.
+  cp.tenant_offboardings:
+    checks:
+      - text: "copy_state is null or (copy_stated_via is not null and copy_stated_by is not null and copy_stated_at is not null)"
+        check: { name: ck_tenant_offboardings_copy, sql: "copy_state is null or (copy_stated_via is not null and copy_stated_by is not null and copy_stated_at is not null)" }
+      - text: "status not in ('deleting', 'deleted') or (delete_request_id is not null and deletion_started_at is not null and deletion_started_by is not null)"
+        check: { name: ck_tenant_offboardings_begun, sql: "status not in ('deleting', 'deleted') or (delete_request_id is not null and deletion_started_at is not null and deletion_started_by is not null)" }
+      - text: "status <> 'deleted' or (deleted_at is not null and certificate is not null and certificate_signature is not null)"
+        check: { name: ck_tenant_offboardings_proof, sql: "status <> 'deleted' or (deleted_at is not null and certificate is not null and certificate_signature is not null)" }
   # S1.77a (CR-140, R-770 ruling 3, R-771): a raised limit is positive; a licence version counts from one; a blocked licence names when it was blocked;
   # counters and attempts are never negative.
   cp.push_relay_licences:

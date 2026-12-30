@@ -91,6 +91,9 @@ public sealed partial class PayGateTests
         [
             "DELETE /api/itg/scheduled-reports/{id:guid}", "GET /api/itg/exports/", "GET /api/itg/exports/sources", "GET /api/itg/exports/sources/{code}/columns",
             "GET /api/itg/exports/{id:guid}", "GET /api/itg/file-exchanges/", "GET /api/itg/file-exchanges/{id:guid}", "GET /api/itg/file-exchanges/{id:guid}/runs",
+            // G19: the closing of a customer who leaves: dates, who said what about the copy, ids of copies; a refusal is a fixed key.
+            "GET /api/itg/portable-exports/closing", "GET /api/itg/portable-exports/rights", "POST /api/itg/portable-exports/rights", "POST /api/itg/portable-exports/rights/{requestId:guid}/approve",
+            "POST /api/itg/portable-exports/declined", "POST /api/itg/portable-exports/{id:guid}/received",
             "GET /api/itg/portable-exports/", "GET /api/itg/portable-exports/waiting", "GET /api/itg/portable-exports/{id:guid}", "GET /api/itg/scheduled-reports/",
             "GET /api/itg/scheduled-reports/failures", "GET /api/itg/scheduled-reports/{id:guid}", "GET /api/itg/scheduled-reports/{id:guid}/runs", "POST /api/itg/exports/check",
             "POST /api/itg/file-exchanges/", "POST /api/itg/file-exchanges/{id:guid}/pause", "POST /api/itg/file-exchanges/{id:guid}/resume", "POST /api/itg/file-exchanges/{id:guid}/run",

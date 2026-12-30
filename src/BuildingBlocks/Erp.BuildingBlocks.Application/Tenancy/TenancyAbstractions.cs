@@ -73,4 +73,10 @@ public interface ISecretStore
     /// never removed. A store that cannot remove says so.
     /// </summary>
     Task RemoveFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This secret store cannot remove a folder.");
+
+    /// <summary>
+    /// G19 (R-3376): how many values are kept under <paramref name="folder"/>. The end of the name is a slash or a full stop (<c>hrm.device.acme.</c>), so a neighbour whose name begins alike is never
+    /// meant. A store that cannot answer stops the deletion of a customer before anything is touched.
+    /// </summary>
+    Task<int> CountFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This secret store cannot count a folder.");
 }

@@ -1,0 +1,65 @@
+{
+  "number": "D-20270213-DF64FF1B",
+  "certificate": {
+    "copy": {
+      "at": "2026-12-29T13:48:01Z",
+      "by": "Test provisioning",
+      "via": "vendor",
+      "state": "declined",
+      "manifest_sha256": null
+    },
+    "kept": [
+      "identity",
+      "contract",
+      "anchors",
+      "vendor_log",
+      "closing"
+    ],
+    "closed": {
+      "at": "2026-12-29T13:47:01Z",
+      "asked_by": "Test provisioning",
+      "approved_by": "Test platform_admin"
+    },
+    "format": "erp.deletion-certificate/1",
+    "number": "D-20270213-DF64FF1B",
+    "deleted": {
+      "asked_by": "Test provisioning",
+      "started_at": "2027-02-13T13:49:01Z",
+      "started_by": "Test platform_admin",
+      "approved_by": "Test platform_admin",
+      "finished_at": "2027-02-13T13:49:01Z",
+      "legal_keep_days": 45
+    },
+    "repeats": null,
+    "customer": {
+      "id": "01a2c20d-5319-7468-a72f-ad1eb6cc5816",
+      "code": "lvde64bd7f",
+      "name": "Customer LVDE64BD7F",
+      "country": "PK"
+    },
+    "destroyed": {
+      "files": 4,
+      "logins": 6,
+      "backups": 2,
+      "secrets": 11,
+      "addresses": 2,
+      "databases": 4,
+      "exchange_files": 1
+    },
+    "issued_at": "2027-02-13T13:49:01Z",
+    "outside_copies": {
+      "note": "Daily backup of the whole machine",
+      "until": "2028-03-19"
+    },
+    "servers_not_seen": [
+      "pk-old"
+    ],
+    "exchange_folder_known": true,
+    "other_files_beside_backups": 0
+  },
+  "signature": "MEQCIGYEPOfQb3nonFJM/NxsbV5pDce9E9MIhpMgGV+FTKieAiA3L0paaJpkftY3/5A9od17Vuke+TZW48Z3ytR/7YbXkA==",
+  "keyId": "dc-20270213134624",
+  "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIHEc5wlu2Gaxgfs4V9ihfzlEakia77lulQQg4FRSwEd5VmiM+XJ6s/JA7SDqXB7deioF6ZphUt7a+j1JBcFPAA==",
+  "signedText": "eyJjbG9zZWQiOnsiYXBwcm92ZWRfYnkiOiJUZXN0IHBsYXRmb3JtX2FkbWluIiwiYXNrZWRfYnkiOiJUZXN0IHByb3Zpc2lvbmluZyIsImF0IjoiMjAyNi0xMi0yOVQxMzo0NzowMVoifSwiY29weSI6eyJhdCI6IjIwMjYtMTItMjlUMTM6NDg6MDFaIiwiYnkiOiJUZXN0IHByb3Zpc2lvbmluZyIsIm1hbmlmZXN0X3NoYTI1NiI6bnVsbCwic3RhdGUiOiJkZWNsaW5lZCIsInZpYSI6InZlbmRvciJ9LCJjdXN0b21lciI6eyJjb2RlIjoibHZkZTY0YmQ3ZiIsImNvdW50cnkiOiJQSyIsImlkIjoiMDFhMmMyMGQtNTMxOS03NDY4LWE3MmYtYWQxZWI2Y2M1ODE2IiwibmFtZSI6IkN1c3RvbWVyIExWREU2NEJEN0YifSwiZGVsZXRlZCI6eyJhcHByb3ZlZF9ieSI6IlRlc3QgcGxhdGZvcm1fYWRtaW4iLCJhc2tlZF9ieSI6IlRlc3QgcHJvdmlzaW9uaW5nIiwiZmluaXNoZWRfYXQiOiIyMDI3LTAyLTEzVDEzOjQ5OjAxWiIsImxlZ2FsX2tlZXBfZGF5cyI6NDUsInN0YXJ0ZWRfYXQiOiIyMDI3LTAyLTEzVDEzOjQ5OjAxWiIsInN0YXJ0ZWRfYnkiOiJUZXN0IHBsYXRmb3JtX2FkbWluIn0sImRlc3Ryb3llZCI6eyJhZGRyZXNzZXMiOjIsImJhY2t1cHMiOjIsImRhdGFiYXNlcyI6NCwiZXhjaGFuZ2VfZmlsZXMiOjEsImZpbGVzIjo0LCJsb2dpbnMiOjYsInNlY3JldHMiOjExfSwiZXhjaGFuZ2VfZm9sZGVyX2tub3duIjp0cnVlLCJmb3JtYXQiOiJlcnAuZGVsZXRpb24tY2VydGlmaWNhdGUvMSIsImlzc3VlZF9hdCI6IjIwMjctMDItMTNUMTM6NDk6MDFaIiwia2VwdCI6WyJpZGVudGl0eSIsImNvbnRyYWN0IiwiYW5jaG9ycyIsInZlbmRvcl9sb2ciLCJjbG9zaW5nIl0sIm51bWJlciI6IkQtMjAyNzAyMTMtREY2NEZGMUIiLCJvdGhlcl9maWxlc19iZXNpZGVfYmFja3VwcyI6MCwib3V0c2lkZV9jb3BpZXMiOnsibm90ZSI6IkRhaWx5IGJhY2t1cCBvZiB0aGUgd2hvbGUgbWFjaGluZSIsInVudGlsIjoiMjAyOC0wMy0xOSJ9LCJyZXBlYXRzIjpudWxsLCJzZXJ2ZXJzX25vdF9zZWVuIjpbXX0=",
+  "algorithm": "ECDSA P-256, SHA-256, DER, over the bytes of signed"
+}

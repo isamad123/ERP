@@ -9,5 +9,8 @@
   "errors.portable_export.not_ready": "یہ برآمد تیار نہیں ہے۔",
   "errors.portable_export.failed": "برآمد نہیں بن سکی۔",
   "portable.held.contents": "مواد",
-  "portable.held.all_data": "کمپنی کا تمام ڈیٹا (ترتیبات اور کاروباری ریکارڈ، پاس ورڈ، کلیدوں اور خفیہ مقدمات کے بغیر)"
+  "portable.held.all_data": "کمپنی کا تمام ڈیٹا (ترتیبات، کاروباری ریکارڈ اور ان کی منسلک فائلیں، پاس ورڈ، کلیدوں اور خفیہ معاملات کے بغیر)",
+  "errors.portable_export.not_received": "پہلے بند ہونے کے بعد بنی نقل کی ہر فائل ڈاؤن لوڈ کریں۔",
+  "errors.portable_export.read_left_out": "پڑھیں کہ نقل میں کیا نہیں ہے اور نشان لگائیں۔",
+  "errors.portable_export.not_closed": "آپ کی کمپنی بند نہیں ہے، یا حذف شروع ہو چکا ہے۔"
 }

@@ -446,6 +446,11 @@ public sealed class TokenSigningKeys
     /// <summary>Secret-store folder of the platform console's own token keys (slice S1.17a, ruling Q1): never used for customer tokens.</summary>
     public const string ConsolePrefix = "platform/console-token-signing/";
 
+    /// <summary>
+    /// Secret-store folder of the key that signs the certificates of deleted customers (slice G19, R-3379): made by <c>migrate</c>, never renewed by the product, so a certificate can still be checked years later.
+    /// </summary>
+    public const string CertificatePrefix = "platform/deletion-certificate-signing/";
+
     private TokenSigningKeys(SecurityKey current, IReadOnlyList<SecurityKey> validation)
     {
         Current = current;

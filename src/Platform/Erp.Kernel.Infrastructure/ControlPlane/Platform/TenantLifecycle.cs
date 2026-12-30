@@ -10,10 +10,10 @@ public sealed record TenantSummary(
 
 /// <summary>
 /// Customer lifecycle actions available in Release 1.0 (FR-KRN-TEN-09, FR-ADM-PLT-11): suspend and resume. Neither
-/// deletes or changes customer data; a suspended customer is served as a locked licence (sign-in, licence page and allowed exports only; slice S1.09 ruling Q5) until resumed. Move, export,
-/// offboard and delete are later releases. Every action is recorded in cp.platform_audit.
+/// deletes or changes customer data; a suspended customer is served as a locked licence (sign-in, licence page and allowed exports only; slice S1.09 ruling Q5) until resumed. Closing and
+/// deleting a customer who leaves is <see cref="Offboarding.OffboardingService"/> (slice G19), a move <see cref="Tenancy.TenantMoves"/>. Every action is recorded in cp.platform_audit.
 /// </summary>
-public sealed class TenantLifecycle(ControlPlaneOptions options, IClock clock)
+public sealed class TenantLifecycle(ControlPlaneOptions options, IClock clock, ControlPlaneOptions? requests = null)
 {
     public Task SuspendAsync(PlatformActor actor, string code, string reason, CancellationToken cancellationToken) =>
         ChangeStatusAsync(actor, code, "active", "suspended", "tenant.suspend", reason, cancellationToken);
@@ -57,6 +57,7 @@ public sealed class TenantLifecycle(ControlPlaneOptions options, IClock clock)
         await using var connection = new NpgsqlConnection(options.ConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction, "select 1 from cp.tenant_offboardings where tenant_id = (select id from cp.tenants where code = $1) and status in ('closed', 'deleting') for update", cancellationToken, code).ConfigureAwait(false);
         var id = await Sql.ScalarAsync<Guid?>(connection, transaction, "select id from cp.tenants where code = $1 and legal_hold <> $2 for update", cancellationToken, code, hold).ConfigureAwait(false);
         if (id is null)
         {
@@ -64,6 +65,12 @@ public sealed class TenantLifecycle(ControlPlaneOptions options, IClock clock)
         }
 
         await Sql.ExecuteAsync(connection, transaction, "update cp.tenants set legal_hold = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", cancellationToken, id, hold, clock.UtcNow, actor.Id).ConfigureAwait(false);
+        if (hold)
+        {
+            // G19 (R-3375): a deletion that waits or was approved is asked for and approved anew once the hold is lifted; one that began stops before its next step.
+            await Offboarding.OffboardingStore.VoidDeletionApartAsync(requests ?? options, id.Value, "legal_hold", actor.Id, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        }
+
         await PlatformAudit.WriteAsync(connection, transaction, clock, actor, hold ? "tenant.legal_hold_on" : "tenant.legal_hold_off", id, new { code, reason }, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;

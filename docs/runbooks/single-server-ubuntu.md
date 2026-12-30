@@ -338,9 +338,11 @@ It refuses `prod`, and it refuses while the last backup is older than a day. Lat
 **The old machine must never write again:** switch it off at the provider for good, and change the storage's login. If it came back, both would write into one place under one name, and nobody could tell the copies apart. Order a new one and point the names to it. Steps 1 to 3 as above (with the release that was in use: the backup names it), then, for each installation:
 1. Bring the settings from the vault with `scp` and put them back: `sudo install -d -m 700 /etc/erp/<name> && sudo tar -C /etc/erp -xzf erp-settings-<date>.tar.gz <name>`. For an SFTP storage, root's new key goes to its provider first (step 8).
 2. `instance.sh` as in step 4, with the same ports. It keeps the settings that came back.
-3. `sudo deploy/server/restore.sh --instance <name> --rebuild yes --at latest` when step 8a was switched on (without `--at latest`: the last daily backup), then `install.sh` as in step 6, then steps 7 to 9, and step 8a again. People sign in with their passwords and authenticators of before.
+3. `sudo deploy/server/restore.sh --instance <name> --rebuild yes --at latest` when step 8a was switched on (without `--at latest`: the last daily backup), then `install.sh` as in step 6, then steps 7 to 9, and step 8a again. If it says that a store carries the mark of another installation: it is the mark of the lost machine; take it over (`customer-leaves.md`, "After a restore"). People sign in with their passwords and authenticators of before.
 
 The test does exactly this with `test`, both ways. How long it takes depends on the databases: about 25 MB a second (`sizing-guide.md`) plus the download.
+
+**An image or snapshot of the provider instead of the backup:** the copy is taken for the original. While the original still runs, or may start again, the copy gets its own bucket and folders in `erp.env` (`file-store.md`) and other addresses **before its first start**.
 
 ## A new customer with their own domain
 Every customer has one **first address**: it stands in the links of all e-mails, and the phone finds it by the company code. More can be added. All of them open the same company.
