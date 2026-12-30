@@ -5,7 +5,9 @@ Measured against `docs/slices/X2-administration-rules.md`, R-3340 to R-3345, R-3
 **Run** means reproduced with throwaway tests on the real API host with PostgreSQL 16 and the shipped roles, or on an installation made by the install and upgrade tests. **Read** means from the code alone. No product code was changed; the
 throwaway tests are not in the repository. What also stands in `main` is not described here (R-2640): the coordinator has the details.
 
-**Verdict: DO NOT MERGE YET.** High 2, Medium 5, Low 3. R-3770, R-3771, R-3772 and R-3776 are to be repaired first; R-3773, R-3774 and R-3775 are repaired or ruled on.
+**The latest verdict is at the end of this page: DO NOT MERGE YET at `9a0fb36e0fa2fc12220c2c796deda95f1968b0ba`, for one red test; all ten findings of the first round are repaired.**
+
+**Verdict of the first round: DO NOT MERGE YET.** High 2, Medium 5, Low 3. R-3770, R-3771, R-3772 and R-3776 are to be repaired first; R-3773, R-3774 and R-3775 are repaired or ruled on.
 
 ## Findings
 
@@ -53,3 +55,60 @@ All three were changed rightly: they follow the new rule and still prove the old
 
 ## Not run
 What follows the planted link in the test of two installations, the browser tests, and the tenant-isolation suite.
+
+# Re-check of `9a0fb36e0fa2fc12220c2c796deda95f1968b0ba`
+
+**Verdict: DO NOT MERGE YET.** All ten findings are repaired. High 0, Medium 1 (one existing test is red, the product is right), Low 2, both about tests. With the one line corrected it merges. The three commits after the first round (`84d4005e`, `3cf94325`, `9a0fb36e`) were read completely; they stand on `main` `32c6e2ef`. The throwaway cases of the first round ran again on this
+head with new ones beside them. As before, what also stands in `main` is not described here (R-2640).
+
+| No | State | How it was checked |
+|---|---|---|
+| R-3770 | Repaired | Run: after five wrong passwords of a stranger the open session answers 200, is renewed and goes on, in the browser and on the phone. An administrator's lock still ends it at the next request (401). |
+| R-3771 | Repaired | Run, in the product and with the scripts of one machine. Details with the coordinator. |
+| R-3772 | Repaired | Run: 25 simultaneous pairs of block and approval: 25 blocks answered 204, 25 phones blocked, no server error (first round: 2 of 25). |
+| R-3773 | Repaired | Run, nine ways. Details with the coordinator. |
+| R-3774 | Repaired | Run, all eight actions. Details with the coordinator. |
+| R-3775 | Repaired | Run, for the records and for their files. Details with the coordinator. |
+| R-3776 | Repaired | (a) Run: the suite of the settings alone, 61 of 61. (b) Read; that the store is written under a name nobody knows was run under R-3778. The job of the two installations itself has **not** run on this head (see below). |
+| R-3777 | Repaired | Run. Details with the coordinator. |
+| R-3778 | Repaired | Run: (a) the credential the server takes is kept, whichever store held it, and nothing is taken out while it takes none; (b) a store of the service user with the rights 600 is still its own and readable after a command run by root. |
+| R-3779 | Repaired | Run: (a) a session past its own end answers 401; (b) repaired; (c) the six faults of the first round were planted again and all six are noticed now. |
+
+## New in this round
+The coordinator gives the numbers.
+
+| No | Severity | Where | What happens | Proposed repair |
+|---|---|---|---|---|
+| **A** | **Medium**, run; new with X2, **already so at the first head (missed in the first round: that suite was not run then)** | `SeparationTests.cs:469`, `S125b_FR_HRM_EMP_17_on_the_day_after_the_last_working_day_…` | **An existing test is red, always, also alone.** At its end it asks for a page as a person whose account the separation has just disabled and expects 403. Since X2 (R-3342) every request of a disabled account is answered 401. That is the wanted rule; the line was not changed with it. `main` is green. The required check of the integration tests cannot be green with it. | Expect `HttpStatusCode.Unauthorized` in that line (the line above it, an active employee, stays 403). |
+| **B** | Low, run; new with the repairs | `AdministrationRuleTests.Review.cs`, `X2_R3779_the_mark_of_the_message_counts_…` | **A new case disturbs an older one of the same class.** It leaves an ordinary message with the subject "CASE-2026-000042 needs you" in the shared test customer. `X2_R3341_a_confidential_message_shows_neither_…` asks that this number stands nowhere in the message log and fails in all four cases when it runs afterwards. xUnit takes the order from the folder of the build: in the folder of CI (`/home/runner/work/ERP/ERP`, Debug and Release) the older cases run first and all 27 pass; in another folder 4 of 27 fail, at this unchanged head. So CI is not stopped by it, but a new name of a test can turn the order round. | Give the ordinary message another subject, or let the older case look only at the row with its own id. |
+| **C** | Low, run | Cases of the repairs | **Four parts of the repairs have no case**: planted faults there were not noticed. The parts themselves are right (two tried here on the real API, two read). Details with the coordinator. | One case each. |
+
+**Note, not a finding:** while a copy is masked, its owner login may hold the copy's triggers off. If the process is killed in that hour, the right stays until the copy is made again by the same program. Made again by the other one (command line, then console, or the other
+way round), PostgreSQL keeps the first grant, and retiring the copy later stops at the removal of that login, after its database is gone (seen in SQL). `revoke set on parameter session_replication_role` by the administrator ends it; retiring could do so by itself.
+
+## Planted faults
+26 faults were put into the new code. **Noticed: 21**, among them the six of the first round, the lock of the requests before the phones, the owner of the secret store, the right that is taken back after a masking and the notice of a closed account.
+**Not noticed: 5**, in four parts (point C).
+
+## What was tried and holds
+- **The hosts' narrow login does all of it:** copies, masking, retiring, a failed upgrade with rollback, and restore drills were run with a store that holds no administrator's credential: 28 of 28. The builder's cases run them with the operator's view.
+- **Install test**, on premises, on a new server, with a package of this head: passed, with the move of an older installation's credential. **Upgrade test** 1.0.0 to this head, SaaS: passed (failed upgrade, way back with the changed `put-in-service.sh`, fleet run, restores).
+- **`backup.sh` and `restore.sh --trial`** on that installation with a real restic store: both databases, 773 tables, the numbers of rows as noted, the secret store opens; no login of the run is left on the server.
+- **Everybody else:** the sweeps of the first round (names of another company; notices and confidential messages; a grievance about somebody of HR; settings on every layer) found nothing new. The cost of the check at every request is as before.
+- **Suites on this head:** unit 2,982, architecture 106, generator without drift, texts 0 failures. Integration: Access and Settings 240, Settings alone 61, Tenancy (without isolation) 62, Environments, Fleet and SupportAccess 39, PlatformConsole and Drill 46,
+  Identity, Devices, Notifications and Relations 247, Audit, Workflow, Checklists, Talent, IdCards and Separations 465 with **one red (point A)**, and, to look for more of that kind, the suites X2 does not name: Entitlements and ApiClients 71, Mobile, ExportCentre
+  and Sync 151, Attendance, Rosters, Leave, Timesheets, Sites and OfflineMatrix 248, PortableExports, Webhooks, ReportSchedules and Privacy 63, SelfService, Policies, Employments, People, Positions, ImportCentre, Org, Metadata, Packs, Texts, Vault, Views, Setup, Sod,
+  Drafts and Choices 377, Documents, Recruitment, Learning, Performance, Compensation, Loans, Expenses, Compliance, Reports, Forms, Letters, Publications and MobileReports 353, the data design, numbering and trails: no further red one. (Thirty cases failed
+  at first because too many hosts ran at once on this machine, three for want of an SSH server; repeated, they pass. Two timing cases, recruitment and the HR dashboard, were over their limit on the full machine and pass on a quiet one.)
+
+## Not run
+The test of two installations (`two-instances-test.sh` needs a machine of its own; **it should run once on this head or on `main` after the merge**, because everything after the planted link has never run with X2), the browser tests, the tenant-isolation suite, and the integration suites of
+payroll (runs, set-up, payments, payslips, settlements, parallel runs, company funds) and, only in part, tasks, location and push relay. CI was not waited for.
+
+## `main` has moved on
+While this ran, #532 was merged (`54459c3d`). This head now conflicts with it in twelve files, product code among them: `EnvironmentService.cs`, `EncryptedFileSecretStore.cs`, `instances.sh`. The join is therefore more than mechanical, and the joined head is
+another one than the one checked here. To look at when joining:
+- `EnvironmentService`: `main` now clears and retires interrupted copies (G31) and opens the server there with `OpenAdminAsync`, which X2 replaced by `OpenServerAsync`. The same place could take the right of the note above back.
+- Every new place of `main` that opens a database server follows R-3771; `CustomerDatabaseLoginTests` finds the ones in `src`, the scripts are named in it one by one.
+- `EncryptedFileSecretStore`: owner, group and rights of the store (R-3778) stay with what `main` changed.
+- The install, upgrade and two-installation tests run once on the joined head.
