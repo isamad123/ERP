@@ -1,6 +1,5 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
-using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Identity;
 
 namespace Erp.IntegrationTests.Expenses;
