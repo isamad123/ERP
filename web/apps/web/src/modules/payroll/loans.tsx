@@ -23,7 +23,7 @@ import './loans.css';
 
 const metadata = metadataJson as TableMetadata;
 const api: EngineApi = { send: sendText };
-const cells = peopleCells('loans');
+const cells = peopleCells(loansApi.people, true);
 export const LOANS_PATH = '/payroll/loans';
 const MONEY = /^\d+(\.\d{1,4})?$/;
 const STATUS_CHIP: Record<string, Status> = { applied: 'pending', approved: 'approved', rejected: 'rejected', disbursed: 'active', active: 'active', settled: 'inactive', written_off: 'inactive', transferred: 'inactive', cancelled: 'inactive' };

@@ -1,5 +1,5 @@
 // Client of travel requests and corporate card statements (slice S1.75d; FR-HRM-EXP-04, FR-HRM-EXP-08, FR-XM-32, GHR-06). Amounts are exact decimals, read and written as in api/expenses.
-import { decimalJson, exactJson } from './expenses';
+import { decimalJson, exactJson, type RecordPerson } from './expenses';
 import { requestJson, sendText } from './client';
 import { everyRow } from './every-page';
 
@@ -25,6 +25,8 @@ export interface TripRow { id: string; requestNo: string; employmentId: string; 
 
 const T = '/api/hrm/travel-requests';
 export const travelApi = {
+  /** Whose the rows of a page are, a hundred at most (G29): the employee number, and the name where the reader may read it. */
+  people: (ids: string[]) => requestJson<{ items: RecordPerson[] }>('GET', `/api/hrm/travel-requests/people?ids=${ids.join('&ids=')}`),
   detail: (id: string, signal?: AbortSignal) => get<TripView>(`${T}/${enc(id)}/details`, signal),
   create: (body: TripBody) => send<{ id: string; requestNo: string; status: TripStatus }>('POST', T, body),
   update: (id: string, body: TripBody) => send<{ id: string; requestNo: string; status: TripStatus }>('PUT', `${T}/${enc(id)}/draft`, body),

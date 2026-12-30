@@ -22,7 +22,7 @@ import './expenses.css';
 import './trips-messages';
 
 const api: EngineApi = { send: sendText };
-const cells = peopleCells('travel-requests');
+const cells = peopleCells(travelApi.people);
 export const TRIPS_PATH = '/travel-requests';
 const CHIP: Record<TripStatus, Status> = { draft: 'draft', submitted: 'pending', approved: 'approved', rejected: 'rejected', cancelled: 'inactive', closed: 'inactive' };
 

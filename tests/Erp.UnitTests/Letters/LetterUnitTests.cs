@@ -338,4 +338,15 @@ public sealed class LetterUnitTests
             Assert.Contains(word, texts["ur"], StringComparison.Ordinal);
         }
     }
+
+    /// <summary>G29 (R-3938): what each part of an arrangement comes to, for the letters and for the report of allowances: 45 percent of 100,001 are 45,000.45, a share of an unknown part is unknown, and a statutory part never has a figure.</summary>
+    [Fact]
+    public void G29_FR_HRM_CMP_03_the_value_of_each_part_of_a_salary_is_worked_out_in_the_order_of_the_structure()
+    {
+        var (basic, house, shift, bonus, tax, spot) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        SalaryPart Of(Guid id, int place, string method, decimal? amount = null, decimal? percent = null, Guid[]? of = null, bool statutory = false) => new(id, "P" + place, "Part", true, place, place, method, of ?? [], statutory, amount, percent);
+        var values = SalaryLetterRules.Values([Of(bonus, 4, "percent_of", percent: 10m, of: [shift]), Of(house, 2, "percent_of", percent: 45m, of: [basic]), Of(basic, 1, "fixed", 100_001m), Of(shift, 3, "formula"), Of(tax, 5, "fixed", 9m, statutory: true), Of(spot, 6, "manual")]);
+        Assert.Equal((100_001m, 45_000.45m, 0m), (values[basic], values[house], values[spot]));
+        Assert.All(new[] { shift, bonus, tax }, id => Assert.Null(values[id]));
+    }
 }

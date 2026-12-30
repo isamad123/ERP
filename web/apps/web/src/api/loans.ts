@@ -4,6 +4,7 @@
 // into the request as the exact decimal the person typed, never through a float.
 import { requestJson } from './client';
 import { everyRow } from './every-page';
+import type { RecordPerson } from './expenses';
 
 const enc = encodeURIComponent;
 
@@ -83,6 +84,8 @@ export interface LoanMove { fromEmploymentId: string; toEmploymentId: string; fi
 export interface Named { id: string; code: string; name: Record<string, string> }
 
 export const loansApi = {
+  /** Whose the rows of a page are, a hundred at most (G29): the employee number, and the name where the reader may read it. */
+  people: (ids: string[]) => requestJson<{ items: RecordPerson[] }>('GET', `/api/hrm/loans/people?ids=${ids.join('&ids=')}`),
   /** The pay parts and loan policies a type is made from, as names (gap part G2). */
   typeChoices: (companyId: string, signal?: AbortSignal) => requestJson<{ components: Named[]; policies: Named[] }>('GET', `/api/hrm/loan-types/choices?companyId=${enc(companyId)}`, { signal }),
   types: (companyId: string, signal?: AbortSignal) =>

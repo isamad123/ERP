@@ -69,7 +69,12 @@ export function decimalJson(body: unknown): string {
 const get = async <T>(path: string, signal?: AbortSignal): Promise<T> => exactJson<T>(await sendText('GET', path, undefined, signal));
 const post = async <T>(method: string, path: string, body: unknown): Promise<T> => exactJson<T>((await sendText(method, path, decimalJson(body))) || '{}');
 
+/** Whose a claim, a trip or a loan is; the kind of a loan comes with it. */
+export interface RecordPerson { id: string; employeeNo: string | null; name: string | null; loanType: { code: string; name: Record<string, string> } | null }
+
 export const expensesApi = {
+  /** Whose the rows of a page are, a hundred at most (G29): the employee number, and the name where the reader may read it. */
+  people: (ids: string[]) => requestJson<{ items: RecordPerson[] }>('GET', `/api/hrm/expense-claims/people?ids=${ids.join('&ids=')}`),
   /** The pay parts a category can be paid through, as names (gap part G2). */
   categoryChoices: (companyId: string, signal?: AbortSignal) => requestJson<{ components: { id: string; code: string; name: Record<string, string> }[] }>('GET', `/api/hrm/expense-categories/choices?companyId=${enc(companyId)}`, { signal }),
   context: (employmentId?: string, signal?: AbortSignal) => requestJson<NewClaimContext>('GET', `/api/hrm/expense-claims/new-context${employmentId ? `?employmentId=${enc(employmentId)}` : ''}`, { signal }),

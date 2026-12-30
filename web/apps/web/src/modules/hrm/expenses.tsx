@@ -6,6 +6,7 @@ import { EngineProvider, ListPage, type EngineApi, type Row, type TableMetadata 
 import { useLocaleSettings, useText } from '@erp/i18n';
 import metadataJson from '@erp/generated/metadata/hrm.expense_claims.json';
 import { sendText } from '../../api/client';
+import { expensesApi } from '../../api/expenses';
 import { companyName, useShell } from '../../shell/context';
 import { ClaimPage, EXPENSES_PATH, NewClaimPage } from './expense-claim';
 import { peopleCells } from './expense-people';
@@ -13,7 +14,7 @@ import './expenses-messages';
 
 const metadata = metadataJson as TableMetadata;
 const api: EngineApi = { send: sendText };
-const cells = peopleCells('expense-claims');
+const cells = peopleCells(expensesApi.people);
 
 export default function ExpensesScreen() {
   return (

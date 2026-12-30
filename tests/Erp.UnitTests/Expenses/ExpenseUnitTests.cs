@@ -64,6 +64,16 @@ public sealed class ExpenseUnitTests
         Assert.Equal([ExpenseFlags.OverLimit, ExpenseFlags.Duplicate, ExpenseFlags.MissingReceipt, ExpenseFlags.OutOfPolicy], all);
     }
 
+    /// <summary>G29 (R-3935): a receipt that another claim or line holds is said and stops nothing; the very same amount and receipt stay a duplicate, which a category may refuse, and are not said twice.</summary>
+    [Fact]
+    public void G29_FR_HRM_EXP_03_a_receipt_used_again_is_said_and_only_a_duplicate_may_stop_the_claim()
+    {
+        Assert.Equal([ExpenseFlags.ReceiptReused], ExpenseRules.Flags(Line() with { ReceiptReused = true }, Today, 0));
+        Assert.Equal([ExpenseFlags.ReceiptSplit], ExpenseRules.Flags(Line() with { ReceiptSplit = true }, Today, 0));
+        Assert.Equal([ExpenseFlags.Duplicate], ExpenseRules.Flags(Line(duplicate: true) with { ReceiptReused = true }, Today, 0));
+        Assert.Equal([ExpenseFlags.ReceiptReused, ExpenseFlags.ReceiptSplit], ExpenseFlags.All.Where(f => !ExpenseFlags.Blocks(f)));
+    }
+
     [Fact]
     public void FR_HRM_EXP_02_a_foreign_amount_is_converted_at_the_rate_and_rounded_to_the_currency_minor_unit_half_away_from_zero()
     {
