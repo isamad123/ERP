@@ -90,6 +90,8 @@ export const server = {
   /** S1.86: a monthly pay group with this month's open period and one employee in it, without a salary; `worker` runs what the screens queued (the host runs no worker). */
   /** G30: the employee under the line manager, in probation with a review form named by the policy, and leaving with an exit form on the offboarding checklist. */
   reviewFormSeed: (manager: string, employee: string) => call<{ number: string; form: string; exitForm: string }>('POST', '/review-form/seed', { manager, employee }),
+  /** G24: the person has left and may still sign in for that many days, to their own settlement, payslips and certificates. */
+  leaverLimit: (username: string, days: number) => call<{ last: string }>('POST', '/leaver/limit', { username, days }),
   salarySeed: () => call<{ employment: string; name: string; group: string; start: string; today: string }>('POST', '/salary/seed', {}),
   worker: () => call<undefined>('POST', '/worker/pass', {}),
   /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */

@@ -3,7 +3,7 @@
 // finding. The record-an-exit dialog is opened and checked, a person without an employment is refused in words, and an employee with only the baseline role cannot open the alumni or probation screens. The data of leavers and probations is
 // proved by the integration tests of S1.25b (the control server has no helper that makes an employment, so the lists show their empty states here).
 import { expect, test } from '@playwright/test';
-import { accessible, display, fitsWidth, noProblems, openPage, PASSWORD, person, server, shot } from './support';
+import { accessible, display, fitsWidth, menuEntries, noProblems, openPage, PASSWORD, person, server, shot } from './support';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -178,4 +178,51 @@ test('G30 FR-HRM-ONB-05 FR-HRM-ONB-12 with the shipped roles: the leaver sends t
   await expect(hr.page.getByRole('row', { name: new RegExp(`Probation review.*${seed.number}.*Signed off`) })).toBeVisible();
   await expect(hr.page.getByRole('row', { name: new RegExp(`Exit form.*${seed.number}.*Sent to HR`) })).toBeVisible();
   for (const who of [employee, manager, hr]) { noProblems(who.page); await who.context.close(); }
+});
+
+test('G24 R-3861 FR-HRM-ONB-17 a person who left finds the own settlement, payslips and certificates and nothing else, in English and Urdu at three widths', async ({ browser }) => {
+  const leaver = await person(browser, { permissions: [], baselineRole: 'employee', displayName: 'Lena Left' });
+  await server.attendanceSeed(leaver.username); // the employment
+  await server.leaverLimit(leaver.username, 30);
+
+  for (const language of ['en', 'ur'] as const) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await display(context, { language });
+    const page = await openPage(context);
+    const refused: string[] = [];
+    page.on('response', (r) => { if (r.url().includes('/api/') && r.status() >= 400 && r.status() !== 401) refused.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+    await page.goto('/sign-in');
+    await page.locator('input[name="username"]').fill(leaver.username);
+    await page.locator('input[name="password"]').fill(PASSWORD);
+    await page.locator('button[type="submit"]').click();
+    await expect(page.locator('.erp-shell main h1').first()).toBeVisible();
+    if (language === 'en') {
+      await expect(page.getByRole('heading', { name: 'Your documents after leaving', level: 1 })).toBeVisible();
+      await expect(page.getByText(/You can sign in here up to and including/)).toBeVisible();
+      expect(await menuEntries(page)).toEqual(['My payslips', 'Settlement and tax certificates']);
+    }
+    for (const width of [360, 768, 1280] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const path of ['/', '/me/payslips']) {
+        await page.goto(path);
+        await expect(page.locator('.erp-shell main h1').first()).toBeVisible();
+        await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.dir)).toBe(language === 'ur' ? 'rtl' : 'ltr');
+        await fitsWidth(page);
+        if (width !== 768) await shot(page, `leaver-${path === '/' ? 'home' : 'payslips'}-${language}-${width}`);
+        if (width === 1280) await accessible(page, `leaver ${path} ${language}`);
+      }
+    }
+
+    // The frame and the two pages ask for nothing a leaver may not have; every other page is not there, and neither is the search or a notice.
+    expect(refused).toEqual([]);
+    for (const path of ['/me/profile', '/people/employees', '/approvals']) {
+      await page.goto(path);
+      await expect(page.locator('.erp-shell main h1').first()).toBeVisible();
+      await expect(page.getByRole('heading', { name: language === 'ur' ? 'صفحہ نہیں ملا' : 'Page not found' })).toBeVisible();
+    }
+    noProblems(page);
+    await context.close();
+  }
+  await leaver.context.close();
 });
