@@ -82768,6 +82768,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "everyday_scope",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -85449,6 +85459,36 @@
           "enum_values": [
             "leaver"
           ]
+        },
+        {
+          "name": "mfa_required",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "mfa_decided_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "mfa_waived_for",
+          "kind": "TextArray",
+          "type": "text[]",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -85477,7 +85517,8 @@
         "ix_users_default_company_id"
       ],
       "triggers": [
-        "tg_users_username_email_clash"
+        "tg_users_username_email_clash",
+        "tg_users_mfa_box"
       ],
       "append_only_updatable": [],
       "has_api": true,

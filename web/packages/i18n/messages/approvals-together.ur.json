@@ -1,0 +1,16 @@
+{
+  "approvals.changes.kind.iam.user.authenticator_off": "{subject} سے تصدیقی ایپ مانگنا بند کریں",
+  "approvals.changes.detail.tickedFor": "مانگنے کی وجہ",
+  "approvals.changes.detail.tickedByHand": "ایک منتظم نے نشان لگایا",
+  "approvals.changes.detail.tickedForEverybody": "آپ کی ترتیبات سب سے یہی مانگتی ہیں",
+  "approvals.together.open.assign": "لوگوں کے کئی کردار منظور کریں",
+  "approvals.together.open.group": "گروپوں کے کئی کردار منظور کریں",
+  "approvals.together.open.member": "گروپ کے کئی ارکان منظور کریں",
+  "approvals.together.choose": "ہر ایک کو پڑھیں اور منتخب کریں کہ کیا منظور کرنا ہے۔ ہر ایک کی جانچ الگ ہوتی ہے؛ جو چھوڑ دیں گے وہ منتظر رہے گا۔",
+  "approvals.together.all": "سب {count} منتخب کریں",
+  "approvals.together.one": "منظور کریں: {change}",
+  "approvals.together.confirm": "{count, plural, =0 {منظور کریں} one {{shown} درخواست منظور کریں} other {{shown} درخواستیں منظور کریں}}",
+  "approvals.together.summary": "منظور: {done}۔ نامنظور: {refused}۔ جو منظور نہیں ہوئیں اور اب بھی منتظر ہیں، وہ فہرست میں موجود ہیں۔",
+  "approvals.together.unknown": "معلوم نہیں",
+  "approvals.together.rule": "اصول: {rules}"
+}

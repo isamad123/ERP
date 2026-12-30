@@ -20,6 +20,7 @@ public sealed class PermissionResponse
     public bool IsSensitive { get; init; }
     public global::System.DateTimeOffset? RetiredAt { get; init; }
     public bool IsApiClient { get; init; }
+    public string? EverydayScope { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
@@ -78,6 +79,7 @@ internal static class PermissionEndpoints
         IsSensitive = row.IsSensitive,
         RetiredAt = row.RetiredAt,
         IsApiClient = row.IsApiClient,
+        EverydayScope = row.EverydayScope,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,

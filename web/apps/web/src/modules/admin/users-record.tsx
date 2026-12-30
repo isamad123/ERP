@@ -15,6 +15,7 @@ import { ApiProblem } from '../../api/client';
 import { transitionsFrom, users, type AccountAction, type RoleLine, type SodHit, type UserAccess, type UserRecord, type UserStatus } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
+import { AuthenticatorBoxSection } from './users-authenticator';
 import { ProfileForm } from './users-form';
 import '../hr/employee-changes-messages';
 import { PersonPicker, ReasonDialog, UserStatusChip, accessKey, listKey, recordKey } from './users-parts';
@@ -64,7 +65,7 @@ function Record({ user, writable, can, mobile }: { user: UserRecord; writable: b
     ...(mobile && can('iam.devices.read') ? [{ id: 'phones', title: t('users.tab.phones'), content: tab === 'phones'
       ? <Suspense fallback={<Skeleton />}><UserPhones userId={user.id} userName={user.displayName} canManage={can('iam.devices.manage')} /></Suspense> : null }] : []),
     ...(can('hrm.employments.read') ? [{ id: 'employee', title: t('chg.user.employee'), content: tab === 'employee' ? <Suspense fallback={<Skeleton />}><UserEmployeeLink userId={user.id} /></Suspense> : null }] : []),
-    { id: 'factors', title: t('users.tab.factors'), content: tab === 'factors' ? <FactorsTab access={access} /> : null },
+    { id: 'factors', title: t('users.tab.factors'), content: tab === 'factors' ? <FactorsTab user={user} access={access} /> : null },
     ...(can('aud.security_events.view') ? [{ id: 'signins', title: t('users.tab.signIns'), content: tab === 'signins' ? <SignIns user={user} /> : null }] : []),
     ...(can('aud.changes.view') ? [{ id: 'activity', title: t('users.tab.activity'), content: tab === 'activity' ? <Activity userId={user.id} /> : null }] : []),
     ...(can('aud.history.view') ? [{ id: 'history', title: t('users.tab.history'), content: tab === 'history' ? <HistoryPanel metadata={metadata} id={user.id} /> : null }] : []),
@@ -424,12 +425,15 @@ function SessionsTab({ user, access, canRevoke }: { user: UserRecord; access: Ac
   );
 }
 
-function FactorsTab({ access }: { access: AccessQuery }) {
+function FactorsTab({ user, access }: { user: UserRecord; access: AccessQuery }) {
   const { t } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
   return (
     <AccessState access={access}>
-      {(data) => data.mfaDevices.length === 0 ? <EmptyState title={t('users.factors.empty')}>{t('users.factors.empty.body')}</EmptyState> : (
+      {(data) => (
+        <div className="erp-stack">
+        <AuthenticatorBoxSection user={user} access={data} />
+        {data.mfaDevices.length === 0 ? <EmptyState title={t('users.factors.empty')}>{t('users.factors.empty.body')}</EmptyState> : (
         <table className="erp-table erp-table-stack">
           <caption className="erp-visually-hidden">{t('users.tab.factors')}</caption>
           <thead><tr><th scope="col">{t('users.factors.method')}</th><th scope="col">{t('users.factors.added')}</th><th scope="col">{t('users.factors.lastUsed')}</th><th scope="col">{t('users.roles.state')}</th></tr></thead>
@@ -444,6 +448,8 @@ function FactorsTab({ access }: { access: AccessQuery }) {
             ))}
           </tbody>
         </table>
+        )}
+        </div>
       )}
     </AccessState>
   );

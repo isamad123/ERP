@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Generated.Iam;
 
-/// <summary>API view of iam.users. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of iam.users. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: mfa_decided_at, mfa_waived_for (CR-213).</summary>
 public sealed class UserResponse
 {
     public global::System.Guid Id { get; init; }
@@ -24,6 +24,7 @@ public sealed class UserResponse
     public global::System.Guid? EmployeeRef { get; init; }
     public bool IsSystem { get; init; }
     public global::System.DateOnly? AccessValidTo { get; init; }
+    public bool? MfaRequired { get; init; }
     public string? AccessLimit { get; init; }
     public string Status { get; init; } = null!;
     public bool IsDeleted { get; init; }
@@ -47,6 +48,7 @@ public sealed class UserWriteRequest
     public string? TimeZone { get; init; }
     public global::System.Guid? EmployeeRef { get; init; }
     public global::System.DateOnly? AccessValidTo { get; init; }
+    public bool? MfaRequired { get; init; }
 
     /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
     public long? RowVersion { get; init; }
@@ -157,6 +159,7 @@ internal static class UserEndpoints
         EmployeeRef = row.EmployeeRef,
         IsSystem = row.IsSystem,
         AccessValidTo = row.AccessValidTo,
+        MfaRequired = row.MfaRequired,
         AccessLimit = row.AccessLimit,
         Status = row.Status,
         IsDeleted = row.IsDeleted,
@@ -274,6 +277,21 @@ internal static class UserEndpoints
         else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AccessValidTo, row.AccessValidTo, update))
         {
             denied.Add("accessValidTo");
+        }
+        if (!update)
+        {
+            if (access.CanEdit("mfa_required"))
+            {
+                row.MfaRequired = request.MfaRequired;
+            }
+            else if (request.MfaRequired is not null)
+            {
+                denied.Add("mfaRequired");
+            }
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.MfaRequired, row.MfaRequired, update))
+        {
+            denied.Add("mfaRequired");
         }
         if (!update)
         {

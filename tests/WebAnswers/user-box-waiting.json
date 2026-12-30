@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "byHand": false,
+  "forEverybody": false,
+  "roles": [
+    {
+      "roleId": "01a2c745-9d4c-7b66-817c-26417e211e4c",
+      "code": "hr_admin",
+      "name": {
+        "en": "HR Admin",
+        "ur": "ایچ آر ایڈمن"
+      }
+    }
+  ],
+  "unticked": false,
+  "decidedAt": null,
+  "waiting": true,
+  "setUpBy": null
+}

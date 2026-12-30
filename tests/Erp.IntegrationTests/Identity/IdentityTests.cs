@@ -286,7 +286,7 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         var (userId, username, _) = await h.ActiveUserAsync(A, ct);
-        var undo = await h.SetSettingAsync(A, IdentitySettings.MfaRequired, "true", userId, ct);
+        var undo = await h.TickAuthenticatorAsync(A, userId, ct);
         try
         {
             var during = await h.SignInAsync(A, username, IdentityHarness.Password, ct);
@@ -312,6 +312,40 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
         {
             await undo();
         }
+    }
+
+    /// <summary>
+    /// G28 (R-3454): ticking the box ends no session and gives the days of the setting; after unticking, an app that is set up stays and its code is still asked, until the person removes it in the ordinary way.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-21")]
+    public async Task G28_FR_ADM_USR_21_an_app_that_is_set_up_is_asked_for_after_the_box_is_unticked_until_its_owner_removes_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (userId, username, _) = await h.ActiveUserAsync(A, ct);
+        await using (var owner = await h.OwnerAsync(A, ct))
+        {
+            await IdentityHarness.ExecAsync(owner, "insert into iam.password_history (id, user_id, password_hash, created_at, created_by) values ($1, $2, 'x', $3, $2)", ct, Guid.CreateVersion7(), userId, h.Clock.UtcNow.AddDays(-30)); // an account of long ago: the days run from the tick, not from the activation
+        }
+
+        var session = await h.SignInAsync(A, username, IdentityHarness.Password, ct);
+        Assert.Equal("tokens", session.Text("outcome"));
+        Assert.False(session.Json.TryGetProperty("mfaEnrolBy", out var none) && none.ValueKind == System.Text.Json.JsonValueKind.String);
+        var untick = await h.TickAuthenticatorAsync(A, userId, ct);
+        var asked = await h.RefreshAsync(A, session.Text("refreshToken")!, ct);
+        Assert.Equal(HttpStatusCode.OK, asked.Status); // nobody is thrown out of their work
+        var again = await h.SignInAsync(A, username, IdentityHarness.Password, ct);
+        Assert.Equal(h.Clock.UtcNow.AddDays(7).ToUnixTimeSeconds(), again.Json.GetProperty("mfaEnrolBy").GetDateTimeOffset().ToUnixTimeSeconds());
+        var (secret, _) = await h.EnrolAsync(A, again.Text("accessToken")!, ct);
+
+        await untick();
+        var first = await h.SignInAsync(A, username, IdentityHarness.Password, ct);
+        Assert.Equal("mfa_required", first.Text("outcome")); // the box asks nobody any more, the app does
+        var signed = await h.PostAsync(A, "/api/iam/auth/mfa", new { challengeToken = first.Text("challengeToken"), code = h.Code(secret, TimeSpan.FromSeconds(30)) }, ct: ct); // the next code: the one of the set-up is used
+        Assert.Equal("tokens", signed.Text("outcome"));
+        var device = (await h.GetAsync(A, "/api/iam/me/mfa-devices", signed.Text("accessToken"), ct)).Json.EnumerateArray().Single().GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(A, $"/api/iam/me/mfa-devices/{device}/remove", new { currentPassword = IdentityHarness.Password }, signed.Text("accessToken"), ct)).Status);
+        Assert.Equal("tokens", (await h.SignInAsync(A, username, IdentityHarness.Password, ct)).Text("outcome"));
     }
 
     [Fact]

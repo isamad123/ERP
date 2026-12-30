@@ -38,6 +38,14 @@ public sealed record CreateScopeRequest(string? Code, Dictionary<string, string>
 
 public sealed record SettingRequest(string? Layer, Guid? ScopeId, System.Text.Json.JsonElement? Value, string? Reason);
 
+/// <summary>Several gifts to approve in one step, and the number the person confirmed (G28, R-3455).</summary>
+public sealed record ApproveTogetherRequest(IReadOnlyList<Guid>? Ids, int? ConfirmedCount, string? Reason);
+
+public sealed record ApproveTogetherResponse(int Approved, int Refused, IReadOnlyList<TogetherItem> Results);
+
+/// <summary>Whether the person needs an authenticator app, and why the box is changed (G28).</summary>
+public sealed record AuthenticatorBoxRequest(bool? Required, string? Reason);
+
 /// <summary>
 /// The answer of a change: the record it created or changed, or the maker-checker request it is waiting in; <see cref="Warnings"/> names the warn rules of
 /// segregation of duties the change was recorded under (slice S1.63c), empty otherwise.
@@ -121,6 +129,12 @@ public static class AccessEndpoints
             Answer(s.ApproveAsync(id, body.Reason, ct))), "record_action", requests, AccessControlPermissions.ApproveChanges);
         Tag(decisions.MapPost("/{id:guid}/reject", (Guid id, ReasonBody body, IMakerCheckerService s, CancellationToken ct) =>
             Answer(s.RejectAsync(id, body.Reason, ct))), "record_action", requests, AccessControlPermissions.ApproveChanges);
+        // G28 (R-3455): several gifts of one kind in one step, each decided by itself and named in the answer.
+        Tag(decisions.MapPost("/approve-together", async (ApproveTogetherRequest body, IMakerCheckerService s, CancellationToken ct) =>
+            await s.ApproveTogetherAsync(body.Ids, body.ConfirmedCount, body.Reason, ct).ConfigureAwait(false) is var all && all.Error is { } refused
+                ? Results.Problem(statusCode: all.Outcome == AccessOutcome.Forbidden ? StatusCodes.Status403Forbidden : StatusCodes.Status400BadRequest, title: refused)
+                : Results.Ok(new ApproveTogetherResponse(all.Results.Count(r => r.Outcome == "approved"), all.Results.Count(r => r.Outcome != "approved"), all.Results))),
+            "bulk", requests, AccessControlPermissions.ApproveChanges);
         // Slice S1.12d (Build item 22): pending requests in plain words for the inbox; approvers see those of others they may
         // decide, everyone with access to the requests sees their own (FR-KRN-IAM-14).
         // Holders of a module's approval permission (S1.20a held changes, e.g. hrm.persons.merge) see the list too.

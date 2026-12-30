@@ -19,10 +19,10 @@ internal static class SecondPerson
     /// <summary>
     /// The active people, other than the requester and <paramref name="gaining"/>, whose roles give every one of the permissions for all companies today (the reach of <see cref="AccessSnapshot.Covers"/>).
     /// With <paramref name="since"/> also those who were such a person at any time after it (R-3773): an account locked, disabled or archived, a last day, a role, a group, a membership or a right
-    /// of a role ended after that moment, somebody who left after it and keeps the limited sign-in (R-3960: only then, never for as long as that sign-in lasts), and an account locked by wrong passwords, which opens again by itself.
+    /// of a role ended after that moment, somebody who left after it and keeps the limited sign-in (R-3960: only then, never for as long as that sign-in lasts), and an account locked by wrong passwords, which opens again by itself. With <paramref name="company"/> also those who hold them for that company only.
     /// </summary>
     public static async Task<IReadOnlyList<Guid>> OthersAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid requester, IReadOnlyCollection<string> permissions, IReadOnlyCollection<Guid> gaining, DateTimeOffset now, CancellationToken ct,
-        DateTimeOffset? since = null)
+        DateTimeOffset? since = null, Guid? company = null)
     {
         const string since6 = "$6::timestamptz";
         var today = DateOnly.FromDateTime(now.UtcDateTime);
@@ -34,14 +34,14 @@ internal static class SecondPerson
         await using var command = IdentityDb.Command(c, tx, $$"""
             with held as (
                 select ur.user_id, ur.role_id from iam.user_roles ur
-                where ur.valid_from <= $4 and {{Runs("ur")}} and (ur.company_id is null or ur.company_id = {{AccessDb.SoleCompanySql}})
+                where ur.valid_from <= $4 and {{Runs("ur")}} and (ur.company_id is null or ur.company_id = {{AccessDb.SoleCompanySql}} or ur.company_id = $7::uuid)
                 union
                 select m.user_id, gr.role_id from iam.user_group_roles gr
                 join iam.user_groups g on g.id = gr.group_id and {{InUse("g")}}
                 join (select group_id, user_id from iam.user_group_members
                       union
                       select split_part(e.subject, ':', 2)::uuid, (e.details #>> '{payload,user_id}')::uuid {{Events(AccessEvents.GroupMemberRemoved)}}) m on m.group_id = gr.group_id
-                where gr.valid_from <= $4 and {{Runs("gr")}} and (gr.company_id is null or gr.company_id = {{AccessDb.SoleCompanySql}})
+                where gr.valid_from <= $4 and {{Runs("gr")}} and (gr.company_id is null or gr.company_id = {{AccessDb.SoleCompanySql}} or gr.company_id = $7::uuid)
             ), gives as (
                 select rp.role_id, p.code from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = any($2)
                 union
@@ -61,7 +61,7 @@ internal static class SecondPerson
                        or (u.status in ('locked', 'disabled', 'archived') and exists (select 1 {{Events(IdentityEvents.UserStatusChanged, IdentityEvents.UserLocked)}} and e.subject = 'iam.user:' || u.id)))))
             group by u.id having count(distinct gives.code) = cardinality($2)
             order by u.id
-            """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today, await AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false), since);
+            """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today, await AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false), since, company);
         return await AccessDb.IdsAsync(command, ct).ConfigureAwait(false);
     }
 
@@ -87,6 +87,8 @@ internal static class SecondPerson
             AccessChange.SodRuleChange => [approve, SodPermissions.Manage],
             AccessChange.ChangeUserEmail => (await AccountReach.OfAsync(c, tx, change.UserId!.Value, today, ct).ConfigureAwait(false)).All
                 ? [approve, Contracts.Identity.IdentityPermissions.ChangeEmail] : null,
+            AccessChange.AuthenticatorOff => (await AccountReach.OfAsync(c, tx, change.UserId!.Value, today, ct).ConfigureAwait(false)).All
+                ? [approve, Contracts.Identity.IdentityPermissions.ResetMfa] : null,
             _ => [approve],
         };
     }
@@ -100,7 +102,7 @@ internal static class SecondPerson
             return await AccessDb.IdsAsync(command, ct).ConfigureAwait(false);
         }
 
-        return change.Kind is AccessChange.Assign or AccessChange.AddMember or AccessChange.ChangeUserEmail && change.UserId is { } user ? [user] : [];
+        return change.Kind is AccessChange.Assign or AccessChange.AddMember or AccessChange.ChangeUserEmail or AccessChange.AuthenticatorOff && change.UserId is { } user ? [user] : [];
     }
 }
 

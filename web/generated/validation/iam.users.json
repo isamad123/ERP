@@ -42,6 +42,10 @@
       "type": "string",
       "format": "date",
       "nullable": true
+    },
+    "mfaRequired": {
+      "type": "boolean",
+      "nullable": true
     }
   }
 }

@@ -69,7 +69,7 @@ public sealed record IdentityEndpointMetadata(string Kind, string? Permission, b
 /// Metadata of the purpose-built access-control endpoints (slice S1.06), so the tenant-isolation suite (S1.04) can find
 /// and probe them. <see cref="Resource"/> is the table whose ids the route or body carries. <see cref="Kind"/>:
 /// <c>create</c> (POST to the collection), <c>record_action</c> (a route with the record's <c>{id}</c>), <c>query</c>
-/// (a GET whose query string names records) or <c>catalog</c> (a GET of the customer's catalogue).
+/// (a GET whose query string names records), <c>catalog</c> (a GET of the customer's catalogue) or <c>bulk</c> (one decision about several records named in the body, each answered by itself, G28).
 /// </summary>
 public sealed record AccessEndpointMetadata(string Kind, string Resource, string Permission) : IPermissionEndpointMetadata;
 

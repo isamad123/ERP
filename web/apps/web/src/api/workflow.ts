@@ -221,8 +221,13 @@ export const workflow = {
   bulkApprove: (taskIds: string[], comment: string | null, confirmedCount: number) => requestJson<BulkResult>('POST', '/api/wf/tasks/bulk-approve', { body: { taskIds, comment, confirmedCount } }),
 };
 
+/** One gift of several approved together (G28, R-3455): each is decided by itself. `failed`: the server had no answer for it. */
+export interface TogetherItem { requestId: string; outcome: 'approved' | 'refused' | 'failed'; error: string | null; sod: { code: string; name: Names }[] }
+export interface TogetherResult { approved: number; refused: number; results: TogetherItem[] }
+
 export const changes = {
   pending: () => requestJson<PendingChanges>('GET', '/api/iam/maker-checker-requests/pending'),
   approve: (requestId: string, reason: string | null) => requestJson<{ outcome: string }>('POST', `/api/iam/maker-checker-requests/${id(requestId)}/approve`, { body: { reason } }),
+  approveTogether: (ids: string[], reason: string | null) => requestJson<TogetherResult>('POST', '/api/iam/maker-checker-requests/approve-together', { body: { ids, confirmedCount: ids.length, reason } }),
   reject: (requestId: string, reason: string) => requestJson<{ outcome: string }>('POST', `/api/iam/maker-checker-requests/${id(requestId)}/reject`, { body: { reason } }),
 };

@@ -42,6 +42,10 @@
     },
     "isApiClient": {
       "type": "boolean"
+    },
+    "everydayScope": {
+      "type": "string",
+      "nullable": true
     }
   }
 }

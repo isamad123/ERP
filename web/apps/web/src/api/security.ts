@@ -8,7 +8,7 @@ const abort = (signal?: AbortSignal) => (signal ? { signal } : {});
 
 export interface SecurityOverview {
   at: string; failedSignIns: { lastDay: number; lastWeek: number }; lockedAccounts: number;
-  mfa: { activeUsers: number; withMfa: number; privilegedUsers: number; privilegedWithoutMfa: number };
+  mfa: { activeUsers: number; withMfa: number; privilegedUsers: number; privilegedWithoutMfa: number; required: number; requiredWithout: number };
   apiKeysNearExpiry: number; apiKeyNoticeDays: number; staleAccounts: number; staleDays: number;
   licence: { state: string; expiresOn: string | null; nextChange: string | null; nextState: string | null };
   /** Null when the reader may not see security events. */

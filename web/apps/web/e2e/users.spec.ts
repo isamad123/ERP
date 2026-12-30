@@ -203,6 +203,85 @@ test('FR-ADM-USR-09 bulk actions show the count first and one result per person'
   await admin.context.close();
 });
 
+test('G28 FR-ADM-USR-21 FR-KRN-IAM-14 the box "Needs an authenticator app" is ticked at once and unticked by two people; several roles are approved in one step', async ({ browser }) => {
+  // The shipped Tenant Admin alone, twice: whoever asks and whoever decides (the first person of the customer holds it as well).
+  const [one, two] = [await person(browser, { permissions: [], removeBaseline: true, baselineRole: 'tenant_admin', displayName: 'Asma Asker' }),
+    await person(browser, { permissions: [], removeBaseline: true, baselineRole: 'tenant_admin', displayName: 'Danish Decider' })];
+  const page = one.page;
+  const names = [`Gift One ${run}`, `Gift Two ${run}`];
+  for (const name of names) {
+    await page.goto('/admin/users/new');
+    await field(page, 'Name').fill(name);
+    await field(page, 'Username').fill(name.toLowerCase().replaceAll(' ', '.'));
+    await field(page, 'E-mail').fill(`${name.toLowerCase().replaceAll(' ', '.')}@e2e.test`);
+    if (name === names[0]) {
+      await page.locator('label', { hasText: 'Needs an authenticator app' }).click();
+      await expect(page.getByRole('checkbox', { name: /^Needs an authenticator app/ })).toBeChecked();
+      await shot(page, 'users-create-box-en-light-1280');
+    }
+    await page.getByRole('button', { name: /No role yet/ }).click();
+    await page.getByRole('option', { name: /^Line Manager/ }).click();
+    await page.getByRole('button', { name: 'Create and send invitation' }).click();
+    await expect(page).toHaveURL(/\/admin\/users\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+  }
+
+  // The second one starts unticked, because the role still waits; ticking is in force at once.
+  await page.getByRole('tab', { name: 'Second steps' }).click();
+  const box = page.getByRole('region', { name: 'Needs an authenticator app' });
+  const tick = box.getByRole('checkbox');
+  await expect(tick).not.toBeChecked();
+  await box.locator('label').first().click();
+  await page.getByRole('alertdialog').getByRole('textbox', { name: /^Reason/ }).fill('Works from home');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Ask for an authenticator app' }).click();
+  await expect(box.getByText(/^Ticked by an administrator on/)).toBeVisible();
+  await expect(tick).toBeChecked();
+  await accessible(page, 'the authenticator box');
+  await shot(page, 'users-box-en-light-1280');
+  await box.locator('label').first().click();
+  await page.getByRole('alertdialog').getByRole('textbox', { name: /^Reason/ }).fill('Has no phone');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop asking for an authenticator app' }).click();
+  await expect(box.getByText('A request to untick it waits for a second administrator.')).toBeVisible();
+  await expect(tick).toBeChecked();
+  const record = page.url();
+
+  // The second administrator sees every gift with whom, which role and why, and approves both in one step; then the box.
+  const other = two.page;
+  await other.goto('/approvals/changes');
+  await other.getByRole('button', { name: 'Approve several roles of people' }).click();
+  const dialog = other.getByRole('dialog', { name: 'Approve several roles of people' });
+  for (const name of names) {
+    const gift = dialog.getByRole('listitem', { name: new RegExp(`^Give a role to .${name}`) });
+    await expect(gift.getByText('Line Manager')).toBeVisible();
+    await gift.locator('label').first().click();
+  }
+  await accessible(other, 'approving several gifts');
+  await shot(other, 'approvals-together-en-light-1280');
+  await dialog.getByRole('button', { name: 'Approve 2 requests' }).click();
+  await expect(dialog.getByText(/^Approved: 2\. Not approved: 0\./)).toBeVisible();
+  await shot(other, 'approvals-together-result-en-light-1280');
+  await dialog.getByRole('button', { name: 'Close' }).last().click();
+
+  // The role came after the request to untick: it is a new reason, so the request no longer fits and the box stays ticked.
+  const untick = other.getByRole('listitem', { name: new RegExp(`Stop asking .${names[1]}. for an authenticator app`) });
+  await expect(untick.getByText(/You cannot approve this change: .*changed after the request was made/)).toBeVisible();
+  await expect(untick.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await untick.getByRole('button', { name: 'Reject' }).click();
+  await field(other, 'Reason').fill('New role');
+  await other.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();
+  await expect(untick).toHaveCount(0);
+  await page.goto(record);
+  await page.getByRole('tab', { name: 'Second steps' }).click();
+  await expect(box.getByText(/^Ticked because of the role .Line Manager/)).toBeVisible();
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    await fitsWidth(page);
+  }
+  noProblems(page);
+  await one.context.close();
+  await two.context.close();
+});
+
 test('FR-KRN-LOC-01 NFR-11 NFR-12 the user console in English and Urdu, light and dark, at 360, 768 and 1280 pixels', async ({ browser }) => {
   const viewer = await person(browser, { permissions: ADMIN, displayName: 'Nadia Viewer' });
   await signOut(viewer.page);

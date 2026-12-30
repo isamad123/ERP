@@ -302,6 +302,9 @@ public sealed partial class AccessAdministrationService
                 return (edit.Name is { } name ? new Dictionary<string, string>(name, StringComparer.Ordinal) : Parse(stored?.Name), details);
             }
 
+            case AccessChange.AuthenticatorOff:
+                return (await Names(UserName, change.UserId).ConfigureAwait(false), await DescribeAuthenticatorOffAsync(c, tx, change.UserId!.Value, today, ct).ConfigureAwait(false));
+
             case AccessChange.ChangeUserEmail:
                 details.Add(new ChangeDetail("changes.detail.previousEmail", "text", change.PreviousEmail));
                 details.Add(new ChangeDetail("changes.detail.newEmail", "text", change.Email));

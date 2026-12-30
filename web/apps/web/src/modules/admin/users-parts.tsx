@@ -1,6 +1,6 @@
 // Shared parts of the user console (slice S1.13a): the status chip, the confirmation dialog that states its effect and asks
 // for a reason, the person picker over the people lookup (ruling Q7), and the plain-words text of a refused request.
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Button, ComboBoxField, Dialog, StatusChip, TextAreaField, type Option, type Status } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
@@ -56,7 +56,10 @@ export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onCl
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const finish = () => { setReason(''); setError(null); onClose(); };
+  const running = useRef(false); // a double click is quicker than the busy state (R-3034)
   const run = async () => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -66,6 +69,7 @@ export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onCl
     } catch (e) {
       setError((problem ?? problemText)(e));
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };

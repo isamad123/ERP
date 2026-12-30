@@ -29,6 +29,11 @@ public sealed class UserImportWriter(IServiceProvider services) : IImportRowWrit
         var values = (JsonObject)row.Values.DeepClone();
         values["language"] ??= DefaultLanguage;
         values["timeZone"] ??= DefaultTimeZone;
+        if (values["mfaRequired"] is JsonValue box && box.TryGetValue<bool>(out var ticked) && !ticked)
+        {
+            values.Remove("mfaRequired"); // "no" is the start value: unticking a box is a change of its own, with a second person (G28, R-3452)
+        }
+
         return ImportWriters.Generated(services, "iam.users").WriteAsync(new ImportRow(row.RowNumber, values, row.DryRun), existingId, cancellationToken);
     }
 }

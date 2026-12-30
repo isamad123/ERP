@@ -16,11 +16,13 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// <summary>
 /// What gives an account away or ends it, asked on every EF save, which is how the generated user API and the import write it; nothing is written when refused. The name a person signs in with
 /// (S1.94, R-2988) and the last day of the account (S1.94b, R-3111) are changed only by whoever covers every company the account reaches (<see cref="AccountReach"/>). Nobody
-/// postpones or removes their own last day, the last tenant administrator who stays gets none, and the limited sign-in of a leaver keeps one. Other fields of the record stay with the permission.
+/// postpones or removes their own last day, the last tenant administrator who stays gets none, and the limited sign-in of a leaver keeps one. Other fields of the record stay with the permission. A box "needs an authenticator app" ticked for a new account is recorded as a security event (G28).
 /// </summary>
 /// <remarks>Registered after the audit interceptor, which has opened the save's transaction for this audited table.</remarks>
 public sealed class AccountChangeInterceptor : SaveChangesInterceptor
 {
+    public const string BoxOffAtStart = "errors.user.mfa_off_at_start";
+
     private const string Update = "iam.users.update";
 
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
@@ -32,7 +34,8 @@ public sealed class AccountChangeInterceptor : SaveChangesInterceptor
         }
 
         var changed = context.ChangeTracker.Entries<User>().Where(e => Renamed(e) || Redated(e)).ToList();
-        if (changed.Count == 0)
+        var made = context.ChangeTracker.Entries<User>().Where(e => e.State == EntityState.Added && e.Entity.MfaRequired is not null).ToList();
+        if (changed.Count == 0 && made.Count == 0)
         {
             return result;
         }
@@ -42,7 +45,19 @@ public sealed class AccountChangeInterceptor : SaveChangesInterceptor
         var tx = context.Database.CurrentTransaction?.GetDbTransaction() as NpgsqlTransaction ?? throw new InvalidOperationException("A user is saved in the transaction of the change log.");
         var caller = services.GetRequiredService<ICallerAccess>();
         var me = services.GetRequiredService<ICurrentActor>().UserId;
-        var today = DateOnly.FromDateTime(services.GetRequiredService<IClock>().UtcNow.UtcDateTime);
+        var now = services.GetRequiredService<IClock>().UtcNow;
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        foreach (var entry in made)
+        {
+            if (entry.Entity.MfaRequired == false)
+            {
+                throw new DataValidationException(BoxOffAtStart, null); // unticking is a change of its own, with a second person (G28, R-3452)
+            }
+
+            entry.Entity.MfaDecidedAt = now;
+            await IdentityDb.RaiseAsync(tx.Connection!, tx, IdentityEvents.MfaDemandSet, entry.Entity.Id, me, now, new { mfa_required = true, reason = "account_made" }, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var entry in changed)
         {
             var reach = await AccountReach.OfAsync(tx.Connection!, tx, entry.Entity.Id, today, cancellationToken).ConfigureAwait(false);
@@ -81,8 +96,8 @@ public sealed class AccountChangeInterceptor : SaveChangesInterceptor
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         ArgumentNullException.ThrowIfNull(eventData);
-        return eventData.Context is { } context && context.ChangeTracker.Entries<User>().Any(e => Renamed(e) || Redated(e))
-            ? throw new NotSupportedException("User names and last days are saved asynchronously (SaveChangesAsync), so the caller's right can be asked.")
+        return eventData.Context is { } context && context.ChangeTracker.Entries<User>().Any(e => Renamed(e) || Redated(e) || (e.State == EntityState.Added && e.Entity.MfaRequired is not null))
+            ? throw new NotSupportedException("User names, last days and ticked boxes are saved asynchronously (SaveChangesAsync), so the caller's right can be asked.")
             : result;
     }
 

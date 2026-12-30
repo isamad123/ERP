@@ -19,7 +19,7 @@ public sealed class UserExportReader(IServiceProvider services) : IExportRowRead
     [
         new("username", "username", null, false), new("display_name", "displayName", null, false), new("email", "email", null, false), new("status", "status", null, false),
         new("last_login_at", "lastLoginAt", null, false), new("default_company_id", "defaultCompanyId", null, false), new("access_valid_to", "accessValidTo", null, false),
-        new("has_mfa", "hasMfa", null, false), new("roles", "roles", null, false), new("company_ids", "companyIds", null, false), new("all_companies", "allCompanies", null, false),
+        new("has_mfa", "hasMfa", null, false), new("authenticator_required", "mfaRequired", null, false), new("roles", "roles", null, false), new("company_ids", "companyIds", null, false), new("all_companies", "allCompanies", null, false),
     ];
 
     public string Code => Source;
@@ -54,6 +54,7 @@ public sealed class UserExportReader(IServiceProvider services) : IExportRowRead
             ["defaultCompanyId"] = u.DefaultCompanyId?.ToString(),
             ["accessValidTo"] = u.AccessValidTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ["hasMfa"] = u.HasMfa,
+            ["mfaRequired"] = u.MfaRequired,
             ["roles"] = string.Join("; ", u.Roles.Select(r => r.Code)),
             ["companyIds"] = string.Join("; ", u.CompanyIds),
             ["allCompanies"] = u.AllCompanies,

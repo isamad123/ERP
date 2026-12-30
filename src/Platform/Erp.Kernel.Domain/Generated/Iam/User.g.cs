@@ -45,6 +45,15 @@ public sealed partial class User : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>access_valid_to: automatic disable date</summary>
     public global::System.DateOnly? AccessValidTo { get; set; }
 
+    /// <summary>mfa_required: G28: the box 'needs an authenticator app': true = ticked by an administrator, false = unticked with a second person's approval, empty = the start value (roles and settings decide)</summary>
+    public bool? MfaRequired { get; set; }
+
+    /// <summary>mfa_decided_at: G28: when the box was last ticked or unticked by hand; the time to set the app up counts from here</summary>
+    public global::System.DateTimeOffset? MfaDecidedAt { get; set; }
+
+    /// <summary>mfa_waived_for: G28: the reasons the box was unticked against (everybody, role:&lt;id&gt;); a reason that is not here ticks it again</summary>
+    public string[]? MfaWaivedFor { get; set; }
+
     /// <summary>access_limit: G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one</summary>
     public string? AccessLimit { get; set; }
 

@@ -25,6 +25,9 @@ public sealed record UserOverviewItem(
     /// <summary>The last day of the account is over (S1.94b): it no longer signs in, whatever its status says until the daily job has run.</summary>
     public bool AccessEnded { get; init; }
 
+    /// <summary>The box "needs an authenticator app" is ticked (G28, FR-ADM-USR-21).</summary>
+    public bool MfaRequired { get; init; }
+
     /// <summary>
     /// A person of another company, found by the whole user name or address by somebody who gives roles (R-3345): only name, user name, address and status are answered, and the person can be given a
     /// role for the caller's own company.
@@ -62,6 +65,12 @@ public sealed record UserDelegationLine(Guid Id, Guid FromUserId, string FromNam
 /// <summary>A second factor: method and dates only. The secret never leaves the server.</summary>
 public sealed record UserMfaLine(Guid Id, string Kind, string? Label, string Status, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt);
 
+/// <summary>
+/// The box "needs an authenticator app" of one user, and why it is as it is (G28, R-3451, R-3452). <see cref="ByHand"/>: an administrator ticked it. <see cref="ForEverybody"/> and <see cref="Roles"/>: what ticks it otherwise.
+/// <see cref="Unticked"/>: it was unticked with approval, on <see cref="DecidedAt"/>. <see cref="Waiting"/>: a request to untick it waits for a second person. <see cref="SetUpBy"/>: the day the app must be set up, while there is none.
+/// </summary>
+public sealed record UserAuthenticatorBox(bool Required, bool ByHand, bool ForEverybody, IReadOnlyList<RoleChip> Roles, bool Unticked, DateTimeOffset? DecidedAt, bool Waiting, DateTimeOffset? SetUpBy);
+
 public sealed record UserDeviceLine(Guid Id, string? Label, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt);
 
 /// <summary>Everything the user record shows beside the profile (FR-ADM-USR-04).</summary>
@@ -76,6 +85,9 @@ public sealed record UserAccessView(
 {
     /// <summary>The last day of the account is over (S1.94b); see <see cref="UserOverviewItem.AccessEnded"/>.</summary>
     public bool AccessEnded { get; init; }
+
+    /// <summary>The box "needs an authenticator app" (G28).</summary>
+    public UserAuthenticatorBox? Authenticator { get; init; }
 
     /// <summary>A person who left: the sign-in reaches only their own settlement, payslips and tax certificates (gap part G24, R-3861).</summary>
     public bool Leaver { get; init; }

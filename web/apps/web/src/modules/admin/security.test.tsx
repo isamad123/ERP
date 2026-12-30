@@ -32,7 +32,7 @@ const open = (element: React.ReactNode, permissions: string[], writable = true, 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const overview = (extra: Partial<SecurityOverview> = {}): SecurityOverview => ({
-  at: '2026-12-27T05:00:00Z', failedSignIns: { lastDay: 7, lastWeek: 31 }, lockedAccounts: 2, mfa: { activeUsers: 120, withMfa: 80, privilegedUsers: 9, privilegedWithoutMfa: 3 }, apiKeysNearExpiry: 1, apiKeyNoticeDays: 14,
+  at: '2026-12-27T05:00:00Z', failedSignIns: { lastDay: 7, lastWeek: 31 }, lockedAccounts: 2, mfa: { activeUsers: 120, withMfa: 80, privilegedUsers: 9, privilegedWithoutMfa: 3, required: 30, requiredWithout: 6 }, apiKeysNearExpiry: 1, apiKeyNoticeDays: 14,
   staleAccounts: 5, staleDays: 90, licence: { state: 'active', expiresOn: '2027-06-30', nextChange: null, nextState: null }, recentEvents: [{ id: 'e1', at: '2026-12-27T04:00:00Z', type: 'iam.sign_in_failed', severity: 'warning', subject: 'sana' }], ...extra,
 });
 
@@ -46,7 +46,8 @@ describe('FR-ADM-SEC-01 the security overview', () => {
     expect(within(tile('Failed sign-ins')).getByText(/seven days: 31/)).toBeTruthy();
     expect(within(tile('Failed sign-ins')).queryByRole('link')).toBeNull();
     expect(within(tile('Second step in use')).getByText('80 / 120')).toBeTruthy();
-    expect(within(tile('Sensitive rights without a second step')).getByText('Needs attention')).toBeTruthy();
+    expect(within(tile('Powerful roles without a second step')).getByText('Needs attention')).toBeTruthy();
+    expect(within(tile('Asked for an authenticator app, none set up')).getByText('6')).toBeTruthy();
     const users = within(tile('Locked accounts')).getByRole('link', { name: 'Users' }); // what opens is the list of users, not the locked ones (R-3029)
     expect(users.getAttribute('href')).toBe('/admin/users');
     expect(within(tile('Licence')).getByText('Active')).toBeTruthy();

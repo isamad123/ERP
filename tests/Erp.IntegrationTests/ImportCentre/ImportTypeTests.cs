@@ -60,6 +60,22 @@ public sealed class ImportTypeTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-ADM-USR-21")]
+    public async Task G28_FR_ADM_USR_21_an_imported_user_may_start_with_the_box_ticked_and_a_no_leaves_the_start_value()
+    {
+        var tag = "bx" + Guid.NewGuid().ToString("N")[..6];
+        string Row(int n, string box) => $"{tag}{n},{tag}{n}@import.test,Person {n},,en,Asia/Karachi,,{box}";
+        var csv = string.Join("\r\n", "username,email,display_name,company,language,time_zone,access_valid_to,authenticator_required", Row(1, "yes"), Row(2, "no"), Row(3, "")) + "\r\n";
+        var (id, batch) = await _rig.UploadAndValidateAsync("users", "box.csv", Encoding.UTF8.GetBytes(csv), Ct);
+        Assert.True(3 == batch.GetProperty("okRows").GetInt32(), (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors", Ct)).Text);
+        var committed = await _rig.CommitAsync(id, Ct);
+        Assert.True(committed.GetProperty("status").GetString() == "committed", committed.ToString() + await _rig.Jobs.DumpAsync(Ct, _rig.Code));
+        Assert.True(await _rig.ScalarAsync<bool>("select mfa_required and mfa_decided_at is not null from iam.users where username = $1", Ct, tag + "1"));
+        Assert.Equal(2, await _rig.ScalarAsync<long>("select count(*) from iam.users where username = any($1) and mfa_required is null", Ct, (object)new[] { tag + "2", tag + "3" }));
+        Assert.Equal(1, await _rig.ScalarAsync<long>("select count(*) from iam.outbox_messages m join iam.users u on u.id = m.aggregate_id where u.username like $1 and m.event_type = 'iam.mfa_demand_set'", Ct, tag + "%"));
+    }
+
+    [Fact]
     public async Task S116a_FR_ADM_INT_04_a_designed_template_maps_other_headers_and_updates_existing_rows_and_an_update_batch_cannot_be_rolled_back()
     {
         var tag = Guid.NewGuid().ToString("N")[..5].ToUpperInvariant();

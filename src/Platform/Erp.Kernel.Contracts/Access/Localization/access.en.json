@@ -123,5 +123,8 @@
   "errors.keys.rotation_not_approved": "Only a rotation a second person approved can run, and only once.",
   "errors.keys.rotation_stopped": "The work stopped because of a fault. The job centre shows the details.",
   "errors.user.reach_not_covered": "This person also has roles in companies you do not look after. Ask an administrator for all of those companies.",
-  "errors.keys.hosts_not_ready": "Not every server holds the new key version yet; the rotation waits and tries again. A server with its own copy of the secrets must be given the shared copy."
+  "errors.keys.hosts_not_ready": "Not every server holds the new key version yet; the rotation waits and tries again. A server with its own copy of the secrets must be given the shared copy.",
+  "errors.maker_checker.together_kinds": "Only gifts of one kind can be approved together: a role to a person, a role to a group, or a person to a group.",
+  "errors.maker_checker.together_count": "The number of requests is not the one you confirmed, or more than 200. Nothing was approved.",
+  "errors.maker_checker.together_failed": "There was no clear answer for this request. Read the list again before you decide it."
 }

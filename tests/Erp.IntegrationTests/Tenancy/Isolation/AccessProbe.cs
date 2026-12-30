@@ -26,7 +26,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
 
     private sealed record Material(
         Guid RoleId, Guid Role2Id, string RoleCode, long RoleVersion, Guid UserId, Guid User2Id, Guid GroupId, long GroupVersion,
-        Guid AssignmentId, Guid GroupRoleId, Guid RequestId, Guid ScopeId, OrgMaterial Org);
+        Guid AssignmentId, Guid GroupRoleId, Guid RequestId, Guid ScopeId, OrgMaterial Org, Guid GiftId);
 
     /// <summary>S1.14a: a company's registration and bank account (written through the API, so their values are really encrypted) and a tenant calendar.</summary>
     private sealed record OrgMaterial(Guid CompanyId, Guid RegistrationId, Guid BankAccountId, Guid CalendarId, Guid HierarchyId, Guid UnitId, Guid ParentUnitId, MetaMaterial Meta, Guid FreeCompanyId, Guid RelationshipId, Guid FiscalCalendarId, Guid FiscalPeriodId, Guid RateTypeId, string RateTypeCode, string CurrencyCode, string ObjectCode, Guid RecordId);
@@ -59,6 +59,10 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             else if (endpoint.Kind == EndpointKind.AccessRecordAction && reply.Status != HttpStatusCode.NotFound)
             {
                 failures.Add($"{endpoint} [{label}]: expected 404 for A's record, got {(int)reply.Status}. {Short(reply.Body)}");
+            }
+            else if (endpoint.Kind == EndpointKind.AccessBulk && (reply.Status != HttpStatusCode.OK || !reply.Body.Contains("errors.data.not_found", StringComparison.Ordinal) || !reply.Body.Contains("\"approved\":0", StringComparison.Ordinal)))
+            {
+                failures.Add($"{endpoint} [{label}]: expected A's request refused as not found, got {(int)reply.Status}. {Short(reply.Body)}"); // the answer repeats the id the caller sent, which is no marker of A
             }
             else if (endpoint.Kind == EndpointKind.AccessCatalog && reply.Status != HttpStatusCode.OK)
             {
@@ -100,6 +104,10 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         if ((int)own.Status is < 200 or >= 300)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");
+        }
+        else if (endpoint.Kind == EndpointKind.AccessBulk && !own.Body.Contains("\"approved\":1", StringComparison.Ordinal))
+        {
+            failures.Add($"{endpoint}: positive control failed: A's own gift was not approved. {Short(own.Body)}");
         }
         else if (endpoint.Kind == EndpointKind.AccessCatalog && endpoint.Resource == "iam.maker_checker_requests")
         {
@@ -268,6 +276,8 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "POST /api/iam/user-groups/{id:guid}/roles" => (path, Json(new { roleId = m.Role2Id, reason = "probe" })),
             "POST /api/iam/data-scopes" => (path, Json(new { code = "probe_s_" + unique, name = new { en = "Probe scope" }, kind = "own", definition = new { } })),
             "PUT /api/iam/settings/{key}" => (path.Replace("{key}", "iam.session.idle_minutes", StringComparison.Ordinal), Json(new { value = 30, reason = "probe" })),
+            "POST /api/iam/users/{id:guid}/authenticator" => (path, Json(new { required = true, reason = "probe" })), // G28
+            "POST /api/iam/maker-checker-requests/approve-together" => (path, Json(new { ids = new[] { m.GiftId }, confirmedCount = 1, reason = "probe" })),
             _ when endpoint.Kind == EndpointKind.AccessRecordAction => (path, Json(new { reason = "probe" })),
             _ => throw new InvalidOperationException($"No probe target for access endpoint {key}; extend AccessProbe."),
         };
@@ -306,10 +316,15 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, created_at, created_by, updated_at, updated_by)
             values ($1, 'iam.role.set_permissions', 'iam.roles', $2, jsonb_build_object('kind', 'iam.role.set_permissions', 'roleId', $2::text, 'permissions', '[]'::jsonb), $3, 'pending', now(), $3, now(), $3)
             """, ct, request, role2, user);
+        var gift = Guid.CreateVersion7(); // G28: a role that waits to be given to the second person
+        await ExecAsync(c, """
+            insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, created_at, created_by, updated_at, updated_by)
+            values ($1, 'iam.role.assign', 'iam.users', $2, jsonb_build_object('kind', 'iam.role.assign', 'userId', $2::text, 'roleId', $3::text, 'validFrom', $5::text, 'reason', 'probe'), $4, 'pending', now(), $4, now(), $4)
+            """, ct, gift, user2, role2, user, today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         await ExecAsync(c, "insert into cfg.home_layouts (id, role_id, position, tiles, cards, links, created_at, created_by, updated_at, updated_by) values ($1, $2, 1, '[]', '[]', '[]', now(), $3, now(), $3)", ct, Guid.CreateVersion7(), role, system);
         var scope = await ScalarAsync<Guid>(c, "select id from iam.data_scopes where code = 'all'", ct);
         var org = await OrgMaterialAsync(code, c, ct);
-        return new Material(role, role2, "probe_role_" + n, 1, user, user2, group, 1, assignment, groupRole, request, scope, org);
+        return new Material(role, role2, "probe_role_" + n, 1, user, user2, group, 1, assignment, groupRole, request, scope, org, gift);
     }
 
     private static int _currencyCodes;

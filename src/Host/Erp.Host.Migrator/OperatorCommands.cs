@@ -441,6 +441,15 @@ public static class OperatorCommands
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW setting {off}").ConfigureAwait(false);
             }
 
+            if (o.Authenticator is { } box)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: the box \"needs an authenticator app\" is ticked for {box.Ticked} user(s)" + (box.TickedFromSetting > 0 ? $", for {box.TickedFromSetting} of them because a setting asked it of that one person" : string.Empty)).ConfigureAwait(false);
+                if (box.NoLongerAsked > 0)
+                {
+                    await c.Output.WriteLineAsync($"{o.Code}: REVIEW authenticator: {box.NoLongerAsked} user(s) were asked for an app only because the role Employee counted as a powerful one and are asked no longer; {box.NoLongerAskedWithApp} of them set an app up and are still asked for its code until they remove it; an administrator ticks the box of anybody who needs one").ConfigureAwait(false);
+                }
+            }
+
             foreach (var sending in o.SendingNames)
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW {sending}: it sent names of people, which are personal now, so from this release its files leave the name columns out and keep the employee number; tell whoever receives them (a file with names is made by hand in the export centre, with a reason)").ConfigureAwait(false);

@@ -25,7 +25,8 @@
     "descriptionI18n",
     "isSensitive",
     "retiredAt",
-    "isApiClient"
+    "isApiClient",
+    "everydayScope"
   ],
   "search": [
     "code"
@@ -107,6 +108,16 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.iam.permissions.is_api_client"
+    },
+    {
+      "column": "everyday_scope",
+      "field": "everydayScope",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.iam.permissions.everyday_scope"
     },
     {
       "column": "created_at",

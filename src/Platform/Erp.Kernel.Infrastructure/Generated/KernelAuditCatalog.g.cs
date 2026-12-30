@@ -85,7 +85,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.UserGroupRole), "iam.user_group_roles", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.UserGroup), "iam.user_groups", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.UserRole), "iam.user_roles", true, null, "id", "company_id", null, null, null),
-        new(typeof(global::Erp.Kernel.Domain.Generated.Iam.User), "iam.users", true, null, "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Iam.User), "iam.users", true, null, "id", null, null, null, null, Withheld: ["mfa_decided_at", "mfa_waived_for"]),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.AccountMapping), "itg.account_mappings", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.AccountingEventExport), "itg.accounting_event_exports", false, "machinery: which events went into which export file (S1.07 Q4)", "event_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.AccountingEvent), "itg.accounting_events", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, null, Withheld: ["lines", "total_debit", "total_credit"]),

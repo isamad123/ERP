@@ -122,8 +122,14 @@ public static class SecurityAlertRuleChecks
 /// <summary>A count over the last day and the last seven days.</summary>
 public sealed record SecurityCount(long LastDay, long LastWeek);
 
-/// <summary>Multi-factor coverage of the active users, and of the privileged ones (holding a sensitive permission).</summary>
-public sealed record MfaCoverage(long ActiveUsers, long WithMfa, long PrivilegedUsers, long PrivilegedWithoutMfa);
+/// <summary>Multi-factor coverage of the active users, and of the privileged ones (holding a powerful role: sensitive rights beyond the role Employee, R-3450).</summary>
+public sealed record MfaCoverage(long ActiveUsers, long WithMfa, long PrivilegedUsers, long PrivilegedWithoutMfa)
+{
+    /// <summary>Users whose box "needs an authenticator app" is ticked (G28), and those of them who have none yet.</summary>
+    public long Required { get; init; }
+
+    public long RequiredWithout { get; init; }
+}
 
 /// <summary>The licence as the dashboard shows it.</summary>
 public sealed record LicenceTile(string State, DateOnly? ExpiresOn, DateOnly? NextChange, string? NextState);

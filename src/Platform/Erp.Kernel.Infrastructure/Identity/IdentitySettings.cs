@@ -1,10 +1,8 @@
-using System.Text.Json;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Domain.Identity;
 using Erp.Kernel.Domain.Settings;
 using Erp.Kernel.Infrastructure.Settings;
 using Npgsql;
-using NpgsqlTypes;
 
 namespace Erp.Kernel.Infrastructure.Identity;
 
@@ -56,16 +54,11 @@ public static class IdentitySettings
     /// <summary>
     /// The effective values for one user, from the settings resolver (slice S1.09a): the user's value, then the customer's,
     /// then the shipped default. A stored value the setting no longer accepts (below its minimum, not a whole number) is
-    /// skipped and the next layer used, so a bad stored value can never break sign-in (S1.05 review finding 10). MFA is
-    /// required when the customer OR the user's own setting requires it: a user setting can tighten the customer's rule but
-    /// never relax it (product owner, 2026-11-16; the setting is tighten-only, CR-037).
+    /// skipped and the next layer used, so a bad stored value can never break sign-in (S1.05 review finding 10).
     /// </summary>
     /// <remarks>
-    /// Role layer (slice S1.06 item 9, FR-ADM-USR-20, FR-ADM-USR-21, ruling Q10): MFA is also required when a role the
-    /// user holds on <paramref name="now"/>'s date requires it (role-layer value of <c>iam.mfa.required</c>), or when the
-    /// user holds a privileged role (one with a sensitive permission) and <c>iam.mfa.required_for_privileged</c> is on; the
-    /// grace period then starts when that assignment was made. Privileged users need passwords of at least
-    /// <c>iam.password.privileged_min_length</c> characters.
+    /// Whether the person needs a second factor is the box of the user (product owner, R-3417; <see cref="AuthenticatorDemand"/>): the settings <c>iam.mfa.required</c> (customer and role) and
+    /// <c>iam.mfa.required_for_privileged</c> say what it starts with. Holders of a powerful role need passwords of at least <c>iam.password.privileged_min_length</c> characters, whatever the box says.
     /// </remarks>
     public static async Task<IdentityPolicy> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid? userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -76,89 +69,27 @@ public static class IdentitySettings
         var resolved = definitions.ToDictionary(d => d.Key, d => SettingResolution.Resolve(d.Value.Definition, stored[d.Key].Select(v => v.Value)), StringComparer.Ordinal);
 
         int Int(string key) => resolved[key].Value.GetInt32();
-        bool Bool(string key) => resolved[key].Value.ValueKind == JsonValueKind.True;
 
-        var (mfaRequired, mfaSince) = MfaRequirement(definitions[MfaRequired].Definition, stored[MfaRequired].Select(v => v.Value).ToList());
-        var roles = userId is { } user ? await RoleFactsAsync(connection, transaction, user, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false) : RoleFacts.None;
-        var since = new List<DateTimeOffset?> { mfaRequired ? mfaSince : null };
-        if (roles.MfaSince is { } byRole)
-        {
-            mfaRequired = true;
-            since.Add(byRole);
-        }
-
-        if (roles.PrivilegedSince is { } privileged && Bool(MfaRequiredForPrivileged))
-        {
-            mfaRequired = true;
-            var setAt = resolved[MfaRequiredForPrivileged].Layer == SettingLayers.Tenant
-                ? stored[MfaRequiredForPrivileged].FirstOrDefault(v => v.Value.Layer == SettingLayers.Tenant)?.Value.UpdatedAt
-                : null;
-            since.Add(setAt is { } t && t > privileged ? t : privileged);
-        }
-
-        // Null when only the shipped default requires it (grace counts from activation), else the earliest applying start.
-        mfaSince = since.Where(d => d is not null).Min();
-        var minLength = roles.PrivilegedSince is null ? Int(PasswordMinLength) : Math.Max(Int(PasswordMinLength), Int(PrivilegedPasswordMinLength));
+        var start = AuthenticatorStart.Of(definitions[MfaRequired].Definition, stored[MfaRequired].Select(v => v.Value), definitions[MfaRequiredForPrivileged].Definition, stored[MfaRequiredForPrivileged].Select(v => v.Value));
+        var box = userId is { } user
+            ? (await AuthenticatorDemand.OfAsync(connection, transaction, [user], start, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false)).GetValueOrDefault(user)
+            : null;
+        var powerful = box?.HoldsPowerfulRole ?? false;
+        var minLength = powerful ? Math.Max(Int(PasswordMinLength), Int(PrivilegedPasswordMinLength)) : Int(PasswordMinLength);
         var methods = resolved[MfaAllowedMethods].Value.EnumerateArray().Select(e => e.GetString()!).ToList();
         return new IdentityPolicy(
             new PasswordPolicy(minLength, Int(PasswordMinCharacterKinds), Int(PasswordHistoryCount), Int(PasswordExpiryDays), Int(LockoutThreshold), Int(LockoutMinutes)),
             new SessionPolicy(Int(SessionIdleMinutes), Int(SessionAbsoluteMinutes), Int(SessionMaxConcurrent), Int(SessionRememberDeviceDays)),
-            new MfaPolicy(mfaRequired, mfaSince, Int(MfaGraceDays), Int(MfaRecoveryCodes), methods),
+            new MfaPolicy(box?.Required ?? start.Everybody, box is null ? start.EverybodySince : box.Since, Int(MfaGraceDays), Int(MfaRecoveryCodes), methods),
             TimeSpan.FromHours(Int(ActivationTokenHours)),
             TimeSpan.FromMinutes(Int(ChallengeMinutes)),
             new EmailLinkPolicy(TimeSpan.FromMinutes(Int(PasswordResetMinutes)), Int(PasswordResetPerHour), TimeSpan.FromMinutes(Int(EmailCodeMinutes)), Int(EmailCodeMaxAttempts)),
-            PrivilegedMfa: roles.PrivilegedSince is not null && Bool(MfaRequiredForPrivileged));
+            PrivilegedMfa: powerful && start.Powerful);
     }
 
-    /// <summary>
-    /// Required when the customer's valid value (or the shipped default) or the user's own valid value is true. The grace
-    /// period starts at the earliest time a layer that requires it was set (null when only the default requires it).
-    /// </summary>
-    private static (bool Required, DateTimeOffset? Since) MfaRequirement(SettingDefinition definition, IReadOnlyList<StoredSettingValue> values)
-    {
-        StoredSettingValue? Valid(string layer) =>
-            values.FirstOrDefault(v => v.Layer == layer && definition.Validation.Problem(definition.DataType, v.Value) is null);
-        var tenant = Valid(SettingLayers.Tenant);
-        var user = Valid(SettingLayers.User);
-        var byCustomer = (tenant?.Value ?? definition.Default).ValueKind == JsonValueKind.True;
-        var byUser = user is { Value.ValueKind: JsonValueKind.True };
-        var since = new[] { byCustomer && tenant is not null ? tenant.UpdatedAt : (DateTimeOffset?)null, byUser ? user!.UpdatedAt : null }
-            .Where(d => d is not null).Min();
-        return (byCustomer || byUser, since);
-    }
-
-    /// <summary>
-    /// The user's roles valid on the date (own and group assignments, slice S1.06): since when they hold a privileged role
-    /// and since when a role requires MFA (null when none does).
-    /// </summary>
-    private static async Task<RoleFacts> RoleFactsAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid userId, DateOnly today, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(Access.AccessSnapshot.AssignmentsCte + """
-            select
-                min(v.created_at) filter (where exists (
-                    select 1 from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.is_sensitive
-                    where rp.role_id = v.role_id)),
-                min(greatest(v.created_at, sv.updated_at)) filter (where sv.value = 'true'::jsonb)
-            from valid v
-            left join cfg.setting_values sv on sv.setting_key = 'iam.mfa.required' and sv.layer = 'role' and sv.scope_id = v.role_id
-            """, connection, transaction);
-        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = userId });
-        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Date, Value = today });
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        return new RoleFacts(
-            reader.IsDBNull(0) ? null : reader.GetFieldValue<DateTimeOffset>(0),
-            reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1));
-    }
-
-    /// <summary>Whether the user holds a privileged role (one with a sensitive permission) on the date, own or through a group.</summary>
-    public static async Task<bool> IsPrivilegedAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid userId, DateOnly today, CancellationToken cancellationToken) =>
-        (await RoleFactsAsync(connection, transaction, userId, today, cancellationToken).ConfigureAwait(false)).PrivilegedSince is not null;
-
-    private sealed record RoleFacts(DateTimeOffset? PrivilegedSince, DateTimeOffset? MfaSince)
-    {
-        public static RoleFacts None { get; } = new(null, null);
-    }
+    /// <summary>Whether the user holds a powerful role (<see cref="Access.AccessDb.PowerfulSql"/>) on the date, own or through a group.</summary>
+    public static Task<bool> IsPrivilegedAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid userId, DateOnly today, CancellationToken cancellationToken) =>
+        IdentityDb.ScalarAsync<bool>(connection, transaction, Access.AccessSnapshot.AssignmentsCte + "select exists (select 1 from valid v where " + Access.AccessDb.PowerfulSql("v.role_id") + ")", cancellationToken, userId, today);
 }
 
 /// <summary>

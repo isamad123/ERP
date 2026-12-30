@@ -259,7 +259,7 @@ public sealed class S111b2ReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var code = "sbz" + fx.Suffix; // a customer of its own (prefix used by no other test)
         await fx.ProvisionAsync(code, Ct);
         var (user, username, _) = await h.ActiveUserAsync(code, Ct);
-        var undo = await h.SetSettingAsync(code, IdentitySettings.MfaRequired, "true", user, Ct);
+        var undo = await h.TickAuthenticatorAsync(code, user, Ct);
         try
         {
             h.Clock.Advance(TimeSpan.FromDays(8));

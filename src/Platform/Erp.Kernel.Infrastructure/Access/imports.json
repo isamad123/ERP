@@ -99,6 +99,17 @@
             "ur": "رسائی ختم ہونے کی تاریخ"
           },
           "example": "2027-12-31"
+        },
+        {
+          "name": "authenticator_required",
+          "field": "mfaRequired",
+          "type": "bool",
+          "required": false,
+          "label": {
+            "en": "Needs an authenticator app",
+            "ur": "تصدیقی ایپ درکار ہے"
+          },
+          "example": "no"
         }
       ],
       "readPermission": "iam.users.read",

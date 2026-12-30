@@ -15,6 +15,7 @@ import { companyName, useShell } from '../../shell/context';
 import { UserStatusChip, listKey } from './users-parts';
 import { BulkUsers } from './users-bulk';
 import './admin-help-messages';
+import './users-authenticator-messages';
 
 export const USERS_PATH = '/admin/users';
 const PAGE = 100;
@@ -64,7 +65,7 @@ export function UserList() {
     { id: 'roles', header: t('users.col.roles'), width: 240, cell: (r) => r.roles.length === 0 ? <span className="erp-muted">{t('users.none')}</span> : <bdi>{r.roles.map((x) => nameOf(x.name, locale) || x.code).join(', ')}</bdi> },
     { id: 'companies', header: t('users.col.companies'), width: 200, cell: (r) => r.allCompanies ? t('users.allCompanies') : r.companyIds.length === 0 ? <span className="erp-muted">{t('users.none')}</span> : <bdi>{r.companyIds.map((c) => companyNames.get(c) ?? c).join(', ')}</bdi> },
     { id: 'lastLoginAt', header: t('users.col.lastSignIn'), width: 180, cell: (r) => r.lastLoginAt ? formatDateTime(r.lastLoginAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : <span className="erp-muted">{t('users.never')}</span> },
-    { id: 'hasMfa', header: t('users.col.mfa'), width: 140, cell: (r) => r.hasMfa ? <span><ShieldCheck size={14} aria-hidden="true" /> {t('users.mfa.on')}</span> : <span className="erp-muted">{t('users.mfa.off')}</span> },
+    { id: 'hasMfa', header: t('users.col.mfa'), width: 140, cell: (r) => r.hasMfa ? <span><ShieldCheck size={14} aria-hidden="true" /> {t('users.mfa.on')}</span> : <span className="erp-muted">{t(r.mfaRequired ? 'users.mfa.asked' : 'users.mfa.off')}</span> },
   ], [t, locale, timeZone, numbers, companyNames]);
 
   // The bulk export of the list as it is now (S1.16b, FR-ADM-USR-09): the shown columns in order and the same search and filters.

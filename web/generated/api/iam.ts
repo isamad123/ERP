@@ -146,6 +146,7 @@ export interface Permission
     isSensitive: boolean;
     retiredAt: string | null;
     isApiClient: boolean;
+    everydayScope: string | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -322,6 +323,7 @@ export interface User
     employeeRef: string | null;
     isSystem: boolean;
     accessValidTo: string | null;
+    mfaRequired: boolean | null;
     accessLimit: 'leaver' | null;
     status: 'invited' | 'active' | 'locked' | 'disabled' | 'archived';
     isDeleted: boolean;
@@ -344,6 +346,7 @@ export interface UserWrite
     timeZone: string;
     employeeRef?: string | null;
     accessValidTo?: string | null;
+    mfaRequired?: boolean | null;
 }
 
 export interface UserListQuery

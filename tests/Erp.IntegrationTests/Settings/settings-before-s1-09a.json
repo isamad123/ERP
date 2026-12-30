@@ -179,13 +179,12 @@
       "validation": {},
       "allowed_layers": [
         "tenant",
-        "role",
-        "user"
+        "role"
       ],
       "requires_approval": false,
       "description_i18n": {
-        "en": "Second factor required at sign-in",
-        "ur": "سائن ان پر دوسرا مرحلہ لازمی"
+        "en": "The box \"needs an authenticator app\" starts ticked for everybody",
+        "ur": "\"تصدیقی ایپ درکار ہے\" کا خانہ سب کے لیے پہلے سے نشان زد ہوتا ہے"
       }
     },
     {

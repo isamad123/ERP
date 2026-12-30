@@ -217,6 +217,18 @@ public sealed class IdentityHarness(TenancyFixture fx, WebApplication app, TestC
         };
     }
 
+    /// <summary>Ticks the box "needs an authenticator app" of one person, as the administrator's endpoint writes it (G28); the endpoint itself is tested in <c>AuthenticatorBoxTests</c>.</summary>
+    public async Task<Func<Task>> TickAuthenticatorAsync(string code, Guid userId, CancellationToken ct)
+    {
+        await using var owner = await OwnerAsync(code, ct);
+        await ExecAsync(owner, "update iam.users set mfa_required = true, mfa_waived_for = null, mfa_decided_at = $2 where id = $1", ct, userId, clock.UtcNow);
+        return async () =>
+        {
+            await using var undo = await OwnerAsync(code, CancellationToken.None);
+            await ExecAsync(undo, "update iam.users set mfa_required = null, mfa_waived_for = null, mfa_decided_at = null where id = $1", CancellationToken.None, userId);
+        };
+    }
+
     /// <summary>The current authenticator code of a secret returned by an enrolment.</summary>
     public string Code(string base32Secret, TimeSpan offset = default) => Totp.Code(Base32.Decode(base32Secret), Totp.StepAt(clock.UtcNow + offset));
 

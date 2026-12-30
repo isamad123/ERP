@@ -856,7 +856,7 @@ public sealed class GeneratorTests
 
     [Theory]
     [InlineData("type: int\n    default: 10\n", "type: int\n    default: 3\n", "breaks the setting's own rules")]
-    [InlineData("    layers: [tenant, role, user]\n    role_rule: any\n", "    layers: [tenant, role, user]\n", "the role layer needs a role_rule")]
+    [InlineData("    layers: [tenant, role]\n    role_rule: any\n", "    layers: [tenant, role]\n", "the role layer needs a role_rule")]
     [InlineData("    role_rule: any\n    tighten_only: true\n", "    role_rule: lowest\n    tighten_only: true\n", "role_rule is any or all for bool")]
     [InlineData("  - key: iam.password.min_length\n", "  - key: hrm.password.min_length\n", "must start with one of this module's ids")]
     [InlineData("    validation: {min: 6}\n", "    validation: {min: 6, smallest: 2}\n", "unknown keys: smallest")]

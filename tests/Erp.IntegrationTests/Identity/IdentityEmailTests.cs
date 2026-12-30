@@ -234,7 +234,7 @@ public sealed class IdentityEmailTests(TenancyFixture fx) : IAsyncLifetime
     public async Task S111b2_R_003_an_authenticator_added_at_sign_in_after_the_grace_period_needs_the_code_emailed_to_the_person()
     {
         var (user, username, _) = await h.ActiveUserAsync(A, Ct);
-        var undo = await h.SetSettingAsync(A, IdentitySettings.MfaRequired, "true", user, Ct);
+        var undo = await h.TickAuthenticatorAsync(A, user, Ct);
         try
         {
             h.Clock.Advance(TimeSpan.FromDays(8));

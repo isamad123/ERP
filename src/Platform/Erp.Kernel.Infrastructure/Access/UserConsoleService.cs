@@ -90,6 +90,8 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
             }
         }
 
+        var boxes = await AuthenticatorDemand.OfAsync(c, null, [.. items.Where(i => !i.OfAnotherCompany).Select(i => i.Id)], await AuthenticatorStart.ReadAsync(c, null, cancellationToken).ConfigureAwait(false), today, cancellationToken).ConfigureAwait(false);
+        items = [.. items.Select(i => boxes.TryGetValue(i.Id, out var box) ? i with { MfaRequired = box.Required } : i)];
         var next = items.Count > limit ? items[limit - 1].Username.ToLowerInvariant() : null;
         return new UserOverviewPage(next is null ? items : items.Take(limit).ToList(), next);
     }
@@ -219,7 +221,39 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         }
 
         var ended = await IdentityDb.ScalarAsync<bool>(c, null, "select not " + AccountEnd.DaySql("u", "$2") + " from iam.users u where u.id = $1", cancellationToken, userId, await AccountEnd.TodayAsync(c, null, now, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
-        return new UserAccessView(userId, roles, groups, scopes, delegations, factors, devices) { AccessEnded = ended, Leaver = await LeaverAccess.LimitedAsync(c, null, userId, cancellationToken).ConfigureAwait(false) };
+        return new UserAccessView(userId, roles, groups, scopes, delegations, factors, devices) { AccessEnded = ended, Leaver = await LeaverAccess.LimitedAsync(c, null, userId, cancellationToken).ConfigureAwait(false), Authenticator = await BoxAsync(c, userId, factors, now, today, cancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <summary>The box "needs an authenticator app" with its reasons by name, whether unticking waits for somebody, and until when the app must be set up (G28).</summary>
+    private static async Task<UserAuthenticatorBox?> BoxAsync(NpgsqlConnection c, Guid userId, IReadOnlyList<UserMfaLine> factors, DateTimeOffset now, DateOnly today, CancellationToken cancellationToken)
+    {
+        if (await AuthenticatorDemand.OfAsync(c, null, userId, today, cancellationToken).ConfigureAwait(false) is not { } state)
+        {
+            return null;
+        }
+
+        var roles = new List<RoleChip>();
+        await using (var command = IdentityDb.Command(c, null, "select id, code, name_i18n from iam.roles where id = any($1) order by code", (object)state.Roles.ToArray()))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                roles.Add(new RoleChip(reader.GetGuid(0), reader.GetString(1), Names(reader.GetString(2))));
+            }
+        }
+
+        var days = await AccessDb.SettingIntAsync(c, null, IdentitySettings.MakerCheckerExpiryDays, 7, cancellationToken).ConfigureAwait(false);
+        var waiting = await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from iam.maker_checker_requests where status = 'pending' and action_type = $1 and subject_id = $2 and created_at > $3)",
+            cancellationToken, AccessChange.AuthenticatorOff, userId, now.AddDays(-days)).ConfigureAwait(false);
+        DateTimeOffset? setUpBy = null;
+        if (state.Required && !factors.Any(f => f.Status == "active"))
+        {
+            var policy = await IdentitySettings.ReadAsync(c, null, userId, now, cancellationToken).ConfigureAwait(false);
+            var activated = await IdentityDb.ActivatedAtAsync(c, null, userId, cancellationToken).ConfigureAwait(false);
+            setUpBy = activated is { } at ? policy.Mfa.GraceEndsAt(at) : null;
+        }
+
+        return new UserAuthenticatorBox(state.Required, state.ByHand, state.Everybody, roles, state.Unticked, state.DecidedAt, waiting, setUpBy);
     }
 
     public async Task<IReadOnlyList<PersonLookupItem>> PeopleAsync(string? search, CancellationToken cancellationToken)

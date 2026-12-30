@@ -32,6 +32,8 @@ export interface UserRow {
   accessValidTo: string | null;
   accessEnded?: boolean;
   hasMfa: boolean;
+  /** The box "needs an authenticator app" is ticked (G28). */
+  mfaRequired: boolean;
   roles: RoleChip[];
   companyIds: string[];
   allCompanies: boolean;
@@ -74,6 +76,8 @@ export interface UserWrite {
   language: string;
   timeZone: string;
   accessValidTo: string | null;
+  /** Only for a new account, and only `true`: left out, the box starts as the person's roles and the settings say (G28). */
+  mfaRequired?: true;
   rowVersion?: number;
 }
 
@@ -103,6 +107,21 @@ export interface DelegationLine { id: string; fromUserId: string; fromName: stri
 export interface MfaLine { id: string; kind: string; label: string | null; status: string; createdAt: string; lastUsedAt: string | null }
 export interface DeviceLine { id: string; label: string | null; createdAt: string; expiresAt: string; lastUsedAt: string | null }
 
+/** The box "needs an authenticator app" and why it stands as it does (G28, R-3451, R-3452). */
+export interface AuthenticatorBox {
+  required: boolean;
+  byHand: boolean;
+  forEverybody: boolean;
+  roles: RoleChip[];
+  /** Unticked with approval, on `decidedAt`. */
+  unticked: boolean;
+  decidedAt: string | null;
+  /** A request to untick it waits for a second person. */
+  waiting: boolean;
+  /** Until when it can still be set up at leisure; null with an app, or when nobody is asked. */
+  setUpBy: string | null;
+}
+
 export interface UserAccess {
   userId: string;
   /** The last day of the account is over (S1.94b). */
@@ -114,6 +133,7 @@ export interface UserAccess {
   scopes: ScopeLine[];
   delegations: DelegationLine[];
   mfaDevices: MfaLine[];
+  authenticator: AuthenticatorBox;
   trustedDevices: DeviceLine[];
 }
 
@@ -157,6 +177,8 @@ export const users = {
   setStatus: (userId: string, status: UserStatus, reason: string) => requestJson<StatusAnswer | undefined>('POST', `${base(userId)}/status`, { body: { status, reason } }),
   act: (userId: string, action: AccountAction, reason: string) => requestJson<undefined>('POST', `${base(userId)}/${action}`, { body: { reason } }),
   changeEmail: (userId: string, email: string, reason: string) => requestJson<PendingAnswer | undefined>('POST', `${base(userId)}/email`, { body: { email, reason } }),
+  /** Ticks the box at once (200) or asks for unticking it (202, a second person decides). */
+  requireAuthenticator: (userId: string, required: boolean, reason: string) => requestJson<{ outcome: string }>('POST', `${base(userId)}/authenticator`, { body: { required, reason } }),
   sessions: (userId: string) => requestJson<SessionLine[]>('GET', `${base(userId)}/sessions`),
   revokeSession: (userId: string, sessionId: string, reason: string) => requestJson<undefined>('POST', `${base(userId)}/sessions/${id(sessionId)}/revoke`, { body: { reason } }),
   removeDevice: (userId: string, deviceId: string, reason: string) => requestJson<undefined>('POST', `${base(userId)}/trusted-devices/${id(deviceId)}/remove`, { body: { reason } }),

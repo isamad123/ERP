@@ -334,8 +334,7 @@
       "validation": {},
       "layers": [
         "tenant",
-        "role",
-        "user"
+        "role"
       ],
       "roleRule": "any",
       "tightenOnly": true,
@@ -345,16 +344,16 @@
       "area": "security.mfa",
       "unit": null,
       "name": {
-        "en": "Second factor required",
-        "ur": "دوسرا مرحلہ لازمی"
+        "en": "Authenticator app for everybody",
+        "ur": "تصدیقی ایپ سب کے لیے"
       },
       "description": {
-        "en": "Second factor required at sign-in",
-        "ur": "سائن ان پر دوسرا مرحلہ لازمی"
+        "en": "The box \"needs an authenticator app\" starts ticked for everybody",
+        "ur": "\"تصدیقی ایپ درکار ہے\" کا خانہ سب کے لیے پہلے سے نشان زد ہوتا ہے"
       },
       "help": {
-        "en": "When on, users must confirm sign-in with a second factor. A role or a user's own value can only make it required, never relax the organization's rule.",
-        "ur": "فعال ہونے پر صارفین کو سائن ان کی تصدیق دوسرے مرحلے سے کرنا ہوگی۔ کوئی کردار یا صارف کی اپنی قدر اسے صرف لازمی بنا سکتی ہے، ادارے کا اصول نرم نہیں کر سکتی۔"
+        "en": "When on, the box \"Needs an authenticator app\" starts ticked for every user; set for a role, for its holders. An administrator can untick it for one person with a second person's approval.",
+        "ur": "فعال ہونے پر \"تصدیقی ایپ درکار ہے\" کا خانہ ہر صارف کے لیے پہلے سے نشان زد ہوتا ہے؛ کسی کردار کے لیے مقرر ہو تو اس کے حاملین کے لیے۔ ایڈمن کسی ایک شخص کے لیے دوسرے شخص کی منظوری سے نشان ہٹا سکتا ہے۔"
       }
     },
     {
@@ -537,8 +536,8 @@
         "ur": "مراعات یافتہ کردار رکھنے والے صارفین کے لیے دوسرا مرحلہ لازمی"
       },
       "help": {
-        "en": "Users holding a role with a sensitive permission must use a second factor. With two or more tenant administrators, switching it off needs the approval of a second one.",
-        "ur": "حساس اجازت والے کردار کے حامل صارفین کو دوسرا مرحلہ استعمال کرنا ہوگا۔ دو یا زیادہ ٹیننٹ ایڈمن ہوں تو اسے بند کرنے کے لیے دوسرے کی منظوری درکار ہے۔"
+        "en": "The box \"Needs an authenticator app\" starts ticked for users holding a role with sensitive rights over more than their own records; the role Employee is not one. With two or more tenant administrators, switching it off needs the approval of a second one.",
+        "ur": "\"تصدیقی ایپ درکار ہے\" کا خانہ ان صارفین کے لیے پہلے سے نشان زد ہوتا ہے جن کے کردار کے پاس اپنے ریکارڈ سے زیادہ پر حساس اختیارات ہوں؛ ملازم کا کردار ایسا نہیں۔ دو یا زیادہ ٹیننٹ ایڈمن ہوں تو اسے بند کرنے کے لیے دوسرے کی منظوری درکار ہے۔"
       }
     },
     {
@@ -568,8 +567,8 @@
         "ur": "مراعات یافتہ کردار رکھنے والے صارفین کے پاس ورڈ کی کم از کم لمبائی"
       },
       "help": {
-        "en": "Users holding a role with a sensitive permission need passwords at least this long.",
-        "ur": "حساس اجازت والے کردار کے حامل صارفین کے پاس ورڈ کم از کم اتنے لمبے ہونے چاہییں۔"
+        "en": "Users holding a role with sensitive rights over more than their own records need passwords at least this long. The role Employee is not one.",
+        "ur": "جن صارفین کے کردار کے پاس اپنے ریکارڈ سے زیادہ پر حساس اختیارات ہوں ان کے پاس ورڈ کم از کم اتنے لمبے ہونے چاہییں۔ ملازم کا کردار ایسا نہیں۔"
       }
     },
     {
