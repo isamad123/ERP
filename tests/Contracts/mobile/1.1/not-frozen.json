@@ -4,6 +4,7 @@
   "/api/hrm/executive/map": "No contract scenario makes it yet: it needs a company with the executive map switched on.",
   "/api/hrm/leave-requests/*/change": "No contract scenario makes it yet: it needs an approved leave request.",
   "/api/hrm/letters/*/preview": "No contract scenario makes it yet: it needs an issued letter without a stored file.",
+  "/api/hrm/me/change-requests/*": "Added by G14 (correct and send again), after the 1.1 recording; it joins the next frozen release.",
   "/api/hrm/me/internal-jobs/*/apply": "No contract scenario makes it yet: it needs a published internal posting with its notice.",
   "/api/hrm/me/tax-declarations/*/submit": "No contract scenario makes it yet: it needs a tax rule and a draft declaration of the person.",
   "/api/hrm/performance/assignments/*/answers": "No contract scenario makes it yet: it needs a review cycle the person takes part in.",

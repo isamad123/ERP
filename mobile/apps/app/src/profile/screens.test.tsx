@@ -181,3 +181,21 @@ describe('profile screens (S1.68c; FR-HRM-MOB-60 to -63, MUX-05, MUX-08, MSEC-11
     });
   }
 });
+
+describe('G14: a sent-back change and its proof (FR-HRM-SSP-12, FR-HRM-MOB-62, FR-HRM-WSP-20)', () => {
+  const back = readChangeRows({ items: [{ id: 'k9', kind: 'address', status: 'submitted', summary: 'line1: 1 Wrong Road', instanceId: 'w9', returned: true, returnReason: 'wrong street', canResend: true, rowVersion: 4, proposed: { kind: 'current', address: { line1: '1 Wrong Road', city: 'Lahore' } } }] });
+
+  it('opens with what was typed, sends it again with the version seen and offers the files of the change', async () => {
+    const resend = jest.fn(async () => ({ kind: 'sent', status: 'submitted' }));
+    const controller = fake({ load: jest.fn(async () => ({ kind: 'server', value: { profile, summary, rules, changes: back } })), resend });
+    const proof = { list: jest.fn(async () => ({ kind: 'server', value: [{ id: 'f1', fileName: 'proof.pdf' }] })), add: jest.fn() } as never;
+    await wrap('en', <ProfileScreen controller={controller} proof={proof} />);
+    await fireEvent.press(await screen.findByLabelText(translate('en', 'pf.tab.requests')));
+    await fireEvent.press(await screen.findByLabelText(translate('en', 'fl.title')));
+    expect(await screen.findByText('proof.pdf')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(translate('en', 'pf.requests.resend')));
+    await fireEvent.changeText(screen.getByLabelText(translate('en', 'pf.field.line1')), '2 Right Road');
+    await fireEvent.press(screen.getByLabelText(translate('en', 'pf.send')));
+    expect(resend).toHaveBeenCalledWith('k9', 4, expect.objectContaining({ kind: 'address', proposed: expect.objectContaining({ address: expect.objectContaining({ line1: '2 Right Road', city: 'Lahore' }) }) }));
+  });
+});

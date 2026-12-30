@@ -350,6 +350,12 @@ public static class HrmSettingKeys
     /// <summary>Each kind of personal data an employee may ask to change, and whether it applies at once (direct) or waits for HR (approval).</summary>
     public const string HrmSspChangeableFields = "hrm.ssp.changeable_fields";
 
+    /// <summary>Shows the birthdays of one's own team and unit, day and month only.</summary>
+    public const string HrmSspBirthdaysEnabled = "hrm.ssp.birthdays_enabled";
+
+    /// <summary>Shows the Hijri date after the ordinary date on a person's own pages.</summary>
+    public const string HrmSspHijriDates = "hrm.ssp.hijri_dates";
+
     /// <summary>On: a photo an employee sends from the phone app becomes their profile photo only after HR approves it (the change request route). Off: it applies at once.</summary>
     public const string HrmSspPhotoRequiresApproval = "hrm.ssp.photo_requires_approval";
 

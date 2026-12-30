@@ -244,6 +244,30 @@ internal sealed partial class HelpdeskService
         return agent || requester ? (t, agent, requester) : null;
     }
 
+    /// <summary>Whether somebody else than the requester has added a file to the ticket (R-3755).</summary>
+    internal async Task<bool> FilesOfOthersAsync(Guid id, Erp.Kernel.Contracts.Documents.IRecordFiles files, CancellationToken ct)
+    {
+        var requester = await db.Set<HelpdeskTicket>().AsNoTracking().Where(t => t.Id == id).Select(t => new { t.RequesterUserId }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return requester is not null && await files.AddedByOthersAsync(HelpdeskNames.TicketFiles, id, requester.RequesterUserId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>What the signed-in person may do with a ticket's files: the same people as the ticket itself (G14).</summary>
+    internal async Task<Erp.Kernel.Contracts.Documents.AttachmentOwnerAccess?> FileAccessAsync(Guid id, CancellationToken ct)
+    {
+        var company = await db.Set<HelpdeskTicket>().AsNoTracking().Where(t => t.Id == id).Select(t => (Guid?)t.CompanyId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (company is not { } of)
+        {
+            return null;
+        }
+
+        if (await ReadableAsync(id, ct).ConfigureAwait(false) is not { } r)
+        {
+            return new(of, false, false, false);
+        }
+
+        return new(of, true, r.Ticket.Status is not (HelpdeskCodes.Closed or HelpdeskCodes.Merged), true);
+    }
+
     public async Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         if (await ReadableAsync(id, cancellationToken).ConfigureAwait(false) is not { } r)

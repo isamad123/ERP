@@ -197,6 +197,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 tokenB = await PhoneTokenAsync(fx.CodeB, ct);
             }
         }
+        else if (endpoint.Method + " " + endpoint.Pattern == "PUT /api/hrm/me/change-requests/{id:guid}")
+        {
+            // G14: the token user's own change, sent back (asked through A's API, returned by SQL as the engine leaves it); the other customer's call names A's id.
+            var made = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, "/api/hrm/me/change-requests", Json(new { kind = "address", proposed = new { kind = "current", address = new { line1 = "1 Probe Road", city = "Lahore" } } }), hints: false, ct);
+            Assert.True((int)made.Status is 200 or 201 or 202, made.Body);
+            var change = JsonDocument.Parse(made.Body).RootElement.GetProperty("id").GetGuid();
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await Recruitment.CareersSupport.ExecAsync(c, "update wf.workflow_instances set status = 'returned' where document_type = 'hrm.change_request' and document_id = $1", ct, change);
+            await Recruitment.CareersSupport.ExecAsync(c, "update hrm.change_requests set current_snapshot = '{\"values\": null, \"returned\": {\"reason\": \"probe\"}}'::jsonb where id = $1", ct, change);
+            var version = await Recruitment.CareersSupport.ScalarAsync<long>(c, "select row_version from hrm.change_requests where id = $1", ct, change);
+            markers.Add(change.ToString());
+            path = $"/api/hrm/me/change-requests/{change}";
+            body = Json(new { proposed = new { kind = "current", address = new { line1 = "2 Probe Road", city = "Lahore" } }, rowVersion = version });
+        }
         else if (CaseRoute(endpoint.Pattern))
         {
             // S1.72a: A's case type and a case of A owned by the token user (a declared member, so membership lets the positive control in), in the status the action needs.
@@ -3516,6 +3530,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/employments" => ("/api/hrm/me/employments", null),
             "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
             "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
+            // G14: the person's own birthdays list and date display (the token user's own; none of A's ids in the path); the resubmit's target is made above.
+            "GET /api/hrm/me/birthdays" => ("/api/hrm/me/birthdays", null),
+            "GET /api/hrm/me/date-display" => ("/api/hrm/me/date-display", null),
+            "PUT /api/hrm/me/change-requests/{id:guid}" => (endpoint.Pattern, null),
             "GET /api/hrm/me/search" => ("/api/hrm/me/search?q=Probe", null),
             // S1.68c: the phone's profile summary and the person's own payment accounts (the token user's own; the reveal names A's account, which B's token must not reach).
             "GET /api/hrm/me/profile/summary" => ("/api/hrm/me/profile/summary", null),

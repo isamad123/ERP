@@ -1055,6 +1055,8 @@
         "ur": "{employee_no} کے لیے {kind} کی تبدیلی"
       },
       "link": "/approvals",
+      "requester_link": "/me/requests",
+      "requester_link_if": "employee",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {

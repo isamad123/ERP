@@ -32,7 +32,7 @@ export interface ChangeRules {
 }
 export interface ChangeRequest {
   id: string; kind: ChangeKind | 'photo'; entityId: string | null; status: 'submitted' | 'approved' | 'rejected' | 'applied' | 'cancelled'; proposed: Record<string, unknown>; summary: string;
-  createdAt: string; instanceId: string | null; returned: boolean; returnReason: string | null; rowVersion: number;
+  createdAt: string; instanceId: string | null; returned: boolean; returnReason: string | null; canResend?: boolean; rowVersion: number;
 }
 export interface ServiceKind { code: string; label: Record<string, string>; isLetter: boolean }
 export interface ServiceRequest {
@@ -44,6 +44,10 @@ export interface Home {
   teamContractEnds: { employmentId: string; employeeNo: string; name: string; date: string }[];
 }
 export interface QueueItem { id: string; requestNo: string; kind: string; status: string; employmentId: string; employeeNo: string; note: string | null; createdAt: string; rowVersion: number }
+/** G14 (R-378): a colleague's birthday, day and month only; `date` is the next time it falls. */
+export interface Birthday { employmentId: string; name: string; date: string; monthDay: string; team: boolean }
+export interface Birthdays { enabled: boolean; from: string; items: Birthday[] }
+export interface DateDisplay { hijri: boolean; offsetDays: number; method: string }
 export interface Delegation {
   id: string; fromUserId: string; toUserId: string; from: string; to: string; validFrom: string; validTo: string; documentTypes: string[]; companyIds: string[]; reason: string | null; status: string; inForce: boolean; rowVersion: number;
   /** Named on the caller's own delegations. */
@@ -68,6 +72,11 @@ export const meApi = {
     requestJson<{ id: string; status: string; instanceId: string | null }>('POST', '/api/hrm/me/change-requests', { body }),
   /** A waiting or returned change is withdrawn through the kernel; its end cancels the request. */
   withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${instanceId}/withdraw`, { body: { reason } }),
+  resubmitChange: (id: string, body: { proposed: Record<string, unknown>; rowVersion: number }) =>
+    requestJson<{ id: string; status: string }>('PUT', `/api/hrm/me/change-requests/${encodeURIComponent(id)}`, { body }),
+  birthdays: (signal?: AbortSignal) => requestJson<Birthdays>('GET', '/api/hrm/me/birthdays', { signal }),
+  dateDisplay: (signal?: AbortSignal) => requestJson<DateDisplay>('GET', '/api/hrm/me/date-display', { signal }),
+  setHijriDates: (value: boolean) => requestJson<unknown>('PUT', '/api/cfg/me/settings/hrm.ssp.hijri_dates', { body: { value } }),
   serviceKinds: async (signal?: AbortSignal) => (await requestJson<{ items: ServiceKind[] }>('GET', '/api/hrm/me/service-kinds', { signal })).items,
   services: async (employmentId?: string, signal?: AbortSignal) => (await requestJson<{ items: ServiceRequest[] }>('GET', '/api/hrm/me/service-requests' + own(employmentId), { signal })).items,
   requestService: (body: { kind: string; note?: string; language?: string; employmentId?: string }) => requestJson<{ id: string; requestNo: string; status: string }>('POST', '/api/hrm/me/service-requests', { body }),

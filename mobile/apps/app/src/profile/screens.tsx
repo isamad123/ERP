@@ -14,11 +14,16 @@ import type { PickedFile } from '../files/port';
 import { BankScreen } from './bank';
 import { LoadState, nameOf, reasonText, styles, textFor, useInput, useLoaded } from './parts';
 import type { PhotoOutcome, ProfileController, ProfileData, SendOutcome } from './controller';
+import { ProofSection } from '../files/ProofSection';
+import type { ProofController } from '../files/proof';
 
 type Section = 'overview' | 'bank' | 'requests';
-type Form = { kind: ChangeKind; entityId: string | null; initial: Record<string, unknown>; draftId: string | null } | { kind: 'photo' };
+type Form = { kind: ChangeKind; entityId: string | null; initial: Record<string, unknown>; draftId: string | null; again?: { id: string; rowVersion: number } } | { kind: 'photo' };
 
-export function ProfileScreen({ controller }: { controller: ProfileController }) {
+/** The kinds that normally carry a proof (R-900). */
+const PROOF_KINDS = ['address', 'dependent', 'marital_status'];
+
+export function ProfileScreen({ controller, proof }: { controller: ProfileController; proof?: ProofController }) {
   const { t } = useLook();
   const [section, setSection] = useState<Section>('overview');
   const [notice, setNotice] = useState<string | null>(null);
@@ -29,7 +34,7 @@ export function ProfileScreen({ controller }: { controller: ProfileController })
         {tabs.map(([code, label]) => <Button key={code} label={t(label)} secondary={section !== code} role="tab" selected={section === code} onPress={() => { setNotice(null); setSection(code); }} />)}
       </View>
       {notice ? <Body>{notice}</Body> : null}
-      {section === 'overview' ? <OverviewScreen controller={controller} onNotice={(text, go) => { setNotice(text); if (go) setSection(go); }} /> : section === 'bank' ? <BankScreen controller={controller} onNotice={setNotice} /> : <RequestsScreen controller={controller} onNotice={setNotice} />}
+      {section === 'overview' ? <OverviewScreen controller={controller} onNotice={(text, go) => { setNotice(text); if (go) setSection(go); }} /> : section === 'bank' ? <BankScreen controller={controller} onNotice={setNotice} /> : <RequestsScreen controller={controller} proof={proof} onNotice={setNotice} />}
     </View>
   );
 }
@@ -235,7 +240,7 @@ function ChangeForm({ controller, form, rules, onDone, onCancel }: { controller:
     setBusy(true);
     setMessage(null);
     try {
-      const out: SendOutcome = await controller.send(input(), form.draftId);
+      const out: SendOutcome = form.again ? await controller.resend(form.again.id, form.again.rowVersion, input()) : await controller.send(input(), form.draftId);
       if (out.kind === 'gaps') { setField(out.gaps[0] ?? null); setMessage(t('pf.gap', { field: textFor(t, `pf.field.${out.gaps[0]}`, 'pf.field.other') })); }
       else if (out.kind === 'sent') onDone(out.status === 'applied' ? t('pf.sent.applied') : t('pf.sent.waiting'));
       else if (out.kind === 'kept_on_phone') onDone(t('pf.kept_on_phone'));
@@ -272,7 +277,8 @@ function ChangeForm({ controller, form, rules, onDone, onCancel }: { controller:
 }
 
 // ------------------------------------------------------------------ requests and drafts (item 14)
-function RequestsScreen({ controller, onNotice }: { controller: ProfileController; onNotice: (text: string | null) => void }) {
+function RequestsScreen({ controller, proof, onNotice }: { controller: ProfileController; proof?: ProofController; onNotice: (text: string | null) => void }) {
+  const [filesFor, setFilesFor] = useState<string | null>(null);
   const { t, language } = useLook();
   const { state, reload } = useLoaded(() => controller.load(), [controller]);
   const [drafts, setDrafts] = useState<Awaited<ReturnType<ProfileController['phoneDrafts']>>>([]);
@@ -315,6 +321,9 @@ function RequestsScreen({ controller, onNotice }: { controller: ProfileControlle
               <Chip label={textFor(t, `pf.chip.${chip.code}`, 'pf.chip.other')} tone={chip.tone} />
               {r.returned && r.returnReason ? <Body>{t('pf.requests.returned', { reason: r.returnReason })}</Body> : null}
               {r.createdAt ? <Body muted>{formatDay(language, r.createdAt.slice(0, 10))}</Body> : null}
+              {proof && PROOF_KINDS.includes(r.kind) ? <Button label={t('fl.title')} secondary onPress={() => setFilesFor(filesFor === r.id ? null : r.id)} /> : null}
+              {proof && filesFor === r.id ? <ProofSection proof={proof} ownerType="hrm.change_requests" ownerId={r.id} canAdd={r.status === 'submitted'} sensitive /> : null}
+              {r.canResend && r.kind !== 'photo' ? <Button label={t('pf.requests.resend')} secondary onPress={() => setForm({ kind: r.kind as ChangeKind, entityId: null, initial: r.proposed, draftId: null, again: { id: r.id, rowVersion: r.rowVersion } })} /> : null}
               {r.status === 'submitted' && r.instanceId ? <Button label={t('pf.requests.withdraw')} secondary onPress={() => void withdraw(r)} /> : null}
             </View>
           );

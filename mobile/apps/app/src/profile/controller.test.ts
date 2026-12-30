@@ -129,7 +129,7 @@ describe('profile controller (S1.68c; FR-HRM-MOB-60 to -63, EMP-08, OFF-01, FR-X
 
   it('EMP-08: a waiting request is withdrawn through the workflow; the server\'s answer is the person\'s', async () => {
     const r = rig({ 'POST /api/wf/instances/w1/withdraw': () => json(200, {}) });
-    expect(await r.controller.withdraw({ id: 'c1', kind: 'address', status: 'submitted', summary: '', createdAt: null, instanceId: 'w1', returned: false, returnReason: null })).toEqual({ kind: 'done' });
-    expect(await r.controller.withdraw({ id: 'c1', kind: 'address', status: 'submitted', summary: '', createdAt: null, instanceId: null, returned: false, returnReason: null })).toMatchObject({ kind: 'refused' });
+    expect(await r.controller.withdraw({ id: 'c1', kind: 'address', status: 'submitted', summary: '', createdAt: null, instanceId: 'w1', returned: false, returnReason: null, proposed: {}, canResend: false, rowVersion: 1 })).toEqual({ kind: 'done' });
+    expect(await r.controller.withdraw({ id: 'c1', kind: 'address', status: 'submitted', summary: '', createdAt: null, instanceId: null, returned: false, returnReason: null, proposed: {}, canResend: false, rowVersion: 1 })).toMatchObject({ kind: 'refused' });
   });
 });

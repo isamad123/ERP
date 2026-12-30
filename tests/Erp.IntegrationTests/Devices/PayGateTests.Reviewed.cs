@@ -253,6 +253,11 @@ public sealed partial class PayGateTests
             "GET /api/hrm/policy-publications/{id:guid}", "PUT /api/hrm/policy-publications/{id:guid}", "POST /api/hrm/policy-publications/{id:guid}/new-version",
             "POST /api/hrm/policy-publications/{id:guid}/publish", "GET /api/hrm/policy-publications/{id:guid}/report", "POST /api/hrm/policy-publications/{id:guid}/withdraw",
             "GET /api/hrm/service-requests/queue", "POST /api/hrm/service-requests/{id:guid}/status",
+            "PUT /api/hrm/engagement/polls/{id:guid}", "DELETE /api/hrm/engagement/polls/{id:guid}", "PUT /api/hrm/engagement/surveys/{id:guid}", "DELETE /api/hrm/engagement/surveys/{id:guid}",
+        ],
+        ["One's own pages (G14): a changed entry, colleagues' birthdays without a year and how dates show."] =
+        [
+            "GET /api/hrm/me/birthdays", "GET /api/hrm/me/date-display", "PUT /api/hrm/me/change-requests/{id:guid}",
         ],
         ["Things and rooms: tags, dates and states. The recovery value asks the gate."] =
         [

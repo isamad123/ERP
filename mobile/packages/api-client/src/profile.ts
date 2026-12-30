@@ -302,11 +302,15 @@ export interface ChangeRow {
   instanceId: string | null;
   returned: boolean;
   returnReason: string | null;
+  /** The entry as it was sent, for "correct and send again" (G14); only the person who asked may. */
+  proposed: Record<string, unknown>;
+  canResend: boolean;
+  rowVersion: number;
 }
 
 export function readChangeRows(raw: unknown): ChangeRow[] {
   return list(obj(raw).items).map((r) => ({
-    id: str(r.id) ?? '', kind: str(r.kind) ?? '', status: str(r.status) ?? '', summary: str(r.summary) ?? '', createdAt: str(r.createdAt), instanceId: str(r.instanceId), returned: r.returned === true, returnReason: str(r.returnReason),
+    id: str(r.id) ?? '', kind: str(r.kind) ?? '', status: str(r.status) ?? '', summary: str(r.summary) ?? '', createdAt: str(r.createdAt), instanceId: str(r.instanceId), returned: r.returned === true, returnReason: str(r.returnReason), proposed: obj(r.proposed), canResend: r.canResend === true, rowVersion: typeof r.rowVersion === 'number' ? r.rowVersion : 0,
   }));
 }
 
@@ -384,6 +388,12 @@ export interface ChangeSent {
 /** Sends a change request (a connection is needed: the company checks the value and decides whether it applies at once). */
 export async function sendChange(api: ApiClient, input: ChangeInput): Promise<ChangeSent> {
   const body = obj((await api.json('POST', `${ROOT}/change-requests`, changeBody(input))).body);
+  return { id: str(body.id) ?? '', status: str(body.status) ?? '', instanceId: str(body.instanceId) };
+}
+
+/** A sent-back change, corrected and sent again (needs a connection, like the first send). */
+export async function resendChange(api: ApiClient, id: string, rowVersion: number, input: ChangeInput): Promise<ChangeSent> {
+  const body = obj((await api.json('PUT', `${ROOT}/change-requests/${encodeURIComponent(id)}`, { proposed: changeBody(input).proposed, rowVersion })).body);
   return { id: str(body.id) ?? '', status: str(body.status) ?? '', instanceId: str(body.instanceId) };
 }
 

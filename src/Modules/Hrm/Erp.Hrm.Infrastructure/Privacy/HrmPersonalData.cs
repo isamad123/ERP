@@ -628,13 +628,19 @@ internal sealed partial class HrmPersonalData(
                         await ReadAsync("select file_id from hrm.employee_documents where employment_id = any($1) and file_id is not null", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), ct).ConfigureAwait(false))
                     .Select(f => f.Id)],
                 BenefitClaims => [.. (await ReceiptsAsync(subject, ct).ConfigureAwait(false)).Select(f => f.Id)],
-                Requests => await ReadAsync("select unnest(file_ids) from hrm.change_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
+                Requests => [.. (await files.ListAsync( // G14: the files of change and HR requests, also those no row names yet
+                        await ReadAsync("select id from hrm.change_requests where employment_id = any($1) union all select id from hrm.service_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
+                        await ReadAsync("select unnest(file_ids) from hrm.change_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), ct).ConfigureAwait(false))
+                    .Select(f => f.Id)],
                 // The ID-card PDFs print the name and photograph (review S1.73a M3): destroyed with the identity; a held one stays, as every held file does.
-                Application.Privacy.PrivacyRules.Identity => await ReadAsync("""
+                Application.Privacy.PrivacyRules.Identity => [.. await ReadAsync("""
                     select photo_file_id from hrm.persons where id = any($1) and photo_file_id is not null
                     union all select file_id from hrm.person_identifiers where person_id = any($1) and file_id is not null
                     union all select file_id from hrm.id_cards where employment_id = any($2) and file_id is not null
                     """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray(), employments).ConfigureAwait(false),
+                    // G14: a paper attached to a helpdesk ticket names its person; it goes with the identity (the ticket's sealed text is kept, R-1451).
+                    .. (await files.ListAsync(
+                        await ReadAsync("select id from hrm.helpdesk_tickets where requester_employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), [], ct).ConfigureAwait(false)).Select(f => f.Id)],
                 _ => [],
             };
             var destroyed = fileIds.Count == 0 ? [] : await files.DestroyAsync(fileIds, reason, subject.ActorId, ct).ConfigureAwait(false);

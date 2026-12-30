@@ -209,5 +209,6 @@
   "pf.reason.bank_split_value": "A percentage is above 0 and at most 100, an amount above 0.",
   "pf.reason.bank_percent_over_100": "The percentages add up to more than 100.",
   "pf.reason.bank_no_remainder": "One account must get what is left of the pay.",
-  "pf.reason.bank_stale": "Your accounts changed meanwhile. Go back and open them again."
+  "pf.reason.bank_stale": "Your accounts changed meanwhile. Go back and open them again.",
+  "pf.requests.resend": "Correct and send again"
 }

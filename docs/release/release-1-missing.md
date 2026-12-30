@@ -8,11 +8,11 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 476 |
+| Built, and an automated test names it | 477 |
 | Built, and checked by a test that does not name it (looked up by hand) | 75 |
 | Built, but no test checks it | 8 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 253 |
+| Partly built: something it asks for is missing or untested | 252 |
 | The program can do it, but it waits for data or a check from outside | 19 |
 | In an open pull request | 0 |
 | Not built | 2 |
@@ -51,7 +51,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (253)
+## Partly built (252)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -161,7 +161,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-MOB-141 (must) | The phone's staff directory shows people with title, unit and work contacts, but not who reports to whom, no organisation chart and nothing about departments or offices. | build session | R-1665; 2026-12-22-S1.71a.md; read again 2026-12-28 |
 | FR-HRM-MOB-29 (must) | The program does not notice when one account signs in from two far-apart places within a short time. | build session | R-643; 2026-12-13-S1.61a.md; read again 2026-12-28 |
 | FR-HRM-MOB-30 (must) | The home screen has no card for company announcements and none for the state of one's HR requests. The payslip card does not work (see the separate line). | build session | R-2203; R-2747; read again 2026-12-28 |
-| FR-HRM-MOB-62 (must) | A change of personal data that was sent back cannot be corrected and sent again, though the notice says so; the employee withdraws it and types it again. The notice leads to the list of approvals on the web and to the field tasks on the phone. | build session | G4 (B59): the bank account is asked for on the web and the phone; read again 2026-12-28; R-3410; line B118 |
 | FR-HRM-MOB-81 (must) | On a phone that is not approved the menu does not mark Payslips; the refusal comes after opening. | build session | R-3410; line C187 |
 | FR-HRM-MSEC-01 (must) | A company cannot tie the app to its own server certificate; the usual check of certificates works. | Release 1.3 | R-2313; 2026-12-14-S1.65b.md; read again 2026-12-28 |
 | FR-HRM-MSEC-14 (must) | The rules for fingerprint, manipulated phones and new phones hold for the whole customer; they cannot differ by company or role. Screenshots are always blocked and nobody can allow them. | build session | R-2314; R-861; R-635; read again 2026-12-28 |
@@ -231,7 +230,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-SSP-06 (must) | Home page set-up in one language only: "Save" does nothing and says nothing. Days in the wrong order in the team calendar and the dashboard bring only "The request could not be completed". | build session | R-3410; line C186 |
 | FR-HRM-SSP-08 (must) | A person cannot switch on Hijri dates beside the ordinary dates on their own pages (they show only for holidays). Arabic is not offered. | build session | R-379; CR-084; read again 2026-12-28 |
 | FR-HRM-SSP-10 (must) | On the phone a company can switch off only the role workspaces and the directory; the other self-service functions can be switched off for the web only. | build session | R-396; read again 2026-12-28 |
-| FR-HRM-SSP-12 (must) | A change of personal data that was sent back cannot be corrected and sent again, though the notice says so; the employee withdraws it and types it again. The notice leads to the list of approvals on the web and to the field tasks on the phone. Weak checks of one's own requests: a telephone number "abc" is accepted, "Other request" can be sent without any text, and two opposite requests for the marital status can wait at the same time. Unclear words: HR's list of requests names only the employee number, a payslip is called "period 5" instead of its month, "Requests made for the team" also lists the team's own, and the dashboard calls five people "Fewer than 5". | build session | R-3410; line B118; R-3410; line C184; R-3410; line C185 |
+| FR-HRM-SSP-12 (must) | Weak checks of one's own requests: a telephone number "abc" is accepted, "Other request" can be sent without any text, and two opposite requests for the marital status can wait at the same time. Unclear words: HR's list of requests names only the employee number, a payslip is called "period 5" instead of its month, "Requests made for the team" also lists the team's own, and the dashboard calls five people "Fewer than 5". | build session | R-3410; R-3410; line C184; R-3410; line C185 |
 | FR-HRM-TFA-02 (must) | Giving a task to a whole department works on the page and the server, but no test checks it. A task made on the page does not take over what its kind says: a compulsory step is silently missing, and so are the rule for several people and the reviewer. | build session | read again 2026-12-28; R-3670; line B188 |
 | FR-HRM-TFA-03 (must) | A task without a due date cannot be given to anybody, and the page does not say why. The form does not mark the date as needed. A task can be given out with a due date in the past; it is late at once. | build session | R-3670; line B189; R-3670; line C240 |
 | FR-HRM-TFA-07 (must) | A task made on the page does not take over what its kind says: a compulsory step is silently missing, and so are the rule for several people and the reviewer. | build session | R-3670; line B188 |

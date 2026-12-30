@@ -84,7 +84,7 @@ public sealed partial class PayGateTests
             "/api/hrm/employments/{id:guid}/as-of", "/api/hrm/me/bank-accounts", "/api/hrm/me/change-requests",
             "/api/hrm/me/change-rules", "/api/hrm/me/employments", "/api/hrm/me/functions",
             "/api/hrm/me/home", "/api/hrm/me/preboarding", "/api/hrm/me/profile",
-            "/api/hrm/me/profile/summary", "/api/hrm/me/search", "/api/hrm/me/service-kinds",
+            "/api/hrm/me/birthdays", "/api/hrm/me/date-display", "/api/hrm/me/profile/summary", "/api/hrm/me/search", "/api/hrm/me/service-kinds",
             "/api/hrm/me/service-requests", "/api/hrm/my/payslip-password",
         ],
         ["The list names a letter and says that it states the salary; the letter itself and its file ask the gate."] =
@@ -205,7 +205,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/documents", "POST /api/hrm/documents/{id:guid}/submit", "POST /api/hrm/engagement/my/announcements/{id:guid}/acknowledge",
             "POST /api/hrm/engagement/my/polls/{id:guid}/vote", "POST /api/hrm/engagement/my/surveys/{id:guid}/respond", "POST /api/hrm/helpdesk/kb/by-code/{code}/vote",
             "POST /api/hrm/helpdesk/tickets", "POST /api/hrm/helpdesk/tickets/{id:guid}/messages", "POST /api/hrm/helpdesk/tickets/{id:guid}/rating",
-            "POST /api/hrm/me/bank-accounts/requests/{id:guid}/withdraw", "POST /api/hrm/me/change-requests", "POST /api/hrm/me/data-export", "POST /api/hrm/me/internal-applications/{id:guid}/withdraw",
+            "POST /api/hrm/me/bank-accounts/requests/{id:guid}/withdraw", "POST /api/hrm/me/change-requests", "PUT /api/hrm/me/change-requests/{id:guid}", "POST /api/hrm/me/data-export", "POST /api/hrm/me/internal-applications/{id:guid}/withdraw",
             "POST /api/hrm/me/internal-jobs/{id:guid}/apply", "POST /api/hrm/me/service-requests", "POST /api/hrm/me/service-requests/{id:guid}/cancel",
             "POST /api/hrm/my/cases", "POST /api/hrm/policy-publications/{id:guid}/acknowledge", "POST /api/hrm/separations",
             "POST /api/hrm/separations/{id:guid}/letters/{letterType}", "POST /api/hrm/tasks/{id:guid}/acknowledge", "POST /api/hrm/tasks/{id:guid}/cannot-perform",
@@ -237,6 +237,8 @@ public sealed partial class PayGateTests
         // Papers a person hands in or is given that are not a statement of pay: bills, medical notes, proofs of a deduction, certificates of a course, the photo and the card.
         "BenefitClaimAttachmentOwner", "ExpenseClaimAttachmentOwner", "TaxDeclarationFileOwner", "LeaveRequestAttachmentOwner", "EmployeeDocumentAttachmentOwner", "LearningFileOwner",
         "PersonPhotoAttachmentOwner", "IdCardAttachmentOwner",
+        // G14: proofs of a change of personal data, which only the employee's side adds. Papers on an HR request or a ticket ask the gate once somebody else added one (R-3755).
+        "ChangeRequestFileOwner",
         // Evidence of work, time and performance.
         "RegularizationAttachmentOwner", "DutyRequestAttachmentOwner", "LocationExceptionAttachmentOwner", "TaskFileOwner", "ChecklistItemFileOwner", "PerformanceFileOwner",
         // Cases and candidates: their own rules, and no pay.
