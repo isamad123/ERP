@@ -4207,9 +4207,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var claimDay = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2));
         object[] oneLine = [new { categoryId = category, expenseDate = claimDay, amount = 10m, currencyCode = claimCurrency, description = "Probe expense" }];
         var draftClaim = await PostAsync(host, token, "/api/hrm/expense-claims", new { employmentId = lockedEmployment, reimburseVia = "payment_batch", lines = oneLine }, ct);
-        var waitingClaim = await PostAsync(host, token, "/api/hrm/expense-claims", new { employmentId = lockedEmployment, reimburseVia = "payment_batch", lines = oneLine }, ct);
+        var claimMaker = fx.Token(code, user: freeUser); // X3: the probe user decides on it, so somebody else makes and sends it
+        var waitingClaim = await PostAsync(host, claimMaker, "/api/hrm/expense-claims", new { employmentId = lockedEmployment, reimburseVia = "payment_batch", lines = oneLine }, ct);
         var waitingId = waitingClaim.GetProperty("id").GetGuid();
-        var submitted = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/expense-claims/{waitingId}/submit", Json(new { rowVersion = waitingClaim.GetProperty("rowVersion").GetInt64() }), hints: false, ct);
+        var submitted = await SendAsync(host, claimMaker, HttpMethod.Post, $"/api/hrm/expense-claims/{waitingId}/submit", Json(new { rowVersion = waitingClaim.GetProperty("rowVersion").GetInt64() }), hints: false, ct);
         if (submitted.Status != HttpStatusCode.Accepted)
         {
             throw new InvalidOperationException($"HR probe material expense claim submit: {(int)submitted.Status} {Short(submitted.Body)}");
@@ -4223,12 +4224,6 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await madeOver.ExecuteNonQueryAsync(ct);
 
             // X3: only whoever the running step asks sets the amounts, so the step asks the probe user about somebody else's request.
-            await using var asked = new NpgsqlCommand("""
-                update wf.workflow_instances set requester_user_id = $1, subject_user_ids = '{}'::uuid[] where document_id = $2;
-                """, c);
-            asked.Parameters.Add(new NpgsqlParameter { Value = freeUser });
-            asked.Parameters.Add(new NpgsqlParameter { Value = waitingId });
-            await asked.ExecuteNonQueryAsync(ct);
             await using var assigned = new NpgsqlCommand("update wf.workflow_tasks t set assignee_user_id = $1, assignee_role_id = null from wf.workflow_instances i where i.id = t.instance_id and i.document_id = $2", c);
             assigned.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
             assigned.Parameters.Add(new NpgsqlParameter { Value = waitingId });

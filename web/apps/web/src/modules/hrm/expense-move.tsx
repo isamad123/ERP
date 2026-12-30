@@ -27,9 +27,9 @@ export function MovePayment({ view }: { view: ClaimView }) {
       <h2>{t('expc.move.title')}</h2>
       <p className="erp-muted">{t('expc.move.body')}</p>
       {change.problem && <Banner tone="danger">{change.problem}</Banner>}
-      <SelectField label={t('expc.move.way')} options={MOVE_WAYS.map((w) => ({ id: w, label: t(`expc.move.${w}`) }))} value={way} isDisabled={!writable || change.busy} onChange={(w) => setWay(w as MoveWay)} />
-      {way && <TextAreaField label={t('expc.move.reason')} help={t('expc.move.reason.help')} isRequired maxLength={1000} value={reason} onChange={setReason} />}
-      {way && <div><Button variant="primary" isDisabled={!writable || !reason.trim()} isPending={change.busy} onPress={() => { void send(); }}>{t('expc.move.send')}</Button></div>}
+      <SelectField label={t('expc.facts.payment')} options={MOVE_WAYS.map((w) => ({ id: w, label: t(w === 'payment_run' ? 'expc.via.payment_batch' : 'expc.move.next_salary') }))} value={way} isDisabled={!writable || change.busy} onChange={(w) => setWay(w as MoveWay)} />
+      {way && <TextAreaField label={t('expc.decide.reason')} help={t('expc.move.reason.help')} isRequired maxLength={1000} value={reason} onChange={setReason} />}
+      {way && <div><Button variant="primary" isDisabled={!writable || !reason.trim()} isPending={change.busy} onPress={() => { void send(); }}>{t('expc.move.title')}</Button></div>}
     </section>
   );
 }

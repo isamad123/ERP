@@ -562,7 +562,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var personNo = await _h.ScalarAsync<string>("select person_no from hrm.persons where id = $1", Ct, t.MemberPerson);
         var asked = await _h.PostAsync(user, "/api/itg/exports", new
         {
-            source = "hrm.persons", query = new { }, format = "csv", language = "en", reason = "TEST masking",
+            source = "hrm.persons", query = new { }, format = "csv", companyId = t.Org.Company, language = "en", reason = "TEST masking",
             columns = MaskedColumns.Select(c => new { field = c, label = c }).ToArray(),
         }, Ct);
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);

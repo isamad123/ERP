@@ -322,8 +322,10 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("none", await _h.ScalarAsync<string>("select coalesce(notes, 'none') from hrm.employment_events where employment_id = $1 and kind = 'separation'", Ct, left));
         await using (var c = await _h.OwnerAsync(null, Ct))
         {
-            await AccessHarness.ExecAsync(c, "set session_replication_role = replica", Ct); // an event in force takes no change: written as an earlier version left it
+            // An event in force takes no change: written as an earlier version left it.
+            await AccessHarness.ExecAsync(c, "alter table hrm.employment_events disable trigger tg_employment_events_fixed", Ct);
             await AccessHarness.ExecAsync(c, "update hrm.employment_events set notes = $2 where employment_id = $1 and kind = 'separation'", Ct, left, HrNote);
+            await AccessHarness.ExecAsync(c, "alter table hrm.employment_events enable trigger tg_employment_events_fixed", Ct);
         }
 
         var events = (await SectionAsync(o, left, leaver)).Tables.Single(t => t.Table == "hrm.employment_events");

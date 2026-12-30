@@ -253,7 +253,7 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
 
         await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $1 where id = $2", Ct, r.Today.AddDays(-400), employment);
         await _h.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, user);
-        foreach (var category in new[] { "requests", "contact", "family", "identity", "payroll", "employment", "time", "talent", "documents" })
+        foreach (var category in new[] { "requests", "contact", "family", "qualifications", "documents", "identity", "payroll", "employment", "time", "tasks", "cases", "helpdesk", "assets", "engagement" })
         {
             await r.SettingAsync("hrm.privacy.retention." + category, 6);
         }

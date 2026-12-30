@@ -296,15 +296,15 @@ describe('FR-HRM-EXP-05 FR-XM-32 a claim that is not a draft', () => {
       } });
     show(screenAt(), shell(MAKER), '/expenses/claims/k1');
     const part = await screen.findByRole('region', { name: 'Pay another way' });
-    expect(within(part).queryByRole('button', { name: 'Change the payment' })).toBeNull();
-    await userEvent.click(within(part).getByRole('button', { name: /How it is paid instead/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'By a payment run' }));
-    const send = within(part).getByRole('button', { name: 'Change the payment' }) as HTMLButtonElement;
+    expect(within(part).queryByRole('button', { name: 'Pay another way' })).toBeNull();
+    await userEvent.click(within(part).getByRole('button', { name: /Payment/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Separate payment' }));
+    const send = within(part).getByRole('button', { name: 'Pay another way' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true); // a reason is required
-    await userEvent.type(within(part).getByRole('textbox', { name: /Why/ }), ' On unpaid leave ');
+    await userEvent.type(within(part).getByRole('textbox', { name: /Reason/ }), ' On unpaid leave ');
     await userEvent.click(send);
     expect(await within(part).findByRole('alert')).toBeTruthy(); // the refusal is said and what was typed stays
-    expect((within(part).getByRole('textbox', { name: /Why/ }) as HTMLTextAreaElement).value).toBe(' On unpaid leave ');
+    expect((within(part).getByRole('textbox', { name: /Reason/ }) as HTMLTextAreaElement).value).toBe(' On unpaid leave ');
     await userEvent.click(send);
     expect(await screen.findByText('The claim is paid another way now.')).toBeTruthy();
     expect(posts().map((c) => c.url)).toEqual(['/api/hrm/expense-claims/k1/payment', '/api/hrm/expense-claims/k1/payment']);
