@@ -6,7 +6,8 @@
     { "code": "passport", "country": "*", "name": { "en": "Passport", "ur": "پاسپورٹ" }, "pattern": "^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$", "example": "AB1234567", "hasExpiry": true, "status": "provisional" },
     { "code": "ntn", "country": "PK", "name": { "en": "National Tax Number (NTN)", "ur": "قومی ٹیکس نمبر (NTN)" }, "pattern": "^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$", "example": "1234567-8", "hasExpiry": false, "status": "provisional" },
     { "code": "eobi", "country": "PK", "name": { "en": "EOBI number", "ur": "ای او بی آئی نمبر" }, "pattern": "^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$", "example": "ABC1234567", "hasExpiry": false, "status": "provisional" },
-    { "code": "social_security", "country": "PK", "name": { "en": "Social security number", "ur": "سوشل سیکیورٹی نمبر" }, "pattern": "^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$", "example": "1234567890", "hasExpiry": false, "status": "provisional" }
+    { "code": "social_security", "country": "PK", "name": { "en": "Social security number", "ur": "سوشل سیکیورٹی نمبر" }, "pattern": "^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$", "example": "1234567890", "hasExpiry": false, "status": "provisional" },
+    { "code": "domicile", "country": "PK", "name": { "en": "Domicile certificate (number with district)", "ur": "ڈومیسائل سرٹیفکیٹ (ضلع کے ساتھ نمبر)" }, "pattern": "^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$", "example": "Lahore 1234/2019", "hasExpiry": false, "status": "provisional" }
   ],
   "maritalStatuses": [
     { "code": "single", "name": { "en": "Single", "ur": "غیر شادی شدہ" } },

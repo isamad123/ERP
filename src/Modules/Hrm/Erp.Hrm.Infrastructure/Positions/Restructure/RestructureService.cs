@@ -37,7 +37,8 @@ internal sealed class RestructureService(
     IEmploymentService employments,
     EmploymentApplier applier,
     BatchApproval batchApproval,
-    Erp.Kernel.Contracts.Metadata.IOwnFieldDemand ownFields) : IRestructureService
+    Erp.Kernel.Contracts.Metadata.IOwnFieldDemand ownFields,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : IRestructureService
 {
     private const int NameLength = 200;
     private const int ReasonLength = 500;
@@ -76,7 +77,7 @@ internal sealed class RestructureService(
             errors["effectiveDate"] = [PersonService.Required];
         }
 
-        if (!EmploymentCatalogue.Default.IsReason(RestructureRules.PeopleEventKind, request.ReasonCode))
+        if (!await EmploymentKinds.IsReasonAsync(optionLists, RestructureRules.PeopleEventKind, request.ReasonCode, cancellationToken).ConfigureAwait(false))
         {
             errors["reasonCode"] = [request.ReasonCode is null ? PersonService.Required : PersonService.UnknownCode];
         }
