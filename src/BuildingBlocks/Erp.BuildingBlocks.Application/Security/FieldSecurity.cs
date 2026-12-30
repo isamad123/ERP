@@ -419,8 +419,8 @@ public static class FieldShaping
     }
 
     /// <summary>
-    /// "****" followed by the last four characters of a text, which finds an account or an identifier again; "****" alone for everything else: a number, yes or no, a list or an object, and a text that is an amount,
-    /// because the end of an amount is a part of it (S1.93, R-2851; R-613). Null stays null.
+    /// "****", followed by the last four characters only of a long number or code, which finds an account, an identifier or a telephone again (<see cref="FindsAgain"/>). Everything else shows nothing of itself, because its
+    /// end is a part of what it says: a date, a choice, a name, a sentence, a short value, a number, yes or no, a list or an object (S1.93, R-2851; X3, R-3347). Null stays null.
     /// </summary>
     public static JsonNode? Mask(JsonNode? value)
     {
@@ -430,15 +430,31 @@ public static class FieldShaping
         }
 
         var text = value is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.TryGetValue<string>(out var str) ? str : v.ToJsonString().Trim('"') : string.Empty;
-        return JsonValue.Create(text.Length <= 4 || IsAmount(text) ? MaskPrefix : MaskPrefix + text[^4..]);
+        return JsonValue.Create(FindsAgain(text) ? MaskPrefix + text[^4..] : MaskPrefix);
     }
 
-    /// <summary>A number with decimals written as text, as exact money is answered and logged. Digits alone are an account, a telephone or another number that names something.</summary>
-    private static bool IsAmount(string text)
+    /// <summary>The shortest text and the fewest digits of a number whose end may be shown.</summary>
+    private const int LongNumber = 8;
+    private const int NumberDigits = 5;
+
+    /// <summary>
+    /// Whether a text is a long number or code: digits, capital letters and hyphens, or a telephone number with its signs and spaces; never words, a date (<c>2001-05-14</c>, <c>14-05-2001</c>) or an amount with decimals.
+    /// </summary>
+    private static bool FindsAgain(string text)
     {
-        var digits = text.AsSpan(text[0] is '-' or '+' ? 1 : 0);
-        var point = digits.IndexOf('.');
-        return point > 0 && point < digits.Length - 1 && digits[..point].IndexOfAnyExceptInRange('0', '9') < 0 && digits[(point + 1)..].IndexOfAnyExceptInRange('0', '9') < 0;
+        if (text.Length < LongNumber || text.Count(char.IsAsciiDigit) < NumberDigits)
+        {
+            return false;
+        }
+
+        var letters = text.Any(char.IsAsciiLetterUpper);
+        return text.All(c => char.IsAsciiDigit(c) || c == '-' || (letters ? char.IsAsciiLetterUpper(c) : c is '+' or ' ' or '(' or ')')) && !IsDate(text);
+    }
+
+    private static bool IsDate(string text)
+    {
+        var parts = text.Split('-');
+        return parts.Length == 3 && parts.All(p => p.All(char.IsAsciiDigit)) && (parts[0].Length, parts[1].Length, parts[2].Length) is (4, 2, 2) or (2, 2, 4);
     }
 
     /// <summary>
