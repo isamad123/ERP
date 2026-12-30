@@ -26,6 +26,7 @@ compliance hrm.statutory_returns.read hr_admin
 contributions hrm.employment_statutory_registrations.read payroll_approver
 contributions hrm.policies.read payroll_approver
 data-scopes iam.access.preview auditor
+devices hrm.kiosk_pins.manage auditor
 employees aud.history.view payroll_approver finance_approver
 employees hrm.assets.issue auditor employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
 employees hrm.bulk_updates.read employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
@@ -37,6 +38,8 @@ employees hrm.employment_events.read employee line_manager payroll_officer payro
 employees hrm.employment_statutory_registrations.read employee line_manager payroll_approver finance_approver
 employees hrm.id_cards.read employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
 employees hrm.leave_ledger.read payroll_officer payroll_manager payroll_approver finance_approver
+employees hrm.offers.hire auditor employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
+employees hrm.offers.read auditor employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
 employees hrm.onboarding_buddies.read employee payroll_officer payroll_manager payroll_approver finance_approver
 employees hrm.pay.compensation.read employee line_manager hr_admin payroll_approver finance_approver
 employees hrm.pay.gratuity.read employee line_manager hr_admin payroll_approver finance_approver
@@ -54,8 +57,9 @@ employees iam.users.read employee line_manager hr_admin payroll_officer payroll_
 feedback hrm.feedback_entries.read_team employee
 field-journeys hrm.field_journeys.manage line_manager
 field-security iam.access.preview company_admin auditor
-files-kept doc.files.legal_hold auditor
+files-kept doc.files.legal_hold auditor hr_admin
 files-kept doc.files.retention_review auditor
+files-kept doc.retention_rules.read hr_admin
 forms hrm.form_definitions.design employee line_manager
 frame cfg.custom_field_defs.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 frame cfg.setting_values.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
@@ -96,20 +100,26 @@ payroll hrm.pay.journal.export auditor payroll_officer payroll_approver
 payroll hrm.pay.journal.read payroll_approver
 payroll hrm.salary_holds.read payroll_approver
 payroll-workspace iam.devices.read payroll_officer payroll_manager
+performance-reviews hrm.feedback_entries.give auditor
 performance-reviews hrm.review_assignments.respond auditor
 performance-reviews hrm.review_cycles.read employee
 performance-reviews hrm.review_participants.outcomes auditor employee line_manager
+policies hrm.form_definitions.read payroll_officer payroll_manager
+policy-resolution hrm.form_definitions.read payroll_officer payroll_manager
 poll-page hrm.polls.manage employee
 polls hrm.polls.manage employee
 privacy hrm.privacy_requests.manage auditor
 recruitment hrm.applications.read auditor line_manager
 recruitment hrm.candidates.merge auditor line_manager
 recruitment hrm.candidates.read auditor line_manager
+recruitment hrm.grades.read line_manager
 recruitment hrm.interviews.manage auditor line_manager
 recruitment hrm.interviews.read auditor line_manager
 recruitment hrm.offers.hire auditor line_manager recruiter
 recruitment hrm.offers.read auditor line_manager
+recruitment hrm.pipelines.manage auditor line_manager recruiter
 recruitment hrm.pipelines.read line_manager
+recruitment hrm.positions.read line_manager
 recruitment hrm.recruitment_reports.read line_manager
 recruitment hrm.scorecard_templates.read line_manager
 recruitment hrm.scorecards.read_all auditor line_manager
@@ -182,7 +192,6 @@ contributions hrm.statutory_tables.read payroll_approver
 currencies ref.currencies.manage company_admin business_user approver auditor employee hr_admin recruiter payroll_officer payroll_manager
 currencies ref.exchange_rates.manage company_admin business_user approver auditor employee hr_admin recruiter payroll_officer payroll_manager
 employees hrm.bulk_update_items.read employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
-employees hrm.employee_bank_accounts.update auditor employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
 employees hrm.employment_statutory_registrations.create auditor employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
 employees hrm.employment_statutory_registrations.delete auditor employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
 employees hrm.employment_statutory_registrations.reveal auditor employee line_manager payroll_officer payroll_manager payroll_approver finance_approver
@@ -216,6 +225,8 @@ field-journeys hrm.policies.read line_manager
 forms hrm.form_definitions.read employee line_manager
 frame job.definitions.read company_admin business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 home cfg.setup_tasks.read company_admin business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+increments hrm.grades.read line_manager
+increments hrm.policies.read line_manager
 learning-compliance hrm.grades.read employee line_manager
 learning-compliance hrm.policies.read employee line_manager
 learning-enrolment hrm.learning_records.record auditor employee
@@ -230,7 +241,9 @@ location-purposes hrm.location_purposes.manage auditor
 locations ref.calendars.read line_manager payroll_approver finance_approver
 my-delegation hrm.employments.read tenant_admin business_user approver recruiter
 my-delegation iam.users.read business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver
+my-requests hrm.change_requests.create auditor
 my-requests hrm.service_requests.cancel auditor
+my-requests hrm.team.request auditor employee
 my-tasks hrm.checklist_items.waive auditor employee line_manager
 my-team iam.users.read line_manager hr_admin
 off-cycle hrm.policies.read payroll_approver
@@ -257,9 +270,9 @@ positions hrm.restructures.publish auditor recruiter
 positions hrm.restructures.read recruiter
 recruitment hrm.assessments.manage auditor line_manager
 recruitment hrm.assessments.read auditor line_manager
+recruitment hrm.offers.manage auditor line_manager
 recruitment hrm.reference_checks.manage auditor line_manager
 recruitment hrm.requisitions.manage auditor
-recruitment hrm.salary_structures.read line_manager hr_admin recruiter
 settlements iam.users.read payroll_officer payroll_manager
 shifts itg.exports.run employee
 survey-page hrm.policies.read employee
@@ -307,6 +320,7 @@ my-team hrm.change_requests.create auditor line_manager
 option-lists hrm.policies.read tenant_admin
 optional-holidays hrm.feedback_entries.give auditor
 optional-holidays hrm.team.read employee
+performance-reviews hrm.team.read employee
 policies cfg.custom_field_defs.read hr_admin payroll_officer payroll_manager
 policies cfg.option_lists.read hr_admin payroll_officer payroll_manager
 policies doc.template_versions.read hr_admin payroll_officer payroll_manager
@@ -347,7 +361,6 @@ case-type iam.users.read case_officer
 cases iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 
 [elsewhere] A known gap that another part of Release 1 closes: the pay components of an insurance plan (G8, line A12).
-benefits hrm.pay_components.read hr_admin
 
 [open] Found by this check and not closed yet: named in the hand-off of part G1.
 compliance hrm.pay_runs.read hr_admin
