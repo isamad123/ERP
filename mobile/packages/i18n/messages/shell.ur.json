@@ -175,5 +175,6 @@
   "sync.item.refused": "کمپنی نے یہ قبول نہیں کیا۔",
   "sync.item.words": "آپ نے جو لکھا تھا",
   "errors.tenant.locked": "آپ کی کمپنی کا اکاؤنٹ اس وقت بند ہے۔",
-  "errors.tenant.read_only": "آپ کی کمپنی کا اکاؤنٹ اس وقت تبدیلیاں قبول نہیں کر رہا۔"
+  "errors.tenant.read_only": "آپ کی کمپنی کا اکاؤنٹ اس وقت تبدیلیاں قبول نہیں کر رہا۔",
+  "notifications.push.attendance": "حاضری دیکھیں"
 }
