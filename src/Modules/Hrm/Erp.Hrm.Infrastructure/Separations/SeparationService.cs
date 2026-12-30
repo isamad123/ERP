@@ -13,6 +13,7 @@ using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +42,9 @@ internal sealed class SeparationService(
     ISeparationClearance clearance,
     IWorkflowQueries approvals,
     IEmployeeLetters letters,
-    SeparationStarter starter) : ISeparationService
+    SeparationStarter starter,
+    ILeaverAccess leavers,
+    IUserDisabling disabling) : ISeparationService
 {
     private const int PageLimit = 200;
     private static readonly string[] Current = ["active", "on_notice"];
@@ -136,7 +139,49 @@ internal sealed class SeparationService(
         }
 
         var open = await clearance.OpenItemsAsync(row.EmploymentId, cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new SeparationDetail(view, open, await LettersAsync(row, cancellationToken).ConfigureAwait(false)));
+        return new PeopleResult(PeopleOutcome.Done, Body: new SeparationDetail(view, open, await LettersAsync(row, cancellationToken).ConfigureAwait(false)) { LeaverSignIn = await SignInAsync(row, cancellationToken).ConfigureAwait(false) });
+    }
+
+    /// <summary>The limited sign-in of the person who left (G24, R-3863): the day comes from the account, which an administrator may have ended earlier.</summary>
+    private async Task<LeaverSignIn?> SignInAsync(Separation row, CancellationToken ct)
+    {
+        if (row.AccessLimitedAt is null)
+        {
+            return null;
+        }
+
+        var state = await UserOfAsync(row, ct).ConfigureAwait(false) is { } user ? await leavers.StateAsync(user, ct).ConfigureAwait(false) : null;
+        var open = state is { Open: true } && row.UserDisabledAt is null;
+        return new LeaverSignIn(open ? state!.Until : null, open, open && await scope.AllowsActionAsync(row, SeparationAccess.Scope, SeparationPermissions.Record, Source, ct).ConfigureAwait(false));
+    }
+
+    private Task<Guid?> UserOfAsync(Separation row, CancellationToken ct) => db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct);
+
+    public async Task<PeopleResult> EndSignInAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(SeparationPermissions.Record, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var row = await db.Set<Separation>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
+        if (row is null || await IsOwnAsync(row, cancellationToken).ConfigureAwait(false) || !await scope.AllowsActionAsync(row, SeparationAccess.Scope, SeparationPermissions.Record, Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (await SignInAsync(row, cancellationToken).ConfigureAwait(false) is not { Open: true } || await UserOfAsync(row, cancellationToken).ConfigureAwait(false) is not { } user)
+        {
+            return PeopleResult.Conflict(SeparationErrors.SignInNotOpen);
+        }
+
+        // The kernel's own transaction: what it did stands, and the date below only says so (the daily job writes it too).
+        await disabling.DisableAsync(user, "leaver_sign_in_ended", cancellationToken).ConfigureAwait(false);
+        var held = await db.Set<Separation>().FirstAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
+        held.UserDisabledAt ??= clock.UtcNow;
+        EmploymentApplier.Bump(held, clock.UtcNow, actor.UserId);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new LeaverSignIn(null, false, false));
     }
 
     public async Task<PeopleResult> MineAsync(CancellationToken cancellationToken)

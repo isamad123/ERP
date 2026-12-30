@@ -292,6 +292,10 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
             return (await HasAsync(o.Approver), await HasAsync(user), await HasAsync(second));
         }
 
+        // Every company counts its people from one, and what the other tests of this class raised may arrive only now: it is delivered and forgotten first.
+        await ToldAsync(user);
+        await _h.ExecAsync("delete from ntf.in_app_items where user_id = any($1)", Ct, new[] { user, second, o.Approver });
+
         var record = await _h.ScalarAsync<Guid>("select id from hrm.probation_records where employment_id = $1", Ct, employment);
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome = "confirm" }, Ct)).Status);
         Assert.Equal((true, false, false), await AboutAsync(employment, "hrm.probation.proposed"));

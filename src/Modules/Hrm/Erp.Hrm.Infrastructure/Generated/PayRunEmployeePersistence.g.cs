@@ -28,6 +28,9 @@ internal sealed class PayRunEmployeeConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.SnapshotHash).HasColumnName("snapshot_hash").HasColumnType("bytea").IsRequired();
         builder.Property(e => e.ValidationFlags).HasColumnName("validation_flags").HasColumnType("text[]").IsRequired();
         builder.Property(e => e.HoldId).HasColumnName("hold_id").HasColumnType("uuid");
+        builder.Property(e => e.AttendanceClosedThrough).HasColumnName("attendance_closed_through").HasColumnType("date");
+        builder.Property(e => e.AttendanceClosedAt).HasColumnName("attendance_closed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.AttendanceClosedBy).HasColumnName("attendance_closed_by").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

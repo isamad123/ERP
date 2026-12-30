@@ -111,6 +111,7 @@
   "chg.user.pick": "User",
   "chg.user.linked.done": "The user was linked.",
   "chg.user.unlinked.done": "The link was removed.",
+  "chg.user.leaver": "This person has left and can sign in only to see their own settlement, payslips and tax certificates. Disabling the user and activating it again gives the whole account back.",
   "chg.user.employee": "Employee",
   "chg.user.noEmployee": "This user is not linked to an employee.",
   "chg.user.pickEmployee": "Employee to link",

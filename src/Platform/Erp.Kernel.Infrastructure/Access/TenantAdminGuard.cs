@@ -37,7 +37,7 @@ internal static class TenantAdminGuard
             select count(*) filter (where a.everywhere and u.status = 'active'), count(*) filter (where a.everywhere), count(*) filter (where u.status = 'active'), count(*),
                 count(*) filter (where a.everywhere and u.status = 'active' and u.access_valid_to is null), count(*) filter (where u.status = 'active' and u.access_valid_to is null)
             from iam.users u join admins a on a.user_id = u.id
-            where not u.is_system and not u.is_deleted and u.status in ('invited', 'active', 'locked')
+            where not u.is_system and not u.is_deleted and u.status in ('invited', 'active', 'locked') and u.access_limit is null
             """, today, withSoleCompany);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         await reader.ReadAsync(ct).ConfigureAwait(false);
@@ -63,10 +63,10 @@ internal static class TenantAdminGuard
             """, ct, today, true, user).ConfigureAwait(false);
     }
 
-    /// <summary>Whether the customer has active tenant administrators, but the last day of every one of them is over (S1.94b): nobody there can sign in as one. Named by <c>migrate</c>.</summary>
+    /// <summary>Whether the customer has active tenant administrators, but the last day of every one of them is over (S1.94b) or they left (G24): nobody there can sign in as one. Named by <c>migrate</c>.</summary>
     public static async Task<bool> AllEndedAsync(NpgsqlConnection c, NpgsqlTransaction tx, DateOnly today, DateOnly customerToday, CancellationToken ct) =>
         await IdentityDb.ScalarAsync<bool>(c, tx, Admins + """
-            select coalesce(bool_and(coalesce(u.access_valid_to < $3, false)), false) from iam.users u join admins a on a.user_id = u.id
+            select coalesce(bool_and(u.access_limit is not null or coalesce(u.access_valid_to < $3, false)), false) from iam.users u join admins a on a.user_id = u.id
             where not u.is_system and not u.is_deleted and u.status = 'active'
             """, ct, today, true, customerToday).ConfigureAwait(false);
 

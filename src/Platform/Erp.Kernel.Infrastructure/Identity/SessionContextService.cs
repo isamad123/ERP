@@ -34,12 +34,12 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
         // language and time zone (those of its system account, set at provisioning; review L4), never a value built into the code.
         var supported = support is { IsBound: true };
         var user = (await NotificationConsumer.ReadAsync(connection, tx,
-                "select display_name, btrim(language), time_zone, default_company_id from iam.users where id = $1",
-                r => (Name: r.GetString(0), Language: r.GetString(1), TimeZone: r.GetString(2), DefaultCompany: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)),
+                "select display_name, btrim(language), time_zone, default_company_id, case when access_limit is not null then access_valid_to end, access_limit is not null from iam.users where id = $1",
+                r => (Name: r.GetString(0), Language: r.GetString(1), TimeZone: r.GetString(2), DefaultCompany: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3), LeaverUntil: r.IsDBNull(4) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(4), Limited: r.GetBoolean(5)),
                 cancellationToken, supported ? ControlPlane.Provisioning.BaselineSeed.SystemUserId : userId).ConfigureAwait(false)).SingleOrDefault();
         if (supported && user.Name is not null)
         {
-            user = (support!.VendorName, user.Language, user.TimeZone, null);
+            user = (support!.VendorName, user.Language, user.TimeZone, null, null, false);
         }
         if (user.Name is null)
         {
@@ -74,10 +74,13 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
         var defaultLanguage = (await settings.GetAsync(KernelSettingKeys.LocLanguageDefault, context, cancellationToken).ConfigureAwait(false)).Value.GetString() ?? "en";
         var fallbackLanguage = (await settings.GetAsync(KernelSettingKeys.LocLanguageFallback, context, cancellationToken).ConfigureAwait(false)).Value.GetString() ?? "en";
 
-        return new SessionContextView(userId, user.Name, user.Language, user.TimeZone, defaultCompany, companies, grants, mfa, new NumberFormatView(digits, grouping),
+        return new SessionContextView(userId, user.Name, user.Language, user.TimeZone, defaultCompany, companies,
+            user.Limited ? [.. grants.Where(g => g.Code != IdentityPermissions.SelfManage)] : grants, mfa, // G24: the page of the own account is closed to a leaver, so it is not offered
+            new NumberFormatView(digits, grouping),
             new LanguageView(enabledList, defaultLanguage, fallbackLanguage))
         {
             Environment = await EnvironmentAsync(context, cancellationToken).ConfigureAwait(false),
+            LeaverUntil = user.LeaverUntil,
             Support = support is { IsBound: true } ? new SupportSessionView(support.GrantId, support.VendorName, support.ExpiresAt, support.Areas) : null,
         };
     }

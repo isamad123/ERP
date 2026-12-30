@@ -1015,12 +1015,13 @@
     - [completed_at, ts, opt, "(S1.25b)"]
     - [event_id, uuid, opt, fk hrm.employment_events]
     - [user_disabled_at, ts, opt, "when the user linked to the employment was disabled after completion; empty while open approval tasks are still to be handed over, or when the company keeps the user (S1.25b, FR-HRM-EMP-17)"]
+    - [access_limited_at, ts, opt, "G24 (R-3863): when the sign-in of the user linked to the employment was limited to the pages of somebody who left (setting hrm.sep.leaver_access_days); empty when it was disabled at once or is kept"]
     - [source_probation_id, uuid, opt, "the probation record whose not-confirm started this termination (S1.25b); no foreign key: the record's own key would change a frozen migration"]
   indexes: [[employment_id]]
   # S1.25b (CR-081 S1.25b detail; slice S1.25 Build items 4 to 10, FR-HRM-ONB-03, -06, -13, -14, FR-XM-29, FR-XM-32): resignations, recorded exits and the exit data are written by the
   # separation services (generated writes closed; reads stay generated and follow the data scope). One open separation (submitted or accepted) per employment. event_id is the employment event
   # of kind separation written when the last working day is over (completion, ruling Q7); source_probation_id names the probation record whose "not confirm" started a termination.
-  added_in: {S1.25b: [reason_note, rehire_note, shortfall_waived_reason, accepted_at, completed_at, event_id, user_disabled_at, source_probation_id]}
+  added_in: {S1.25b: [reason_note, rehire_note, shortfall_waived_reason, accepted_at, completed_at, event_id, user_disabled_at, source_probation_id], S1.124: [access_limited_at]}
   uniques_added_in: {S1.25b: [[employment_id, "where status in ('submitted','accepted')"]]}
   indexes_added_in: {S1.25b: [[event_id], [source_probation_id]]}
   api_actions: [read]

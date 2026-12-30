@@ -14,16 +14,20 @@ internal static class AccountEnd
 {
     public const string Ended = "errors.user.access_ended";
     public const string OwnDate = "errors.user.own_access_date";
+    public const string LimitNeedsDay = "errors.user.leaver_needs_last_day";
 
     private static async Task<TimeZoneInfo> ZoneAsync(NpgsqlConnection c, NpgsqlTransaction? tx, DateTimeOffset now, CancellationToken ct) =>
         LicenceStates.Zone(await CustomerLicence.TimeZoneAsync(c, tx, DateOnly.FromDateTime(now.UtcDateTime), ct).ConfigureAwait(false));
 
     /// <summary>
-    /// The SQL test "the last day of this account is not over" for statements that ask the status of a person; <paramref name="user"/> is the alias of <c>iam.users</c>,
+    /// The SQL test "this account counts": its last day is not over and it is not the limited sign-in of somebody who left (gap part G24, R-3861: nobody waits for, asks or tells a leaver), for statements that ask the status of a person; <paramref name="user"/> is the alias of <c>iam.users</c>,
     /// <paramref name="today"/> the parameter with the customer's date (<see cref="TodayAsync"/>). The date is worked out here and never in the statement: the customer's time zone may have a
     /// name the database does not know (R-3180).
     /// </summary>
-    public static string OpenSql(string user, string today) => $"({user}.access_valid_to is null or {user}.access_valid_to >= {today}::date)";
+    public static string OpenSql(string user, string today) => $"({DaySql(user, today)} and {user}.access_limit is null)";
+
+    /// <summary>The last day of the account alone: the person can still sign in, limited or not.</summary>
+    public static string DaySql(string user, string today) => $"({user}.access_valid_to is null or {user}.access_valid_to >= {today}::date)";
 
     /// <summary>The customer's date now.</summary>
     public static async Task<DateOnly> TodayAsync(NpgsqlConnection c, NpgsqlTransaction? tx, DateTimeOffset now, CancellationToken ct) =>

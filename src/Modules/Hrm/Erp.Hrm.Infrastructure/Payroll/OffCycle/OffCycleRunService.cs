@@ -19,7 +19,7 @@ namespace Erp.Hrm.Infrastructure.Payroll.OffCycle;
 /// <c>held_release</c> run too, whose claims and holds then wait for another run; S1.82a: an <c>early_salary</c> run, whose reservations are cancelled) (they lock no attendance) that is not yet
 /// in review and not calculating, with nobody held in it. Its results are removed (the change log keeps them), the one-time inputs they used are given back, the inputs
 /// reserved for it are cancelled (a bonus batch is made again), and the run keeps its number as cancelled (FR-XM-06: never reused). A final-settlement run follows the
-/// regular run's rules (S1.43).
+/// regular run's rules (S1.43), or is cancelled with its settlement (G24, R-3860).
 /// </summary>
 internal sealed class OffCycleRunService(
     HrmDbContext db,
@@ -88,11 +88,22 @@ internal sealed class OffCycleRunService(
             return PeopleResult.Conflict(HoldsInRun);
         }
 
-        await Engine.PayCalculator.RemoveResultsAsync(db, providers, runId, [.. rows.Where(r => r.Status != "excluded")], PayFlags.Excluded, now, user, cancellationToken).ConfigureAwait(false);
-        await PaymentRunSources.ReleaseAsync(db, run, null, now, user, cancellationToken).ConfigureAwait(false); // S1.62b: the claims and holds wait for another run
-        await EarlySalary.EarlySalaryLedger.CancelAsync(db, run, null, now, user, cancellationToken).ConfigureAwait(false); // S1.82a: its people may get another early release of the period
-        await Expenses.ExpenseSettlement.RetryLateAsync(db, [.. rows.Select(r => r.EmploymentId)], await applier.TodayAsync(run.CompanyId, now, cancellationToken).ConfigureAwait(false), now, user, cancellationToken).ConfigureAwait(false);
-        foreach (var input in await db.Set<PayInput>().Where(i => i.ForRunId == runId && i.Status == "pending").ToListAsync(cancellationToken).ConfigureAwait(false))
+        await CancelRunAsync(db, providers, applier, run, rows, reason, now, user, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { id = run.Id, status = run.Status, rowVersion = run.RowVersion });
+    }
+
+    /// <summary>
+    /// Cancels a run held by the caller, before its review, on the caller's transaction: its results go (the change log keeps them), what it used is given back, and it keeps its number (FR-XM-06). Also used
+    /// where a settlement is cancelled with its calculated run (G24, R-3860).
+    /// </summary>
+    internal static async Task CancelRunAsync(HrmDbContext db, IEnumerable<IPayInputProvider> providers, EmploymentApplier applier, PayRun run, List<PayRunEmployee> rows, string reason, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        await Engine.PayCalculator.RemoveResultsAsync(db, providers, run.Id, [.. rows.Where(r => r.Status != "excluded")], PayFlags.Excluded, now, user, ct).ConfigureAwait(false);
+        await PaymentRunSources.ReleaseAsync(db, run, null, now, user, ct).ConfigureAwait(false); // S1.62b: the claims and holds wait for another run
+        await EarlySalary.EarlySalaryLedger.CancelAsync(db, run, null, now, user, ct).ConfigureAwait(false); // S1.82a: its people may get another early release of the period
+        await Expenses.ExpenseSettlement.RetryLateAsync(db, [.. rows.Select(r => r.EmploymentId)], await applier.TodayAsync(run.CompanyId, now, ct).ConfigureAwait(false), now, user, ct).ConfigureAwait(false);
+        foreach (var input in await db.Set<PayInput>().Where(i => i.ForRunId == run.Id && i.Status == "pending").ToListAsync(ct).ConfigureAwait(false))
         {
             input.Status = "cancelled";
             EmploymentApplier.Bump(input, now, user);
@@ -106,9 +117,7 @@ internal sealed class OffCycleRunService(
         run.WorkflowInstanceId = null;
         run.StageLog = Engine.PayCalculator.Stage(run.StageLog, "cancelled", now, user, new Dictionary<string, object?> { ["reason"] = reason });
         EmploymentApplier.Bump(run, now, user);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await db.Database.ExecuteSqlInterpolatedAsync($"update hrm.pay_run_employees set run_status = 'cancelled', updated_at = {now}, updated_by = {user}, row_version = row_version + 1 where pay_run_id = {runId}", cancellationToken).ConfigureAwait(false);
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { id = run.Id, status = run.Status, rowVersion = run.RowVersion });
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"update hrm.pay_run_employees set run_status = 'cancelled', updated_at = {now}, updated_by = {user}, row_version = row_version + 1 where pay_run_id = {run.Id}", ct).ConfigureAwait(false);
     }
 }

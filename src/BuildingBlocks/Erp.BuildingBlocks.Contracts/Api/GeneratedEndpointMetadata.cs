@@ -169,3 +169,9 @@ public sealed record UncountedSignInMetadata;
 /// of its own (review S1.76b L1).
 /// </summary>
 public sealed record EveryCallCountsMetadata;
+
+/// <summary>
+/// Marks an address that also answers a person who left and whose sign-in is limited (gap part G24, R-3861). Every address without it refuses them: the default is closed. The address's own permission check
+/// still applies. A new one is added to the reviewed list of the test <c>LeaverAccessTests</c>.
+/// </summary>
+public sealed record OpenToLeaversMetadata;

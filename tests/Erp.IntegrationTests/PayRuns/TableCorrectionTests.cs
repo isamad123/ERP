@@ -139,6 +139,115 @@ public sealed class TableCorrectionTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await CorrectAsync(officer, first, Slabs(0.10m))).Status);
     }
 
+    private static object Row(int seq, decimal? lower, decimal? upper, decimal rate) => new { seq, lowerBound = lower, upperBound = upper, fixedAmount = 0m, rate };
+
+    [Fact]
+    public async Task G24_FR_HRM_PAY_17_FR_XM_32_an_overlap_is_refused_a_gap_and_a_rate_of_500_percent_are_saved_only_when_accepted_and_the_second_person_reads_them_with_every_line()
+    {
+        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var maker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        await t.Rig.SettingAsync("hrm.pay.change_approval", true);
+        var code = "test.look_" + Guid.NewGuid().ToString("N")[..8];
+        Task<Answer> Add(object[] rows, bool? acceptWarnings = null) => _h.PostAsync(maker, "/api/hrm/pay/tax/tables", new
+        {
+            code, kind = "slab", companyId = t.Rig.Company, validFrom = PayRunRig.Iso(t.Rig.Today.AddYears(4)), description = new { en = "TEST ONLY look" }, rows, acceptWarnings,
+        }, Ct);
+
+        // Two lines for one amount: never, accepted or not, and the line is named.
+        var twice = await Add([Row(1, 0m, 600_000m, 0m), Row(2, 500_000m, null, 0.05m)], true);
+        Assert.Equal(HttpStatusCode.BadRequest, twice.Status);
+        Assert.Contains("rows[1].lowerBound", twice.Body, StringComparison.Ordinal);
+        Assert.Contains("errors.hrm.tax.table_rows_overlap", twice.Body, StringComparison.Ordinal);
+
+        // A line without a currency is a line of the same table (R-3913): the same refusal; a second currency is refused with its line; a right table is not warned about.
+        static object Money(int seq, decimal? lower, decimal? upper, string? currency) => new { seq, lowerBound = lower, upperBound = upper, fixedAmount = 0m, rate = 0m, currencyCode = currency };
+        var mixed = await Add([Money(1, 0m, 600_000m, null), Money(2, 500_000m, null, "PKR")], true);
+        Assert.Contains("errors.hrm.tax.table_rows_overlap", mixed.Body, StringComparison.Ordinal);
+        var two = await Add([Money(1, 0m, 600_000m, "PKR"), Money(2, 600_000m, null, "USD")], true);
+        Assert.Equal(HttpStatusCode.BadRequest, two.Status);
+        Assert.Contains("rows[1].currencyCode", two.Body, StringComparison.Ordinal);
+        Assert.Contains("errors.hrm.tax.table_currencies", two.Body, StringComparison.Ordinal);
+
+        // A gap and 500%: said first, nothing asked for yet.
+        object[] odd = [Row(1, 0m, 600_000m, 0m), Row(2, 700_000m, null, 5m)];
+        var warned = await Add(odd);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.tax.table_warnings"), (warned.Status, warned.Text("title")));
+        Web.WebAnswers.Same("tax-table-warnings", warned.Json, "title", "code", "textKey", "value", "seq");
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from iam.maker_checker_requests where requested_by = $1", Ct, maker));
+
+        var held = await Add(odd, true);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var pending = await _h.GetAsync(checker, "/api/iam/maker-checker-requests/pending", Ct);
+        var change = pending.Json.GetProperty("toDecide").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == held.Json.GetProperty("requestId").GetGuid());
+        var details = change.GetProperty("details").EnumerateArray().Select(d => (d.GetProperty("label").GetString(), d.GetProperty("type").GetString(), d.GetProperty("text").GetString())).ToList();
+        Assert.Contains(("hrm.tax.table_warning.gap", "text", "600000 – 700000"), details);
+        Assert.Contains(("hrm.tax.table_warning.rate_above_one", "text", "2: 500%"), details);
+        Assert.Equal(["1. 0 – 600000: 0 + 0%", "2. 700000 +: 0 + 500%"],
+            change.GetProperty("details").EnumerateArray().Single(d => d.GetProperty("label").GetString() == "hrm.tax.change.detail.rows").GetProperty("items").EnumerateArray().Select(i => i.GetString()));
+        Web.WebAnswers.Same("tax-table-approval", change.GetProperty("details"), "label", "type", "items");
+        await DecideAsync(checker, held);
+        Assert.Equal("0,5", await _h.ScalarAsync<string>("select string_agg(trim_scale(r.rate)::text, ',' order by r.seq) from hrm.statutory_table_rows r join hrm.statutory_tables h on h.id = r.table_id where h.code = $1", Ct, code));
+
+        // A right table whose first band has no currency: no warning, asked for at once.
+        var right = await _h.PostAsync(maker, "/api/hrm/pay/tax/tables", new
+        {
+            code = code + "r", kind = "slab", companyId = t.Rig.Company, validFrom = PayRunRig.Iso(t.Rig.Today.AddYears(4)), description = new { en = "TEST ONLY look" }, rows = new[] { Money(1, 0m, 600_000m, null), Money(2, 600_000m, null, "PKR") },
+        }, Ct);
+        Assert.True(right.Status == HttpStatusCode.Accepted, right.Body);
+
+        // The correction of a version asks the same.
+        var table = await _h.ScalarAsync<Guid>("select id from hrm.statutory_tables where code = $1", Ct, code);
+        Assert.Equal("errors.hrm.tax.table_warnings", (await CorrectAsync(maker, table, odd)).Text("title"));
+        Assert.Contains("errors.hrm.tax.table_rows_overlap", (await CorrectAsync(maker, table, new[] { Row(1, 0m, null, 0m), Row(2, 5m, null, 0m) })).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Accepted, (await CorrectAsync(maker, table, Slabs(0.10m))).Status);
+    }
+
+    [Fact]
+    public async Task G24_FR_HRM_PAY_21_FR_XM_05_a_version_that_reaches_a_calculated_month_is_refused_when_it_is_entered_and_the_second_person_reads_why()
+    {
+        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var (_, code) = await TaxTestSupport.SlabAsync(_h, t.Rig.Company, t.Periods[0].Start);
+        var employment = await t.Rig.HireAsync(t.Periods[0].Start.AddDays(-100));
+        await t.Rig.PayAsync(employment, t.Structure, t.Periods[0].Start, (t.Basic, 100_000m));
+        await TaxTestSupport.RuleAsync(_h, t.Rig, code, "period_end");
+        var maker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        await t.Rig.SettingAsync("hrm.pay.change_approval", true);
+        Task<Answer> Add(DateOnly from) => _h.PostAsync(maker, "/api/hrm/pay/tax/tables", new
+        {
+            code, kind = "slab", companyId = t.Rig.Company, validFrom = PayRunRig.Iso(from), description = new { en = "TEST second" }, rows = Slabs(0.30m),
+        }, Ct);
+
+        // Asked for while the second month was still open; then that month is calculated.
+        var waiting = await Add(t.Periods[1].Start);
+        Assert.True(waiting.Status == HttpStatusCode.Accepted, waiting.Body);
+        await TaxTestSupport.CalculateAsync(t, t.Periods[0]);
+        await TaxTestSupport.CalculateAsync(t, t.Periods[1]);
+
+        var pending = await _h.GetAsync(checker, "/api/iam/maker-checker-requests/pending", Ct);
+        var change = pending.Json.GetProperty("toDecide").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == waiting.Json.GetProperty("requestId").GetGuid());
+        Assert.False(change.GetProperty("canApprove").GetBoolean());
+        Assert.Equal("errors.hrm.tax.table_month_calculated", change.GetProperty("approveProblem").GetString());
+        var tried = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{waiting.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Checked" }, Ct);
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.hrm.tax.table_month_calculated"), (tried.Status, tried.Text("title")));
+
+        // Entered now, it is refused at once, with the first day that is possible; that day is taken.
+        var refused = await Add(t.Periods[0].Start.AddDays(20));
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.tax.table_month_calculated"), (refused.Status, refused.Text("title")));
+        Web.WebAnswers.Same("tax-table-calculated", refused.Json, "title");
+        Assert.Equal(PayRunRig.Iso(t.Periods[1].End.AddDays(1)), refused.Text("firstPossible"));
+        Assert.Equal(HttpStatusCode.Accepted, (await Add(t.Periods[1].End.AddDays(1))).Status);
+
+        // The words are those of the database's own refusal (nobody passes it by another way).
+        await using var c = await fx.OpenTenantAsync(_h.Code, TenantLogins.ReadWrite, Ct);
+        var database = await Assert.ThrowsAsync<PostgresException>(() => AccessHarness.ExecAsync(c, """
+            insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+            values (gen_random_uuid(), $1, $2, 'tenant', 'slab', '{"en": "TEST"}'::jsonb, $3, now(), gen_random_uuid(), now(), gen_random_uuid())
+            """, Ct, code + "x", t.Rig.Company, t.Periods[1].End));
+        Assert.Equal("ck_statutory_table_fixed", database.ConstraintName);
+    }
+
     /// <summary>
     /// A payroll run of the months the table reaches, and the decision about the table, at the same moment (R-3821, R-3822): what a run writes about itself never blocks the decision (it did, and the two could
     /// wait for each other); a run that is being calculated is waited for, and then the correction is refused.

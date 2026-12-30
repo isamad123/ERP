@@ -71,6 +71,8 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         Directory.Delete(_files, recursive: true);
     }
 
+    private sealed record Asker(Guid UserId) : Erp.BuildingBlocks.Application.Security.ICurrentActor;
+
     private static object Phone(string installId, string version = "1.4.0", object? signals = null, DateTimeOffset? deviceTime = null) =>
         new { installId, platform = "android", appVersion = version, osVersion = "14", model = "Pixel Test", riskSignals = signals, deviceTime };
 
@@ -269,6 +271,68 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await h.CountAsync(C, "select count(*) from iam.sessions where device_id = $1 and revoked_at is null", Ct, device));
         Assert.True(await h.CountAsync(C, "select count(*) from aud.change_log where entity_type = 'iam.devices' and entity_id = $1", Ct, device) >= 2); // the phone's own history
         _ = user;
+    }
+
+    /// <summary>
+    /// G24 (R-3861, R-3862): the sign-in of a person who left is limited. Every session ends, the phone erases, the app is refused and says where to go, and the web page lets them in with the same password.
+    /// </summary>
+    [Fact]
+    public async Task G24_FR_HRM_MSEC_08_FR_KRN_IAM_10_a_leavers_phone_is_erased_and_only_a_browser_signs_them_in()
+    {
+        var (user, name, browser) = await h.ActiveUserAsync(C, Ct);
+        var install = NewInstall();
+        var phone = await MobileSignInAsync(name, install);
+        Assert.Equal(HttpStatusCode.OK, phone.Status);
+        await using (var c = await h.OwnerAsync(C, Ct))
+        {
+            // A browser this person let be remembered: it no longer spares them the second factor.
+            await using var remembered = new Npgsql.NpgsqlCommand("""
+                insert into iam.trusted_devices (id, user_id, token_hash, label, expires_at, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, 'Edge', now() + interval '10 days', now(), $4, now(), $4)
+                """, c) { Parameters = { new() { Value = Guid.CreateVersion7() }, new() { Value = user }, new() { Value = Guid.NewGuid().ToString("N") }, new() { Value = BaselineSeed.SystemUserId } } };
+            await remembered.ExecuteNonQueryAsync(Ct);
+        }
+
+        ResolvedTenant tenant;
+        await using (var cp = new Npgsql.NpgsqlConnection(fx.Options.ConnectionString))
+        {
+            await cp.OpenAsync(Ct);
+            tenant = (await TenantDirectory.FindByCodeAsync(cp, C, Ct))!;
+        }
+
+        await using (var scope = h.App.Services.CreateAsyncScope())
+        {
+            var source = await h.App.Services.GetRequiredService<ITenantDataSourceFactory>().GetAsync(tenant, Ct);
+            var licence = await h.App.Services.GetRequiredService<ILicenceResolver>().ResolveAsync(tenant, source, Ct);
+            scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, TenantAccessMode.Full, source, licence);
+            var leavers = new LeaverAccess(scope.ServiceProvider.GetRequiredService<ITenantConnectionProvider>(), h.Clock, new Asker(BaselineSeed.SystemUserId)); // as the daily job does it
+            var until = DateOnly.FromDateTime(h.Clock.UtcNow.UtcDateTime).AddDays(20);
+            Assert.Equal(LeaverAccessOutcome.Limited, await leavers.LimitAsync(user, until, "TEST", Ct));
+            Assert.Equal(LeaverAccessOutcome.AlreadyLimited, await leavers.LimitAsync(user, until, "TEST", Ct));
+            Assert.Equal((until, true), await leavers.StateAsync(user, Ct) is { } state ? (state.Until, state.Open) : default);
+        }
+
+        Assert.Equal((0L, 1L), (await h.CountAsync(C, "select count(*) from iam.trusted_devices where user_id = $1 and revoked_at is null", Ct, user), await h.CountAsync(C, "select count(*) from iam.trusted_devices where user_id = $1", Ct, user)));
+
+        // The old sessions: the browser's cannot be renewed and its token is closed at once; the phone is told to erase.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(C, browser.Text("refreshToken")!, Ct)).Status);
+        Assert.Equal("errors.user.leaver_closed", (await h.GetAsync(C, "/api/iam/me/sessions", browser.Text("accessToken"), Ct)).Text("title"));
+        Assert.Equal("errors.iam.device.wipe_required", (await h.GetAsync(C, "/api/iam/me/devices", phone.Text("accessToken"), Ct)).Text("title"));
+
+        // The app: the same phone is told about the erase first, another one where to go.
+        Assert.StartsWith("errors.iam.device.", (await MobileSignInAsync(name, install)).Text("title"), StringComparison.Ordinal);
+        var other = await MobileSignInAsync(name, NewInstall());
+        Assert.Equal("errors.user.leaver_browser_only", other.Text("title"));
+        Assert.Equal(0L, await h.CountAsync(C, "select count(*) from iam.sessions where user_id = $1 and revoked_at is null", Ct, user));
+
+        // The web page: the same password; a renewed session stays limited.
+        var again = await h.SignInAsync(C, name, IdentityHarness.Password, Ct);
+        Assert.True(again.Status == HttpStatusCode.OK, again.Body);
+        var renewed = await h.RefreshAsync(C, again.Text("refreshToken")!, Ct);
+        Assert.Equal(HttpStatusCode.OK, renewed.Status);
+        Assert.Equal("errors.user.leaver_closed", (await h.GetAsync(C, "/api/iam/me/sessions", renewed.Text("accessToken"), Ct)).Text("title"));
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, "/api/iam/auth/sign-out", null, renewed.Text("accessToken"), Ct)).Status);
+        Assert.Contains("iam.user_access_limited", await h.EventsAsync(C, user, Ct));
     }
 
     [Fact]

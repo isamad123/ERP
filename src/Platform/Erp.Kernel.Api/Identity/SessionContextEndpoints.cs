@@ -28,12 +28,13 @@ public static class SessionContextEndpoints
                     ? Results.Ok(await OfferedAsync(me, endpoints, caller, ct).ConfigureAwait(false))
                     : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))
             .WithTags("kernel.me")
-            .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata());
+            .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata()).OpenToLeavers();
         // Slice S1.78b (web menu as data): the screens of the licensed modules, in menu order, for the same people as /me; the shell
         // still shows each entry only when the person holds its permission.
         // S1.90 (R-2736): a screen that names a setting is left out while the setting is off in all of the person's companies.
+        // G24 (R-3861): a person who left and has the limited sign-in gets the screens for leavers and no other.
         app.MapGet("/api/kernel/menu", async (MenuCatalog menu, ILicenceService licence, IPermissionChecker permissions, ISessionContextService service, ISettings settings,
-                Erp.Kernel.Contracts.Access.SupportGrantContext support, CancellationToken ct) =>
+                Erp.Kernel.Contracts.Access.SupportGrantContext support, ILeaverRequestChecker leavers, ICurrentActor actor, CancellationToken ct) =>
                 support.IsBound || await StartsAsync(permissions, ct).ConfigureAwait(false)
                     ? Results.Ok(new
                     {
@@ -48,11 +49,11 @@ public static class SessionContextEndpoints
                             }
 
                             return false;
-                        }).ConfigureAwait(false),
+                        }, !support.IsBound && await leavers.CheckAsync(actor.UserId, ct).ConfigureAwait(false) != LeaverRequest.None).ConfigureAwait(false),
                     })
                     : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))
             .WithTags("kernel.menu")
-            .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata());
+            .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata()).OpenToLeavers();
         return app;
     }
 

@@ -26,8 +26,11 @@ public sealed record SettlementResolve(string? Resolution, string? Reason, Guid?
     public const int MaxReason = 500;
 }
 
-/// <summary>Cancels a settlement (ruling Q6: before its run is locked); the reason is kept.</summary>
-public sealed record SettlementCancel(string? Reason, long? RowVersion);
+/// <summary>
+/// Cancels a settlement (ruling Q6: before its run is locked); the reason is kept. <c>openAttendance</c> (G24, R-3860): the calculated run is cancelled too, so the leaver's attendance opens again; a checker
+/// who did not work on the settlement only.
+/// </summary>
+public sealed record SettlementCancel(string? Reason, long? RowVersion, bool? OpenAttendance = null);
 
 /// <summary>The query of the settlement list.</summary>
 public sealed record SettlementQuery(string? Status, Guid? EmploymentId, string? Search, int Page, int PageSize);
@@ -65,4 +68,7 @@ public interface ISettlementService
 
     /// <summary>The employee acknowledges their own statement and full-and-final letter (FR-HRM-PAY-27).</summary>
     Task<PeopleResult> AcknowledgeAsync(Guid id, SettlementAction request, CancellationToken cancellationToken);
+
+    /// <summary>The statement or the full-and-final letter of the caller's own settlement as the file that was issued (gap part G24, R-3861: the page of letters is closed to a leaver).</summary>
+    Task<PeopleResult> OwnDocumentAsync(Guid id, Guid letterId, CancellationToken cancellationToken);
 }

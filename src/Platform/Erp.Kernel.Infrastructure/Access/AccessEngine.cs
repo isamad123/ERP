@@ -34,7 +34,8 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// first check, and the roles, data scope and field rules of the request are then those valid on that date.
 /// </para>
 public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IWorkforceDirectory workforce, Jobs.JobRunContext? job = null, ApiClientContext? client = null,
-    Application.Sync.AccessAsOf? asOf = null, SupportGrantContext? support = null, IPhoneFieldClosure? phone = null, FieldCopies? copies = null)
+    Application.Sync.AccessAsOf? asOf = null, SupportGrantContext? support = null, IPhoneFieldClosure? phone = null, FieldCopies? copies = null,
+    IEnumerable<LeaverPermissions>? leavers = null)
     : IPermissionChecker, IDataScopeFilter, IFieldAccess, ICallerAccess, ICallerRoles
 {
     private static readonly MethodInfo GuidContains = ContainsOf<Guid?>();
@@ -78,7 +79,8 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         }
 
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await AccessSnapshot.LoadAsync(connection, null, actor.UserId, Today, cancellationToken).ConfigureAwait(false);
+        return await AccessSnapshot.LoadAsync(connection, null, actor.UserId, Today, cancellationToken,
+            (leavers ?? []).SelectMany(m => m.Codes).ToHashSet(StringComparer.Ordinal)).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------ permissions
