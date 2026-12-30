@@ -343,6 +343,7 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
             return (row["status"]?.GetValue<string>() ?? "withheld") + " " + string.Join(',', table.Withheld.Keys.Order(StringComparer.Ordinal));
         }
 
+        var second = await _h.UserAsync(Ct, null, "hr_admin"); // the one who signed the probation off asked for the termination, so another HR administrator accepts it
         var running = await ProbationAsync();
         Assert.StartsWith("withheld ", running, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(manager, $"/api/hrm/probations/{record}/proposal", new { outcome = "not_confirm", comments = HrNote }, Ct)).Status);
@@ -351,7 +352,6 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
         var termination = await _h.ScalarAsync<Guid>("select id from hrm.separations where source_probation_id = $1", Ct, record);
         Assert.Equal(running, await ProbationAsync());
-        var second = await _h.UserAsync(Ct, null, "hr_admin"); // the one who signed the probation off asked for the termination, so another HR administrator accepts it
         var waiting = await _h.ScalarAsync<Guid>("select t.id from wf.workflow_tasks t join hrm.separations s on s.workflow_instance_id = t.instance_id where s.id = $1 and t.status = 'pending'", Ct, termination);
         var accepted = await _h.PostAsync(second, $"/api/wf/tasks/{waiting}/approve", new { comment = "agreed" }, Ct);
         Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);

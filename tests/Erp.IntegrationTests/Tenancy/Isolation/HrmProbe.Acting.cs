@@ -36,6 +36,8 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/policy-publications/{id:guid}/acknowledge"] = Own,
         ["GET /api/hrm/expense-claims/{id:guid}/detail"] = Own,
         ["GET /api/hrm/expense-claims/new-context"] = Own,
+        ["POST /api/hrm/expense-claims/{id:guid}/line-decisions"] = Step,
+        ["POST /api/hrm/travel-requests/{id:guid}/advance-decision"] = Step,
         ["GET /api/hrm/timesheets/{id:guid}"] = Own,
         ["GET /api/hrm/employments/{id:guid}/task-activity"] = Own,
         ["POST /api/hrm/loan-change-requests"] = Own,
@@ -128,6 +130,8 @@ public sealed partial class HrmProbe
     private const string Interviewer = "the interviewer's own interview and card (S1.66b); everybody else by the right for the application";
     private const string Setup = "read by everybody who works with tasks in the company: any of four rights for it (S1.67a)";
     private const string Item = "the item waits for this person (S1.25a)";
+
+    private const string Step = "the running step of the approval asks this person, and nobody else is served (X3, R-3349)";
     private const string WorkTasks = "the task's own people: who made it, who gave it and who does it (S1.67a)";
     private const string Report = "a report shows the rows the reading right of its table covers (S1.30b, S1.51a)";
 

@@ -273,7 +273,7 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("expired", await _h.ScalarAsync<string>("select status from iam.maker_checker_requests where subject_id = $1", Ct, employment)); // nobody approves an emptied change
 
         // The decision itself stays: who, when, with what result. A neighbour's requests are untouched.
-        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from wf.workflow_history h join wf.workflow_instances i on i.id = h.instance_id join hrm.change_requests c on c.id = i.document_id where c.employment_id = $1 and h.actor_user_id = $2 and h.action = 'rejected'", Ct, employment, r.O.Approver));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from wf.workflow_history h join wf.workflow_instances i on i.id = h.instance_id join hrm.change_requests c on c.id = i.document_id where c.employment_id = $1 and h.actor_id = $2 and h.event like 'reject%'", Ct, employment, r.O.Approver));
         Assert.True(await FoundAsync("TEST 78 Lane of the neighbour") >= 1);
         Assert.Equal("pending", await _h.ScalarAsync<string>("select status from iam.maker_checker_requests where subject_id = $1", Ct, neighbour));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type in ('wf.workflow_instances', 'iam.maker_checker_requests') and (changes::text like '%' || $1 || '%' or changes::text like '%' || $2 || '%')", Ct, street, holder));
@@ -283,7 +283,7 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("history", refused.Message + refused.ConstraintName, StringComparison.OrdinalIgnoreCase);
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("""
             select set_config('erp.person_erasure', 'on', false);
-            update wf.workflow_history set action = 'approved' where instance_id = (select id from wf.workflow_instances limit 1)
+            update wf.workflow_history set event = 'approved' where instance_id = (select id from wf.workflow_instances limit 1)
             """, Ct));
     }
 
