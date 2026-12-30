@@ -47,7 +47,11 @@ public sealed partial class AttendanceConsequenceTests(TenancyFixture fx) : IAsy
         await ValueTask.CompletedTask;
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        _h.Clock.Reset(); // other classes share the clock
+        return ValueTask.CompletedTask;
+    }
 
     private static Dictionary<string, object> Base() => new()
     {
