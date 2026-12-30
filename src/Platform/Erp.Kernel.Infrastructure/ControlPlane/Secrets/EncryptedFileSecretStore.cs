@@ -63,10 +63,11 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
         }
     }
 
-    public async Task PutAsync(string reference, string value, CancellationToken cancellationToken)
+    public Task PutAsync(string reference, string value, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);
-        await ChangeAsync(all =>
+        ArgumentNullException.ThrowIfNull(value);
+        return ChangeAsync(all =>
         {
             if (all.GetValueOrDefault(reference) == value)
             {
@@ -75,7 +76,7 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
 
             all[reference] = value;
             return true;
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
     }
 
     /// <summary>Takes a value out of the store; false when it holds none (operator commands only, slice X2).</summary>
@@ -85,7 +86,23 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
         return ChangeAsync(all => all.Remove(reference), cancellationToken);
     }
 
-    /// <summary>One change under the lock of the file; a change that changes nothing leaves the file as it is.</summary>
+    public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        if (folder.Length < 2 || !folder.EndsWith('/'))
+        {
+            throw new ArgumentException("A folder of the secret store ends with a slash.", nameof(folder));
+        }
+
+        return ChangeAsync(all =>
+        {
+            var gone = all.Keys.Where(k => k.StartsWith(folder, StringComparison.Ordinal)).ToList();
+            gone.ForEach(k => all.Remove(k));
+            return gone.Count > 0;
+        }, cancellationToken);
+    }
+
+    /// <summary>Reads the file as it stands, changes it and writes it back, one writer at a time over all processes; <paramref name="change"/> says whether there is anything to write.</summary>
     private async Task<bool> ChangeAsync(Func<Dictionary<string, string>, bool> change, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);

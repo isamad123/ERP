@@ -42,7 +42,7 @@ export function Participants({ cycle }: { cycle: Cycle }) {
   return (
     <section className="erp-card erp-perf-panel" aria-labelledby="erp-perf-participants">
       <div className="erp-row erp-wrap">
-        <h2 id="erp-perf-participants">{t('perf.participants.title')}</h2>
+        <h2 id="erp-perf-participants">{t('perf.field.participants')}</h2>
         <span className="erp-muted">{t('perf.participants.count', { count: figure(list.data?.length ?? cycle.participants) })}</span>
       </div>
       <p className="erp-small erp-muted">{t('perf.participants.help')}</p>
@@ -154,7 +154,7 @@ function ChangeDialog({ row, action, onClose }: { row: Participant; action: 'exc
     onError: (e) => setProblem(refusal(e)),
   });
   return (
-    <Dialog title={action === 'exclude' ? t('perf.participants.leaveOutTitle', { person: who }) : t('perf.participants.putBackTitle', { person: who })} isOpen onOpenChange={(o) => { if (!o) onClose(); }}
+    <Dialog title={action === 'exclude' ? t('perf.participants.leaveOutFor', { person: who }) : t('perf.participants.putBackFor', { person: who })} isOpen onOpenChange={(o) => { if (!o) onClose(); }}
       actions={(close) => <>
         <Button variant="quiet" onPress={close}>{t('perf.cancel')}</Button>
         <Button variant={action === 'exclude' ? 'danger' : 'primary'} isPending={change.isPending}

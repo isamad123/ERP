@@ -75,7 +75,7 @@ export function ProgressHistory({ goalId }: { goalId: string }) {
                 <tr key={u.id}>
                   <th scope="row">{when.time(u.createdAt)}</th>
                   <td>{percent(u.progress)}</td>
-                  <td>{figure(u.actual)}</td>
+                  <td>{figure(u.actual?.value ?? null)}</td>
                   <td>{u.comment ? <bdi>{u.comment}</bdi> : ''}</td>
                   <td><EvidenceLinks goalId={goalId} fileIds={u.fileIds} /></td>
                 </tr>))}

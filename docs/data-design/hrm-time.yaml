@@ -72,6 +72,28 @@
   api_actions: [read]
   reqs: [ATT-03]
 
+# G21 (CR-241, R-3403 to R-3409; slice docs/slices/G21-kiosk-pin.md; data design addendum, D-35): the PIN of a person at the shared check-in screen.
+- table: hrm.kiosk_pins
+  purpose: "The PIN of a person at the shared check-in screen, chosen by the person: only a slow hash over a keyed value is kept, never the PIN; and the start code HR may hand out to choose one (ATT-01, R-3403, R-3404)"
+  traits: [std]
+  added_in: S1.89d
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [pin_hash, text, opt, "Argon2id over the employment and the PIN keyed with the customer's key; empty while the person has no PIN"]
+    - [hash_algorithm, code, opt, "label of the hash settings, as for passwords"]
+    - [set_at, ts, opt, "when the person last chose a PIN; kept when a start code ends it, so the number alone is never enough again (R-3828)"]
+    - [set_via, "enum(own_page,shared_screen)", opt]
+    - [start_code_hash, hmac, opt, "keyed hash of the one-time code HR handed out; empty once used"]
+    - [start_code_until, ts, opt]
+    - [start_code_by, uuid, opt, "fk iam.users; who handed it out"]
+  unique: [[employment_id]]
+  scope: {employment: employment_id}
+  field_class: {pin_hash: restricted}
+  audit: false
+  audit_reason: "a secret, as passwords (R-3409): who chose a PIN and who handed out a start code are security events and entries of the employment's change log, without a value"
+  api_actions: [read]
+  reqs: [ATT-01]
+
 - table: hrm.shifts
   traits: [std, co, soft, name]
   columns:
@@ -803,7 +825,7 @@
 - table: hrm.location_purposes
   purpose: "Purpose register of location data: category, purpose, legal or policy basis, retention, who may see it and when it is next reviewed (FR-HRM-PRV-08, GHR-11)"
   traits: [std]
-  added_in: S1.64c
+  added_in: {table: S1.64c, S1.121b: [changed_at]}
   status: [to_review, reviewed, retired]
   columns:
     - [code, code, req, "the data category's stable code (seeded rows: the categories of spec 06a section 34.2)"]
@@ -816,6 +838,7 @@
     - [note, text, opt]
     - [reviewed_by, uuid, opt, "fk iam.users; who last marked it reviewed"]
     - [reviewed_at, ts, opt]
+    - [changed_at, ts, opt, "when what is kept, why, how long or who may see it last changed (X1, R-3333): a location notice published before is out of date"]
   unique: [[code]]
   checks: ["jsonb_typeof(access_roles) = 'array'", "retention_months is null or retention_months between 0 and 1200", "status <> 'reviewed' or legal_basis is not null"]
   api_actions: [read]
@@ -870,7 +893,7 @@
   purpose: "A version of a field journey assignment: the named employees, the S1.23 rule or the unit whose day may be shown as a list of stops, from a date (CR-199 Part A)"
   traits: [std, co, eff]
   eff_key: [series_id]
-  added_in: S1.81a
+  added_in: {table: S1.81a, S1.121b: [growth_asked_at]}
   never_deleted: true
   columns:
     - [series_id, uuid, req, "the assignment: the same for all its versions (the id of its first version)"]
@@ -885,6 +908,7 @@
     - [approved_at, ts, opt]
     - [withdrawn_at, ts, opt, "a version withdrawn before its first day; it never covered anybody"]
     - [withdrawn_by, uuid, opt]
+    - [growth_asked_at, ts, opt, "when a second person was asked because the unit or rule of a version one person made alone names more people than one person may assign (X1, R-3335); once per version"]
   unique: [[series_id, version_no]]
   notes: "Exclusion on the series applies where withdrawn_at is null: a withdrawn version never covered anybody."
   checks: ["version_no >= 1", "people_count >= 0", "(target_kind = 'employees' and rule is null and org_unit_id is null) or (target_kind = 'rule' and rule is not null and org_unit_id is null) or (target_kind = 'unit' and rule is null and org_unit_id is not null)", "include_sub_units = false or target_kind = 'unit'", "(approved_by is null) = (approved_at is null) and approved_by is distinct from created_by"]
@@ -892,6 +916,7 @@
   scope: {company: company_id}
   reqs: [ATT-67, ATT-72, ROL-03]
 
+# X1 (CR-247, R-3335): also who a unit or rule version named when one person alone made it; they stay covered when it comes to name more people than one person may assign.
 - table: hrm.field_journey_members
   purpose: "An employee named by a version of a field journey assignment (CR-199 Part A)"
   traits: [app, co]

@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 414 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 415 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 26 |
 | customer | doc | 9 |
-| customer | hrm | 269 |
+| customer | hrm | 270 |
 | customer | iam | 32 |
 | customer | itg | 23 |
 | customer | job | 5 |
@@ -53,6 +53,7 @@ Indexes:
 
 - `ix_access_log_actor_user_id_occurred_at` CREATE INDEX ix_access_log_actor_user_id_occurred_at ON ONLY aud.access_log USING btree (actor_user_id, occurred_at)
 - `ix_access_log_entity_type_entity_id` CREATE INDEX ix_access_log_entity_type_entity_id ON ONLY aud.access_log USING btree (entity_type, entity_id)
+- `ix_access_log_entity_type_occurred_at` CREATE INDEX ix_access_log_entity_type_occurred_at ON ONLY aud.access_log USING btree (entity_type, occurred_at)
 
 Triggers:
 
@@ -1005,6 +1006,7 @@ Metadata of stored files; content in the file store under the tenant prefix. Req
 | archived_at | timestamp with time zone | yes |  |  |
 | key_version | integer | no | 1 | default 1; file key version the content was encrypted with |
 | expiry_reminded_days | integer | yes |  | smallest expiry reminder threshold already sent for this expiry date (CR-051) |
+| type_given_at | timestamp with time zone | yes |  | when a file kept without a type got the one its record says (G9, R-3309); a rule of keeping saved before then never archives or destroys the file by itself, it is listed for review |
 
 Constraints:
 
@@ -1475,6 +1477,7 @@ One candidate's application to one posting (REC-03, REC-05). Requirements: REC-0
 | reject_reason_code | text | yes |  | an item of the option list hrm.reject_reasons (S1.66b) |
 | parsed | jsonb | yes |  | suggestions of the resume parser, awaiting the recruiter's confirmation: {parser, parsedAt, fields: [{field, value, status}]} (S1.66b, R-935) |
 | score_summary | jsonb | yes |  | count and average of the submitted scorecards, kept by the scorecard service; shown only to those who read all scores (S1.66b, BR-13) |
+| rejection_told_at | timestamp with time zone | yes |  | when the candidate was told that they were not chosen; the message goes once for an application, also when it is reopened and rejected again (G15, R-3577) |
 
 Constraints:
 
@@ -2195,20 +2198,46 @@ Requirements: CMP-05. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| decision_reason | text | yes |  | why a claim was refused or approved for less; health data (G8, R-3315) |
+| decided_by | uuid | yes |  |  |
+| decided_at | timestamp with time zone | yes |  |  |
+| paid_via | text | yes |  | how the claim is paid, taken from its plan at the approval (G8, R-3310); null: decided before G8, paid outside |
+| payment_status | text | no | 'none'::text | default none; what the payment that carries the claim answered (G8) |
+| payment_reference | text | yes |  | reference of the payment line, set by the payment's answer |
+| payment_line_id | uuid | yes |  | the payment line that paid it (no foreign key, as hrm.expense_claims) |
+| payment_run_id | uuid | yes |  | fk hrm.pay_runs; the expense_payment run that pays a claim of a payment_run plan (set when the run is made, cleared when it is cancelled before review) |
+| pay_input_id | uuid | yes |  | fk hrm.pay_inputs; the payroll input of a claim of a payroll plan |
+| pay_period_id | uuid | yes |  | fk hrm.pay_periods; the period of the payment |
+| paid_at | timestamp with time zone | yes |  |  |
+| payment_moved_at | timestamp with time zone | yes |  | when a claim that waited for a salary was given to a later month or to a payment run (G8, R-3539) |
+| payment_moved_by | uuid | yes |  |  |
+| payment_moved_reason | text | yes |  | why the payment was moved; free text beside a medical claim, so classed as the decision's reason |
 
 Constraints:
 
+- `ck_benefit_claims_paid_via` CHECK ((paid_via = ANY (ARRAY['outside'::text, 'payroll'::text, 'payment_run'::text])))
+- `ck_benefit_claims_payment_status` CHECK ((payment_status = ANY (ARRAY['none'::text, 'pending'::text, 'paid'::text, 'failed'::text])))
 - `ck_benefit_claims_status` CHECK ((status = ANY (ARRAY['submitted'::text, 'approved'::text, 'rejected'::text, 'paid'::text])))
 - `fk_benefit_claims_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_benefit_claims_enrollment_id` FOREIGN KEY (company_id, enrollment_id) REFERENCES hrm.benefit_enrollments(company_id, id)
 - `fk_benefit_claims_patient_relation_id` FOREIGN KEY (patient_relation_id) REFERENCES hrm.person_relations(id)
+- `fk_benefit_claims_pay_input_id` FOREIGN KEY (company_id, pay_input_id) REFERENCES hrm.pay_inputs(company_id, id)
+- `fk_benefit_claims_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_benefit_claims_payment_run_id` FOREIGN KEY (company_id, payment_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `pk_benefit_claims` PRIMARY KEY (id)
 
 Indexes:
 
 - `ix_benefit_claims_company_id` CREATE INDEX ix_benefit_claims_company_id ON hrm.benefit_claims USING btree (company_id)
 - `ix_benefit_claims_company_id_enrollment_id` CREATE INDEX ix_benefit_claims_company_id_enrollment_id ON hrm.benefit_claims USING btree (company_id, enrollment_id)
+- `ix_benefit_claims_company_id_pay_input_id` CREATE INDEX ix_benefit_claims_company_id_pay_input_id ON hrm.benefit_claims USING btree (company_id, pay_input_id)
+- `ix_benefit_claims_company_id_pay_period_id` CREATE INDEX ix_benefit_claims_company_id_pay_period_id ON hrm.benefit_claims USING btree (company_id, pay_period_id)
+- `ix_benefit_claims_company_id_payment_run_id` CREATE INDEX ix_benefit_claims_company_id_payment_run_id ON hrm.benefit_claims USING btree (company_id, payment_run_id)
 - `ix_benefit_claims_patient_relation_id` CREATE INDEX ix_benefit_claims_patient_relation_id ON hrm.benefit_claims USING btree (patient_relation_id)
+
+Triggers:
+
+- `tg_benefit_claims_payment` CREATE TRIGGER tg_benefit_claims_payment BEFORE INSERT OR DELETE OR UPDATE ON hrm.benefit_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_benefit_claims_payment()
 
 ### hrm.benefit_enrollments
 
@@ -2275,12 +2304,16 @@ Requirements: CMP-05. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| claims_paid_via | text | no | 'outside'::text | default outside; how approved claims are paid (G8, R-3310): outside: the insurer or somebody else, nothing is paid or booked here; payroll: with the next salary; payment_run: a run of its own |
+| claim_component_id | uuid | yes |  | fk hrm.pay_components; the earning or reimbursement that carries an approved claim the company pays (G8, R-3311) |
 
 Constraints:
 
+- `ck_benefit_plans_claims_paid_via` CHECK ((claims_paid_via = ANY (ARRAY['outside'::text, 'payroll'::text, 'payment_run'::text])))
 - `ck_benefit_plans_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
 - `ck_benefit_plans_kind` CHECK ((kind = ANY (ARRAY['medical'::text, 'life_insurance'::text, 'other_insurance'::text, 'other'::text])))
 - `ck_benefit_plans_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `fk_benefit_plans_claim_component_id` FOREIGN KEY (company_id, claim_component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_benefit_plans_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_benefit_plans_employee_premium_component_id` FOREIGN KEY (company_id, employee_premium_component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_benefit_plans_employer_premium_component_id` FOREIGN KEY (company_id, employer_premium_component_id) REFERENCES hrm.pay_components(company_id, id)
@@ -2289,6 +2322,7 @@ Constraints:
 
 Indexes:
 
+- `ix_benefit_plans_company_id_claim_component_id` CREATE INDEX ix_benefit_plans_company_id_claim_component_id ON hrm.benefit_plans USING btree (company_id, claim_component_id)
 - `ix_benefit_plans_company_id_employee_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employee_premium_component_id ON hrm.benefit_plans USING btree (company_id, employee_premium_component_id)
 - `ix_benefit_plans_company_id_employer_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employer_premium_component_id ON hrm.benefit_plans USING btree (company_id, employer_premium_component_id)
 - `uq_benefit_plans_company_id_code` CREATE UNIQUE INDEX uq_benefit_plans_company_id_code ON hrm.benefit_plans USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
@@ -4866,6 +4900,7 @@ A version of a field journey assignment: the named employees, the S1.23 rule or 
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| growth_asked_at | timestamp with time zone | yes |  | when a second person was asked because the unit or rule of a version one person made alone names more people than one person may assign (X1, R-3335); once per version |
 
 Constraints:
 
@@ -6122,6 +6157,7 @@ A job posting of an approved requisition: the text the careers page shows, dates
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| public_from | timestamp with time zone | yes |  | an internal posting is also on the careers page from this moment on (own people first; G15, R-3530); empty means never |
 
 Constraints:
 
@@ -6318,6 +6354,40 @@ Triggers:
 
 - `tg_kb_votes_append_only` CREATE TRIGGER tg_kb_votes_append_only BEFORE DELETE OR UPDATE ON hrm.kb_votes FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_kb_votes_no_truncate` CREATE TRIGGER tg_kb_votes_no_truncate BEFORE TRUNCATE ON hrm.kb_votes FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.kiosk_pins
+
+The PIN of a person at the shared check-in screen, chosen by the person: only a slow hash over a keyed value is kept, never the PIN; and the start code HR may hand out to choose one (ATT-01, R-3403, R-3404). Requirements: ATT-01. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| pin_hash | text | yes |  | Argon2id over the employment and the PIN keyed with the customer's key; empty while the person has no PIN |
+| hash_algorithm | text | yes |  | label of the hash settings, as for passwords |
+| set_at | timestamp with time zone | yes |  | when the person last chose a PIN; kept when a start code ends it, so the number alone is never enough again (R-3828) |
+| set_via | text | yes |  |  |
+| start_code_hash | bytea | yes |  | keyed hash of the one-time code HR handed out; empty once used |
+| start_code_until | timestamp with time zone | yes |  |  |
+| start_code_by | uuid | yes |  | fk iam.users; who handed it out |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_kiosk_pins_hash_algorithm_code` CHECK ((((length(hash_algorithm) >= 1) AND (length(hash_algorithm) <= 40)) AND (hash_algorithm = btrim(hash_algorithm))))
+- `ck_kiosk_pins_set_via` CHECK ((set_via = ANY (ARRAY['own_page'::text, 'shared_screen'::text])))
+- `fk_kiosk_pins_employment_id` FOREIGN KEY (employment_id) REFERENCES hrm.employments(id)
+- `fk_kiosk_pins_start_code_by` FOREIGN KEY (start_code_by) REFERENCES iam.users(id)
+- `pk_kiosk_pins` PRIMARY KEY (id)
+- `uq_kiosk_pins_employment_id` UNIQUE (employment_id)
+
+Indexes:
+
+- `ix_kiosk_pins_start_code_by` CREATE INDEX ix_kiosk_pins_start_code_by ON hrm.kiosk_pins USING btree (start_code_by)
 
 ### hrm.learning_records
 
@@ -7134,6 +7204,7 @@ Purpose register of location data: category, purpose, legal or policy basis, ret
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| changed_at | timestamp with time zone | yes |  | when what is kept, why, how long or who may see it last changed (X1, R-3333): a location notice published before is out of date |
 
 Constraints:
 
@@ -7314,6 +7385,8 @@ An offer of employment to a candidate for one application: terms, lines, approva
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | wrong_codes | integer | no | 0 | default 0; wrong one-time codes tried on this offer's link in all (S1.66d, review S1.66c L2); the link ends at the cap |
+| move_event_id | uuid | yes |  | plain uuid of hrm.employment_events (a column added later has no foreign key); the transfer or promotion an own employee's offer was carried out as; the pay of the offer takes effect only with it (G15, R-3572) |
+| pay_request_id | uuid | yes |  | plain uuid of iam.maker_checker_requests; the latest request for the pay of this offer (G15, R-3574) |
 
 Constraints:
 
@@ -7336,6 +7409,7 @@ Indexes:
 - `ix_offers_candidate_id` CREATE INDEX ix_offers_candidate_id ON hrm.offers USING btree (candidate_id)
 - `ix_offers_document_file_id` CREATE INDEX ix_offers_document_file_id ON hrm.offers USING btree (document_file_id)
 - `ix_offers_employment_id` CREATE INDEX ix_offers_employment_id ON hrm.offers USING btree (employment_id)
+- `ix_offers_move_event_id` CREATE INDEX ix_offers_move_event_id ON hrm.offers USING btree (move_event_id)
 - `ix_offers_previous_offer_id` CREATE INDEX ix_offers_previous_offer_id ON hrm.offers USING btree (previous_offer_id)
 - `ix_offers_status` CREATE INDEX ix_offers_status ON hrm.offers USING btree (status)
 - `ix_offers_token_hash` CREATE INDEX ix_offers_token_hash ON hrm.offers USING btree (token_hash)
@@ -8277,6 +8351,7 @@ Requirements: PAY-23, PAY-24. Source: hrm-pay.yaml.
 | downloaded_by | uuid | yes |  | who downloaded the file first (S1.40a) |
 | cancelled_at | timestamp with time zone | yes |  |  |
 | cancel_reason | text | yes |  |  |
+| confirmations | jsonb | yes |  | payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635); an entry with source reply is about a file of the bank: {at, by, source, checksum, lines, alone} |
 
 Constraints:
 
@@ -8301,6 +8376,7 @@ Indexes:
 
 Triggers:
 
+- `tg_payment_batches_confirmed` CREATE TRIGGER tg_payment_batches_confirmed BEFORE INSERT OR UPDATE ON hrm.payment_batches FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_batches_confirmed()
 - `tg_payment_batches_guard` CREATE TRIGGER tg_payment_batches_guard BEFORE DELETE OR UPDATE ON hrm.payment_batches FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_batches_guard()
 
 ### hrm.payment_lines
@@ -8365,7 +8441,7 @@ Indexes:
 - `ix_payment_lines_company_id_source_run_id` CREATE INDEX ix_payment_lines_company_id_source_run_id ON hrm.payment_lines USING btree (company_id, source_run_id)
 - `ix_payment_lines_result_id` CREATE INDEX ix_payment_lines_result_id ON hrm.payment_lines USING btree (result_id)
 - `uq_payment_lines_company_id_payment_reference` CREATE UNIQUE INDEX uq_payment_lines_company_id_payment_reference ON hrm.payment_lines USING btree (company_id, payment_reference) NULLS NOT DISTINCT WHERE (payment_reference IS NOT NULL)
-- `uq_payment_lines_result_id_bank_account_id` CREATE UNIQUE INDEX uq_payment_lines_result_id_bank_account_id ON hrm.payment_lines USING btree (result_id, bank_account_id) NULLS NOT DISTINCT WHERE ((status <> ALL (ARRAY['failed'::text, 'reissued'::text])) AND (batch_status <> 'cancelled'::text))
+- `uq_payment_lines_result_id_bank_account_id` CREATE UNIQUE INDEX uq_payment_lines_result_id_bank_account_id ON hrm.payment_lines USING btree (result_id, bank_account_id) NULLS NOT DISTINCT WHERE ((status <> ALL (ARRAY['failed'::text, 'reissued'::text])) AND (batch_status <> 'cancelled'::text) AND (split_note IS DISTINCT FROM 'reissued'::text))
 
 Triggers:
 
@@ -9629,6 +9705,7 @@ Which hire filled which requisition: the application, the offer and the employme
 | filled_at | timestamp with time zone | no |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| is_move | boolean | no | false | default false; the request was filled by a move of an own employee (an employment event), not by a new employment (G15, R-3531) |
 
 Constraints:
 
@@ -9638,12 +9715,13 @@ Constraints:
 - `fk_requisition_hires_requisition_id` FOREIGN KEY (requisition_id) REFERENCES hrm.requisitions(id)
 - `pk_requisition_hires` PRIMARY KEY (id)
 - `uq_requisition_hires_application_id` UNIQUE (application_id)
-- `uq_requisition_hires_employment_id` UNIQUE (employment_id)
 
 Indexes:
 
+- `ix_requisition_hires_employment_id` CREATE INDEX ix_requisition_hires_employment_id ON hrm.requisition_hires USING btree (employment_id)
 - `ix_requisition_hires_offer_id` CREATE INDEX ix_requisition_hires_offer_id ON hrm.requisition_hires USING btree (offer_id)
 - `ix_requisition_hires_requisition_id` CREATE INDEX ix_requisition_hires_requisition_id ON hrm.requisition_hires USING btree (requisition_id)
+- `uq_requisition_hires_employment_id` CREATE UNIQUE INDEX uq_requisition_hires_employment_id ON hrm.requisition_hires USING btree (employment_id) WHERE (NOT is_move)
 
 Triggers:
 
@@ -10031,6 +10109,8 @@ Requirements: PRF-01, PRF-09. Source: hrm-talent.yaml.
 | signoff_requested_at | timestamp with time zone | yes |  | when the manager asked for the sign-off of the review; with the instance below it is waiting (S1.49b, PRF-09) |
 | signoff_instance_id | uuid | yes |  | fk wf.workflow_instances |
 | acknowledgement_comment | text | yes |  | what the employee wrote when acknowledging the signed-off review (S1.49b) |
+| peer_shown_at | timestamp with time zone | yes |  | when the combined result of the peers was first shown (G33, R-3557) |
+| all_round_shown_at | timestamp with time zone | yes |  | when the combined result of the 360 review was first shown (G33, R-3557) |
 
 Constraints:
 
@@ -12202,6 +12282,7 @@ A version of a trail assignment: the named employees, the S1.23 rule or the unit
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| growth_asked_at | timestamp with time zone | yes |  | when a second person was asked because the unit or rule of a version one person made alone names more people than one person may assign (X1, R-3335); once per version |
 
 Constraints:
 
@@ -13112,7 +13193,7 @@ Constraints:
 
 - `ck_maker_checker_requests_action_type_code` CHECK ((((length(action_type) >= 1) AND (length(action_type) <= 40)) AND (action_type = btrim(action_type))))
 - `ck_maker_checker_requests_decided_by_rule` CHECK ((decided_by <> requested_by))
-- `ck_maker_checker_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text])))
+- `ck_maker_checker_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text, 'withdrawn'::text])))
 - `fk_maker_checker_requests_decided_by` FOREIGN KEY (decided_by) REFERENCES iam.users(id)
 - `fk_maker_checker_requests_requested_by` FOREIGN KEY (requested_by) REFERENCES iam.users(id)
 - `pk_maker_checker_requests` PRIMARY KEY (id)
@@ -13386,7 +13467,7 @@ Security alert rules of the customer: what to watch and whom to tell (FR-ADM-SEC
 Constraints:
 
 - `ck_security_alert_rules_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
-- `ck_security_alert_rules_kind` CHECK ((kind = ANY (ARRAY['repeated_failures'::text, 'new_admin'::text, 'bulk_export'::text, 'permission_change'::text, 'licence_change'::text])))
+- `ck_security_alert_rules_kind` CHECK ((kind = ANY (ARRAY['repeated_failures'::text, 'new_admin'::text, 'bulk_export'::text, 'permission_change'::text, 'licence_change'::text, 'evidence_access'::text])))
 - `pk_security_alert_rules` PRIMARY KEY (id)
 
 Indexes:
@@ -13798,7 +13879,7 @@ Constraints:
 
 - `ck_account_mappings_allocation_key_code` CHECK ((((length(allocation_key) >= 1) AND (length(allocation_key) <= 40)) AND (allocation_key = btrim(allocation_key))))
 - `ck_account_mappings_source_key_code` CHECK ((((length(source_key) >= 1) AND (length(source_key) <= 40)) AND (source_key = btrim(source_key))))
-- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text, 'expense_reimbursement'::text, 'held_salary_release'::text, 'early_salary_payment'::text])))
+- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text, 'expense_reimbursement'::text, 'held_salary_release'::text, 'early_salary_payment'::text, 'benefit_claim'::text])))
 - `fk_account_mappings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `pk_account_mappings` PRIMARY KEY (id)
 - `uq_account_mappings_company_id_source_kind_source_key_278e9789` UNIQUE NULLS NOT DISTINCT (company_id, source_kind, source_key, allocation_key)
@@ -16087,6 +16168,7 @@ Constraints:
 - `hrm.tg_attendance_penalties_rules` 
 - `hrm.tg_attendance_periods_lock` 
 - `hrm.tg_attendance_sites_rules` 
+- `hrm.tg_benefit_claims_payment` 
 - `hrm.tg_bulk_updates_fixed` 
 - `hrm.tg_case_actions_rules` 
 - `hrm.tg_case_exports_rules` 
@@ -16159,6 +16241,7 @@ Constraints:
 - `hrm.tg_pay_runs_early_salary_final` 
 - `hrm.tg_pay_runs_lock` 
 - `hrm.tg_pay_runs_released_hold` 
+- `hrm.tg_payment_batches_confirmed` 
 - `hrm.tg_payment_batches_guard` 
 - `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_payment_lines_immutable` 
@@ -17155,13 +17238,14 @@ Constraints:
 - `fk_tenant_databases_parent_tenant_database_id` FOREIGN KEY (parent_tenant_database_id) REFERENCES cp.tenant_databases(id)
 - `fk_tenant_databases_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
 - `pk_tenant_databases` PRIMARY KEY (id)
-- `uq_tenant_databases_db_cluster_id_database_name` UNIQUE (db_cluster_id, database_name)
 
 Indexes:
 
+- `ix_tenant_databases_db_cluster_id` CREATE INDEX ix_tenant_databases_db_cluster_id ON cp.tenant_databases USING btree (db_cluster_id)
 - `ix_tenant_databases_parent_tenant_database_id` CREATE INDEX ix_tenant_databases_parent_tenant_database_id ON cp.tenant_databases USING btree (parent_tenant_database_id)
 - `ix_tenant_databases_status_expires_at` CREATE INDEX ix_tenant_databases_status_expires_at ON cp.tenant_databases USING btree (status, expires_at)
 - `ix_tenant_databases_tenant_id` CREATE INDEX ix_tenant_databases_tenant_id ON cp.tenant_databases USING btree (tenant_id)
+- `uq_tenant_databases_db_cluster_id_database_name` CREATE UNIQUE INDEX uq_tenant_databases_db_cluster_id_database_name ON cp.tenant_databases USING btree (db_cluster_id, database_name) WHERE (status <> 'retired'::text)
 - `uq_tenant_databases_tenant_id_env_type` CREATE UNIQUE INDEX uq_tenant_databases_tenant_id_env_type ON cp.tenant_databases USING btree (tenant_id, env_type) WHERE (status <> 'retired'::text)
 
 ### cp.tenant_domains

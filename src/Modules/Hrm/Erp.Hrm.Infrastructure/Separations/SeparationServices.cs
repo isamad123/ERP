@@ -24,6 +24,7 @@ public static class SeparationServices
         services.AddScoped<ISeparationClearance, SeparationClearance>();
         services.AddScoped<ISeparationOpenItemSource, LoanOpenItemSource>();
         services.AddScoped<ISeparationOpenItemSource, ExpenseOpenItemSource>();
+        services.AddScoped<ISeparationOpenItemSource, Compensation.BenefitClaimOpenItemSource>(); // G8, FR-XM-29: benefit claims not decided or not yet paid
         services.AddScoped<ISeparationOpenItemSource, Payroll.EarlySalary.EarlySalaryOpenItemSource>(); // S1.82a (R-2106): early payments not balanced yet
         services.AddScoped<ISeparationOpenItemSource, TravelAdvanceOpenItemSource>(); // S1.75d, FR-XM-29: a travel advance neither used nor returned
         services.AddScoped<ISeparationOpenItemSource, AssetOpenItemSource>(); // S1.43 unreturned assets recorded on the settlement (ruling Q4)
@@ -40,6 +41,8 @@ public static class SeparationServices
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IWorkflowOutcomeHandler, SeparationWorkflowHandler>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, SeparationHistoryGate>()); // both hosts: the change log's export runs in the worker (R-1750)
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, ProbationHistoryGate>()); // G30
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, ProbationFormHistoryGate>());
         services.AddScoped<IWorkflowOutcomeHandler, ProbationReviewHandler>();
         return services;
     }

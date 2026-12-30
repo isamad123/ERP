@@ -48,7 +48,6 @@ public static class IncrementCycleAccess
         new("guidelines", "Guidelines", null),
         new("review_cycle_id", "ReviewCycleId", null),
         new("basis_component_id", "BasisComponentId", null),
-        new("exception_reason", "ExceptionReason", null),
         new("exception_approved_by", "ExceptionApprovedBy", null),
         new("exception_approved_at", "ExceptionApprovedAt", null),
         new("status", "Status", null),

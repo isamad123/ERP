@@ -32,14 +32,19 @@ public sealed partial class FleetService
         var error = string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ? PlatformErrors.ReasonRequired
             : on ? (target.Value.Status is "ready" ? null : PlatformErrors.TenantState)
             : (target.Value.Status is "maintenance" ? null : PlatformErrors.TenantState);
-        error ??= await OpenRequestAsync(PlatformRequestKinds.TenantMaintenance, target.Value.TenantId, null, ct).ConfigureAwait(false);
+        Guid? requestId = null;
+        if (error is null)
+        {
+            requestId = await AskAsync(actor, PlatformRequestKinds.TenantMaintenance, target.Value.TenantId, null, reason!.Trim(), new { tenant = code, database = target.Value.DatabaseId, on }, ct).ConfigureAwait(false);
+            error = requestId is null ? PlatformRequestErrors.AlreadyOpen : null;
+        }
+
         if (error is not null)
         {
             await AuditAsync(c, null, actor, "platform.fleet.maintenance.ask", target.Value.TenantId, new { tenant = code, on, error }, PlatformAudit.Refused, info, ct).ConfigureAwait(false);
             return FleetResult.Refused(error);
         }
 
-        var requestId = await AskAsync(actor, PlatformRequestKinds.TenantMaintenance, target.Value.TenantId, reason!.Trim(), new { tenant = code, database = target.Value.DatabaseId, on }, ct).ConfigureAwait(false);
         await AuditAsync(c, null, actor, "platform.fleet.maintenance.ask", target.Value.TenantId, new { tenant = code, on, request = requestId }, PlatformAudit.Success, info, ct).ConfigureAwait(false);
         return new FleetResult(true, RequestId: requestId);
     }
@@ -60,16 +65,23 @@ public sealed partial class FleetService
             : row.Status != FleetTenantStatuses.Maintenance || row.DatabaseStatus != "maintenance" || row.Resolution is "rolling_back" or "rolled_back" ? FleetErrors.TenantState
             : !row.HasBackup ? FleetErrors.NoBackup
             : !o.BackupConfigured ? PlatformErrors.BackupNotConfigured
-            : await OpenRequestAsync(PlatformRequestKinds.FleetRollback, tenantId, tenantRowId, ct).ConfigureAwait(false);
+            : null;
+
+        // Review M3: the restore loses what the customer wrote after the backup's snapshot; the request names that window so the approver decides knowingly.
+        var lost = new { backup_taken_at = row.BackupTakenAt, maintenance_since = row.MaintenanceSince, replaced_database_kept = true };
+        Guid? requestId = null;
+        if (error is null)
+        {
+            requestId = await AskAsync(actor, PlatformRequestKinds.FleetRollback, tenantId, tenantRowId, reason!.Trim(), new { row = tenantRowId, run = row.RunNo, tenant = row.TenantCode, lost }, ct).ConfigureAwait(false);
+            error = requestId is null ? PlatformRequestErrors.AlreadyOpen : null;
+        }
+
         if (error is not null)
         {
             await AuditAsync(c, null, actor, "platform.fleet.rollback.ask", tenantId, new { run = row.RunNo, tenant = row.TenantCode, error }, PlatformAudit.Refused, info, ct).ConfigureAwait(false);
             return FleetResult.Refused(error);
         }
 
-        // Review M3: the restore loses what the customer wrote after the backup's snapshot; the request names that window so the approver decides knowingly.
-        var lost = new { backup_taken_at = row.BackupTakenAt, maintenance_since = row.MaintenanceSince, replaced_database_kept = true };
-        var requestId = await AskAsync(actor, PlatformRequestKinds.FleetRollback, tenantId, reason!.Trim(), new { row = tenantRowId, run = row.RunNo, tenant = row.TenantCode, lost }, ct).ConfigureAwait(false);
         await AuditAsync(c, null, actor, "platform.fleet.rollback.ask", tenantId, new { run = row.RunNo, tenant = row.TenantCode, request = requestId, lost }, PlatformAudit.Success, info, ct).ConfigureAwait(false);
         return new FleetResult(true, Tenant: row, RequestId: requestId);
     }
@@ -237,23 +249,31 @@ public sealed partial class FleetService
         }
     }
 
-    private async Task<Guid> AskAsync(PlatformActor actor, string kind, Guid? tenantId, string reason, object payload, CancellationToken ct)
+    /// <summary>
+    /// Writes the request, or returns null when one of this kind is still waiting or approved for the tenant (or the row): asked and written under the customer's lock,
+    /// so two people asking at once make one request (G31, A34).
+    /// </summary>
+    private async Task<Guid?> AskAsync(PlatformActor actor, string kind, Guid? tenantId, Guid? rowId, string reason, object payload, CancellationToken ct)
     {
         await using var r = await PlatformDb.OpenAsync(o.Requests, ct).ConfigureAwait(false);
         await using var tx = await r.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var id = await PlatformRequestStore.InsertAsync(r, tx, o.Clock.UtcNow, actor.Id, kind, tenantId, null, reason, payload, ct).ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
-        return id;
-    }
+        if (tenantId is { } customer)
+        {
+            await PlatformRequestStore.LockCustomerAsync(r, tx, customer, ct).ConfigureAwait(false);
+        }
 
-    /// <summary><see cref="PlatformRequestErrors.AlreadyOpen"/> when a request of this kind is still waiting or approved for the tenant (or the row).</summary>
-    private async Task<string?> OpenRequestAsync(string kind, Guid? tenantId, Guid? rowId, CancellationToken ct)
-    {
-        await using var r = await PlatformDb.OpenAsync(o.Requests, ct).ConfigureAwait(false);
-        return await PlatformDb.ScalarAsync<bool>(r, null, """
+        var now = o.Clock.UtcNow;
+        if (await PlatformDb.ScalarAsync<bool>(r, tx, """
             select exists (select 1 from cp.platform_requests
                            where kind = $1 and tenant_id is not distinct from $2 and ($3::text is null or payload ->> 'row' = $3)
                              and ((status = 'pending' and expires_at > $4) or status = 'approved'))
-            """, ct, kind, tenantId, rowId?.ToString(), o.Clock.UtcNow).ConfigureAwait(false) ? PlatformRequestErrors.AlreadyOpen : null;
+            """, ct, kind, tenantId, rowId?.ToString(), now).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var id = await PlatformRequestStore.InsertAsync(r, tx, now, actor.Id, kind, tenantId, null, reason, payload, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return id;
     }
 }

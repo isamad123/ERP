@@ -27,6 +27,7 @@ public sealed partial class CustomerDatabaseLoginTests
     [InlineData("server/backup.sh")]
     [InlineData("server/restore.sh")]
     [InlineData("put-in-service.sh")]
+    [InlineData("instances.sh")]
     public void X2_R3771_the_operator_scripts_work_in_a_customers_database_with_its_owners_rights(string script)
     {
         var lines = File.ReadAllLines(Path.Combine([RepositoryLayout.Root, "build", "release", .. script.Split('/')]));

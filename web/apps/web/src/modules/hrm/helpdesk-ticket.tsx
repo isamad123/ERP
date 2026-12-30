@@ -11,6 +11,8 @@ import { helpdeskApi } from '../../api/helpdesk';
 import { useShell } from '../../shell/context';
 import { HELPDESK_KEY, TicketChip, useHelpdeskFormat, useHelpdeskRefusal } from './helpdesk-parts';
 import RelatedTickets from './helpdesk-related';
+import { PROOF_OWNER } from '../../api/attendance-requests';
+import { RecordFiles } from './proof-files-record';
 
 export default function HelpdeskTicketScreen() {
   const { id = '' } = useParams();
@@ -67,6 +69,7 @@ export default function HelpdeskTicketScreen() {
                 <p style={{ whiteSpace: 'pre-wrap' }}>{m.body}</p>
               </article>))}
           </section>
+          <RecordFiles owner={PROOF_OWNER.ticket} ownerId={id} canAdd={data.ticket.status !== 'closed' && data.ticket.status !== 'merged'} name={data.ticket.ticketNo} note={agent ? t('hd.ticket.filesSeen') : undefined} />
           {live && (
             <section className="erp-stack" aria-label={t('hd.ticket.reply')}>
               {agent && cannedList.data && cannedList.data.length > 0 && (

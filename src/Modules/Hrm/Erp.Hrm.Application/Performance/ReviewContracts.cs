@@ -9,6 +9,9 @@ public sealed record ReviewAssignInput(string? ReviewType, Guid? ReviewerEmploym
 /// <summary>A decision on a proposed peer: approve or reject (with a reason).</summary>
 public sealed record ReviewDecideInput(bool? Approve, string? Reason);
 
+/// <summary>The anonymous kind (peer, 360) of which nobody more is asked.</summary>
+public sealed record ReviewStopInput(string? ReviewType);
+
 /// <summary>Answers to save in a review: the block id and its value; the row version of the response when the form was read.</summary>
 public sealed record ReviewAnswersInput(JsonElement Answers, long? RowVersion);
 
@@ -23,7 +26,7 @@ public sealed record OutcomeRulesInput(JsonElement? Rules, long? RowVersion);
 
 /// <summary>
 /// The review service (slice S1.49b Build items 5 to 7; FR-HRM-PRF-04, PRF-09, GHR-02, FR-XM-32): who reviews whom, the rater's own form, results with the anonymity rule, sign-off
-/// and outcomes. A rater of an anonymous type (peer, 360) is never returned by any read; results of those types come only as aggregates once enough people answered.
+/// and outcomes. A rater of an anonymous type (peer, 360) is never returned by any read; results of those types come only as aggregates once nobody of that kind is still asked and enough people answered (R-3571).
 /// </summary>
 public interface IReviewService
 {
@@ -38,6 +41,8 @@ public interface IReviewService
     Task<PeopleResult> DecideAsync(Guid assignmentId, ReviewDecideInput input, CancellationToken cancellationToken);
 
     Task<PeopleResult> CancelAssignmentAsync(Guid assignmentId, CancellationToken cancellationToken);
+
+    Task<PeopleResult> StopAskingAsync(Guid participantId, ReviewStopInput input, CancellationToken cancellationToken);
 
     Task<PeopleResult> InboxAsync(CancellationToken cancellationToken);
 

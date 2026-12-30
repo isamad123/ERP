@@ -60,6 +60,8 @@
   "hrm.trail.detail.last_day": "آخری دن",
   "hrm.trail.detail.no_longer_protected": "اب محفوظ نہیں",
   "hrm.trail.detail.people": "پہلے دن شامل افراد",
+  "hrm.trail.detail.in_all": "اسی فرد کے تفویض کردہ کل لوگ",
+  "hrm.trail.detail.grown": "بعد میں شامل ہوئے اور اس منظوری کے منتظر",
   "hrm.trail.detail.protected": "شامل محفوظ افراد",
   "hrm.trail.detail.retention_days": "مقامات محفوظ رکھنے کے دن",
   "hrm.trail.detail.unit": "یونٹ",

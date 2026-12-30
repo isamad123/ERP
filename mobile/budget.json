@@ -57,10 +57,10 @@
         "^packages/api-client/src/(profile)\\.ts$",
         "^packages/i18n/messages/(profile)\\."
       ],
-      "measuredJs": 32360,
-      "allowanceJs": 34000,
-      "measuredTexts": 19003,
-      "allowanceTexts": 20100
+      "measuredJs": 41887,
+      "allowanceJs": 44000,
+      "measuredTexts": 24667,
+      "allowanceTexts": 25900
     },
     "documents": {
       "match": [
@@ -190,8 +190,8 @@
       ],
       "measuredJs": 32372,
       "allowanceJs": 34000,
-      "measuredTexts": 21803,
-      "allowanceTexts": 22900
+      "measuredTexts": 23196,
+      "allowanceTexts": 23600
     },
     "exit-cases-assets": {
       "match": [

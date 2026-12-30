@@ -72,6 +72,7 @@
   "ws.age": "{days, plural, =0 {آج} one {{shown} دن} other {{shown} دن}}",
   "ws.source.leave_requests": "چھٹی کی درخواست",
   "ws.source.attendance_exceptions": "حاضری کا استثنا",
+  "ws.source.location_notice": "جگہ کا نوٹس پرانا ہو گیا",
   "ws.status.cancel_requested": "منسوخی کی درخواست",
   "ws.detail.proof_attached": "ثبوت لگا ہے",
   "ws.detail.proof_missing": "ثبوت نہیں لگا",

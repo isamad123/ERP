@@ -13,8 +13,8 @@
 # control-plane database and its owner login when missing; `migrate` (control plane, platform admin, module catalogue, token signing key); register
 # the database server (cluster) and the entitlement (and pack) signing keys; create the API's and the worker's least-privilege control-plane logins; write the hosts'
 # settings files and systemd units; run as root, create the service user (ERP_SERVICE_USER, default erp) and give it the state folder; optionally start
-# the API and worker hosts and wait for /health. It never prints a secret and never puts one on a command line. The first platform admin's activation
-# is the next step (printed at the end): it needs a person (password and authenticator), by design (R-037).
+# the API and worker hosts and wait for /health. It never prints a secret and never puts one on a command line. The activation of the two platform
+# admins is the next step (printed at the end): it needs two people (password and authenticator), by design (R-037, R-3471).
 # Several installations on one machine (CR-229, R-3208; docs/runbooks/single-server-ubuntu.md): ERP_INSTANCE=<name> in the settings file gives this one a name. It then has a service user
 # (erp-<name>) and units (erp-api-<name>, erp-worker-<name>) of its own, is started by systemd inside its limits, and is refused when it would share a folder, a key, a database server, a port
 # or a console address with another installation of the machine. Without ERP_INSTANCE nothing of this applies.
@@ -67,19 +67,29 @@ for v in ERP_PG_HOST ERP_PG_PORT ERP_PG_ADMIN_USER ERP_PG_ADMIN_PASSWORD ERP_REG
          ERP_ENTITLEMENT_KEY_ID ERP_ENTITLEMENT_PUBLIC_KEY; do
   [ -n "${!v:-}" ] || fail "$v is not set in $ENV_FILE"
 done
+# Two platform admins (R-3471): one asks, the other approves; with one alone no licence, no customer's status and no release can ever be changed.
+ERP_PLATFORM_ADMIN2_EMAIL="${ERP_PLATFORM_ADMIN2_EMAIL:-}" ERP_PLATFORM_ADMIN2_NAME="${ERP_PLATFORM_ADMIN2_NAME:-}"
+if [ -z "$ERP_PLATFORM_ADMIN2_EMAIL$ERP_PLATFORM_ADMIN2_NAME" ] && [ -e "$ERP_SECRETS_FILE" ]; then
+  echo "   ERP_PLATFORM_ADMIN2_EMAIL is not set: this upgrade makes no second platform administrator (step 5 says how many are active)"
+else
+  [ -n "$ERP_PLATFORM_ADMIN2_EMAIL" ] && [ -n "$ERP_PLATFORM_ADMIN2_NAME" ] || fail "ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME name the second platform administrator, another person than the first (nothing was changed)"
+  [ "${ERP_PLATFORM_ADMIN2_EMAIL,,}" != "${ERP_PLATFORM_ADMIN_EMAIL,,}" ] || fail "the two platform administrators must be two people: ERP_PLATFORM_ADMIN2_EMAIL is the first one's address (nothing was changed)"
+fi
 ERP_CP_DATABASE="${ERP_CP_DATABASE:-erp_control_plane}"
 # Names that go into SQL or file names are checked, never pasted as they come (review S1.53b finding 11).
 [[ "$ERP_CP_DATABASE" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || fail "ERP_CP_DATABASE must be lower-case letters, digits and underscores"
 [[ "$ERP_ENTITLEMENT_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "ERP_ENTITLEMENT_KEY_ID: letters, digits, dot, underscore, hyphen"
 [[ -z "${ERP_PACK_KEY_ID:-}" || "$ERP_PACK_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "ERP_PACK_KEY_ID: letters, digits, dot, underscore, hyphen"
 # A value the hosts' settings files take over must not hold a single quote: systemd and a shell read it differently. Said here, before anything is changed
-# (R-2501). The administrator's name and the owner's password are only in migrator.env, which only a shell reads: they may hold one.
+# (R-2501). The administrators' names and the owner's password are only in migrator.env, which only a shell reads: they may hold one.
 for v in ERP_PG_HOST ERP_PG_PORT ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP_CP_WORKER_PASSWORD ERP_SECRETS_FILE ERP_SECRETS_KEY ERP_BACKUP_KEY ERP_STATE ERP_FILES_STORE ERP_FILES_ROOT \
          ERP_SCAN_HOST ERP_SCAN_PORT ERP_SMTP_HOST ERP_SMTP_PORT ERP_SMTP_SECURITY ERP_MAIL_FROM ERP_PDF_NO_SANDBOX ERP_AUTH_ISSUER ERP_AUTH_AUDIENCE ERP_CONSOLE_HOST ERP_TRUSTED_PROXIES \
-         ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_OPERATOR_EMAIL ERP_SMTP_USERNAME; do
+         ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_PLATFORM_ADMIN2_EMAIL ERP_OPERATOR_EMAIL ERP_SMTP_USERNAME \
+         ERP_FILES_S3_BUCKET ERP_FILES_S3_SERVICE_URL ERP_FILES_S3_REGION ERP_FILES_S3_ACCESS_KEY_ID ERP_FILES_S3_SECRET_KEY_REF; do
   [[ "${!v:-}" != *"'"* ]] || fail "$v in $ENV_FILE holds a single quote; choose another value (nothing was changed)"
 done
 INSTANCE="${ERP_INSTANCE:-}" OWN=""
+[ "${ERP_FILES_STORE:-local}" != s3 ] || [ -n "${ERP_FILES_S3_BUCKET:-}" ] || fail "ERP_FILES_STORE=s3 needs ERP_FILES_S3_BUCKET in $ENV_FILE (docs/runbooks/file-store.md; nothing was changed)"
 SUFFIX="${INSTANCE:+-$INSTANCE}"
 SERVICE_USER="${ERP_SERVICE_USER:-erp$SUFFIX}"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "ERP_SERVICE_USER is not a user name"
@@ -271,12 +281,21 @@ hosts_file() { # api|worker
   local text; text="$(cat)"; case "$text" in *"'"*) fail "a setting of $1.env holds a single quote; choose another value" ;; esac
   quoted <<< "$text" | put "$SETTINGS/$1.env"
 }
+# The file store: for both hosts, and for the operator program, which makes and removes the files of test copies and reads archived months.
+file_store() {
+  echo "Files__Store=${ERP_FILES_STORE:-local}"
+  echo "Files__Root=$FILES_ROOT"
+  [ -z "${ERP_FILES_S3_BUCKET:-}" ] || echo "Files__S3__Bucket=$ERP_FILES_S3_BUCKET"
+  [ -z "${ERP_FILES_S3_SERVICE_URL:-}" ] || echo "Files__S3__ServiceUrl=$ERP_FILES_S3_SERVICE_URL"
+  [ -z "${ERP_FILES_S3_REGION:-}" ] || echo "Files__S3__Region=$ERP_FILES_S3_REGION"
+  [ -z "${ERP_FILES_S3_ACCESS_KEY_ID:-}" ] || echo "Files__S3__AccessKeyId=$ERP_FILES_S3_ACCESS_KEY_ID"
+  [ -z "${ERP_FILES_S3_SECRET_KEY_REF:-}" ] || echo "Files__S3__SecretKeyRef=$ERP_FILES_S3_SECRET_KEY_REF"
+}
 common() {
+  file_store
   cat <<EOF
 ERP_SECRETS_FILE=$ERP_SECRETS_FILE
 ERP_SECRETS_KEY=$ERP_SECRETS_KEY
-Files__Store=${ERP_FILES_STORE:-local}
-Files__Root=$FILES_ROOT
 Files__Scan__Host=${ERP_SCAN_HOST:-127.0.0.1}
 Files__Scan__Port=${ERP_SCAN_PORT:-3310}
 Mail__Smtp__Host=${ERP_SMTP_HOST:-}
@@ -325,7 +344,9 @@ EOF
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
   echo "ERP_PLATFORM_ADMIN_EMAIL=$ERP_PLATFORM_ADMIN_EMAIL" # `migrate` by hand asks for both
   echo "ERP_PLATFORM_ADMIN_NAME=$ERP_PLATFORM_ADMIN_NAME"
+  [ -z "$ERP_PLATFORM_ADMIN2_EMAIL" ] || printf '%s\n' "ERP_PLATFORM_ADMIN2_EMAIL=$ERP_PLATFORM_ADMIN2_EMAIL" "ERP_PLATFORM_ADMIN2_NAME=$ERP_PLATFORM_ADMIN2_NAME"
   echo "Deployment__Mode=$DEPLOYMENT_MODE"
+  file_store
 } | sed "s/'/'\\\\''/g" | quoted | put "$SETTINGS/migrator.env"
 umask 022
 
@@ -397,15 +418,17 @@ elif [ "$START" = "yes" ]; then
   echo "   API healthy at $URL; worker running (pids in $ERP_STATE/*.pid)"
 fi
 
-step "next: activate the first platform admin (a person: password and authenticator app)"
-if [ -n "$INSTANCE" ]; then echo "   $HERE/deploy/server/migrator.sh $INSTANCE platform admin-link --email $ERP_PLATFORM_ADMIN_EMAIL --host $ERP_CONSOLE_HOST"; else
-echo "   (set -a; . $SETTINGS/migrator.env; set +a; dotnet $HERE/migrator/Erp.Host.Migrator.dll platform admin-link --email $ERP_PLATFORM_ADMIN_EMAIL --host $ERP_CONSOLE_HOST)"
-fi
+step "next: activate the platform administrators, each their own link (two people: password and authenticator app of their own)"
+for admin in "$ERP_PLATFORM_ADMIN_EMAIL" ${ERP_PLATFORM_ADMIN2_EMAIL:+"$ERP_PLATFORM_ADMIN2_EMAIL"}; do
+  if [ -n "$INSTANCE" ]; then echo "   $HERE/deploy/server/migrator.sh $INSTANCE platform admin-link --email $admin --host $ERP_CONSOLE_HOST"; else
+  echo "   (set -a; . $SETTINGS/migrator.env; set +a; dotnet $HERE/migrator/Erp.Host.Migrator.dll platform admin-link --email $admin --host $ERP_CONSOLE_HOST)"
+  fi
+done
 if [ "$PROFILE" = "onprem" ]; then
-  echo "   then the admin invites a person with the provisioning role in the console (the admin role may not create customers; the link is e-mailed),"
+  echo "   then an admin invites a person with the provisioning role in the console (the admin role may not create customers; the link is e-mailed),"
   echo "   and that person provisions the customer: entitlement draft and sign (vendor), tenant provision ... --as <their e-mail> --otp <authenticator code>"
   echo "   (docs/runbooks/tenant-operations.md)"
 else
-  echo "   then the admin invites people with the provisioning role, who create customers in the console wizard (docs/runbooks/platform-console.md)"
+  echo "   then an admin invites people with the provisioning role, who create customers in the console wizard (docs/runbooks/platform-console.md)"
 fi
 echo "install of $(cat "$HERE/VERSION") ($PROFILE) done"

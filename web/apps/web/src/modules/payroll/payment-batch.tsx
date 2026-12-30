@@ -1,5 +1,5 @@
 // One payment batch (slice S1.40a; FR-HRM-PAY-23 to PAY-25, GHR-06): header, the checks and their findings, the bank file download (with its checksum), cancelling, the lines with the
-// account shown in full only on request, the manual marks of cheque and cash lines, the bank's reply and paying failed lines again. Every decision is the server's; the page refreshes after each.
+// account shown in full only on request, the manual marks of cheque and cash lines, the bank's reply, payments made without a file of the bank, and paying again. Every decision is the server's; the page refreshes after each.
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { ApiProblem } from '../../api/client';
 import { accountOptions } from './payment-accounts';
 import { paymentsApi, type BatchDetail, type BatchSummary, type DownloadAnswer, type ValidationResult } from '../../api/payments';
 import { useShell } from '../../shell/context';
+import { ConfirmPart, PayAgain, RepliesAlone } from './payment-again';
 import { LinesPart, ReplyPart } from './payment-parts';
 import { BATCH_CHIP, FILE_MODES, isDenied, runPaymentsPath, useAmount, useCodeText, useRefusal, useWhen } from './payments-support';
 import './payments-messages';
@@ -111,13 +112,16 @@ function Batch({ data, onMore }: { data: BatchDetail; onMore: () => void }) {
         <div className="erp-row erp-wrap">
           {mayCreate && <Button variant="secondary" isPending={validate.isPending} onPress={() => validate.mutate()}>{t('payx.validate')}</Button>}
           {mayDownload && <Button variant="primary" isPending={download.isPending} onPress={() => download.mutate()}>{t('payx.download')}</Button>}
-          {mayCreate && batch.status !== 'paid' && batch.kind === 'regular' && !batch.downloadedAt && <Button variant="secondary" onPress={() => setCancelling(true)}>{t('payx.cancel.button')}</Button>}
+          {mayCreate && batch.status !== 'paid' && !batch.downloadedAt && <Button variant="secondary" onPress={() => setCancelling(true)}>{t('payx.cancel.button')}</Button>}
         </div>
         <FileFacts batch={batch} fresh={downloaded} when={when} />
       </section>
       {validation && <ValidationPart result={validation} />}
       <LinesPart data={data} onChanged={refresh} onMore={onMore} />
-      <ReplyPart batch={batch} lines={data.lines} onChanged={refresh} />
+      <ReplyPart batch={batch} answer={data.confirm?.answer} onChanged={refresh} />
+      <RepliesAlone data={data} />
+      <ConfirmPart data={data} onChanged={refresh} />
+      <PayAgain data={data} onChanged={refresh} />
       {cancelling && <CancelDialog batch={batch} onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); toast.success(t('payx.cancel.done')); await refresh(); }} />}
     </div>
   );
@@ -128,7 +132,7 @@ function FileFacts({ batch, fresh, when }: { batch: BatchSummary; fresh: Downloa
   const { t } = useText();
   const checksum = fresh?.checksum ?? batch.fileChecksum;
   const at = fresh?.downloadedAt ?? batch.downloadedAt;
-  const by = fresh?.downloadedBy ?? batch.downloadedBy;
+  const by = batch.downloadedByName;
   if (!checksum && !at) return null;
   return (
     <div className="erp-stack" role="status">
@@ -188,7 +192,7 @@ function CancelDialog({ batch, onClose, onDone }: { batch: BatchSummary; onClose
       )}>
       <div className="erp-stack">
         {problem && <Banner tone="danger">{problem}</Banner>}
-        <p>{t('payx.cancel.help')}</p>
+        <p>{t(batch.kind === 'repayment' ? 'payx.cancel.help.again' : 'payx.cancel.help')}</p>
         <TextAreaField label={t('payx.cancel.reason')} value={reason} onChange={setReason} maxLength={500} isRequired />
       </div>
     </Dialog>

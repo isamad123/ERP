@@ -1,8 +1,9 @@
 // "My checklist tasks" (slice S1.25a Build item 3; FR-HRM-ONB-01, ONB-04): every owner's onboarding and offboarding tasks (the line manager's, the employee's own, a department's) and the
 // unclaimed tasks of the roles the person holds. A task is taken (first to take it keeps it), done, or marked not applicable with a note. The server decides who may do what; a task that is
-// not the person's is simply not listed.
+// not the person's is simply not listed. What a task of one's own asks for (a form, a paper, a policy, bank details) is opened from here, the exit form of somebody who leaves included (G30,
+// FR-HRM-ONB-05); "Mark done" is offered once the server finds it there.
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, StatusChip, TextAreaField, useToast, type Status } from '@erp/ui';
@@ -22,6 +23,23 @@ export function useRefusal(): (error: unknown) => string {
     if (error instanceof ApiProblem) return error.status === 0 ? t('ck.error.network') : server(error.key) ?? t('ck.error.generic');
     return t('ck.error.generic');
   };
+}
+
+/** Where the person does what an action kind asks for (forms and surveys are started by the button itself). */
+const WHERE: Record<string, string> = { document: '/me/documents', policy: '/me/letters', bank_details: '/me/profile' };
+
+/** Opens what a task of one's own asks for and that is not there yet. */
+export function ActionButton({ id, kind }: { id: string; kind: string }) {
+  const { t } = useText();
+  const { writable } = useShell();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const refusal = useRefusal();
+  const start = useMutation({ mutationFn: () => checklistsApi.startForm(id), onSuccess: (r) => navigate(`/people/forms/responses/${r.responseId}`), onError: (e) => toast.error(refusal(e)) });
+  const link = WHERE[kind];
+  if (link) return <Button variant="secondary" onPress={() => navigate(link)}>{t('ck.pre.goDo')}</Button>;
+  if (kind !== 'form' && kind !== 'survey') return null;
+  return <Button variant="secondary" isPending={start.isPending} isDisabled={!writable} onPress={() => start.mutate()}>{t('ck.pre.openForm')}</Button>;
 }
 
 export default function MyTasksScreen() {
@@ -65,11 +83,14 @@ export default function MyTasksScreen() {
                   </div>
                   <span>{t('ck.task.employee', { no: x.employeeNo })} · {t(`ck.kind.${x.kind}` as MessageKey)} · {t('ck.task.due', { date: '' })}{date(x.dueDate)}</span>
                   {x.unclaimed && <span className="erp-muted">{t('ck.task.unclaimed')}</span>}
+                  {x.actionKind && <span>{t(`ck.action.${x.actionKind}` as MessageKey)}{typeof x.actionDone === 'boolean' ? ` (${t(x.actionDone ? 'ck.pre.actionDone' : 'ck.pre.actionOpen')})` : ''}</span>}
                   {x.notes && <span>{t('ck.task.note', { note: x.notes })}</span>}
                   {x.status === 'pending' && (
                     <div className="erp-row erp-wrap">
                       {x.unclaimed && <Button variant="secondary" isDisabled={!canWork || claim.isPending} onPress={() => claim.mutate(x)}>{t('ck.act.claim')}</Button>}
-                      <Button variant="primary" isDisabled={!canWork || done.isPending} onPress={() => done.mutate(x)}>{t('ck.act.done')}</Button>
+                      {x.actionDone === false && x.actionKind
+                        ? <ActionButton id={x.id} kind={x.actionKind} />
+                        : <Button variant="primary" isDisabled={!canWork || done.isPending} onPress={() => done.mutate(x)}>{t('ck.act.done')}</Button>}
                       <Button variant="quiet" isDisabled={!canWork} onPress={() => setMarking(x)}>{t('ck.act.na')}</Button>
                     </div>
                   )}
@@ -101,7 +122,7 @@ export function NoteDialog({ task, mode, onOpenChange }: { task: Task; mode: 'na
   return (
     <Dialog title={t(mode === 'na' ? 'ck.na.title' : 'ck.waive.title')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('ck.dialog.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || note.trim() === ''} onPress={() => send.mutate()}>{t(mode === 'na' ? 'ck.na.send' : 'ck.waive.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}

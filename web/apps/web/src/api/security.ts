@@ -15,7 +15,7 @@ export interface SecurityOverview {
   recentEvents: { id: string; at: string; type: string; severity: string; subject: string | null }[] | null;
 }
 
-export const ALERT_KINDS = ['repeated_failures', 'new_admin', 'bulk_export', 'permission_change', 'licence_change'] as const;
+export const ALERT_KINDS = ['repeated_failures', 'new_admin', 'bulk_export', 'permission_change', 'licence_change', 'evidence_access'] as const;
 export interface AlertRule {
   id: string; code: string; name: string; kind: string; threshold: number | null; windowMinutes: number | null; recipientUserIds: string[]; recipientRoleCodes: string[];
   active: boolean; endedAt: string | null; checkedUntil: string | null; rowVersion: number;

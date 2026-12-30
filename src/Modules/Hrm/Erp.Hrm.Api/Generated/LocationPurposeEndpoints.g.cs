@@ -24,6 +24,7 @@ public sealed class LocationPurposeResponse
     public string? Note { get; init; }
     public global::System.Guid? ReviewedBy { get; init; }
     public global::System.DateTimeOffset? ReviewedAt { get; init; }
+    public global::System.DateTimeOffset? ChangedAt { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -91,6 +92,7 @@ internal static class LocationPurposeEndpoints
         Note = row.Note,
         ReviewedBy = row.ReviewedBy,
         ReviewedAt = row.ReviewedAt,
+        ChangedAt = row.ChangedAt,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

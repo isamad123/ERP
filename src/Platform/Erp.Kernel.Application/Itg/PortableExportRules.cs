@@ -118,7 +118,7 @@ public static partial class PortableExportRules
         ["hrm.trail_points"] = Location, ["hrm.trail_sessions"] = Location, ["hrm.trail_gaps"] = Location,
         ["iam.user_credentials"] = Security, ["iam.password_history"] = Security, ["iam.mfa_devices"] = Security, ["iam.mfa_recovery_codes"] = Security, ["iam.sessions"] = Security,
         ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
-        ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
+        ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.kiosk_pins"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
         ["iam.maker_checker_requests"] = Machinery, ["cfg.form_drafts"] = Machinery, ["ntf.in_app_items"] = Machinery, ["itg.client_actions"] = Machinery, ["itg.upload_sessions"] = Machinery,
         ["itg.portable_exports"] = Machinery, ["itg.file_exchange_runs"] = Machinery, ["itg.connector_events"] = Machinery, ["iam.api_client_windows"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
         ["hrm.case_members"] = Confidential, ["hrm.case_notes"] = Confidential, ["hrm.case_stage_log"] = Confidential, ["hrm.case_actions"] = Confidential, ["hrm.case_exports"] = Confidential,

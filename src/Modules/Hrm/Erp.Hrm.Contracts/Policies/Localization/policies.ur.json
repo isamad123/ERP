@@ -131,6 +131,7 @@
   "hrm.policy.param.probation.extension_months_max": "زیادہ سے زیادہ توسیع (مہینے)",
   "hrm.policy.param.probation.months": "آزمائشی مدت (مہینے)",
   "hrm.policy.param.probation.reviewer": "جائزہ کون لیتا ہے",
+  "hrm.policy.param.probation.review_form": "جائزہ فارم (کوڈ)",
   "hrm.policy.param.seasonal.break_minutes": "اس موسم میں وقفے کے منٹ",
   "hrm.policy.param.seasonal.end_time": "نیا اختتام کا وقت (گھنٹہ:منٹ)",
   "hrm.policy.param.seasonal.from": "پہلا دن (سال-ماہ-دن)",
@@ -463,5 +464,6 @@
   "hrm.policy.param.leave.gender.male": "مرد",
   "hrm.policy.param.leave.gender.female": "خاتون",
   "hrm.policy.param.leave.gender.other": "دیگر",
-  "hrm.policy.param.leave.gender.unspecified": "غیر متعین"
+  "hrm.policy.param.leave.gender.unspecified": "غیر متعین",
+  "errors.hrm.policy.review_form_unknown": "اس کمپنی میں اس کوڈ کا کوئی شائع شدہ فارم نہیں جس کا مقصد \"آزمائشی مدت کا جائزہ\" ہو۔"
 }

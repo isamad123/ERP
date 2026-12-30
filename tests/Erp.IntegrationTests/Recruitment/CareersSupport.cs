@@ -67,7 +67,7 @@ public static class CareersSupport
     /// An approved requisition and a published posting of the company's first unit with one yes/no question whose "no" asks a recruiter to look (knockout).
     /// <paramref name="status"/> may be draft, published or closed.
     /// </summary>
-    public static async Task<CareersPosting> PostingAsync(NpgsqlConnection c, Guid company, CancellationToken ct, string status = "published", string title = "Probe officer", DateTimeOffset? closesAt = null)
+    public static async Task<CareersPosting> PostingAsync(NpgsqlConnection c, Guid company, CancellationToken ct, string status = "published", string title = "Probe officer", DateTimeOffset? closesAt = null, int headcount = 1)
     {
         ArgumentNullException.ThrowIfNull(c);
         var by = BaselineSeed.SystemUserId;
@@ -87,8 +87,8 @@ public static class CareersSupport
         var publicId = Convert.ToHexStringLower(Guid.NewGuid().ToByteArray());
         await ExecAsync(c, """
             insert into hrm.requisitions (id, company_id, requisition_no, org_unit_id, job_title, headcount, status, created_at, created_by, updated_at, updated_by, row_version)
-            values ($1, $2, '', $3, $4, 1, 'draft', now(), $5, now(), $5, 1)
-            """, ct, requisition, company, unit, title, by);
+            values ($1, $2, '', $3, $4, $6, 'draft', now(), $5, now(), $5, 1)
+            """, ct, requisition, company, unit, title, by, headcount);
         await ExecAsync(c, "update hrm.requisitions set status = 'pending' where id = $1", ct, requisition);
         await ExecAsync(c, "update hrm.requisitions set status = 'approved', requisition_no = 'REQ-T-' || left(replace($1::text, '-', ''), 12) where id = $1", ct, requisition);
         await ExecAsync(c, """
@@ -121,6 +121,14 @@ public static class CareersSupport
         var key = await fx.Secrets.GetAsync(TenantFieldKeys.Reference(tenant), ct) ?? throw new InvalidOperationException("no field key for " + tenant);
         var plain = new AesGcmFieldEncryptor(Convert.FromBase64String(key), TenantFieldKeys.KeyVersion).Decrypt(secret, Kernel.Infrastructure.Notifications.Email.EmailOutbox.SecretPurpose);
         return JsonSerializer.Deserialize<Dictionary<string, string>>(plain)!["code"];
+    }
+
+    /// <summary>A keyed hash as a service stores it, made with the customer's key (G21: a start code of the shared check-in screen).</summary>
+    public static async Task<byte[]> KeyedHashAsync(TenancyFixture fx, string tenant, string value, string purpose, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(fx);
+        var key = await fx.Secrets.GetAsync(TenantFieldKeys.Reference(tenant), ct) ?? throw new InvalidOperationException("no field key for " + tenant);
+        return new AesGcmFieldEncryptor(Convert.FromBase64String(key), TenantFieldKeys.KeyVersion).BlindIndex(Encoding.UTF8.GetBytes(value), purpose);
     }
 
     /// <summary>The keyed hash of an offer link's token as the offer service stores it (S1.66c), made with the customer's key.</summary>

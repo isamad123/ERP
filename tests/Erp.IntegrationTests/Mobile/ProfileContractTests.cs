@@ -68,7 +68,7 @@ public sealed class ProfileContractTests(TenancyFixture fx) : IAsyncLifetime
 
     public static TheoryData<string> Cases() =>
     [
-        "profile_summary_pay_account_and_reveal", "profile_changes_photo_and_withdraw", "documents_and_letters",
+        "profile_summary_pay_account_and_reveal", "own_bank_request_waits_and_is_taken_back", "profile_changes_photo_and_withdraw", "documents_and_letters",
     ];
 
     [Theory]

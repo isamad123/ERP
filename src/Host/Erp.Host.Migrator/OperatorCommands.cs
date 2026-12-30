@@ -32,7 +32,7 @@ namespace Erp.Host.Migrator;
 /// <summary>
 /// Command line of the migrator host. Settings come from environment variables only (never the repository):
 /// ERP_CONTROL_PLANE (connection string), ERP_SECRETS_FILE, ERP_SECRETS_KEY, ERP_PLATFORM_ADMIN_EMAIL,
-/// ERP_PLATFORM_ADMIN_NAME, ERP_PLATFORM_ACTOR (defaults to the admin), ERP_BACKUP_KEY, ERP_CLUSTER_ADMIN_PASSWORD,
+/// ERP_PLATFORM_ADMIN_NAME, ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME (the second platform admin, G31), ERP_PLATFORM_ACTOR (defaults to the admin), ERP_BACKUP_KEY, ERP_CLUSTER_ADMIN_PASSWORD,
 /// ERP_MIGRATIONS_ROOT (defaults to the copy next to the executable). See docs/runbooks/tenant-operations.md.
 /// </summary>
 public static class OperatorCommands
@@ -105,8 +105,9 @@ public static class OperatorCommands
         authenticator code>; the platform user's role must allow the command, and every attempt is in the platform audit. (--code is still
         taken as the authenticator code by the commands that name the customer with --tenant; the tenant commands need --otp, R-541.)
           platform admin-link --email <e> --host <console host> [--recover yes --reason <text>]
-                                                         host-only: activation link of a platform admin while no platform admin
-                                                         can sign in (first set-up); with --recover, of an admin who lost their
+                                                         host-only: activation link of a platform admin made by migrate who has
+                                                         not activated yet (both of them at the first set-up), or of any while no
+                                                         platform admin can sign in; with --recover, of an admin who lost their
                                                          authenticator or password, even while others can sign in (audited)
           tenant provision --code <c> --name <n> --host <h[,h2]> --region <r> --country <CC> --currency <CUR>
                            --size-profile <micro|sme|mid|enterprise> --cluster <n> --legal-name <n>
@@ -135,6 +136,9 @@ public static class OperatorCommands
           tenant domain add|verify|remove --tenant <code> --host <h>
                                                          a custom domain (S1.74a-r1, FR-KRN-TEN-08): pending until verify fetched its token from
                                                          http://<h>/.well-known/erp-domain/<token>; a removed domain is never served again   [as]
+          tenant domain make-first --tenant <code> --host <h>
+                                                         a served domain becomes the first one: links in e-mails and the company code name it; the
+                                                         earlier one stays served   [as]
           tenant domain list --tenant <code>
           tenant suspend|resume --code <c> --reason <text>                                          [as]
           tenant backup --code <c> --out <file>          (key from ERP_BACKUP_KEY)                  [as]
@@ -233,7 +237,7 @@ public static class OperatorCommands
                 "tenant move-request" or "tenant move" or "tenant move-list" or "tenant move-abort" or "cluster status"
                     => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
-                "tenant domain add" or "tenant domain verify" or "tenant domain remove" or "tenant domain list"
+                "tenant domain add" or "tenant domain verify" or "tenant domain make-first" or "tenant domain remove" or "tenant domain list"
                     => await DomainCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
                 // S1.78d: before any arm that reads ERP_CONTROL_PLANE, because install.sh asks this before there is a control plane.
@@ -321,6 +325,8 @@ public static class OperatorCommands
             public Task<string?> GetAsync(string reference, CancellationToken cancellationToken) => store.Value.GetAsync(reference, cancellationToken);
 
             public Task PutAsync(string reference, string value, CancellationToken cancellationToken) => store.Value.PutAsync(reference, value, cancellationToken);
+
+            public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken) => store.Value.RemoveFolderAsync(folder, cancellationToken);
         }
 
         public static MigrationSet Migrations
@@ -369,12 +375,20 @@ public static class OperatorCommands
         SchemaMigrationResult? controlPlane = null;
         var clusters = c.Clusters; // its settings are missing: said before anything is changed
         var admin = await c.Admin.BootstrapAsync(Context.Migrations, Required(Env("ERP_PLATFORM_ADMIN_EMAIL"), "ERP_PLATFORM_ADMIN_EMAIL"),
-            Required(Env("ERP_PLATFORM_ADMIN_NAME"), "ERP_PLATFORM_ADMIN_NAME"), cancellationToken, r => controlPlane = r).ConfigureAwait(false);
+            Required(Env("ERP_PLATFORM_ADMIN_NAME"), "ERP_PLATFORM_ADMIN_NAME"), cancellationToken, r => controlPlane = r,
+            Env("ERP_PLATFORM_ADMIN2_EMAIL") is { } second ? (second, Required(Env("ERP_PLATFORM_ADMIN2_NAME"), "ERP_PLATFORM_ADMIN2_NAME")) : null).ConfigureAwait(false);
         await TokenSigningKeys.EnsureAsync(c.Secrets, NewTokenKeyId(c.Clock), cancellationToken).ConfigureAwait(false);
         // Slice S1.17a: the platform console's own token key and the platform field key (authenticator secrets of vendor staff).
         await TokenSigningKeys.EnsureAsync(c.Secrets, "ck-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.ConsolePrefix, cancellationToken).ConfigureAwait(false);
         await PlatformFieldKey.EnsureAsync(c.Secrets, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing keys present)").ConfigureAwait(false);
+        var admins = await c.Admin.ActiveAdminsAsync(cancellationToken).ConfigureAwait(false);
+        var hindrance = admins.Count < 2 && Env("ERP_PLATFORM_ADMIN2_EMAIL") is { } named ? await c.Admin.SecondAdminHindranceAsync(named, cancellationToken).ConfigureAwait(false) : null;
+        await c.Output.WriteLineAsync(admins.Count >= 2
+            ? $"platform administrators: {admins.Count}"
+            : "platform administrators: 1; WARNING nobody can approve their requests (people, licences, releases): " + (hindrance is null
+                ? "set ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME to a second person and run migrate again"
+                : $"{Env("ERP_PLATFORM_ADMIN2_EMAIL")} (ERP_PLATFORM_ADMIN2_EMAIL) {hindrance}, so no second administrator was made: name another person there and run migrate again")).ConfigureAwait(false);
         if (c.OptionalOption("control-plane-only") == "yes")
         {
             // Slice S1.63a: the customers are migrated by a fleet release (fleet plan, fleet start), not all at once.
@@ -405,6 +419,16 @@ public static class OperatorCommands
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW role {role}: no shipped role of this kind includes them; the role is the customer's own, so its administrator decides").ConfigureAwait(false);
             }
 
+            foreach (var role in o.RolesLackingAnnounced)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW role {role}: the shipped role now includes them because its pages need them; the role is the customer's own, so its administrator adds them or leaves them out on purpose").ConfigureAwait(false);
+            }
+
+            foreach (var off in o.SwitchesOff)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW setting {off}").ConfigureAwait(false);
+            }
+
             if (o.NoAdministratorOfAllCompanies)
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW administrators: the customer has several companies and no tenant administrator for all of them, so nobody there can change what the companies share; a platform Super Admin gives somebody the role with `tenant admin-grant --code {o.Code} --email ... --reason ...`").ConfigureAwait(false);
@@ -428,6 +452,16 @@ public static class OperatorCommands
             foreach (var template in o.ImportTemplatesLeavingOut)
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW import template {template}: the customer changed this template, so it was not updated; its administrator adds the columns in the template designer").ConfigureAwait(false);
+            }
+
+            foreach (var template in o.DocumentTemplatesKept)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW document template {template}: the customer changed this text, so it was not updated; the shipped text also prints these fields, and its administrator decides whether to add them").ConfigureAwait(false);
+            }
+
+            foreach (var choice in o.ChoicesKept)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW choice {choice}: the customer changed this entry, so what the release adds to it was left out; its administrator sets it on the page of the list (for letters: Letters, Letter types)").ConfigureAwait(false);
             }
         }
 

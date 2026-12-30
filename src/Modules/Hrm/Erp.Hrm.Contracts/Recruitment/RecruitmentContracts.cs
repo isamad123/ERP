@@ -11,6 +11,9 @@ public static class RecruitmentPermissions
     public const string CandidatesRead = "hrm.candidates.read";
     public const string CandidatesRevealId = "hrm.candidates.reveal_id";
     public const string ApplicationsRead = "hrm.applications.read";
+
+    /// <summary>The answers of candidates to a posting's questions (G1 line A25): judged by this right since S1.66a, which no role could hold.</summary>
+    public const string AnswersRead = "hrm.application_answers.read";
     public const string ApplicationsManage = "hrm.applications.manage";
 
     // Part b (slice S1.66b). The reads of pipelines, stages and scorecard templates are generated (hrm.pipelines.read, hrm.pipeline_stages.read, hrm.scorecard_templates.read).
@@ -45,7 +48,7 @@ public static class RecruitmentPermissions
     public const string InternalJobsApply = "hrm.internal_jobs.apply";
 
     /// <summary>The hand-written codes of the HR permission manifest (the two reads of requisitions and postings are generated).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [RequisitionsManage, RequisitionsApprove, PostingsManage, CandidatesRead, CandidatesRevealId, ApplicationsRead, ApplicationsManage,
+    public static IReadOnlyList<string> HandWritten { get; } = [RequisitionsManage, RequisitionsApprove, PostingsManage, CandidatesRead, CandidatesRevealId, AnswersRead, ApplicationsRead, ApplicationsManage,
         PipelinesManage, ScorecardTemplatesManage, InterviewsRead, InterviewsManage, ScorecardsSubmit, ScorecardsReadAll, AssessmentsRead, AssessmentsManage, AssessmentsPush, ReferenceChecksManage, ReferenceChecksReadResult,
         CandidatesMerge, CandidatesMergeApprove, OffersRead, OffersReadAmounts, OffersManage, OffersCountersign, OffersHire, TalentPoolsManage, CandidatesErase,
         RecruitmentReportsRead, RequisitionCostsManage, InternalJobsRead, InternalJobsApply];
@@ -65,6 +68,7 @@ public static class RecruitmentNames
     public const string InterviewInvitedEvent = "hrm.candidate.interview_invited";
     public const string InterviewCancelledEvent = "hrm.candidate.interview_cancelled";
     public const string StageUpdateEvent = "hrm.candidate.stage_update";
+    public const string NotSelectedEvent = "hrm.candidate.not_selected";
     public const string PanelInvitedEvent = "hrm.interview.panel_invited";
     public const string PanelChangedEvent = "hrm.interview.panel_changed";
     public const string PanelReminderEvent = "hrm.interview.reminder";

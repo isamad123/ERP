@@ -27,7 +27,7 @@ public sealed partial class OfferTests
             await CareersSupport.ExecAsync(o, "update hrm.requisitions set decided_at = $2 where id = $1", Ct, requisition, _h.Clock.UtcNow.AddDays(-30));
         }
 
-        var hired = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", HireBody(c, await VersionAsync(_h, offer), await StructureAsync(c)), Ct);
+        var hired = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", HireBody(c, await VersionAsync(_h, offer), await StructureAsync(_h, c)), Ct);
         Assert.True(hired.Status == HttpStatusCode.Created, hired.Body);
         return (c, requisition);
     }

@@ -53,6 +53,7 @@ internal sealed class LocationPurposeService(
         ("grid_cell", "Rounded map cell of a punch position", "To show where punches happened at a coarse level and to count them by area without exact positions"),
         ("device_facts", "Phone, app version, network status and risk signals of a punch", "To detect faked positions and punches sent later, and to support a review"),
         ("exception_reason", "The employee's reason and proof files for a flagged punch", "To let the employee explain a punch outside the rules and the reviewer decide it"),
+        ("task_position", "Position of a field task's event (arriving, finishing or another the company chose), sealed", "To show that the work was done at the place of the task; for companies that use field tasks"),
         ("site_boundaries", "Workplace sites and their boundaries", "To define where attendance may be recorded; not a person's data"),
         ("notice_acknowledgements", "Who acknowledged which location notice and when", "To show that employees were told before their position was taken"),
         ("field_journey", "The stops of a day (punches and task events, with site, task and result) of employees HR assigned to field journeys", "To see where assigned field staff worked on a day; no line between stops and no following between them"),
@@ -168,11 +169,18 @@ internal sealed class LocationPurposeService(
         var rolesJson = JsonSerializer.Serialize(roles.Select(r => r.Trim()).Distinct(StringComparer.Ordinal).ToList());
         // Review S1.64c L3 (R-989): a reviewed row whose content changes is reviewed again by whoever marks it so in the same request (stamped anew); without that mark it
         // goes back to to_review (the request's own status), so counsel's date never covers words counsel did not see.
+        var rolesChanged = row.AccessRoles is null || !JsonElement.DeepEquals(row.AccessRoles.RootElement, JsonDocument.Parse(rolesJson).RootElement); // by value: the database writes a list with blanks
         var contentChanged = row.DataCategory != category || row.Purpose != purpose || row.LegalBasis != basis || row.RetentionMonths != write.RetentionMonths
-            || row.AccessRoles?.RootElement.GetRawText() != JsonDocument.Parse(rolesJson).RootElement.GetRawText() || row.ReviewDate != write.ReviewDate || row.Note != note;
+            || rolesChanged || row.ReviewDate != write.ReviewDate || row.Note != note;
         if (contentChanged && row.Status == "reviewed" && write.Status is null)
         {
             status = "to_review";
+        }
+
+        // X1 (R-3333): what employees were told is what is kept, why, how long and who may see it; a change of these makes an older notice out of date. Its basis, note and review do not.
+        if (row.DataCategory != category || row.Purpose != purpose || row.RetentionMonths != write.RetentionMonths || rolesChanged)
+        {
+            row.ChangedAt = now;
         }
 
         row.DataCategory = category!;

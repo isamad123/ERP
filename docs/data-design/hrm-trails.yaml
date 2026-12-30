@@ -64,7 +64,7 @@
   purpose: "A version of a trail assignment: the named employees, the S1.23 rule or the unit whose way at work may be recorded, for a time and a reason (CR-199 Part B, R-1930)"
   traits: [std, co, eff]
   eff_key: [series_id]
-  added_in: S1.81b
+  added_in: {table: S1.81b, S1.121b: [growth_asked_at]}
   never_deleted: true
   columns:
     - [series_id, uuid, req, "the assignment: the same for all its versions (the id of its first version)"]
@@ -81,6 +81,7 @@
     - [ended_by, uuid, opt]
     - [withdrawn_at, ts, opt, "a version withdrawn before its first day; it never covered anybody"]
     - [withdrawn_by, uuid, opt]
+    - [growth_asked_at, ts, opt, "when a second person was asked because the unit or rule of a version one person made alone names more people than one person may assign (X1, R-3335); once per version"]
   unique: [[series_id, version_no]]
   notes: "Exclusion on the series applies where withdrawn_at is null: a withdrawn version never covered anybody."
   checks:
@@ -96,6 +97,7 @@
   scope: {company: company_id}
   reqs: [ATT-72, ROL-03, PRV-08]
 
+# X1 (CR-247, R-3335): also who a unit or rule version named when one person alone made it; they stay covered when it comes to name more people than one person may assign.
 - table: hrm.trail_assignment_members
   purpose: "An employee named by a version of a trail assignment (CR-199 Part B)"
   traits: [app, co]

@@ -50,7 +50,6 @@ POST /api/cfg/custom-objects/
 GET /api/cfg/custom-objects/{code}
 PUT /api/cfg/custom-objects/{code}
 GET /api/cfg/me/settings/{key}
-PUT /api/cfg/me/settings/{key}
 PUT /api/cfg/saved-views/{id:guid}
 GET /api/cfg/status-models/
 GET /api/cfg/status-models/{code}
@@ -140,7 +139,6 @@ POST /api/hrm/employments/{id:guid}/probation/not-confirm
 GET /api/hrm/employments/{id:guid}/tax-elections
 GET /api/hrm/employments/{id:guid}/weekly-off
 POST /api/hrm/form-responses
-GET /api/hrm/letters/{id:guid}
 GET /api/hrm/org-model
 GET /api/hrm/parallel-runs/{id:guid}
 POST /api/hrm/pay-result-reversals/

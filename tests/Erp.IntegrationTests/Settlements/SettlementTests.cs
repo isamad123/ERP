@@ -23,7 +23,7 @@ namespace Erp.IntegrationTests.Settlements;
 /// benefit (AS-4, R-002, R-185). The company's dates come from the harness clock in Asia/Karachi.</para>
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string S = SettlementRig.Settlements;
     private static readonly string[] Permanent = ["permanent"];
@@ -178,6 +178,104 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>S1.83b (R-2145, D4; what R-468 left to S1.43): the liability set aside for a leaver is released by the settlement that pays it, or that says nothing is due.</summary>
+    /// <summary>R-3521: a settlement never keeps pointing to a cancelled letter, and the leaver can always accept it.</summary>
+    [Fact]
+    public async Task R3521_FR_HRM_PAY_27_FR_HRM_ONB_17_FR_XM_05_a_letter_of_the_settlement_that_is_made_anew_is_the_one_the_leaver_accepts()
+    {
+        const string Letters = "/api/hrm/letters";
+        const string Lock = "ck_final_settlements_lock";
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(grantsNone: true);
+        var (e, user) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        var id = await r.OpenAsync(await r.SeparationAsync(e, "retirement", r.LastMonth, 0, r.LastMonth.AddDays(9), completed: true));
+        await r.CalculateAsync(id);
+        await r.CalculateRunAsync(await RunOfAsync(id));
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(r.Maker, $"{S}/{id}/submit", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.DocumentType, id, r.Approver)).Status);
+        async Task MakeAsync()
+        {
+            var made = await _h.PostAsync(r.Maker, $"{S}/{id}/documents", new { }, Ct);
+            Assert.True(made.Status == HttpStatusCode.OK, made.Body);
+        }
+
+        async Task<JsonElement> DocumentsAsync() => (await _h.GetAsync(r.Maker, $"{S}/{id}", Ct)).Json.GetProperty("documents");
+        async Task<JsonElement> LetterAsync(Guid letter) => (await _h.GetAsync(r.Approver, $"{Letters}/{letter}", Ct)).Json.GetProperty("letter");
+        async Task<Answer> CancelAsync(Guid letter, bool reissue) =>
+            await _h.PostAsync(r.Approver, $"{Letters}/{letter}/cancel", new { reason = "TEST misprint", reissue, rowVersion = (await LetterAsync(letter)).GetProperty("rowVersion").GetInt64() }, Ct);
+        async Task<JsonElement> MineAsync() => (await _h.GetAsync(user, "/api/hrm/me/settlement", Ct)).Json.GetProperty("items")[0];
+        Task<Answer> AcceptAsync() => _h.PostAsync(user, $"/api/hrm/me/settlement/{id}/acknowledge", new { }, Ct);
+
+        await MakeAsync();
+        var first = (await DocumentsAsync()).GetProperty("statementLetterId").GetGuid();
+        var letter = (await DocumentsAsync()).GetProperty("finalLetterId").GetGuid();
+        await RefusedAsync(Lock, "update hrm.final_settlements set statement_letter_id = null where id = $1", id); // while the letter stands
+
+        // The statement is cancelled and made anew: until the new one is given the leaver has nothing to accept, and then it is that one.
+        var replaced = await CancelAsync(first, reissue: true);
+        Assert.True(replaced.Status == HttpStatusCode.OK, replaced.Body);
+        var next = replaced.Json.GetProperty("reissued");
+        var second = next.GetProperty("id").GetGuid();
+        Assert.Equal(JsonValueKind.Null, (await DocumentsAsync()).GetProperty("statementLetterId").ValueKind);
+        var waiting = await MineAsync();
+        Assert.False(waiting.GetProperty("canAcknowledge").GetBoolean());
+        Assert.Equal(letter, Assert.Single(waiting.GetProperty("documents").EnumerateArray()).GetProperty("letterId").GetGuid());
+        Assert.Equal(HttpStatusCode.Conflict, (await AcceptAsync()).Status);
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        Assert.Contains("errors.hrm.settlement.cancel_letters_first", (await _h.PostAsync(checker, $"{S}/{id}/cancel", new { reason = "TEST" }, Ct)).Body, StringComparison.Ordinal);
+        var issued = await _h.PostAsync(r.Approver, $"{Letters}/{second}/issue", new { rowVersion = next.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(issued.Status == HttpStatusCode.OK, issued.Body);
+        Assert.Equal(second, (await DocumentsAsync()).GetProperty("statementLetterId").GetGuid());
+        Assert.Equal(await _h.ScalarAsync<Guid>("select generated_document_id from hrm.employee_letters where id = $1", Ct, second), (await DocumentsAsync()).GetProperty("statementDocumentId").GetGuid());
+
+        // Cancelled without a new one: "Make documents" makes that one again and leaves the other; a draft that waits is taken up, not doubled.
+        Assert.Equal(HttpStatusCode.OK, (await CancelAsync(letter, reissue: false)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CancelAsync(second, reissue: true)).Status);
+        await MakeAsync();
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.Maker, $"{S}/{id}/documents", new { }, Ct)).Status);
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.employee_letters where source_id = $1 and status = 'issued'", Ct, id));
+        Assert.Equal(5L, await _h.ScalarAsync<long>("select count(*) from hrm.employee_letters where source_id = $1", Ct, id));
+
+        var mine = await MineAsync();
+        Assert.Equal((true, 2), (mine.GetProperty("canAcknowledge").GetBoolean(), mine.GetProperty("documents").GetArrayLength()));
+        var accepted = await AcceptAsync();
+        Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.employee_letters where source_id = $1 and status = 'acknowledged'", Ct, id));
+
+        // Once accepted, both stay.
+        foreach (var name in new[] { "statementLetterId", "finalLetterId" })
+        {
+            var stays = await CancelAsync((await DocumentsAsync()).GetProperty(name).GetGuid(), reissue: true);
+            Assert.True(stays.Status == HttpStatusCode.Conflict && stays.Body.Contains("errors.hrm.letters.settlement_accepted", StringComparison.Ordinal), stays.Body);
+        }
+
+        await RefusedAsync(Lock, "update hrm.final_settlements set final_letter_id = null where id = $1", id);
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.employee_letters where source_id = $1 and status = 'acknowledged'", Ct, id));
+    }
+
+    /// <summary>R-3522: "all dues are settled" is a full-and-final letter; its two kinds need no amount in the text.</summary>
+    [Fact]
+    public async Task R3522_FR_HRM_PAY_27_an_own_full_and_final_text_without_an_amount_is_issued()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(grantsNone: true);
+        var (e, _) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        var id = await r.OpenAsync(await r.SeparationAsync(e, "retirement", r.LastMonth, 0, r.LastMonth.AddDays(9), completed: true));
+        await r.CalculateAsync(id);
+        await r.CalculateRunAsync(await RunOfAsync(id));
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(r.Maker, $"{S}/{id}/submit", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.DocumentType, id, r.Approver)).Status);
+        var own = await _h.PostAsync(r.Admin, "/api/doc/templates", new { code = "letter_full_final_letter", name = new { en = "Own" }, kind = "letter", entityType = "hrm.employee_letters", language = "en", outputFormat = "pdf",
+            companyId = r.Company, body = "<p>{{ employee.full_name }}: all dues are settled.</p>" }, Ct);
+        Assert.True(own.Status == HttpStatusCode.Created, own.Body);
+        var draft = (await _h.GetAsync(r.Admin, $"/api/doc/templates/{own.Json.GetProperty("id").GetGuid()}/versions", Ct)).Json.EnumerateArray().Single();
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Admin, $"/api/doc/templates/versions/{draft.GetProperty("id").GetGuid()}/activate", new { rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
+        var made = await _h.PostAsync(r.Maker, $"{S}/{id}/documents", new { }, Ct);
+        Assert.True(made.Status == HttpStatusCode.OK, made.Body);
+        Assert.True(await _h.ScalarAsync<bool>("select contains_salary from hrm.employee_letters where id = $1", Ct, made.Json.GetProperty("finalLetterId").GetGuid())); // still closed to whoever may not see a salary
+    }
+
     [Fact]
     public async Task FR_HRM_CMP_07_FR_XM_29_FR_XM_05_S183b_the_lock_of_a_settlement_releases_what_was_set_aside_for_the_leaver_once_also_when_it_paid_nothing_and_nobody_elses()
     {

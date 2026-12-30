@@ -60,4 +60,27 @@ public sealed class PayDetailsUnitTests
         Assert.Equal("percent 12.5", PaySplit.Describe("percent", 12.5000m));
         Assert.Equal("amount 25000", PaySplit.Describe("amount", 25000m));
     }
+
+    [Fact]
+    public void G4_FR_HRM_MOB_62_a_person_asks_from_today_on_and_never_removes_an_account()
+    {
+        var today = new DateOnly(2027, 1, 10);
+        Assert.Equal(new OwnChangeProblem("action", OwnBankChanges.NoRemoval), OwnBankChanges.Check(new BankAccountChangeInput { Action = "remove" }, today));
+        Assert.Equal(new OwnChangeProblem("validFrom", OwnBankChanges.FromToday), OwnBankChanges.Check(new BankAccountChangeInput { Action = "add", ValidFrom = today.AddDays(-1) }, today));
+        Assert.Equal(new OwnChangeProblem("validTo", OwnBankChanges.FromToday), OwnBankChanges.Check(new BankAccountChangeInput { Action = "end", ValidTo = today.AddDays(-1) }, today));
+        Assert.Equal(new OwnChangeProblem("effectiveFrom", OwnBankChanges.FromToday), OwnBankChanges.Check(new BankAccountChangeInput { Action = "change", EffectiveFrom = today.AddDays(-1) }, today));
+        foreach (var day in new DateOnly?[] { null, today, today.AddDays(40) }) // no day given: today, decided by the service
+        {
+            Assert.Null(OwnBankChanges.Check(new BankAccountChangeInput { Action = "add", ValidFrom = day }, today));
+            Assert.Null(OwnBankChanges.Check(new BankAccountChangeInput { Action = "end", ValidTo = day }, today));
+            Assert.Null(OwnBankChanges.Check(new BankAccountChangeInput { Action = "change", EffectiveFrom = day }, today));
+        }
+
+        // R-3713: an account whose last day is over stays as it is, and a last day only moves earlier.
+        var end = new BankAccountChangeInput { Action = "end", ValidTo = today.AddDays(5) };
+        Assert.Equal(new OwnChangeProblem("validTo", OwnBankChanges.FromToday), OwnBankChanges.Check(end, today, today));
+        Assert.Equal(new OwnChangeProblem("effectiveFrom", OwnBankChanges.FromToday), OwnBankChanges.Check(new BankAccountChangeInput { Action = "change" }, today, today.AddDays(-3)));
+        Assert.Equal(new OwnChangeProblem("validTo", OwnBankChanges.EndsEarlier), OwnBankChanges.Check(end, today, today.AddDays(4)));
+        Assert.Null(OwnBankChanges.Check(end, today, today.AddDays(5)));
+    }
 }

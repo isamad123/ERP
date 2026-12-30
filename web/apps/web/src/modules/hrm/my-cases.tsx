@@ -9,6 +9,7 @@ import { useText } from '@erp/i18n';
 import { requestJson } from '../../api/client';
 import { caseTypesApi, casesApi } from '../../api/cases';
 import { meApi } from '../../api/me';
+import { directoryApi } from '../../api/talent';
 import { useShell } from '../../shell/context';
 import { ActionDialog, CASES_KEY, CONFIDENTIAL, CaseStatusChip, EmploymentField, MAX_TEXT, useCaseFormat, useCaseRefusal } from './cases-parts';
 
@@ -56,6 +57,10 @@ export default function MyCasesScreen() {
 }
 
 interface Manager { employmentId: string; employeeNo: string; name: string }
+/** Whoever raises a matter reads no employee records: a colleague is found in the staff directory (G1, R-3266). */
+const findColleague = async (text: string, signal: AbortSignal): Promise<Option[]> => (text.trim().length < 2 ? []
+  : (await directoryApi.search(text.trim(), signal)).people.map((p) => ({ id: p.employmentId, label: p.name ?? p.title ?? '', detail: [p.employeeNo, p.title].filter(Boolean).join(' · ') })).filter((p) => p.label !== ''));
+
 type About = 'manager' | 'hr' | 'other' | 'none';
 
 function RaiseCase({ onClose }: { onClose: () => void }) {
@@ -105,7 +110,7 @@ function RaiseCase({ onClose }: { onClose: () => void }) {
         {about === 'hr' && hr.data?.length === 0 && <Banner tone="info">{t('cas.raise.hr.none')}</Banner>}
         {about === 'hr' && hr.data && hr.data.length > 0 && <SelectField label={t('cas.raise.hr')} help={t('cas.raise.hr.help')} isRequired
           options={hr.data.map((p) => ({ id: p.employmentId, label: p.name || p.employeeNo, detail: p.employeeNo }))} value={hrId || null} onChange={setHr} />}
-        {about === 'other' && type && <EmploymentField label={t('cas.raise.person')} help={t('cas.raise.person.help')} companyId={type.companyId} value={other} onChange={setOther} />}
+        {about === 'other' && type && <EmploymentField label={t('cas.raise.person')} help={t('cas.raise.person.help')} companyId={type.companyId} value={other} onChange={setOther} find={findColleague} />}
         {about === 'other' && !other && <Banner tone="info">{t('cas.raise.nobodyKeptOut')}</Banner>}
         {type?.lineManagerSees && about !== '' && about !== 'manager' && <Banner tone="warning" title={t('cas.raise.managerSees.title')}>{t('cas.raise.managerSees')}</Banner>}
         <TextAreaField label={t('cas.raise.summary')} isRequired help={t('cas.raise.summary.help')} value={summary} onChange={setSummary} maxLength={MAX_TEXT} />

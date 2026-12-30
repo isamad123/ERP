@@ -55,6 +55,7 @@ function api(over: Over = () => null) {
     if (url.includes('/pay-groups')) return json({ items: [{ id: 'g1', companyId: COMPANY, code: 'M', nameI18n: { en: 'Monthly' }, frequency: 'monthly', isActive: true }] });
     if (url.includes('/pay-calendar')) return json({ items: [PERIOD], more: false });
     if (url.includes('/employee-list')) return json({ items: [{ id: 'emp1', employeeNo: 'E-1', person: { firstName: 'Asha', lastName: 'Khan' } }], next: null });
+    if (url.includes('/pay-inputs/waiting')) return json({ requests: 0, mine: 0, ended: 0, own: [], cancelling: [] });
     if (url.includes('/pay-inputs')) return json({ items: [INPUT], next: null });
     return json({ items: [], next: null });
   })());
@@ -349,6 +350,48 @@ describe('FR-HRM-PAY-07 FR-XM-32 one-time pay inputs', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toMatch(/your own pay/i);
   });
 
+  it('R-3415: an entry waits for a payroll manager, the page says how many wait without naming an amount, and its maker takes it back', async () => {
+    const none = { requests: 0, mine: 0, ended: 0, own: [] as unknown[], cancelling: [] as string[] };
+    let waiting = none;
+    api((m, u) => {
+      if (m === 'POST' && u.endsWith('/take-back')) { waiting = { ...none, requests: 1 }; return json({ requestId: 'r1', status: 'withdrawn' }); }
+      if (u.includes('/pay-inputs/waiting')) return json(waiting);
+      if (m === 'POST' && u.endsWith('/pay-inputs')) { waiting = { ...none, requests: 2, mine: 1, own: [{ requestId: 'r1', kind: 'entry', requestedAt: '2026-11-20T05:00:00Z', lines: 1, ended: false }] }; return json({ status: 'pending', requestIds: ['r1'] }, 202); }
+      return null;
+    });
+    show(<InputsScreen />, shell(ALL));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add an input' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('combobox', { name: /Employee/ }), 'Asha');
+    await userEvent.click(await screen.findByRole('option', { name: /Asha Khan/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: /Component/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'BONUS' }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Amount' }), '500');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/^Sent to a payroll manager to approve it/)).toBeTruthy();
+    expect(screen.queryByText('The input is saved.')).toBeNull();
+    expect(await screen.findByText(/^2 requests wait for a payroll manager\./)).toBeTruthy();
+    const own = await screen.findByRole('list', { name: 'Your requests nobody has decided' });
+    await userEvent.click(within(own).getByRole('button', { name: /^Take back: 1 input entered 20 November 2026/ }));
+    await vi.waitFor(() => expect(posts().at(-1)?.url).toBe('/api/hrm/pay-inputs/waiting/r1/take-back'));
+    expect(await screen.findByText(/^1 request waits for a payroll manager\. The run/)).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Your requests nobody has decided' })).toBeNull();
+  });
+
+  it('R-3612: a request that ended without a decision is named, and its maker takes it back', async () => {
+    let waiting: unknown = { requests: 0, mine: 0, ended: 1, own: [{ requestId: 'r9', kind: 'entry', requestedAt: '2026-11-20T05:00:00Z', lines: 2, ended: true }], cancelling: [] };
+    api((m, u) => {
+      if (m === 'POST' && u.endsWith('/take-back')) { waiting = { requests: 0, mine: 0, ended: 0, own: [], cancelling: [] }; return json({ requestId: 'r9', status: 'withdrawn' }); }
+      return u.includes('/pay-inputs/waiting') ? json(waiting) : null;
+    });
+    show(<InputsScreen />, shell(ALL));
+    expect(await screen.findByText(/^1 request ended undecided\. .* is not locked before that\.$/)).toBeTruthy();
+    expect(screen.queryByText(/waits? for a payroll manager/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /^Take back: 2 inputs entered 20 November 2026.*, ended$/ }));
+    await vi.waitFor(() => expect(posts().map((c) => c.url)).toEqual(['/api/hrm/pay-inputs/waiting/r9/take-back']));
+    await vi.waitFor(() => expect(screen.queryByText(/ended undecided/)).toBeNull());
+  });
+
   it('review L4 and L5: an amount or units, never both; groups of several companies are named with their company', async () => {
     const other = '00000000-0000-7000-8000-000000000002';
     api((_m, u) => (u.includes('/pay-groups') ? json({ items: [COMPANY, other].map((companyId, i) => ({ id: `g${i + 1}`, companyId, code: 'M', nameI18n: { en: 'Monthly' }, frequency: 'monthly', isActive: true })) }) : null));
@@ -371,6 +414,23 @@ describe('FR-HRM-PAY-07 FR-XM-32 one-time pay inputs', () => {
     await userEvent.click(buttons[0]!);
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel it' }));
     await vi.waitFor(() => expect(posts().map((c) => c.url)).toEqual(['/api/hrm/pay-inputs/i1/cancel']));
+  });
+
+  it('R-3415: a cancellation that waits is said to wait, and is not asked for twice', async () => {
+    let cancelling: string[] = [];
+    api((m, u) => {
+      if (u.includes('/pay-inputs/waiting')) return json({ requests: cancelling.length, mine: 0, ended: 0, own: [], cancelling });
+      if (u.includes('/pay-inputs?')) return json({ items: [INPUT], next: null });
+      if (m === 'POST' && u.endsWith('/cancel')) { cancelling = ['i1']; return json({ status: 'pending', requestIds: ['r2'] }, 202); }
+      return null;
+    });
+    show(<InputsScreen />, shell(ALL));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel the input of E-1 Asha Khan' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel it' }));
+    expect(await screen.findByText(/^Sent to a payroll manager to approve it/)).toBeTruthy();
+    expect(await screen.findByText('Cancellation waits')).toBeTruthy();
+    expect(screen.queryByText('The input is cancelled.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cancel the input/ })).toBeNull();
   });
 
   it('a reader is offered neither adding nor cancelling, and a denied list says so', async () => {

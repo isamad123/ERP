@@ -13,6 +13,9 @@ namespace Erp.IntegrationTests.Access;
 [Collection(TenancyGroup.Name)]
 public sealed class ClosedPagesTests(TenancyFixture fx) : ClosedPagesRig(fx, "cpg")
 {
+    /// <summary>The company's date (Asia/Karachi): from 19:00 UTC on it is a day ahead of the harness's own <c>Today</c>.</summary>
+    private DateOnly CompanyToday => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+
     [Fact]
     public async Task FR_ADM_SEC_05_FR_HRM_POS_03_FR_HRM_POS_04_R3202_the_chart_the_strength_report_and_the_holders_of_a_post_follow_the_class_a_customer_gives_the_working_share_the_title_and_the_grade()
     {
@@ -21,7 +24,7 @@ public sealed class ClosedPagesTests(TenancyFixture fx) : ClosedPagesRig(fx, "cp
         Assert.True(model.Status == HttpStatusCode.OK, model.Body);
         var place = await _h.PlaceAsync(company, Ct);
         var grade = await RowAsync("hrm.grades", company, ("code", "GRX9"));
-        var made = await _h.PostAsync(_plain, "/api/hrm/positions", new { companyId = company, positionCode = "CP-1", title = "Headpost", orgUnitId = place.OrgUnit, budgetedFte = 2m, validFrom = Iso(_h.Today.AddDays(-300)), gradeId = grade }, Ct);
+        var made = await _h.PostAsync(_plain, "/api/hrm/positions", new { companyId = company, positionCode = "CP-1", title = "Headpost", orgUnitId = place.OrgUnit, budgetedFte = 2m, validFrom = Iso(CompanyToday.AddDays(-300)), gradeId = grade }, Ct);
         Assert.True(made.Status == HttpStatusCode.Created, made.Body);
         var post = made.Json.GetProperty("id").GetGuid();
         var employment = await HireAsync(company, place, new { orgUnitId = place.OrgUnit, branchId = place.Branch, title = "Headperson", positionId = post, gradeId = grade, fte = 0.75m });
@@ -57,17 +60,17 @@ public sealed class ClosedPagesTests(TenancyFixture fx) : ClosedPagesRig(fx, "cp
 
         // A second person who would make the post hold more than its budget is refused; the refusal says the figures only to whoever may read them.
         var second = await HireAsync(company, place, new { orgUnitId = place.OrgUnit, branchId = place.Branch, title = "Other" });
-        var small = await _h.PostAsync(_plain, "/api/hrm/positions", new { companyId = company, positionCode = "CP-2", title = "Smallpost", orgUnitId = place.OrgUnit, budgetedFte = 0.25m, validFrom = Iso(_h.Today.AddDays(-300)) }, Ct);
+        var small = await _h.PostAsync(_plain, "/api/hrm/positions", new { companyId = company, positionCode = "CP-2", title = "Smallpost", orgUnitId = place.OrgUnit, budgetedFte = 0.25m, validFrom = Iso(CompanyToday.AddDays(-300)) }, Ct);
         Assert.True(small.Status == HttpStatusCode.Created, small.Body);
 
         async Task RefusalAsync(Guid user, bool says)
         {
-            var refused = await _h.PostAsync(user, $"/api/hrm/employments/{second}/events/check", new { kind = "transfer", reasonCode = "business_need", effectiveDate = Iso(_h.Today), assignment = new { positionId = small.Json.GetProperty("id").GetGuid() } }, Ct);
+            var refused = await _h.PostAsync(user, $"/api/hrm/employments/{second}/events/check", new { kind = "transfer", reasonCode = "business_need", effectiveDate = Iso(CompanyToday), assignment = new { positionId = small.Json.GetProperty("id").GetGuid() } }, Ct);
             Assert.True(refused.Body.Contains("errors.hrm.strength.over_budget", StringComparison.Ordinal) && refused.Json.TryGetProperty("budgetedFte", out _) == says && refused.Json.TryGetProperty("filledFte", out _) == says, refused.Body);
         }
 
         // A restructure that moves the budget of one post to the other, and a staffing request for the first post.
-        var plan = await _h.PostAsync(_plain, "/api/hrm/restructures", new { companyId = company, name = "TEST", effectiveDate = Iso(_h.Today.AddDays(1)), reasonCode = "business_need" }, Ct);
+        var plan = await _h.PostAsync(_plain, "/api/hrm/restructures", new { companyId = company, name = "TEST", effectiveDate = Iso(CompanyToday), reasonCode = "business_need" }, Ct);
         Assert.True(plan.Status == HttpStatusCode.Created, plan.Body);
         var restructure = plan.Json.GetProperty("id").GetGuid();
         var steps = await _h.PutAsync(_plain, $"/api/hrm/restructures/{restructure}/steps", new { steps = new[] { new { kind = "merge", plan = new { from = "CP-2", into = "CP-1", addBudget = true } } } }, Ct);
@@ -76,7 +79,7 @@ public sealed class ClosedPagesTests(TenancyFixture fx) : ClosedPagesRig(fx, "cp
         var request = await RowAsync("hrm.requisitions", company, ("position_id", post), ("org_unit_id", place.OrgUnit), ("status", "draft"), ("headcount", 1));
         var check = $"/api/hrm/recruitment/requisitions/{request}/check";
 
-        object Bulk(string field, string value, object selection) => new { companyId = company, field, value, kind = "transfer", reasonCode = "business_need", effectiveDate = Iso(_h.Today), selection };
+        object Bulk(string field, string value, object selection) => new { companyId = company, field, value, kind = "transfer", reasonCode = "business_need", effectiveDate = Iso(CompanyToday), selection };
         await CheckAsync(_plain, sees: true);
         await RefusalAsync(_plain, says: true);
         await ShowsAsync(_plain, impact, true, "budgetBefore", "budgetAfter", "filledBefore", "filledAfter", "title");
@@ -175,7 +178,7 @@ public sealed class ClosedPagesTests(TenancyFixture fx) : ClosedPagesRig(fx, "cp
         // The executive figure of leave taken adds the same quantities up.
         async Task<string?> ReasonAsync(Guid user)
         {
-            var board = await OkAsync(user, $"/api/hrm/executive/dashboard?companyId={company}&from={Iso(_h.Today.AddDays(-30))}&to={Iso(_h.Today)}&codes=leave_utilisation");
+            var board = await OkAsync(user, $"/api/hrm/executive/dashboard?companyId={company}&from={Iso(CompanyToday.AddDays(-30))}&to={Iso(CompanyToday)}&codes=leave_utilisation");
             var tile = Assert.Single(board.Json.GetProperty("tiles").EnumerateArray());
             return tile.TryGetProperty("reason", out var reason) ? reason.GetString() : null;
         }

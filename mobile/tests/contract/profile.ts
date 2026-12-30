@@ -69,6 +69,34 @@ export const profileScenarios: Record<string, (w: World) => Promise<void>> = {
     assert.deepEqual(await c.fetchBankAccounts(stranger), []);
   },
 
+  // G4 (MOB-62, EMP-06, FR-XM-32): the person asks for another account on the phone. It wants a fresh proof, waits for HR although HR's own changes apply at once here, is told by its last four characters only,
+  // blocks a second one, is no business of a stranger, and can be taken back.
+  async own_bank_request_waits_and_is_taken_back(w) {
+    const { s, as, c } = await profileWorld(w);
+    const api = as('employee');
+    const bank = await c.fetchOwnBank(api);
+    assert.equal(bank.mayAsk, true);
+    assert.equal(bank.request, null);
+    const banks = await c.fetchBanks(api);
+    assert.ok(banks.length > 0);
+    const target = bank.accounts[0];
+    const form = { paymentMode: 'bank_transfer', bankId: target.bankId, title: 'Ayesha Khan', iban: '', number: '00998877665544', from: bank.firstDay, share: 'percent', value: '30', other: 'none', otherValue: '' };
+    assert.deepEqual(c.bankGaps(form, null, bank), []);
+    const changes = c.bankChanges(form, null, bank);
+    await assert.rejects(c.requestBankChange(api, changes), (error: any) => error.status === 403 && error.code === 'errors.iam.step_up.required');
+    await w.ask('profile_step_up', { session: s.employeeSession });
+    await c.requestBankChange(api, changes);
+    const waiting = await c.fetchOwnBank(api);
+    assert.equal(waiting.accounts.length, 1, 'nothing changed yet');
+    assert.equal(waiting.request.status, 'pending');
+    assert.deepEqual(waiting.request.last4, ['5544']);
+    assert.ok(!JSON.stringify(waiting).includes('00998877665544'));
+    await assert.rejects(c.requestBankChange(api, changes), (error: any) => c.profileReasonCode(error.code) === 'bank_own_waiting');
+    await assert.rejects(c.withdrawBankRequest(as('stranger'), waiting.request.id), (error: any) => error.status === 404);
+    await c.withdrawBankRequest(as('employee'), waiting.request.id);
+    assert.equal((await c.fetchOwnBank(api)).request.status, 'withdrawn');
+  },
+
   // MOB-62, MOB-63, FR-XM-32: a contact change applies at once, an address change waits for HR and can be withdrawn, a refused value names its field, and a photo goes through the resumable
   // upload to the person's own record and then waits for HR (the person cannot approve their own request).
   async profile_changes_photo_and_withdraw(w) {

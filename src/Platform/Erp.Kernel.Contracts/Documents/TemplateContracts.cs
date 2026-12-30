@@ -90,7 +90,14 @@ public static class TemplateKinds
 public sealed record TemplateFieldDefinition(string Path, string Type, string FieldClass);
 
 /// <summary>The data of one record for a template: its company and the values of the declared fields (nested by path).</summary>
-public sealed record TemplateData(Guid CompanyId, IReadOnlyDictionary<string, object?> Values, string? Status = null);
+public sealed record TemplateData(Guid CompanyId, IReadOnlyDictionary<string, object?> Values, string? Status = null)
+{
+    /// <summary>
+    /// What the module knows about this very record (G9, CR-235, R-3302; additive). False: it holds no value of the salary class, so a template that could print one needs no salary right for it. True: it does, so its document
+    /// asks for the right, is kept as sensitive and is logged, however the template reaches the value. Null: the fields the template names decide.
+    /// </summary>
+    public bool? HoldsSalary { get; init; }
+}
 
 /// <summary>The status a record may report for the mark printed on its documents (FR-KRN-DOC-07).</summary>
 public static class DocumentMarks
@@ -198,11 +205,23 @@ public interface ITemplateDocuments
     Task<IReadOnlyList<string>?> UsedFieldsAsync(Guid templateId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// What the active version of a template asks of the values it prints (additive, G23, review point R-3795), for a module that checks a file before it is made; nothing is rendered. Null when the
+    /// template has no active version.
+    /// </summary>
+    Task<IReadOnlyList<TemplateFieldLimit>?> FieldLimitsAsync(Guid templateId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The newest stored, unsigned document of a record (additive, slice S1.74c: a person needs its id to print it). The calling module has already decided
     /// that the caller sees the record; nothing of the document itself is returned. Null when none is stored.
     /// </summary>
     Task<Guid?> FindStoredAsync(string ownerType, Guid ownerId, CancellationToken cancellationToken);
 }
+
+/// <summary>A field a template prints and what its value must fit into.</summary>
+/// <param name="Path">The declared path, for example <c>lines[].account_title</c>.</param>
+/// <param name="Characters">The signs that divide the fields where this one is printed, so its value may not hold them; empty when there are none or the layout takes care of them.</param>
+/// <param name="MaxLength">The width of its column in a layout with fixed columns; null otherwise.</param>
+public sealed record TemplateFieldLimit(string Path, string Characters, int? MaxLength);
 
 /// <summary>A refusal of <see cref="ITemplateDocuments"/>: a localization key and the HTTP status the template endpoints answer it with.</summary>
 public sealed class TemplateDocumentException(string errorKey, int status = 400) : Exception(errorKey)

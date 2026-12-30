@@ -29,6 +29,12 @@ internal static class EnvironmentCommands
         var (store, _, s3) = DocumentRegistration.HostSettings(name => Environment.GetEnvironmentVariable(name.Replace(":", "__", StringComparison.Ordinal)));
         IFileStore? files = store.Store == "local" && store.Root is null ? null : DocumentRegistration.CreateStore(store, s3, secrets);
         var service = new EnvironmentService(controlPlane, secrets, clock, migrations, [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], files, folder, key, Environment.GetEnvironmentVariable("ERP_PG_BIN"));
+        if (files is null && command != "tenant environment list")
+        {
+            throw new ArgumentException("Files__Store and Files__Root (or the S3 settings) name the file store of the copies and are not set here; nothing was done. They are in migrator.env "
+                + "(docs/runbooks/environments.md); the console does the same work with the API host's settings.");
+        }
+
         switch (command)
         {
             case "tenant environment create":
@@ -47,7 +53,7 @@ internal static class EnvironmentCommands
                 {
                     var actor = await authorize(PlatformPermissions.EnvironmentsManage, command, ct).ConfigureAwait(false);
                     await service.RetireAsync(actor, option("code"), option("reason"), ct).ConfigureAwait(false);
-                    await output.WriteLineAsync($"{option("code")}: retired; its host names no longer answer and its database was dropped").ConfigureAwait(false);
+                    await output.WriteLineAsync($"{option("code")}: retired; its host names no longer answer, and its database, files and secrets were removed").ConfigureAwait(false);
                     return 0;
                 }
 

@@ -27,6 +27,7 @@ instance_release() { dirname "$(instance_unit_value "$1" WorkingDirectory)"; }
 instance_value() { sed -n "s/^$2='\(.*\)'\$/\1/p" "$(instance_settings "$1")/api.env" 2>/dev/null | head -1; }
 instance_operator_key() { sed -n "s/^ERP_OPERATOR_SECRETS_KEY='\(.*\)'\$/\1/p" "$(instance_settings "$1")/migrator.env" 2>/dev/null | head -1; } # the operator's file; empty where there is no such store
 instance_cp_field() { instance_value "$1" ConnectionStrings__ControlPlane | tr ';' '\n' | sed -n "s/^$2=//p"; }
+instance_bucket() { local at="${1%/}"; [ -z "$2" ] || echo "${at:-Amazon S3} $2"; } # address of the S3 store, bucket: what makes a bucket one
 instance_state() { local s; s="$(instance_unit_value "$1" X-State)"; [ -n "$s" ] || { s="$(instance_settings "$1")"; case "$s" in */release-*) s="$(dirname "$s")" ;; esac; }; echo "$s"; }
 
 # The names one machine can have for itself are one name; ports of http addresses.
@@ -48,6 +49,10 @@ instance_collisions() {
         if instance_inside "$mine" "$theirs" || instance_inside "$theirs" "$mine"; then say "the folder $mine"; fi
       done
     done
+    # One bucket would hold the files of both under the same names (tenants/<code>/).
+    mine="$(instance_bucket "${ERP_FILES_S3_SERVICE_URL:-}" "${ERP_FILES_S3_BUCKET:-}")"
+    theirs="$(instance_bucket "$(instance_value "$other" Files__S3__ServiceUrl)" "$(instance_value "$other" Files__S3__Bucket)")"
+    [ -z "$mine" ] || [ "$mine" != "$theirs" ] || say "the S3 bucket $ERP_FILES_S3_BUCKET"
     [ "$(instance_host "$(instance_cp_field "$other" Host)"):$(instance_cp_field "$other" Port)" != "$(instance_host "$ERP_PG_HOST"):$ERP_PG_PORT" ] || say "the PostgreSQL server $ERP_PG_HOST:$ERP_PG_PORT"
     for mine in $(instance_ports "$API_URLS"); do
       for theirs in $(instance_ports "$(instance_value "$other" ASPNETCORE_URLS)"); do [ "$mine" != "$theirs" ] || say "the port $mine"; done
@@ -67,10 +72,11 @@ instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -ou
 
 # instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, able to write into these folders only (and in its share of
 # the machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine (R-3219). So no folder of
-# root's whose name somebody could know may be among them. Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
+# root's whose name somebody could know may be among them. Its settings (every ERP_ and Files__ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
+# Before the program starts, the list of mounts inside must name each of these folders (R-3395).
 # The operator's store (R-3340) stands in such a folder: the program works on a copy in a new folder of an unknown name, and the copy takes the store's place when it was changed.
 instance_sandbox() {
-  local name="$1" writes="$2" v; shift 2
+  local name="$1" writes="$2"; shift 2
   if [ -n "${ERP_OPERATOR_SECRETS_FILE:-}" ]; then
     local store="$ERP_OPERATOR_SECRETS_FILE" stage code=0
     stage="$(mktemp -d "$(dirname "$store")/.operator.XXXXXXXX")" || return 1
@@ -82,11 +88,83 @@ instance_sandbox() {
   instance_sandboxed "$name" "$writes" "$@"
 }
 instance_sandboxed() {
-  local name="$1" writes="$2" v; shift 2
-  { for v in "${!ERP_@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
-    | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p ProtectHome=read-only -p "ReadWritePaths=-${writes// / -}" -p "WorkingDirectory=$PWD" \
+  local name="$1" folder writes="" props=() v; shift
+  for folder in $1; do [ -d "$folder" ] || continue; writes="$writes $folder"; props+=(-p "ReadWritePaths=$folder"); done; shift
+  { for v in "${!ERP_@}" "${!Files__@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
+    | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p ProtectHome=read-only "${props[@]}" -p "WorkingDirectory=$PWD" \
       -p UMask=0077 -p NoNewPrivileges=true -p ProtectKernelTunables=true -p ProtectControlGroups=true -E DOTNET_CLI_TELEMETRY_OPTOUT=1 -E DOTNET_EnableDiagnostics=0 -E "PATH=$PATH" \
-      /bin/bash -c '. /dev/stdin; exec "$@" < /dev/null' sandbox "$@"
+      /bin/bash -c 'for f in $1; do while read -r _ _ _ _ at _; do [ "$at" != "$f" ] || continue 2; done < /proc/self/mountinfo; echo "$f is not an ordinary folder; nothing was started" >&2; exit 5; done
+        shift; . /dev/stdin; exec "$@" < /dev/null' sandbox "$writes" "$@"
+}
+
+# instance_apart <name> <systemd properties> <command> ...: runs a job of one installation as root in that installation's own share of the machine and without a sight of the others: what it
+# stores is written by a service user, who could have laid links. Ended with the signal of Ctrl-C, the one restic tidies up after (R-3742).
+instance_apart() {
+  local name="$1" other hidden=(); shift
+  for other in /srv/erp-* /etc/erp/*/; do case "${other%/}" in "/srv/erp-$name"|"/etc/erp/$name") ;; *) [ ! -d "$other" ] || hidden+=(-p "InaccessiblePaths=${other%/}") ;; esac; done
+  systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" "${hidden[@]}" -E ERP_IN_SLICE=1 -p KillSignal=SIGINT -p Nice=10 "$@"
+}
+
+# A program gets only the settings it needs (R-3740): the storage's login and password go to restic alone, and what runs as another user starts with an empty environment.
+# instance_store <name> <variable of backup.env that names the place> <what restic shall do> ...
+instance_store() {
+  local name="$1" which="$2"; shift 2
+  (set -a; . "/etc/erp/$name/backup.env"; RESTIC_REPOSITORY="${!which:-}" RESTIC_CACHE_DIR="/var/cache/erp-backup-$name" RESTIC_PROGRESS_FPS=0.01 GOGC=20 GOMAXPROCS=2; exec restic "$@")
+}
+# instance_as <system user> <program> ...: with nothing but the address of the database server and the login of the run (as_guest), when the caller has set them. The environment is emptied here and
+# not named on a command line: everybody on the machine may read those.
+instance_as() { (
+  user="$1"; shift
+  for v in $(compgen -e); do case "$v" in PGHOST|PGPORT|PGUSER|PGCONNECT_TIMEOUT|PGPASSWORD|PGOPTIONS|GUEST_PASSWORD) ;; *) unset "$v" 2> /dev/null || export -n "$v" ;; esac; done
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; exec runuser -u "$user" -- env PATH=/usr/local/bin:/usr/bin:/bin HOME=/nonexistent LANG=C.UTF-8 TZ=UTC "$@"
+); }
+# instance_secret_store <name> <file>: a copy of the encrypted secret store, read as its owner (root would follow a link to anywhere) and only up to a size no secret store has (R-3745).
+instance_secret_store() {
+  local most=67108864
+  instance_as "erp-$1" timeout 60 head -c $((most + 1)) "$(instance_value "$1" ERP_SECRETS_FILE)" > "$2" || { echo "the secret store cannot be read" >&2; return 1; }
+  [ -s "$2" ] && [ "$(stat -c %s "$2")" -le "$most" ] || { rm -f "$2"; echo "the secret store is empty or larger than 64 MB: that is none" >&2; return 1; }
+}
+
+# instance_own_store <name> <variable of backup.env>: is it filled in, a place nobody else on this machine names, with a password and a login no other installation has? Never prints a value.
+instance_own_store() {
+  local file="/etc/erp/$1/backup.env" other v mine pass login theirs
+  [ -f "$file" ] || { echo "$file is missing" >&2; return 1; }
+  mine="$(. "$file"; printf '%s' "${!2:-}")" pass="$(. "$file"; printf '%s' "${RESTIC_PASSWORD:-}")" login="$(. "$file"; printf '%s' "${AWS_ACCESS_KEY_ID:-}")"
+  [ -n "$mine" ] && [ -n "$pass" ] || { echo "$2 or RESTIC_PASSWORD is not set in $file" >&2; return 1; }
+  for other in /etc/erp/*/backup.env; do
+    for v in RESTIC_REPOSITORY RESTIC_REPOSITORY_CONTINUOUS RESTIC_PASSWORD AWS_ACCESS_KEY_ID; do
+      theirs="$(. "$other"; printf '%s' "${!v:-}")"; [ -n "$theirs" ] || continue
+      case "$v" in RESTIC_REPOSITORY*) [ "$other $v" != "$file $2" ] || continue ;; *) [ "$other" != "$file" ] || continue ;; esac
+      [ "${theirs%/}" != "${mine%/}" ] && [ "$theirs" != "$pass" ] && [ "$theirs" != "$login" ] || { echo "$other names the same store, the same password or the same login" >&2; return 1; }
+    done
+  done
+}
+
+# instance_databases <control database> <a database that must be there, or nothing>: the databases of the server that PGHOST names, the control database first; the caller brings pg and a login of the run (instance_guest_begin). PostgreSQL marks a
+# database before it drops it, and then lets nobody in: when the drop was cut short it stays like that. Such a one is named and left out, unless somebody needs it (R-3878).
+instance_databases() {
+  local dropped used db
+  [ "$(pg psql -d postgres -qAtXc "select datconnlimit from pg_database where datname = '$1' and datconnlimit <> -2")" ] || { echo "the control database $1 is missing, or marked as deleted" >&2; return 1; }
+  dropped="$(pg psql -d postgres -qAtXc "select datname from pg_database where datconnlimit = -2 order by 1")" || return 1
+  if [ -n "$dropped" ]; then
+    used="$(instance_guest_for "$1" && as_guest psql -d "$1" -qAtXc "select database_name from cp.tenant_databases where status <> 'retired'")" || return 1
+    while read -r db; do
+      ! grep -qxF -- "$db" <<< "$used"$'\n'"$2" || { echo "$(printf %q "$db") is needed, but PostgreSQL marked it as deleted: nobody can open it any more" >&2; return 1; }
+      echo "  NOTE  $(printf %q "$db") is left out: PostgreSQL marked it as deleted, and nobody can open it; remove what is left of it with DROP DATABASE" >&2
+    done <<< "$dropped"
+  fi
+  pg psql -d postgres -qAtXc "select datname from pg_database where not datistemplate and datconnlimit <> -2 and datname <> 'postgres' order by datname <> '$1', datname"
+}
+
+# instance_pg_conf <name>: the settings of the database server belong to root; its user reads them (R-3744). Refuses when something else than plain files and folders lies there.
+instance_pg_conf() {
+  local conf="/etc/postgresql/16/$1" group="erp-$1-db" odd log=""
+  [ "$(readlink "$conf/log" 2> /dev/null)" != "/srv/erp-$1/log/postgresql.log" ] || log="$conf/log" # Ubuntu's own link to the log
+  chown -h "root:$group" "$conf"; chmod 750 "$conf"
+  odd="$(find "$conf" ! -type d ! -type f ! -path "$log")"; [ -z "$odd" ] || { echo "$odd is not an ordinary file: look who put it there; nothing was changed" >&2; return 1; }
+  find "$conf" -mindepth 1 -type d -exec chown "root:$group" {} + -exec chmod 750 {} +
+  odd="$(find "$conf" ! -type d ! -type f ! -path "$log")"; [ -z "$odd" ] || { echo "$odd is not an ordinary file: look who put it there; nothing was changed" >&2; return 1; }
+  find "$conf" -type f -exec chown "root:$group" {} + -exec chmod 640 {} +
 }
 
 # What of /etc/erp/<name> belongs in the vault: with these files and a backup, an installation can be built again on another machine.
@@ -95,7 +173,7 @@ INSTANCE_VAULT_FILES="erp.env operator.store backup.env ent-public.pem hosts-ext
 instance_vault_print() { local f; for f in $INSTANCE_VAULT_FILES; do [ ! -e "/etc/erp/$1/$f" ] || sha256sum < "/etc/erp/$1/$f"; done | sha256sum | cut -d' ' -f1; }
 
 # The program that limits where a unit may listen stands outside the releases: these come and go, a database server's unit stays.
-INSTANCE_ONLY_PORTS=/usr/local/lib/erp/only-ports
+INSTANCE_ONLY_PORTS=/usr/local/lib/erp/only-ports INSTANCE_KEEP_LOG=/usr/local/lib/erp/keep-log
 instance_only_ports() { # folder of deploy: puts it in place, and asks the kernel whether it can do it
   install -d -m 755 -o root -g root "$(dirname "$INSTANCE_ONLY_PORTS")"; install -m 755 -o root -g root "$1/server/only-ports" "$INSTANCE_ONLY_PORTS.new"; mv -f "$INSTANCE_ONLY_PORTS.new" "$INSTANCE_ONLY_PORTS"
   "$INSTANCE_ONLY_PORTS" --check

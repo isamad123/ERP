@@ -38,7 +38,11 @@ internal sealed class PaymentBatchService(
     IAttachmentUploader uploader,
     ITemplateDocuments templates,
     PaymentFiles files,
-    IPayRunStages runStages) : IPaymentBatchService
+    PaymentBatchTemplateData fileData,
+    IPayRunStages runStages,
+    Erp.Kernel.Contracts.Identity.IRoleDirectory roles,
+    Erp.Kernel.Contracts.Identity.IUserDirectory users,
+    EmploymentApplier applier) : IPaymentBatchService
 {
     public const string RunNotPayable = "errors.hrm.payment.run_not_payable";
     public const string AlreadyBatched = "errors.hrm.payment.already_batched";
@@ -314,7 +318,7 @@ internal sealed class PaymentBatchService(
         var body = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["runId"] = runId, ["status"] = run!.Status, ["covered"] = net == active, ["lines"] = by.ToDictionary(s => s.Status, s => s.Count),
-            ["failed"] = by.Where(s => s.Status == "failed").Sum(s => s.Count),
+            ["failed"] = await PaymentsOwed.Waiting(db, db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId)).CountAsync(cancellationToken).ConfigureAwait(false), // what waits to be paid again (G23)
         };
         if (amounts)
         {
@@ -356,7 +360,8 @@ internal sealed class PaymentBatchService(
         var page = await query.OrderByDescending(b => b.CreatedAt).ThenBy(b => b.BatchNo).Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var plan = await fields.PlanAsync(PaymentBatchAccess.Fields, PaymentBatchAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var access = await plan.ResolveAsync(page, Source, cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { total, items = page.Select((b, i) => Summary(b, access[i].Of("total_amount") >= FieldAccessLevel.ReadOnly)).ToList() });
+        var names = await DownloadedByAsync(page, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { total, items = page.Select((b, i) => Named(Summary(b, access[i].Of("total_amount") >= FieldAccessLevel.ReadOnly), b, names)).ToList() });
     }
 
     public async Task<PeopleResult> DetailAsync(Guid batchId, int limit, int offset, CancellationToken cancellationToken)
@@ -383,14 +388,76 @@ internal sealed class PaymentBatchService(
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
         var lineFields = await fields.PlanAsync(PaymentLineAccess.Fields, PaymentLineAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var accounts = rows.Select(x => lineFields.OfCovered(x.Line)).ToList();
-        var items = rows.Select((x, i) => LineView(x.Line, x.EmploymentId, x.EmployeeNo, amounts, accounts[i], enc)).ToList();
+        var next = rows.Select(x => x.Line.ReissuedInLineId).OfType<Guid>().ToList();
+        var paidIn = next.Count == 0 ? [] : await db.Set<PaymentLine>().AsNoTracking().Where(l => next.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.PaymentReference, cancellationToken).ConfigureAwait(false);
+        var items = rows.Select((x, i) =>
+        {
+            var row = LineView(x.Line, x.EmploymentId, x.EmployeeNo, amounts, accounts[i], enc);
+            row["reissuedInReference"] = x.Line.ReissuedInLineId is { } line ? paidIn.GetValueOrDefault(line) : null; // the page showed the internal id (G23)
+            return row;
+        }).ToList();
         var titles = rows.Where((x, i) => x.Line.AccountTitle is not null && accounts[i].Of("account_title") >= FieldAccessLevel.ReadOnly).Count();
         if (titles > 0)
         {
             await accessLog.RecordAsync("hrm.payment_lines", null, TitleField, "view", titles, cancellationToken).ConfigureAwait(false); // before the answer leaves (GHR-02; review S1.84 L4)
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { batch = Summary(batch!, amounts), validation = batch!.Validation?.RootElement, lines = items, total = await lineQuery.CountAsync(cancellationToken).ConfigureAwait(false) });
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            batch = Named(Summary(batch!, amounts), batch!, await DownloadedByAsync([batch!], cancellationToken).ConfigureAwait(false)), validation = batch!.Validation?.RootElement, lines = items, total = await lineQuery.CountAsync(cancellationToken).ConfigureAwait(false),
+            payAgain = await PaymentsOwed.Waiting(db, lineQuery).CountAsync(cancellationToken).ConfigureAwait(false),
+            confirm = await MayConfirmAsync(batch!, cancellationToken).ConfigureAwait(false),
+            confirmations = await ConfirmationsAsync(batch!, cancellationToken).ConfigureAwait(false),
+        });
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string>> DownloadedByAsync(IEnumerable<PaymentBatch> batches, CancellationToken ct) =>
+        await users.DisplayNamesAsync([.. batches.Select(b => b.DownloadedBy).OfType<Guid>().Distinct()], ct).ConfigureAwait(false);
+
+    /// <summary>Who downloaded the file, by name (G23): the pages showed the internal id.</summary>
+    private static Dictionary<string, object?> Named(Dictionary<string, object?> row, PaymentBatch b, IReadOnlyDictionary<Guid, string> names)
+    {
+        row["downloadedByName"] = b.DownloadedBy is { } by ? names.GetValueOrDefault(by) : null;
+        return row;
+    }
+
+    /// <summary>
+    /// Whether the caller may say that the bank made the waiting payments of this batch (G23, R-3635, R-3636), how many wait and from which day the bank can have made them; null when there is nothing
+    /// to confirm or the caller has no right to.
+    /// </summary>
+    private async Task<object?> MayConfirmAsync(PaymentBatch batch, CancellationToken ct)
+    {
+        if (!PaymentStatusService.Confirmable(batch) || !await permissions.HasPermissionAsync(PaymentPermissions.StatusImport, ct).ConfigureAwait(false)
+            || !await scope.AllowsActionAsync(batch, PaymentBatchAccess.Scope, PaymentPermissions.StatusImport, Source, ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var waiting = await db.Set<PaymentLine>().AsNoTracking().CountAsync(l => l.BatchId == batch.Id && l.Status == "pending", ct).ConfigureAwait(false);
+        return waiting == 0 ? null : new { answer = await ConfirmAnswerAsync(roles, batch, actor.UserId, clock.UtcNow, null, ct).ConfigureAwait(false), waiting };
+    }
+
+    /// <summary>One of <see cref="PaymentConfirmations.All"/>: whoever made the batch answers for its payments, with or without a file of the bank, only when no other active person can (R-3636, review point R-3796).</summary>
+    internal static async Task<string> ConfirmAnswerAsync(Erp.Kernel.Contracts.Identity.IRoleDirectory roles, PaymentBatch batch, Guid caller, DateTimeOffset now, System.Data.Common.DbTransaction? tx, CancellationToken ct) =>
+        PaymentConfirmations.Decide(batch.CreatedBy, caller, batch.CreatedBy == caller && await roles.AnybodyElseHoldsAsync(PaymentPermissions.StatusImport, PaymentBatchAccess.Scope.Resource, batch.CompanyId, caller, now, tx, ct).ConfigureAwait(false));
+
+    /// <summary>What was confirmed without a file of the bank, with the name of who did.</summary>
+    private async Task<IReadOnlyList<Dictionary<string, object?>>> ConfirmationsAsync(PaymentBatch batch, CancellationToken ct)
+    {
+        if (batch.Confirmations is null)
+        {
+            return [];
+        }
+
+        var entries = batch.Confirmations.RootElement.EnumerateArray().Select(e => e.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value, StringComparer.Ordinal)).ToList();
+        var by = entries.Select(e => ((JsonElement)e["by"]!).GetGuid()).ToList();
+        var names = await users.DisplayNamesAsync([.. by.Distinct()], ct).ConfigureAwait(false);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            entries[i]["byName"] = names.GetValueOrDefault(by[i]);
+        }
+
+        return entries;
     }
 
     private static Dictionary<string, object?> LineView(PaymentLine l, Guid employmentId, string employeeNo, bool amounts, FieldAccessMap account, IFieldEncryptor enc)
@@ -443,22 +510,23 @@ internal sealed class PaymentBatchService(
 
     public async Task<PeopleResult> ValidateAsync(Guid batchId, CancellationToken cancellationToken)
     {
-        var (probe, refusal) = await BatchAsync(batchId, PaymentPermissions.BatchesCreate, cancellationToken).ConfigureAwait(false);
+        var (_, refusal) = await BatchAsync(batchId, PaymentPermissions.BatchesCreate, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
         }
 
-        if (probe!.Status is "cancelled" or "paid" || probe.DownloadedAt is not null)
+        var now = clock.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.payment_batches where id = {batchId} for update", cancellationToken).ConfigureAwait(false); // cancelled or downloaded meanwhile (review G23 R-3803)
+        var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
+        if (batch.Status is "cancelled" or "paid" || batch.DownloadedAt is not null)
         {
-            return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = probe.Status }); // the findings a file was made under are kept
+            return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = batch.Status }); // the findings a file was made under are kept
         }
 
-        var now = clock.UtcNow;
-        var found = await FindingsAsync(probe, cancellationToken).ConfigureAwait(false);
+        var found = await FindingsAsync(batch, cancellationToken).ConfigureAwait(false);
         var blocking = found.Count(f => f.Blocking);
-        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
         batch.Validation = JsonSerializer.SerializeToDocument(new
         {
             at = now, blocking, warnings = found.Count - blocking,
@@ -505,7 +573,13 @@ internal sealed class PaymentBatchService(
             }
         }
 
-        var facts = rows.Select(l => new PaymentLineFacts(l.LineNo ?? 0, l.ResultId, l.Amount, l.PaymentMode ?? batch.PaymentMode, l.BankId, Plain(l.Iban, IbanPurpose), Plain(l.AccountNumber, NumberPurpose), l.PaymentReference, l.BankAccountId)).ToList();
+        // An account that stopped since the batch was made, or before a late batch was (R-3717).
+        var today = await applier.TodayAsync(batch.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+        var paidTo = rows.Where(l => l.BankAccountId is not null).Select(l => l.BankAccountId!.Value).Distinct().ToList();
+        var ended = await db.Set<EmployeeBankAccount>().AsNoTracking().Where(a => paidTo.Contains(a.Id) && a.ValidTo <= today).Select(a => a.Id).ToHashSetAsync(ct).ConfigureAwait(false);
+        var facts = rows.Select(l => new PaymentLineFacts(l.LineNo ?? 0, l.ResultId, l.Amount, l.PaymentMode ?? batch.PaymentMode, l.BankId, Plain(l.Iban, IbanPurpose), Plain(l.AccountNumber, NumberPurpose), l.PaymentReference,
+            l.SplitNote == PaymentSplitRules.PaidAgain ? null : l.BankAccountId, // a refused part of a split salary may go to the account that takes the rest (review G23 R-3798)
+            l.BankAccountId is { } account && ended.Contains(account))).ToList();
         var needs = PaymentTemplateNeeds.None;
         if (batch.PaymentMode is "bank_transfer" or "mobile_wallet")
         {
@@ -516,16 +590,18 @@ internal sealed class PaymentBatchService(
             else
             {
                 IReadOnlyList<string>? used;
+                IReadOnlyList<TemplateFieldLimit>? limits = null;
                 try
                 {
                     used = await templates.UsedFieldsAsync(template, ct).ConfigureAwait(false);
+                    limits = await templates.FieldLimitsAsync(template, ct).ConfigureAwait(false);
                 }
                 catch (TemplateDocumentException)
                 {
                     used = null; // the caller may not read templates: the batch cannot be checked against its layout, so it is not ready
                 }
 
-                if (used is null)
+                if (used is null || limits is null)
                 {
                     found.Add(new PaymentFinding(PaymentChecks.TemplateMissing, null, true));
                 }
@@ -534,7 +610,9 @@ internal sealed class PaymentBatchService(
                     // Line needs come from the fields of the lines only (a company field named iban is not a line field, review M6); the company's own fields the layout uses must exist.
                     needs = new PaymentTemplateNeeds(used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".iban", StringComparison.Ordinal)),
                         used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".account_number", StringComparison.Ordinal)),
-                        used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".bank_code", StringComparison.Ordinal)));
+                        used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".bank_code", StringComparison.Ordinal)),
+                        used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".iban_if_any", StringComparison.Ordinal)),
+                        used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".account_number_if_any", StringComparison.Ordinal)));
                     var wantsNumber = used.Contains("company.account_number");
                     var wantsIban = used.Contains("company.iban");
                     if ((wantsNumber || wantsIban) && batch.CompanyBankAccountId is { } companyAccount)
@@ -545,6 +623,11 @@ internal sealed class PaymentBatchService(
                             found.Add(new PaymentFinding(PaymentChecks.AccountMissingCompany, null, true));
                         }
                     }
+
+                    // What people typed must fit where the layout prints it (review point R-3795).
+                    var fit = limits.ToDictionary(l => l.Path, StringComparer.Ordinal);
+                    found.AddRange((await fileData.TypedTextsAsync(batch.Id, [.. fit.Keys], ct).ConfigureAwait(false)).Where(x => !PaymentChecks.Fits(x.Value, fit[x.Path].Characters, fit[x.Path].MaxLength))
+                        .Select(x => x.LineNo).Distinct().Order().Select(no => new PaymentFinding(no is null ? PaymentChecks.CompanyTextUnfit : PaymentChecks.TextUnfit, no, true)));
                 }
             }
         }
@@ -568,6 +651,8 @@ internal sealed class PaymentBatchService(
                 var net = await PayableNetAsync(db, runId, ct).ConfigureAwait(false);
                 var active = await db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId && l.BatchStatus != "cancelled" && l.Status != "failed" && l.Status != "reissued")
                     .SumAsync(l => (decimal?)l.Amount, ct).ConfigureAwait(false) ?? 0m;
+                // A payment the bank refused is still owed: it waits to be paid again and is part of what the run pays, or the run's cash and cheque lists would wait for it (G23, R-3632).
+                active += await PaymentsOwed.Waiting(db, db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId)).SumAsync(l => (decimal?)l.Amount, ct).ConfigureAwait(false) ?? 0m;
                 if (PaymentChecks.RunTotal(net, active) is { } mismatch)
                 {
                     found.Add(mismatch);
@@ -698,14 +783,15 @@ internal sealed class PaymentBatchService(
 
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.payment_batches where id = {batchId} for update", cancellationToken).ConfigureAwait(false);
         var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
-        if (batch.Status is "cancelled" or "paid" || batch.BatchKind != "regular")
+        if (batch.Status is "cancelled" or "paid")
         {
             return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = batch.Status });
         }
 
         // The run's regular batches are cancelled together, so a run is never left half covered (review S1.40a M4), and only while nothing has left the building: a downloaded file, an issued
         // cheque or any decided line stops it (review H1: the bank may already be processing the file; after that, unpaid lines leave only through the bank's reply and a re-payment).
-        var batches = batch.PayRunId is { } rid
+        // A repayment is cancelled on its own (G23, R-3634): what it was to pay is owed again and is paid again from it (PaymentsOwed.Waiting).
+        var batches = batch.BatchKind == "regular" && batch.PayRunId is { } rid
             ? await db.Set<PaymentBatch>().Where(b => b.PayRunId == rid && b.BatchKind == "regular" && b.Status != "cancelled").ToListAsync(cancellationToken).ConfigureAwait(false)
             : [batch];
         var ids = batches.Select(b => b.Id).ToList();

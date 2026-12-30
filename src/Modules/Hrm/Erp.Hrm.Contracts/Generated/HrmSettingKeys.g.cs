@@ -56,10 +56,34 @@ public static class HrmSettingKeys
     /// <summary>Network ranges (for example 203.0.113.0/24) from which web and QR punches are accepted; empty means anywhere.</summary>
     public const string HrmAttAllowedNetworks = "hrm.att.allowed_networks";
 
+    /// <summary>On: employees may check in and out on the page My attendance. Off: only with the phone app, a gate's QR code, a shared screen or a device.</summary>
+    public const string HrmAttWebPunchEnabled = "hrm.att.web_punch_enabled";
+
+    /// <summary>After this many unknown badge or PIN numbers a shared screen takes no number for a while.</summary>
+    public const string HrmAttKioskWrongLimit = "hrm.att.kiosk_wrong_limit";
+
+    /// <summary>Wrong numbers are counted over this many minutes, and the screen stops for as long.</summary>
+    public const string HrmAttKioskPauseMinutes = "hrm.att.kiosk_pause_minutes";
+
+    /// <summary>On: a person types their number and their own PIN. Off: the number alone is enough.</summary>
+    public const string HrmAttKioskPinEnabled = "hrm.att.kiosk_pin_enabled";
+
+    /// <summary>For this many days after the PIN was switched on, people who never had one can still check in with their number alone.</summary>
+    public const string HrmAttKioskPinChangeoverDays = "hrm.att.kiosk_pin_changeover_days";
+
+    /// <summary>The fewest digits a PIN may have.</summary>
+    public const string HrmAttKioskPinMinLength = "hrm.att.kiosk_pin_min_length";
+
+    /// <summary>After this many wrong PINs for one person's number, that screen takes no PIN for the number for a while.</summary>
+    public const string HrmAttKioskPinWrongLimit = "hrm.att.kiosk_pin_wrong_limit";
+
+    /// <summary>Wrong PINs for one person are counted over this many minutes, and the number pauses for as long.</summary>
+    public const string HrmAttKioskPinPauseMinutes = "hrm.att.kiosk_pin_pause_minutes";
+
     /// <summary>How many days before a pay period's cut-off the payroll officers are reminded.</summary>
     public const string HrmPayCutoffReminderDays = "hrm.pay.cutoff_reminder_days";
 
-    /// <summary>A change of a salary structure's components or of an employee's salary needs a second person's approval.</summary>
+    /// <summary>A change of a salary structure's components, of an employee's salary or of the one-time pay inputs needs a second person's approval.</summary>
     public const string HrmPayChangeApproval = "hrm.pay.change_approval";
 
     /// <summary>How payroll rounds each payslip amount to the currency's smallest unit and in round() of a formula.</summary>
@@ -266,7 +290,7 @@ public static class HrmSettingKeys
     /// <summary>The day the legal review was confirmed, as year-month-day, for example 2026-12-24.</summary>
     public const string HrmTrailLegalReviewOn = "hrm.trail.legal_review_on";
 
-    /// <summary>An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
+    /// <summary>An assignment of field journeys with which one person would have assigned more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
     public const string HrmAttJourneyApprovalAbove = "hrm.att.journey_approval_above";
 
     /// <summary>On: employees enter each week how many hours they worked on which project, and their line manager approves the week. Off: the page does not exist and nothing can be entered.</summary>
@@ -341,8 +365,17 @@ public static class HrmSettingKeys
     /// <summary>Each kind of personal data an employee may ask to change, and whether it applies at once (direct) or waits for HR (approval).</summary>
     public const string HrmSspChangeableFields = "hrm.ssp.changeable_fields";
 
+    /// <summary>Shows the birthdays of one's own team and unit, day and month only.</summary>
+    public const string HrmSspBirthdaysEnabled = "hrm.ssp.birthdays_enabled";
+
+    /// <summary>Shows the Hijri date after the ordinary date on a person's own pages.</summary>
+    public const string HrmSspHijriDates = "hrm.ssp.hijri_dates";
+
     /// <summary>On: a photo an employee sends from the phone app becomes their profile photo only after HR approves it (the change request route). Off: it applies at once.</summary>
     public const string HrmSspPhotoRequiresApproval = "hrm.ssp.photo_requires_approval";
+
+    /// <summary>On: an employee asks for a change of the account their pay goes to on My profile or in the phone app, and a second person decides. Off: the page says to ask HR or payroll.</summary>
+    public const string HrmSspBankAccountRequests = "hrm.ssp.bank_account_requests";
 
     /// <summary>Shows the My profile function of the self-service portal on the web.</summary>
     public const string HrmSspFunctionProfileWeb = "hrm.ssp.function.profile.web";
@@ -547,6 +580,18 @@ public static class HrmSettingKeys
 
     /// <summary>An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver.</summary>
     public const string HrmRecOfferFinanceThreshold = "hrm.rec.offer_finance_threshold";
+
+    /// <summary>Your own words above the list of jobs: who you are and what it is like to work with you.</summary>
+    public const string HrmRecCareersIntroEn = "hrm.rec.careers_intro_en";
+
+    /// <summary>The same introduction in Urdu; when empty the English one is shown on the Urdu page.</summary>
+    public const string HrmRecCareersIntroUr = "hrm.rec.careers_intro_ur";
+
+    /// <summary>Whether the careers page lists the jobs newest first, or under a heading per department or per place.</summary>
+    public const string HrmRecCareersGroup = "hrm.rec.careers_group";
+
+    /// <summary>Whether a candidate gets an e-mail when an application is rejected.</summary>
+    public const string HrmRecRejectionMessage = "hrm.rec.rejection_message";
 
     /// <summary>Whether an employee's line manager is told when the employee applies to an internal posting.</summary>
     public const string HrmRecInternalNotifyManager = "hrm.rec.internal_notify_manager";

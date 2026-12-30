@@ -3,7 +3,8 @@ using Erp.Hrm.Application.People;
 
 namespace Erp.Hrm.Application.Recruitment;
 
-/// <summary>A requisition as written by the hiring manager, recruiter or HR (create and change of a draft).</summary>
+/// <summary>A requisition as written by the hiring manager, recruiter or HR (create and change of a draft). A change leaves what it does not name; <paramref name="Clear"/> empties
+/// positionId, gradeId, locationId, employmentType, neededBy, justification or hiringManagerEmploymentId (G15).</summary>
 public sealed record RequisitionWrite(
     Guid? CompanyId,
     Guid? PositionId,
@@ -17,7 +18,8 @@ public sealed record RequisitionWrite(
     string? Justification,
     Guid? HiringManagerEmploymentId,
     Guid? RecruiterUserId,
-    long? RowVersion);
+    long? RowVersion,
+    IReadOnlyList<string>? Clear = null);
 
 /// <summary>Sending a draft for approval; the exception reason is needed when the vacancy or budget check fails.</summary>
 public sealed record RequisitionSubmit(string? ExceptionReason, long? RowVersion);
@@ -30,6 +32,12 @@ public sealed record RequisitionQuery(Guid? CompanyId, string? Status, int Page,
 /// <summary>Requisitions (FR-HRM-REC-01, FR-XM-32): list, read, draft, check, submit to document type <c>hrm.requisition</c>, cancel and close.</summary>
 public interface IRequisitionService
 {
+    /// <summary>
+    /// Finds a colleague of a company for a requisition's hiring manager or an interview's panel (G1 line A24, R-3266): name and employee number of current employees, for whoever manages
+    /// requisitions or interviews there. A recruiter reads no employee records for it.
+    /// </summary>
+    Task<PeopleResult> PeopleAsync(Guid? companyId, string? search, CancellationToken cancellationToken);
+
     Task<PeopleResult> ListAsync(RequisitionQuery query, CancellationToken cancellationToken);
 
     Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken);
@@ -57,7 +65,10 @@ public sealed record QuestionWrite(string? Kind, bool? Required, JsonElement? Te
 /// <summary>The questions of a posting, replaced as a set while it is a draft.</summary>
 public sealed record QuestionsWrite(IReadOnlyList<QuestionWrite>? Questions, long? RowVersion);
 
-/// <summary>A posting as a recruiter writes it.</summary>
+/// <summary>
+/// A posting as a recruiter writes it. <paramref name="ClosesOn"/> and <paramref name="PublicOn"/> are days of the company's calendar and come before the moments
+/// (R-3532); <paramref name="Audience"/> is one of <see cref="PostingAudience"/>, <c>internal_first</c> with the day it goes on the careers page (R-3530).
+/// </summary>
 public sealed record PostingWrite(
     Guid? RequisitionId,
     string? Title,
@@ -69,7 +80,10 @@ public sealed record PostingWrite(
     DateTimeOffset? OpensAt,
     DateTimeOffset? ClosesAt,
     JsonElement? Custom,
-    long? RowVersion);
+    long? RowVersion,
+    DateOnly? ClosesOn = null,
+    string? Audience = null,
+    DateOnly? PublicOn = null);
 
 public sealed record PostingQuery(Guid? CompanyId, Guid? RequisitionId, string? Status, int Page, int PageSize);
 

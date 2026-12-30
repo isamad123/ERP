@@ -60,7 +60,7 @@ public sealed partial class PayGateTests
         ],
         ["Days, hours, shifts, places and holidays; payroll works the money out elsewhere."] =
         [
-            "/api/hrm/attendance/exceptions", "/api/hrm/attendance/location-notice", "/api/hrm/attendance/my-day",
+            "/api/hrm/attendance/exceptions", "/api/hrm/attendance/location-notice", "/api/hrm/attendance/my-day", "/api/hrm/attendance/my-kiosk-pin",
             "/api/hrm/attendance/my-journey", "/api/hrm/attendance/my-location-exceptions", "/api/hrm/attendance/my-locations",
             "/api/hrm/attendance/punch-log", "/api/hrm/employments/{id:guid}/attendance-days", "/api/hrm/employments/{id:guid}/attendance-days/{date}/explain",
             "/api/hrm/employments/{id:guid}/holidays", "/api/hrm/holidays", "/api/hrm/me/attendance/days/{date}",
@@ -84,7 +84,7 @@ public sealed partial class PayGateTests
             "/api/hrm/employments/{id:guid}/as-of", "/api/hrm/me/bank-accounts", "/api/hrm/me/change-requests",
             "/api/hrm/me/change-rules", "/api/hrm/me/employments", "/api/hrm/me/functions",
             "/api/hrm/me/home", "/api/hrm/me/preboarding", "/api/hrm/me/profile",
-            "/api/hrm/me/profile/summary", "/api/hrm/me/search", "/api/hrm/me/service-kinds",
+            "/api/hrm/me/birthdays", "/api/hrm/me/date-display", "/api/hrm/me/profile/summary", "/api/hrm/me/search", "/api/hrm/me/service-kinds",
             "/api/hrm/me/service-requests", "/api/hrm/my/payslip-password",
         ],
         ["The list names a letter and says that it states the salary; the letter itself and its file ask the gate."] =
@@ -131,6 +131,10 @@ public sealed partial class PayGateTests
             "/api/hrm/me/internal-applications", "/api/hrm/me/internal-jobs", "/api/hrm/me/internal-jobs/{id:guid}",
             "/api/hrm/recruitment/applications/{id:guid}/scorecards", "/api/hrm/recruitment/my/scorecards", "/api/hrm/recruitment/scorecards/{id:guid}",
         ],
+        ["One's own notices and which of them come by e-mail (G1, R-3261): a title, a text and a link; no shipped text of an event names an amount, and pay is opened on its own page."] =
+        [
+            "/api/ntf/centre/items", "/api/ntf/centre/preferences", "/api/ntf/centre/unread-count",
+        ],
         ["Field work: titles, places and states."] =
         [
             "/api/hrm/my/task-activity", "/api/hrm/my/tasks", "/api/hrm/task-blockers",
@@ -153,6 +157,10 @@ public sealed partial class PayGateTests
             "POST /api/sync/uploads/{id:guid}/complete", "PUT /api/cfg/drafts/", "PUT /api/cfg/me/settings/{key}",
             "PUT /api/cfg/saved-views/{id:guid}", "PUT /api/ntf/push-tokens/", "PUT /api/sync/uploads/{id:guid}/chunks/{index:int}",
         ],
+        ["One's own notices marked as read, and which of them come by e-mail (G1, R-3261)."] =
+        [
+            "POST /api/ntf/centre/items/read-all", "POST /api/ntf/centre/items/{id:guid}/read", "POST /api/ntf/centre/items/{id:guid}/unread", "PUT /api/ntf/centre/preferences",
+        ],
         ["Decisions and answers in a request: the outcome and the state, never the request's figures."] =
         [
             "POST /api/wf/instances/{id:guid}/answer", "POST /api/wf/instances/{id:guid}/withdraw", "POST /api/wf/tasks/bulk-approve",
@@ -162,7 +170,7 @@ public sealed partial class PayGateTests
         ],
         ["Punches, corrections, duty, overtime in minutes, waivers, notices, trails and optional holidays."] =
         [
-            "POST /api/hrm/attendance/duty-requests", "POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit", "POST /api/hrm/attendance/location-notice/acknowledge",
+            "POST /api/hrm/attendance/duty-requests", "POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit", "POST /api/hrm/attendance/location-notice/acknowledge", "POST /api/hrm/attendance/my-kiosk-pin",
             "POST /api/hrm/attendance/mobile-punches", "POST /api/hrm/attendance/overtime-entries/{id:guid}/allow", "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim", "POST /api/hrm/attendance/overtime-requests",
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver", "POST /api/hrm/attendance/punch", "POST /api/hrm/attendance/qr-punch",
             "POST /api/hrm/attendance/regularization-requests", "POST /api/hrm/trails/my/decision", "POST /api/hrm/trails/points",
@@ -185,7 +193,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/performance/assignments/{id:guid}/decline", "POST /api/hrm/performance/assignments/{id:guid}/submit", "POST /api/hrm/performance/cycles/{id:guid}/assignments/generate",
             "POST /api/hrm/performance/goals", "POST /api/hrm/performance/goals/{id:guid}/cancel", "POST /api/hrm/performance/goals/{id:guid}/cascade",
             "POST /api/hrm/performance/goals/{id:guid}/progress", "POST /api/hrm/performance/goals/{id:guid}/submit", "POST /api/hrm/performance/goals/{id:guid}/versions",
-            "POST /api/hrm/performance/participants/{id:guid}/acknowledge", "POST /api/hrm/performance/participants/{id:guid}/assignments", "POST /api/hrm/recruitment/interviews/{id:guid}/respond",
+            "POST /api/hrm/performance/participants/{id:guid}/acknowledge", "POST /api/hrm/performance/participants/{id:guid}/assignments", "POST /api/hrm/performance/participants/{id:guid}/assignments/stop", "POST /api/hrm/recruitment/interviews/{id:guid}/respond",
             "POST /api/hrm/recruitment/scorecards/{id:guid}/submit", "PUT /api/hrm/form-responses/{id:guid}/answers", "PUT /api/hrm/performance/assignments/{id:guid}/answers",
             "PUT /api/hrm/performance/goals/{id:guid}", "PUT /api/hrm/recruitment/scorecards/{id:guid}",
         ],
@@ -197,7 +205,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/documents", "POST /api/hrm/documents/{id:guid}/submit", "POST /api/hrm/engagement/my/announcements/{id:guid}/acknowledge",
             "POST /api/hrm/engagement/my/polls/{id:guid}/vote", "POST /api/hrm/engagement/my/surveys/{id:guid}/respond", "POST /api/hrm/helpdesk/kb/by-code/{code}/vote",
             "POST /api/hrm/helpdesk/tickets", "POST /api/hrm/helpdesk/tickets/{id:guid}/messages", "POST /api/hrm/helpdesk/tickets/{id:guid}/rating",
-            "POST /api/hrm/me/change-requests", "POST /api/hrm/me/data-export", "POST /api/hrm/me/internal-applications/{id:guid}/withdraw",
+            "POST /api/hrm/me/bank-accounts/requests/{id:guid}/withdraw", "POST /api/hrm/me/change-requests", "PUT /api/hrm/me/change-requests/{id:guid}", "POST /api/hrm/me/data-export", "POST /api/hrm/me/internal-applications/{id:guid}/withdraw",
             "POST /api/hrm/me/internal-jobs/{id:guid}/apply", "POST /api/hrm/me/service-requests", "POST /api/hrm/me/service-requests/{id:guid}/cancel",
             "POST /api/hrm/my/cases", "POST /api/hrm/policy-publications/{id:guid}/acknowledge", "POST /api/hrm/separations",
             "POST /api/hrm/separations/{id:guid}/letters/{letterType}", "POST /api/hrm/tasks/{id:guid}/acknowledge", "POST /api/hrm/tasks/{id:guid}/cannot-perform",
@@ -229,6 +237,8 @@ public sealed partial class PayGateTests
         // Papers a person hands in or is given that are not a statement of pay: bills, medical notes, proofs of a deduction, certificates of a course, the photo and the card.
         "BenefitClaimAttachmentOwner", "ExpenseClaimAttachmentOwner", "TaxDeclarationFileOwner", "LeaveRequestAttachmentOwner", "EmployeeDocumentAttachmentOwner", "LearningFileOwner",
         "PersonPhotoAttachmentOwner", "IdCardAttachmentOwner",
+        // G14: proofs of a change of personal data, which only the employee's side adds. Papers on an HR request or a ticket ask the gate once somebody else added one (R-3755).
+        "ChangeRequestFileOwner",
         // Evidence of work, time and performance.
         "RegularizationAttachmentOwner", "DutyRequestAttachmentOwner", "LocationExceptionAttachmentOwner", "TaskFileOwner", "ChecklistItemFileOwner", "PerformanceFileOwner",
         // Cases and candidates: their own rules, and no pay.

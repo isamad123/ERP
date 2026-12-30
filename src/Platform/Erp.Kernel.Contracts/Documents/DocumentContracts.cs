@@ -100,7 +100,14 @@ public sealed record AttachmentUpload(
 public sealed record AttachmentContent(string FileName, string ContentType, byte[] Content);
 
 /// <summary>A file past its retention that an administrator reviews.</summary>
-public sealed record RetentionReviewItem(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string DocumentType, DateOnly DueOn);
+/// <param name="FileId">The file.</param>
+/// <param name="OwnerType">The kind of record it belongs to.</param>
+/// <param name="OwnerId">The record.</param>
+/// <param name="FileName">Its name.</param>
+/// <param name="DocumentType">Its type.</param>
+/// <param name="DueOn">The day its time was over.</param>
+/// <param name="RuleOlder">The rule archives or destroys, but was saved before this file had a type (G9, R-3309; additive): it is listed instead, until somebody saves the rule again.</param>
+public sealed record RetentionReviewItem(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string DocumentType, DateOnly DueOn, bool RuleOlder = false);
 
 /// <summary>A file somebody put under legal hold by hand, with the words given (S1.97, R-2947): what a person may release again.</summary>
 public sealed record LegalHoldItem(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string? DocumentType, string Reason);
@@ -151,6 +158,16 @@ public interface ISensitiveFilesOwner
 }
 
 /// <summary>
+/// An attachment owner whose record says what kind of paper its files are (G9, CR-235, R-3309; FR-HRM-DOC-01, FR-KRN-DOC-04): a file is stored with that type whatever the uploader sent, so the rules of keeping reach it.
+/// Additive.
+/// </summary>
+public interface ITypedFilesOwner
+{
+    /// <summary>The type of the record's files (a code a rule of keeping can name); null when the record says none.</summary>
+    Task<string?> DocumentTypeAsync(Guid ownerId, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// An attachment owner whose files are a function a phone may need to be trusted for, or that asks for a step-up (review S1.61a M1: a payslip PDF downloaded
 /// through the general file routes is a payslip view). The attachment service asks the kernel's device gate for <see cref="DeviceFunction"/> before it asks the
 /// owner; a refusal is 403 with the gate's key. A browser session passes untouched.
@@ -161,6 +178,14 @@ public interface IDeviceGatedAttachmentOwner
 
     /// <summary>Whether the files of this record are such a function (S1.76b, additive): an owner that says nothing means all of them; a letter means only one that states the salary.</summary>
     Task<bool> AsksAsync(Guid ownerId, CancellationToken cancellationToken) => Task.FromResult(true);
+}
+
+/// <summary>
+/// An attachment owner whose records hold papers of two sides (G14 review, R-3756): a file is deleted, restored to an earlier version or replaced by a new one only by the person who added
+/// every version of it, so one side never removes the other's paper. Additive.
+/// </summary>
+public interface IOwnFileChangesOwner
+{
 }
 
 /// <summary>
@@ -178,6 +203,9 @@ public interface IRecordFiles
     /// is unusable. No access check: the caller has its own.
     /// </summary>
     Task<IReadOnlyList<RecordFileInfo>> CurrentDetailsAsync(string ownerType, Guid ownerId, System.Data.Common.DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>Whether the record holds a file, not deleted, that somebody other than <paramref name="userId"/> added (G14 review, R-3755, additive). No access check: the caller has its own.</summary>
+    Task<bool> AddedByOthersAsync(string ownerType, Guid ownerId, Guid userId, CancellationToken cancellationToken);
 
     /// <summary>
     /// The SHA-256 checksum (as stored, lower-case hex) of each named file that is still current (clean or waiting for the scan; not deleted or archived), for a
@@ -202,6 +230,17 @@ public interface IRecordFiles
     /// Each change is in the change log and the security events like a release by hand, with the acting user. No access check: the caller has its own.
     /// </summary>
     Task ReleaseHoldAsync(IReadOnlyCollection<Guid> fileIds, string reasonPrefix, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records of a kind that have files without a type, after <paramref name="after"/> in the order of their ids (G9, R-3309; additive): files kept before their owner said what they are (<see cref="ITypedFilesOwner"/>).
+    /// </summary>
+    Task<IReadOnlyList<Guid>> UntypedAsync(string ownerType, Guid? after, int most, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives the files of each record that have no type the one named, each with its entry in the change log, and answers how many. A rule of keeping saved before now does not archive or destroy these files by itself:
+    /// they are listed for review until somebody saves the rule again.
+    /// </summary>
+    Task<int> GiveTypesAsync(string ownerType, IReadOnlyDictionary<Guid, string> types, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>One current file of a record as <see cref="IRecordFiles.CurrentDetailsAsync"/> answers (status as in <see cref="FileStatuses"/>).</summary>

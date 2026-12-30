@@ -128,7 +128,7 @@ public static class Validator
             }
         }
 
-        foreach (var index in table.Indexes.Where(i => i.AddedIn is not null && (table.AddedIn is not null || i.Where is not null)))
+        foreach (var index in table.Indexes.Where(i => i.AddedIn is not null && (i.AddedIn == table.AddedIn || i.Where is not null)))
         {
             yield return $"{table}: index {index.Name} added later must be a plain index on an existing table";
         }

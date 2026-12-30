@@ -159,6 +159,19 @@ describe('Field journeys', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
+  it('CR_247_R_3334_R_3335 says how many people the maker would have assigned in all, and who waits since they joined', async () => {
+    server({ assignments: [assignment({ waitingPeople: 2, changeWaiting: true })], preview: { needsSecondPerson: true, inAll: 7 } });
+    show(<FieldJourneysScreen />, shell(HR), '/time/journeys');
+    const user = userEvent.setup();
+    await openAssignments(user);
+    const table = await screen.findByRole('table', { name: 'Who has journeys' });
+    expect(within(table).getByText(/2 people who joined since wait for a second person/)).toBeTruthy();
+    await user.click(within(table).getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change' });
+    await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
+    expect(await within(dialog).findByText('With your other assignments you would have assigned 7 people.')).toBeTruthy();
+  });
+
   it('CR_199_R_1995 M3 shows what a rule says in the list and opens the change with its conditions', async () => {
     const rule = { conditions: [{ attribute: 'employee_type', operator: 'in', values: ['contract', 'permanent'] }] };
     server({ assignments: [assignment({ targetKind: 'rule', employmentIds: [], rule, ruleWords: [{ label: 'hrm.field_journey.rule.employee_type.in', names: { en: 'Contract, Permanent' } }] })] });

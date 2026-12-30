@@ -20,6 +20,7 @@
   "errors.user.reason_required": "Enter a reason.",
   "errors.user.transition_not_allowed": "The user cannot be moved to this status from the current one.",
   "permissions.iam.self.manage": "Manage own password, sessions and authenticator apps",
+  "permissions.iam.self.shared_screen": "Start the program on a shared screen: nothing of the account itself (no password, sign-ins, notices or saved views)",
   "permissions.iam.users.change_status": "Change a user's status",
   "permissions.iam.users.force_password_change": "Require a user to change their password",
   "permissions.iam.users.read_sessions": "View a user's active sessions",

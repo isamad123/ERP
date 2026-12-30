@@ -1,9 +1,11 @@
 // The hire form's data, its steps, the checks the screen makes before a step is left, and the bodies sent to the server (slice S1.21a Build items 2 and 3; FR-HRM-EMP-02, -04, -07, -18, FR-ADM-UXA-05).
 // The checks only spare the person a round trip; the server decides everything again (formats, duplicates, limits, permissions). Pure functions, so they are tested without a screen.
 import type { HireBody, HirePerson } from '../../api/employees';
+import { hasBank } from './employee-accounts-model';
 
 export const STEPS = ['person', 'identifiers', 'contacts', 'employment', 'bank', 'review'] as const;
-export type Step = (typeof STEPS)[number];
+/** The steps of a hire, and the step a hire from an offer has beside them: the salary structure (G15). */
+export type Step = (typeof STEPS)[number] | 'pay';
 
 /** Everything the hire form holds; the whole object is the draft (the step is part of it, so a draft opens where the person stopped). */
 export interface HireForm {
@@ -42,8 +44,8 @@ const REQUIRED = 'emp.error.required';
 
 const isIsoDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
-/** Checks the fields of one step; an empty result lets the person go on. */
-export function stepProblems(form: HireForm, step: Step): Problems {
+/** Checks the fields of one step; an empty result lets the person go on. `move`: an own employee, whose kind of employment stays and is not on the form. */
+export function stepProblems(form: HireForm, step: Step, move = false): Problems {
   const problems: Problems = {};
   if (step === 'person' && !form.personId) {
     if (form.firstName.trim() === '') problems.firstName = REQUIRED;
@@ -60,14 +62,14 @@ export function stepProblems(form: HireForm, step: Step): Problems {
   if (step === 'contacts' && !form.personId && form.emailPersonal.trim() !== '' && !/^[^@\s]+@[^@\s]+$/.test(form.emailPersonal.trim())) problems.emailPersonal = 'emp.error.email';
   if (step === 'employment') {
     if (form.companyId === '') problems.companyId = REQUIRED;
-    if (form.employeeType === '') problems.employeeType = REQUIRED;
+    if (form.employeeType === '' && !move) problems.employeeType = REQUIRED;
     if (form.orgUnitId === '') problems.orgUnitId = REQUIRED;
     if (form.branchId === '') problems.branchId = REQUIRED;
     if (form.joiningDate === '') problems.joiningDate = REQUIRED;
     else if (!isIsoDate(form.joiningDate)) problems.joiningDate = 'emp.error.date';
   }
   if (step === 'bank' && form.bankUse) {
-    if (form.paymentMode === 'bank_transfer') {
+    if (hasBank(form.paymentMode)) {
       if (form.bankId === '') problems.bankId = REQUIRED;
       if (form.iban.trim() === '' && form.accountNumber.trim() === '') problems.iban = REQUIRED;
     }
@@ -77,9 +79,8 @@ export function stepProblems(form: HireForm, step: Step): Problems {
 }
 
 /** The first step that has a problem, so the review step can send the person back to it. */
-export function firstProblemStep(form: HireForm): number {
-  const found = STEPS.findIndex((s) => s !== 'review' && Object.keys(stepProblems(form, s)).length > 0);
-  return found;
+export function firstProblemStep(form: HireForm, steps: readonly Step[] = STEPS, more: (step: Step) => Problems = () => ({}), move = false): number {
+  return steps.findIndex((s) => s !== 'review' && Object.keys({ ...stepProblems(form, s, move), ...more(s) }).length > 0);
 }
 
 const clean = (text: string): string | undefined => (text.trim() === '' ? undefined : text.trim());
@@ -117,7 +118,7 @@ export function toHireBody(form: HireForm): HireBody {
 }
 
 /** The payment account sent after the hire, or null when the person chose none (bank details are optional at hire, slice ruling Q3). */
-export function toBankBody(form: HireForm): Record<string, unknown> | null {
+export function toBankBody(form: HireForm): { reason: string; changes: Record<string, unknown>[] } | null {
   if (!form.bankUse) return null;
   return {
     reason: 'hire',

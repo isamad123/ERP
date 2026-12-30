@@ -11,6 +11,8 @@ public sealed partial class HrmProbe
     {
         ["GET /api/hrm/attendance/my-day"] = Own,
         ["GET /api/hrm/attendance/my-journey"] = Own,
+        ["GET /api/hrm/attendance/my-kiosk-pin"] = Own,
+        ["POST /api/hrm/attendance/my-kiosk-pin"] = Own,
         ["GET /api/hrm/attendance/my-locations"] = Own,
         ["GET /api/hrm/attendance/my-location-exceptions"] = Own,
         ["GET /api/hrm/attendance/location-notice"] = Own,
@@ -20,6 +22,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/attendance/overtime-entries/{id:guid}/allow"] = Item,
         ["POST /api/hrm/attendance/qr-punch"] = Own,
         ["POST /api/hrm/attendance/mobile-punches"] = Own,
+        ["POST /api/hrm/pay-inputs/waiting/{requestId:guid}/take-back"] = Own, // only what the caller asked for themselves (R-3415)
         ["GET /api/hrm/trails/my"] = Own,
         ["GET /api/hrm/trails/my/day"] = Own,
         ["POST /api/hrm/trails/my/decision"] = Own,
@@ -46,6 +49,7 @@ public sealed partial class HrmProbe
         ["GET /api/hrm/attendance/exceptions"] = "each part of the list by its own right (punches of unknown people: hrm.unmapped_punches.read)",
         ["POST /api/hrm/attendance/events"] = "an answer for each punch: refused for a person the right does not cover",
         ["POST /api/hrm/policies/pack-impact"] = "a policy of a company the right does not cover is counted, never shown",
+        ["GET /api/hrm/recruitment/choices"] = "the kinds of job and the names of the customer's own templates, which belong to no company; no text and no record (G15)",
         ["GET /api/hrm/recruitment/applications/{id:guid}/scorecards"] = "the application's interviewers, and who reads all scores with a right of their own",
         ["GET /api/hrm/case-types/raisable"] = Own,
         ["GET /api/hrm/assets/my-bookings"] = Own,

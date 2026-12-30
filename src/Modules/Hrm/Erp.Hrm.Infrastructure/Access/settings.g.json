@@ -542,6 +542,264 @@
       }
     },
     {
+      "key": "hrm.att.web_punch_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Check-in in the browser",
+        "ur": "براؤزر سے حاضری"
+      },
+      "description": {
+        "en": "On: employees may check in and out on the page My attendance. Off: only with the phone app, a gate's QR code, a shared screen or a device",
+        "ur": "آن: ملازمین صفحہ میری حاضری پر حاضری لگا اور ختم کر سکتے ہیں۔ آف: صرف فون ایپ، گیٹ کے کیو آر کوڈ، مشترکہ اسکرین یا مشین سے"
+      },
+      "help": {
+        "en": "A browser gives no position. For people with attendance location rules a check-in in the browser is refused or kept for review as those rules say, also while this is on.",
+        "ur": "براؤزر جگہ نہیں بتاتا۔ جن لوگوں پر حاضری کی جگہ کے اصول لاگو ہیں ان کی براؤزر سے حاضری انہی اصولوں کے مطابق مسترد ہوتی ہے یا جائزے کے لیے رکھی جاتی ہے، چاہے یہ آن ہو۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_wrong_limit",
+      "module": "hrm",
+      "type": "int",
+      "default": 10,
+      "validation": {
+        "min": 3,
+        "max": 100
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Shared check-in screen: wrong numbers before it stops",
+        "ur": "مشترکہ حاضری اسکرین: رکنے سے پہلے غلط نمبر"
+      },
+      "description": {
+        "en": "After this many unknown badge or PIN numbers a shared screen takes no number for a while",
+        "ur": "اتنے نامعلوم بیج یا پن نمبروں کے بعد مشترکہ اسکرین کچھ دیر کوئی نمبر نہیں لیتی"
+      },
+      "help": {
+        "en": "Counted for each screen, which is the user it is signed in with: give every screen its own. When it stops, the security log says so.",
+        "ur": "ہر اسکرین کے لیے الگ گنا جاتا ہے، یعنی اس صارف کے لیے جس سے وہ سائن ان ہے: ہر اسکرین کو اپنا صارف دیں۔ رکنے پر سیکیورٹی لاگ میں درج ہوتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_pause_minutes",
+      "module": "hrm",
+      "type": "int",
+      "default": 5,
+      "validation": {
+        "min": 1,
+        "max": 60
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": "minutes",
+      "name": {
+        "en": "Shared check-in screen: how long it stops (minutes)",
+        "ur": "مشترکہ حاضری اسکرین: کتنی دیر رکتی ہے (منٹ)"
+      },
+      "description": {
+        "en": "Wrong numbers are counted over this many minutes, and the screen stops for as long",
+        "ur": "غلط نمبر اتنے منٹوں میں گنے جاتے ہیں، اور اسکرین اتنی ہی دیر رکتی ہے"
+      },
+      "help": {
+        "en": "While the screen is stopped it takes no number at all, a right one included. People can still use the phone app or a gate's QR code.",
+        "ur": "رکی ہوئی اسکرین کوئی نمبر نہیں لیتی، صحیح نمبر بھی نہیں۔ لوگ فون ایپ یا گیٹ کا کیو آر کوڈ استعمال کر سکتے ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_pin_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Shared check-in screen: ask for a PIN",
+        "ur": "مشترکہ حاضری اسکرین: پن پوچھیں"
+      },
+      "description": {
+        "en": "On: a person types their number and their own PIN. Off: the number alone is enough",
+        "ur": "آن: فرد اپنا نمبر اور اپنا پن لکھتا ہے۔ آف: صرف نمبر کافی ہے"
+      },
+      "help": {
+        "en": "Switching on starts a changeover: people who have no PIN yet can go on with their number alone for the days set below, and the screen tells them from which day a PIN is needed. Everybody chooses their PIN on the page My attendance; HR gives a start code to people who cannot sign in (Attendance devices, tab Kiosk PINs). Switching off works at once; PINs are kept.",
+        "ur": "آن کرنے سے تبدیلی کی مدت شروع ہوتی ہے: جن لوگوں کا ابھی پن نہیں وہ نیچے مقرر دنوں تک صرف نمبر سے حاضری لگا سکتے ہیں، اور اسکرین انہیں بتاتی ہے کہ کس دن سے پن لازمی ہوگا۔ ہر فرد اپنا پن صفحہ میری حاضری پر چنتا ہے؛ جو سائن اِن نہیں کر سکتے انہیں ایچ آر آغاز کوڈ دیتا ہے (حاضری مشینیں، ٹیب کیوسک پن)۔ آف کرنا فوراً لاگو ہوتا ہے؛ پن محفوظ رہتے ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_pin_changeover_days",
+      "module": "hrm",
+      "type": "int",
+      "default": 14,
+      "validation": {
+        "min": 0,
+        "max": 90
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": "days",
+      "name": {
+        "en": "Kiosk PIN: days of changeover",
+        "ur": "کیوسک پن: تبدیلی کے دن"
+      },
+      "description": {
+        "en": "For this many days after the PIN was switched on, people who never had one can still check in with their number alone",
+        "ur": "پن آن ہونے کے بعد اتنے دن وہ لوگ جن کا پن کبھی نہیں تھا صرف نمبر سے حاضری لگا سکتے ہیں"
+      },
+      "help": {
+        "en": "Counted from the day the PIN was switched on. The tab Kiosk PINs shows who has none yet; make this longer if many are missing. Zero asks everybody from the first day and is meant for a company that starts with the screen.",
+        "ur": "پن آن ہونے کے دن سے گنا جاتا ہے۔ ٹیب کیوسک پن دکھاتا ہے کہ کس کا پن ابھی نہیں؛ بہت سے لوگ باقی ہوں تو اسے بڑھائیں۔ صفر پہلے دن سے سب سے پن مانگتا ہے اور اس کمپنی کے لیے ہے جو اسکرین کا استعمال ابھی شروع کر رہی ہو۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_pin_min_length",
+      "module": "hrm",
+      "type": "int",
+      "default": 6,
+      "validation": {
+        "min": 4,
+        "max": 12
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Kiosk PIN: shortest length",
+        "ur": "کیوسک پن: کم از کم لمبائی"
+      },
+      "description": {
+        "en": "The fewest digits a PIN may have",
+        "ur": "پن میں کم از کم ہندسے"
+      },
+      "help": {
+        "en": "Counts for PINs chosen from now on; shorter ones chosen earlier go on until they are changed. Easy PINs such as 111111, 123456 or 147258 are always refused. Four digits are weak: one screen can try a good part of them in some days. Take six or more.",
+        "ur": "اب سے چنے جانے والے پن پر لاگو ہے؛ پہلے چنے گئے چھوٹے پن تبدیل ہونے تک چلتے رہتے ہیں۔ 111111، 123456 یا 147258 جیسے آسان پن ہمیشہ مسترد ہوتے ہیں۔ چار ہندسے کمزور ہیں: ایک اسکرین پر چند دنوں میں ان کا بڑا حصہ آزمایا جا سکتا ہے۔ چھ یا زیادہ رکھیں۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_pin_wrong_limit",
+      "module": "hrm",
+      "type": "int",
+      "default": 5,
+      "validation": {
+        "min": 3,
+        "max": 20
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Kiosk PIN: wrong tries for one person",
+        "ur": "کیوسک پن: ایک فرد کے لیے غلط کوششیں"
+      },
+      "description": {
+        "en": "After this many wrong PINs for one person's number, that screen takes no PIN for the number for a while",
+        "ur": "ایک فرد کے نمبر پر اتنے غلط پن کے بعد وہ اسکرین کچھ دیر اس نمبر کے لیے پن نہیں لیتی"
+      },
+      "help": {
+        "en": "Counted for each person at each screen, so a stranger cannot shut somebody out everywhere. The person is told, and gets in again at another screen, after the pause, or by choosing a new PIN. The limit for the whole screen counts beside it.",
+        "ur": "ہر فرد کے لیے ہر اسکرین پر الگ گنا جاتا ہے، تاکہ کوئی اجنبی کسی کو ہر جگہ سے نہ روک سکے۔ فرد کو بتایا جاتا ہے، اور وہ دوسری اسکرین پر، وقفے کے بعد، یا نیا پن چن کر دوبارہ حاضری لگا سکتا ہے۔ پوری اسکرین کی حد اس کے ساتھ الگ گنی جاتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_pin_pause_minutes",
+      "module": "hrm",
+      "type": "int",
+      "default": 15,
+      "validation": {
+        "min": 1,
+        "max": 60
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": "minutes",
+      "name": {
+        "en": "Kiosk PIN: how long a number pauses (minutes)",
+        "ur": "کیوسک پن: نمبر کتنی دیر رکتا ہے (منٹ)"
+      },
+      "description": {
+        "en": "Wrong PINs for one person are counted over this many minutes, and the number pauses for as long",
+        "ur": "ایک فرد کے غلط پن اتنے منٹوں میں گنے جاتے ہیں، اور نمبر اتنی ہی دیر رکتا ہے"
+      },
+      "help": {
+        "en": "The screen answers a paused number like a wrong one, so it tells nobody anything.",
+        "ur": "رکے ہوئے نمبر کا جواب غلط نمبر جیسا ہی ہوتا ہے، اس لیے اسکرین کسی کو کچھ نہیں بتاتی۔"
+      }
+    },
+    {
       "key": "hrm.pay.cutoff_reminder_days",
       "module": "hrm",
       "type": "int",
@@ -596,12 +854,12 @@
         "ur": "تنخواہ کے ڈھانچے اور معاوضے کی تبدیلیوں کی منظوری"
       },
       "description": {
-        "en": "A change of a salary structure's components or of an employee's salary needs a second person's approval",
-        "ur": "تنخواہ کے ڈھانچے کے اجزا یا ملازم کی تنخواہ کی تبدیلی کے لیے دوسرے شخص کی منظوری درکار"
+        "en": "A change of a salary structure's components, of an employee's salary or of the one-time pay inputs needs a second person's approval",
+        "ur": "تنخواہ کے ڈھانچے کے اجزا، ملازم کی تنخواہ یا پے رول کے یک وقتی اندراجات کی تبدیلی کے لیے دوسرے شخص کی منظوری درکار"
       },
       "help": {
-        "en": "A change of the components of a salary structure, and a new salary arrangement or revision for an employee, waits until another person with the approval permission approves it. The person who asked can never approve it. Switching this off also waits for a second person.",
-        "ur": "تنخواہ کے ڈھانچے کے اجزا کی تبدیلی اور ملازم کے لیے نیا تنخواہی انتظام یا نظرثانی اس وقت تک رکی رہتی ہے جب تک منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور نہ کرے۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔ اسے بند کرنا بھی دوسرے شخص کی منظوری کا منتظر رہتا ہے۔"
+        "en": "A change of the components of a salary structure, a new salary arrangement or revision for an employee, and a one-time pay input (an amount or units, typed or from a file), waits until another person with the approval permission approves it; so does the cancellation of an approved one-time input by somebody without that permission. The person who asked can never approve it. Switching this off also waits for a second person.",
+        "ur": "تنخواہ کے ڈھانچے کے اجزا کی تبدیلی اور ملازم کے لیے نیا تنخواہی انتظام یا نظرثانی، اور پے رول کا یک وقتی اندراج (رقم یا یونٹس، ہاتھ سے یا فائل سے) اس وقت تک رکی رہتی ہے جب تک منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور نہ کرے؛ منظور شدہ یک وقتی اندراج کی منسوخی بھی، اگر منسوخ کرنے والے کے پاس یہ اجازت نہ ہو۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔ اسے بند کرنا بھی دوسرے شخص کی منظوری کا منتظر رہتا ہے۔"
       }
     },
     {
@@ -1982,8 +2240,8 @@
         "ur": "آن: فون ایپ سے لگی حاضری جگہ کے اصولوں کے مطابق جانچی جاتی ہے اور اس کی جگہ ثبوت کے طور پر رکھی جاتی ہے۔ آف: فون کی حاضری صرف وقت اور آلہ درج کرتی ہے"
       },
       "help": {
-        "en": "Switch it off for a company or country where location must not be taken. Nobody is followed between punches: the position is taken only at the moment of a punch. Before switching it on, publish a location notice and assign the attendance location rules.",
-        "ur": "جس کمپنی یا ملک میں جگہ نہیں لی جا سکتی وہاں اسے بند رکھیں۔ دو حاضریوں کے درمیان کسی کا پیچھا نہیں کیا جاتا: جگہ صرف حاضری کے لمحے لی جاتی ہے۔ آن کرنے سے پہلے جگہ کا نوٹس شائع کریں اور حاضری کی جگہ کے اصول تفویض کریں۔"
+        "en": "Switch it off for a company or country where location must not be taken. The position is taken at the moment of a punch and, with field tasks, at the task events your company has chosen. Nobody is followed between them, unless work-time trails are switched on as well (a setting of their own) and the employee has accepted their notice. Before switching it on, publish a location notice and assign the attendance location rules.",
+        "ur": "جس کمپنی یا ملک میں جگہ نہیں لی جا سکتی وہاں اسے بند رکھیں۔ جگہ حاضری کے لمحے لی جاتی ہے اور فیلڈ کے کاموں میں کام کے ان لمحوں پر جو آپ کی کمپنی نے چنے ہوں۔ ان کے درمیان کسی کا پیچھا نہیں کیا جاتا، سوائے اس کے کہ اوقاتِ کار کے راستے بھی (اپنی الگ ترتیب سے) چالو ہوں اور ملازم نے ان کا نوٹس قبول کیا ہو۔ آن کرنے سے پہلے جگہ کا نوٹس شائع کریں اور حاضری کی جگہ کے اصول تفویض کریں۔"
       }
     },
     {
@@ -2860,12 +3118,12 @@
         "ur": "فیلڈ سفر: دوسرے فرد کی منظوری کے بغیر تفویض کیے جانے والے لوگ"
       },
       "description": {
-        "en": "An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits",
-        "ur": "فیلڈ سفر کی جو تفویض اس سے زیادہ لوگوں پر لاگو ہو وہ دوسرے فرد کی منظوری کا انتظار کرتی ہے؛ 0 کا مطلب مقرر نہیں، اور تب ہر تفویض انتظار کرتی ہے"
+        "en": "An assignment of field journeys with which one person would have assigned more people than this waits for a second person; 0 means not set, and then every assignment waits",
+        "ur": "فیلڈ سفر کی جس تفویض سے ایک فرد کے تفویض کردہ لوگ اس سے زیادہ ہو جائیں وہ دوسرے فرد کی منظوری کا انتظار کرتی ہے؛ 0 کا مطلب مقرر نہیں، اور تب ہر تفویض انتظار کرتی ہے"
       },
       "help": {
-        "en": "Choose a small number: it is how many people one person alone may put on field journeys at a time. The people are counted on the first day of the assignment. Ending an assignment never waits.",
-        "ur": "چھوٹا عدد چنیں: یہ بتاتا ہے کہ ایک فرد اکیلا ایک وقت میں کتنے لوگوں کو فیلڈ سفر پر لگا سکتا ہے۔ لوگ تفویض کے پہلے دن گنے جاتے ہیں۔ تفویض ختم کرنا کبھی انتظار نہیں کرتا۔"
+        "en": "Choose a small number: it is how many people one person alone may put on field journeys at a time. Counted are all people the same person has assigned and whose assignment still runs or is planned. A department or a rule assigned without a second person takes in newcomers only up to this number; beyond it they wait and a second person is asked. Ending an assignment never waits.",
+        "ur": "چھوٹا عدد چنیں: یہ بتاتا ہے کہ ایک فرد اکیلا ایک وقت میں کتنے لوگوں کو فیلڈ سفر پر لگا سکتا ہے۔ اس فرد کے تفویض کردہ وہ سب لوگ گنے جاتے ہیں جن کی تفویض جاری ہے یا آگے طے ہے۔ دوسرے فرد کے بغیر تفویض کیا گیا شعبہ یا اصول نئے لوگوں کو صرف اسی عدد تک شامل کرتا ہے؛ اس سے آگے وہ انتظار کرتے ہیں اور دوسرے فرد سے پوچھا جاتا ہے۔ تفویض ختم کرنا کبھی انتظار نہیں کرتا۔"
       }
     },
     {
@@ -3690,6 +3948,66 @@
       }
     },
     {
+      "key": "hrm.ssp.birthdays_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Show colleagues' birthdays",
+        "ur": "ساتھیوں کی سالگرہیں دکھائیں"
+      },
+      "description": {
+        "en": "Shows the birthdays of one's own team and unit, day and month only",
+        "ur": "اپنی ٹیم اور یونٹ کی سالگرہیں دکھاتا ہے، صرف دن اور مہینہ"
+      },
+      "help": {
+        "en": "When on, an employee and a manager see the name, day and month of the birthdays of the next 30 days in their own team and unit. The year and the age are never shown.",
+        "ur": "آن ہونے پر ملازم اور مینیجر کو اپنی ٹیم اور یونٹ میں اگلے 30 دنوں کی سالگرہوں کا نام، دن اور مہینہ نظر آتا ہے۔ سال اور عمر کبھی نہیں دکھائی جاتی۔"
+      }
+    },
+    {
+      "key": "hrm.ssp.hijri_dates",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "user"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": true,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "localisation",
+      "unit": null,
+      "name": {
+        "en": "Show Hijri dates",
+        "ur": "ہجری تاریخیں دکھائیں"
+      },
+      "description": {
+        "en": "Shows the Hijri date after the ordinary date on a person's own pages",
+        "ur": "اپنے صفحات پر عام تاریخ کے بعد ہجری تاریخ دکھاتا ہے"
+      },
+      "help": {
+        "en": "Each person switches this for themselves on My profile. The ordinary date is always shown; the Hijri date is added for information only, with the company's correction for the moon sighting.",
+        "ur": "ہر شخص یہ ترتیب \"میرا پروفائل\" پر اپنے لیے بدلتا ہے۔ عام تاریخ ہمیشہ دکھائی جاتی ہے؛ ہجری تاریخ صرف معلومات کے لیے، چاند دیکھنے کی کمپنی کی تصحیح کے ساتھ، شامل کی جاتی ہے۔"
+      }
+    },
+    {
       "key": "hrm.ssp.photo_requires_approval",
       "module": "hrm",
       "type": "bool",
@@ -3717,6 +4035,36 @@
       "help": {
         "en": "Default on, so nobody's picture changes without a second person looking at it. Names, identifiers and employment data are never changed from the phone.",
         "ur": "ڈیفالٹ آن ہے تاکہ کسی کی تصویر دوسرے شخص کے دیکھے بغیر نہ بدلے۔ نام، شناختی نمبر اور ملازمت کا ڈیٹا فون سے کبھی نہیں بدلتا۔"
+      }
+    },
+    {
+      "key": "hrm.ssp.bank_account_requests",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Employees may ask to change their own bank account",
+        "ur": "ملازمین اپنا بینک اکاؤنٹ بدلنے کی درخواست کر سکتے ہیں"
+      },
+      "description": {
+        "en": "On: an employee asks for a change of the account their pay goes to on My profile or in the phone app, and a second person decides. Off: the page says to ask HR or payroll",
+        "ur": "آن: ملازم میری پروفائل یا فون ایپ میں اس اکاؤنٹ کی تبدیلی کی درخواست کرتا ہے جس میں تنخواہ جاتی ہے، اور دوسرا شخص فیصلہ کرتا ہے۔ آف: صفحہ کہتا ہے کہ ایچ آر یا پے رول سے رابطہ کریں"
+      },
+      "help": {
+        "en": "Such a request always waits for somebody who may approve changes of payment accounts, whatever the setting for changes made by HR says. The employee can never approve it.",
+        "ur": "ایسی درخواست ہمیشہ کسی ایسے شخص کا انتظار کرتی ہے جو ادائیگی کے اکاؤنٹس کی تبدیلیاں منظور کر سکتا ہے، چاہے ایچ آر کی تبدیلیوں کی ترتیب کچھ بھی ہو۔ ملازم اسے خود کبھی منظور نہیں کر سکتا۔"
       }
     },
     {
@@ -5901,6 +6249,133 @@
       "help": {
         "en": "The customer sets this, never the product. The lines are added as typed (one currency per offer). Changing it needs a second person.",
         "ur": "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ لائنیں جیسی لکھی ہوں ویسی جمع ہوتی ہیں (ہر پیشکش میں ایک کرنسی)۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"
+      }
+    },
+    {
+      "key": "hrm.rec.careers_intro_en",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 4000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Careers page introduction (English)",
+        "ur": "کیریئر صفحے کا تعارف (انگریزی)"
+      },
+      "description": {
+        "en": "Your own words above the list of jobs: who you are and what it is like to work with you",
+        "ur": "ملازمتوں کی فہرست کے اوپر آپ کے اپنے الفاظ: آپ کون ہیں اور آپ کے ساتھ کام کرنا کیسا ہے"
+      },
+      "help": {
+        "en": "Plain text; an empty line starts a new paragraph. Leave it empty to show the list of jobs only.",
+        "ur": "سادہ متن؛ خالی سطر نیا پیراگراف شروع کرتی ہے۔ صرف ملازمتوں کی فہرست دکھانے کے لیے اسے خالی چھوڑ دیں۔"
+      }
+    },
+    {
+      "key": "hrm.rec.careers_intro_ur",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 4000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Careers page introduction (Urdu)",
+        "ur": "کیریئر صفحے کا تعارف (اردو)"
+      },
+      "description": {
+        "en": "The same introduction in Urdu; when empty the English one is shown on the Urdu page",
+        "ur": "یہی تعارف اردو میں؛ خالی ہونے پر اردو صفحے پر انگریزی تعارف دکھایا جاتا ہے"
+      },
+      "help": {
+        "en": "Plain text; an empty line starts a new paragraph.",
+        "ur": "سادہ متن؛ خالی سطر نیا پیراگراف شروع کرتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.rec.careers_group",
+      "module": "hrm",
+      "type": "choice",
+      "default": "none",
+      "validation": {
+        "choices": [
+          "none",
+          "department",
+          "location"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Group the jobs of the careers page",
+        "ur": "کیریئر صفحے کی ملازمتوں کو گروہ میں رکھیں"
+      },
+      "description": {
+        "en": "Whether the careers page lists the jobs newest first, or under a heading per department or per place",
+        "ur": "کیا کیریئر صفحہ ملازمتیں تازہ ترین پہلے دکھائے، یا ہر شعبے یا ہر مقام کے عنوان کے نیچے"
+      },
+      "help": {
+        "en": "Within a heading the newest job comes first. A job without a place stands last.",
+        "ur": "ہر عنوان کے نیچے تازہ ترین ملازمت پہلے آتی ہے۔ جس ملازمت کا مقام نہ ہو وہ آخر میں آتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.rec.rejection_message",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Tell candidates who were not chosen",
+        "ur": "غیر منتخب امیدواروں کو بتائیں"
+      },
+      "description": {
+        "en": "Whether a candidate gets an e-mail when an application is rejected",
+        "ur": "کیا درخواست مسترد ہونے پر امیدوار کو ای میل بھیجی جائے"
+      },
+      "help": {
+        "en": "The message names the job and never the reason. Its words can be changed with the other notification texts. Switch it off when your recruiters write to candidates themselves.",
+        "ur": "پیغام میں ملازمت کا نام ہوتا ہے، وجہ کبھی نہیں۔ اس کے الفاظ دوسرے اطلاعاتی متن کے ساتھ بدلے جا سکتے ہیں۔ اگر آپ کے بھرتی کرنے والے خود امیدواروں کو لکھتے ہیں تو اسے بند کر دیں۔"
       }
     },
     {

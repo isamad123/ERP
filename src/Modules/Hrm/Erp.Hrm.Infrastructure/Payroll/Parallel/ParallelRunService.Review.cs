@@ -83,12 +83,16 @@ internal sealed partial class ParallelRunService
             return PeopleResult.Fields(errors);
         }
 
-        if (run!.Status is not (ParallelStatuses.Imported or ParallelStatuses.Compared))
+        // The approval holds the comparison while it counts what is unexplained; an acceptance given or taken back waits for it (review G23 R-3804).
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.parallel_runs where id = {id} for update", cancellationToken).ConfigureAwait(false);
+        var status = await db.Set<ParallelRun>().AsNoTracking().Where(r => r.Id == id).Select(r => r.Status).FirstAsync(cancellationToken).ConfigureAwait(false);
+        if (status is not (ParallelStatuses.Imported or ParallelStatuses.Compared))
         {
-            return PeopleResult.Conflict(NotReviewable, new Dictionary<string, object?> { ["status"] = run.Status });
+            return PeopleResult.Conflict(NotReviewable, new Dictionary<string, object?> { ["status"] = status });
         }
 
-        var query = (await VisibleAsync(run, cancellationToken).ConfigureAwait(false)).AsTracking().Where(d => ids.Contains(d.Id));
+        var query = (await VisibleAsync(run!, cancellationToken).ConfigureAwait(false)).AsTracking().Where(d => ids.Contains(d.Id));
         var rows = await query.ToListAsync(cancellationToken).ConfigureAwait(false);
         if (rows.Count != ids.Count)
         {
@@ -125,7 +129,8 @@ internal sealed partial class ParallelRunService
             return PeopleResult.Conflict(pg.ConstraintName ?? "errors.data.conflict");
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { id = run.Id, changed = rows.Count, accepted = accept });
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { id, changed = rows.Count, accepted = accept });
     }
 
     public async Task<PeopleResult> AssignAsync(Guid id, ParallelAssignRequest request, CancellationToken cancellationToken)

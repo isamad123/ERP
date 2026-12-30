@@ -23,7 +23,7 @@ const CHIP: Record<string, Status> = { draft: 'draft', calculated: 'info', block
 const STATUSES = ['draft', 'calculated', 'blocked', 'submitted', 'approved', 'paid', 'cancelled'];
 const KINDS = ['pending_salary', 'leave_encashment', 'gratuity', 'notice_pay', 'notice_recovery', 'loan_recovery', 'advance_recovery', 'bond_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other', 'asset_recovery', 'early_salary_recovery'];
 const MANUAL = ['asset_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other'];
-const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances', 'early_salary', 'field_tasks'];
+const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances', 'early_salary', 'benefit_claims', 'field_tasks'];
 
 export default function SettlementsScreen() {
   return (
@@ -194,7 +194,7 @@ function SettlementPage() {
           {drafting && <Button variant="secondary" onPress={() => setDialog('line')}>{t('stl.line.add')}</Button>}
           {drafting && <Button variant="secondary" onPress={() => setDialog('asset')}>{t('stl.asset.add')}</Button>}
           {drafting && <Button variant="primary" isDisabled={s.problems.length > 0} isPending={act.isPending && act.variables === 'submit'} onPress={() => act.mutate('submit')}>{t('stl.submit')}</Button>}
-          {['approved', 'paid'].includes(s.status) && !s.documents.finalLetterId && (
+          {['approved', 'paid'].includes(s.status) && !(s.documents.statementLetterId && s.documents.finalLetterId) && (
             <Button variant="primary" isPending={act.isPending && act.variables === 'documents'} onPress={() => act.mutate('documents')}>{t('stl.documents')}</Button>
           )}
           {(drafting || s.status === 'approved') && <Button variant="danger" onPress={() => setDialog('cancel')}>{t('stl.cancelSettlement')}</Button>}
@@ -330,6 +330,7 @@ function CancelDialog({ id, onClose, onDone }: { id: string; onClose: () => void
 function waysOf(item: SettlementItem): string[] {
   switch (item.source) {
     case 'loans': case 'assets': case 'expenses': case 'early_salary': return ['recovered', 'written_off'];
+    case 'benefit_claims': return ['recovered'];
     case 'clearance': case 'tasks': case 'compliance': return ['reassigned', 'written_off'];
     case 'approval': return item.titleKey === 'hrm.separation.open.approval_request' ? ['written_off'] : ['reassigned', 'written_off'];
     default: return ['written_off'];

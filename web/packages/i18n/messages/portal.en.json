@@ -149,5 +149,10 @@
   "me.widget.requests.none": "No requests of yours are open",
   "me.widget.requests.open": "Open my requests",
   "me.widget.ends": "{n, plural, one {{count} contract in your team ends soon} other {{count} contracts in your team end soon}}",
-  "me.off": "This function is switched off for the web by your company."
+  "me.off": "This function is switched off for the web by your company.",
+  "me.resend": "Correct and send again",
+  "me.birthdays.title": "Birthdays in the next 30 days",
+  "me.hijri.label": "Show Hijri dates too",
+  "me.hijri.help": "The Hijri date is added in brackets on your own pages.",
+  "me.hijri.saved": "Saved."
 }

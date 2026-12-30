@@ -14,6 +14,12 @@ internal static class PayHeldChanges
     public const string StructureKind = "hrm.salary_structure.change";
     public const string CompensationKind = "hrm.compensation.change";
 
+    /// <summary>One-time inputs, amounts and units alike, whoever entered them (R-3415).</summary>
+    public const string InputsKind = "hrm.pay_inputs.enter";
+
+    /// <summary>The cancellation of a one-time input in force by somebody who may not approve pay.</summary>
+    public const string InputCancelKind = "hrm.pay_inputs.cancel";
+
     /// <summary>A change of a pay group's approval threshold, which decides dual approval of its runs (S1.38a review finding 1).</summary>
     public const string ThresholdKind = "hrm.pay_group.threshold_change";
 

@@ -16,16 +16,18 @@ internal sealed partial class SettlementService
     /// <summary>
     /// Build item 4 (FR-HRM-PAY-27, ruling Q5): once approved, the statement (letter type <c>settlement_statement</c>) and the full-and-final letter (type
     /// <c>full_final_letter</c>) are drafted and issued through the S1.24 letter service as the caller (their letter rights and the salary rule apply), numbered, made into
-    /// PDFs and kept with the employee's letters for acknowledgement; each names the settlement as its source. Issued once (rules.yaml S1.43).
+    /// PDFs and kept with the employee's letters for acknowledgement; each names the settlement as its source. Issued once (rules.yaml S1.43); one that was cancelled
+    /// is made again (R-3521).
     /// </summary>
     public async Task<PeopleResult> IssueDocumentsAsync(Guid id, SettlementAction request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var ct = cancellationToken;
-        var gate = await WriteAsync(id, request.RowVersion, SettlementPermissions.Manage, (row, _, _, _) => Task.FromResult(
+        var gate = await WriteAsync(id, request.RowVersion, SettlementPermissions.Manage, async (row, _, _, gateCt) =>
             row.Status is not (SettlementStatuses.Approved or SettlementStatuses.Paid) ? PeopleResult.Conflict(NotApproved, new Dictionary<string, object?> { ["status"] = row.Status })
-            : row.StatementLetterId is not null && row.FinalLetterId is not null ? PeopleResult.Conflict(DocumentsIssued)
-            : new PeopleResult(PeopleOutcome.Done)), ct).ConfigureAwait(false);
+            : await SettlementLetters.LiveAsync(db, row.StatementLetterId, gateCt).ConfigureAwait(false) is not null && await SettlementLetters.LiveAsync(db, row.FinalLetterId, gateCt).ConfigureAwait(false) is not null
+                ? PeopleResult.Conflict(DocumentsIssued)
+            : new PeopleResult(PeopleOutcome.Done), ct).ConfigureAwait(false);
         if (gate.Outcome != PeopleOutcome.Done)
         {
             return gate;
@@ -35,7 +37,7 @@ internal sealed partial class SettlementService
         var made = new Dictionary<string, Guid>(StringComparer.Ordinal);
         foreach (var (type, existing) in new[] { (SettlementEvents.StatementLetterType, current.StatementLetterId), (SettlementEvents.FinalLetterType, current.FinalLetterId) })
         {
-            if (existing is { } done)
+            if (await SettlementLetters.LiveAsync(db, existing, ct).ConfigureAwait(false) is { } done)
             {
                 made[type] = done;
                 continue;
@@ -79,9 +81,9 @@ internal sealed partial class SettlementService
         var document = await db.Set<EmployeeLetter>().AsNoTracking().Where(l => l.Id == made[SettlementEvents.StatementLetterType]).Select(l => l.GeneratedDocumentId).FirstAsync(ct).ConfigureAwait(false);
         return await WriteAsync(id, null, SettlementPermissions.Manage, async (row, now, user, ct2) =>
         {
-            row.StatementLetterId ??= made[SettlementEvents.StatementLetterType];
-            row.FinalLetterId ??= made[SettlementEvents.FinalLetterType];
-            row.StatementDocumentId ??= document;
+            row.StatementLetterId = made[SettlementEvents.StatementLetterType];
+            row.FinalLetterId = made[SettlementEvents.FinalLetterType];
+            row.StatementDocumentId = document;
             EmploymentApplier.Bump(row, now, user);
             applier.RaiseFor(SettlementEvents.Issued, SettlementEvents.AggregateType, row.Id, now, user, new
             {
@@ -153,7 +155,10 @@ internal sealed partial class SettlementService
             }).ToList(),
             problems,
             fundsNotPaidOut = fund.Select(b => b.SchemeCode).ToList(), // the schemes only: the balance is read on the fund's own page, with its own right
-            documents = new { statementLetterId = row.StatementLetterId, finalLetterId = row.FinalLetterId, statementDocumentId = row.StatementDocumentId, acknowledgedAt = row.AcknowledgedAt },
+            documents = new
+            {
+                statementLetterId = await SettlementLetters.LiveAsync(db, row.StatementLetterId, ct).ConfigureAwait(false), finalLetterId = await SettlementLetters.LiveAsync(db, row.FinalLetterId, ct).ConfigureAwait(false), statementDocumentId = row.StatementDocumentId, acknowledgedAt = row.AcknowledgedAt,
+            },
             workflowInstanceId = row.WorkflowInstanceId, calculatedAt = row.CalculatedAt, submittedAt = row.SubmittedAt, approvedAt = row.ApprovedAt, paidAt = row.PaidAt,
             cancelledAt = row.CancelledAt, cancelReason = row.CancelReason, rowVersion = row.RowVersion,
         };

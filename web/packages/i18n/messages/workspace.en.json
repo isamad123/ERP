@@ -72,6 +72,7 @@
   "ws.age": "{days, plural, =0 {today} one {{shown} day} other {{shown} days}}",
   "ws.source.leave_requests": "Leave request",
   "ws.source.attendance_exceptions": "Attendance exception",
+  "ws.source.location_notice": "Location notice out of date",
   "ws.status.cancel_requested": "Cancellation asked",
   "ws.detail.proof_attached": "Proof attached",
   "ws.detail.proof_missing": "Proof missing",

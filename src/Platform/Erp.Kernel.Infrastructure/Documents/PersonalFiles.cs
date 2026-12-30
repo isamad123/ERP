@@ -38,7 +38,7 @@ public sealed class PersonalFiles(ITenantConnectionProvider tenant, IClock clock
             select f.id, f.owner_type, f.owner_id, f.file_name, f.document_type, f.size_bytes,
                    f.legal_hold or f.id in (select id from held_up union select id from held_down) as held, f.created_at
             from doc.files f
-            where f.id in (select id from named) and f.status <> 'deleted' and f.storage_key <> $3
+            where f.id in (select id from named) and f.storage_key <> $3
             order by f.created_at, f.id
             """, r => new PersonalFile(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetInt64(5), r.GetBoolean(6),
                 r.GetFieldValue<DateTimeOffset>(7)), cancellationToken, ownerIds.ToArray(), fileIds.ToArray(), FileStatuses.PurgedKey).ConfigureAwait(false);

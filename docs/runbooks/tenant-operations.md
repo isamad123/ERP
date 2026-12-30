@@ -13,6 +13,7 @@ the examples below leave the two options out for brevity). The set-up and read c
 | `ERP_SECRETS_FILE`, `ERP_SECRETS_KEY` | Encrypted secret store file and its key (base64 of 32 random bytes: `openssl rand -base64 32`): the customers' database passwords, the console's login on each database server and the platform's keys. The hosts open it |
 | `ERP_OPERATOR_SECRETS_FILE`, `ERP_OPERATOR_SECRETS_KEY` | **The operator's own store and key (X2, R-3340):** the credentials of the database servers' administrators. Only these commands read it, as root; never put either into the settings of a host |
 | `ERP_PLATFORM_ADMIN_EMAIL`, `ERP_PLATFORM_ADMIN_NAME` | First platform admin, created by `migrate` if missing |
+| `ERP_PLATFORM_ADMIN2_EMAIL`, `ERP_PLATFORM_ADMIN2_NAME` | Second platform admin, another person; created by `migrate` only while fewer than two are active (R-3471) |
 | `ERP_PLATFORM_ACTOR` | Platform user the command runs as (defaults to the admin) |
 | `ERP_CLUSTER_ADMIN_PASSWORD` | Only for `cluster add` |
 | `ERP_BACKUP_KEY` | Backup encryption key (base64 of 32 bytes); see tenant-backup-restore.md |
@@ -109,7 +110,7 @@ SCRAM verifiers, so they never appear in a server log (finding 7). Host names mu
 When provisioning finishes, the command prints the first administrator's **activation link** (valid 72 hours by default,
 setting `iam.activation.token_hours`; works once). It is a secret: hand it to the customer privately. E-mail delivery comes
 with S1.11. To issue a new link (the old one stops working): `M tenant admin-activation-link --code acme`.
-Provisioning and `M migrate` also register the identity and access settings (`cfg.settings`, keys `iam.*`, rulings Q5, Q6, Q10), the permission catalogue and the baseline roles (S1.06; `migrate` adds new permissions only to baseline roles the customer never edited; since S1.81c it also takes from those roles a permission the shipped role excludes by name, and prints `REVIEW role <code> holds ...` for a role the customer edited or copied, and for every role except HR Admin that can open punch positions (`hrm.location_evidence.read`), whoever made it: tell its administrator, who removes the permission in the role console or keeps it on purpose), and
+Provisioning and `M migrate` also register the identity and access settings (`cfg.settings`, keys `iam.*`, rulings Q5, Q6, Q10), the permission catalogue and the baseline roles (S1.06; `migrate` adds new permissions only to baseline roles the customer never edited; since S1.81c it also takes from those roles a permission the shipped role excludes by name, and prints `REVIEW role <code> holds ...` for a role the customer edited or copied, and for every role except HR Admin that can open punch positions (`hrm.location_evidence.read`), whoever made it: tell its administrator, who removes the permission in the role console or keeps it on purpose; since G1 also `REVIEW role <code> lacks ...` for an edited or copied role without the rights its pages need, for example the notices: its administrator adds them or leaves them out on purpose), and
 create the customer's field-encryption key in the secret store (`tenants/<code>/field-key-v1`). Back up the secret store:
 without that key the customer's authenticator secrets cannot be read.
 Since S1.08 they also register the numbering settings (`cfg.numbering.fiscal_year_start_month`, `org.time_zone`) and give
@@ -373,7 +374,8 @@ when a customer is blocked; `migrate` refuses the customer again, and provisioni
 
 ### Custom domains, accent colours and sender name (FR-KRN-TEN-08, R-1254)
 `tenant domain add --tenant <code> --host <h> --as <you>` gives a token; the customer points the host at the installation; `tenant domain verify` fetches
-`http://<h>/.well-known/erp-domain/<token>`; only then is the host served. `tenant domain remove` stops it for good; `tenant domain list` shows them. Accent colours are the
+`http://<h>/.well-known/erp-domain/<token>`; only then is the host served. `tenant domain make-first` makes a served one the first: links in
+e-mails and the company code name it from then on, the old one stays served (R-3396). `tenant domain remove` stops it for good; `tenant domain list` shows them. Accent colours are the
 settings `cfg.branding.accent_colour` and `cfg.branding.accent_text_colour` (#rrggbb, WCAG AA contrast refused otherwise). Sender name and reply-to: docs/runbooks/mail-setup.md.
 
 ### Moving a customer to another cluster or region (FR-KRN-TEN-06, R-1252)

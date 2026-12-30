@@ -69,7 +69,7 @@ export function TrailAssignments() {
               <tr key={a.id}>
                 <th scope="row" data-customer-data><bdi>{who(a)}</bdi></th><td className="erp-num">{f.count(a.peopleCount)}</td><td>{f.day(a.validFrom)}</td>
                 <td>{f.day(parseDate(a.validTo).subtract({ days: 1 }).toString())}</td>
-                <td><StatusChip status={STATE[a.state]} label={t(`trail.state.${a.state}`)} />{a.changeWaiting && <div className="erp-small">{t('trail.who.waiting')}</div>}</td>
+                <td><StatusChip status={STATE[a.state]} label={t(`trail.state.${a.state}`)} />{a.changeWaiting && <div className="erp-small">{t('trail.who.waiting')}</div>}{!!a.waitingPeople && <div className="erp-small">{t('trail.who.joined', { count: a.waitingPeople })}</div>}</td>
                 <td data-customer-data><bdi>{a.reason}</bdi></td>
                 <td>{a.current && <div className="erp-row erp-wrap">
                   <Button variant="quiet" isDisabled={!writable} onPress={() => setEditing(a)}>{t('trail.who.change')}</Button>
@@ -160,6 +160,7 @@ function AssignmentDialog({ company, earliest, row, named, onClose }: { company:
           <Banner tone={preview.includesYou || preview.total === 0 ? 'warning' : 'info'} title={t('trail.reaches', { count: preview.total })}>
             {preview.includesYou && <p>{t('trail.includesYou')}</p>}
             {preview.includesProtected && <p>{t('trail.includesProtected')}</p>}
+            {(preview.inAll ?? 0) > preview.total && <p>{t('trail.inAll', { count: preview.inAll ?? 0 })}</p>}
             {preview.needsSecondPerson && <p>{t('trail.needsSecond')}</p>}
             <ul>{preview.people.slice(0, 20).map((p) => <li key={p.employmentId} data-customer-data><bdi>{p.employeeNo}{p.name ? ` · ${p.name}` : ''}</bdi></li>)}</ul>
             {preview.total > Math.min(preview.people.length, 20) && <p>{t('trail.more.people', { count: preview.total - Math.min(preview.people.length, 20) })}</p>}

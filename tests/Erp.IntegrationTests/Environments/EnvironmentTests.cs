@@ -31,7 +31,7 @@ public sealed class EnvironmentTests(TenancyFixture fx)
     private static string Marker(string kind) => "Zq" + kind + Guid.NewGuid().ToString("N")[..8];
 
     internal static EnvironmentService Service(TenancyFixture fx, AccessHarness h, string? backupFolder = null) =>
-        new(fx.Options, fx.Secrets, fx.Clock, fx.Migrations, [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], new LocalFolderFileStore(h.FilesRoot),
+        new(fx.ConsoleOptions, fx.Secrets, fx.Clock, fx.Migrations, [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], new LocalFolderFileStore(h.FilesRoot),
             backupFolder ?? Directory.CreateTempSubdirectory("erp-env-").FullName, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), Environment.GetEnvironmentVariable("ERP_PG_BIN"));
 
     internal static async Task LicenseAsync(TenancyFixture fx, string code) =>
@@ -96,11 +96,11 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         var held = Marker("title");
         var system = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
         await using var owner = await h.OwnerAsync(ct: Ct);
-        await TenancyFixture.ExecAsync(owner, "update hrm.persons set custom = jsonb_build_object('passport_no', $2::text, 'blood_group', 'B+') where id = $1", Ct, person, custom);
+        await TenancyFixture.ExecAsync(owner, "update hrm.persons set custom = jsonb_build_object('passport_no', $2::text, 'blood_group', 'B+', 'born', '1984-03-07', 'height', 172, 'ration_card', 35202118) where id = $1", Ct, person, custom);
         var instance = Guid.CreateVersion7();
         await TenancyFixture.ExecAsync(owner, """
             insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, started_at, context, status, created_at, created_by, updated_at, updated_by)
-            select $1, $2, v.id, 'hrm.change_request', $1, $3, now(), jsonb_build_object('summary', 'phone: ' || $4, 'line_manager', $3::text, 'amount', '1250.5000', 'on', '2026-01-05'), 'approved', now(), $5, now(), $5
+            select $1, $2, v.id, 'hrm.change_request', $1, $3, now(), jsonb_build_object('summary', 'phone: ' || $4, 'line_manager', $3::text, 'amount', '1250.5000', 'born', '1984-03-07', 'seen', '1984-03-07T09:30:00+05:00', 'from', '2026-01-05', 'to', '2026-01-09', 'days', 5, 'number', 3520211842217), 'approved', now(), $5, now(), $5
             from wf.workflow_versions v order by v.id limit 1
             """, Ct, instance, company, requester, routePhone, system);
         await TenancyFixture.ExecAsync(owner, """
@@ -109,7 +109,7 @@ public sealed class EnvironmentTests(TenancyFixture fx)
             """, Ct, Guid.CreateVersion7(), instance, requester, routeReason, routePhone);
         await TenancyFixture.ExecAsync(owner, """
             insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, created_at, created_by, updated_at, updated_by)
-            values ($1, 'hrm.bank_account.change', 'hrm.persons', $2, jsonb_build_object('accountTitle', $3::text, 'last4', '4321'), $4, 'pending', now(), $4, now(), $4)
+            values ($1, 'hrm.bank_account.change', 'hrm.persons', $2, jsonb_build_object('accountTitle', $3::text, 'last4', '4321', 'person', jsonb_build_object('dateOfBirth', '1984-03-07', 'nationalId', 3520211842217)), $4, 'pending', now(), $4, now(), $4)
             """, Ct, Guid.CreateVersion7(), person, held, requester);
 
         // Re-review N1: a free-text note about a named person (the reason a role was given).
@@ -122,7 +122,7 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         var run = await h.RowAsync("hrm.pay_runs", company, null, Ct);
         await TenancyFixture.ExecAsync(owner, "update hrm.pay_runs set stage_log = jsonb_build_array(jsonb_build_object('stage', 'created', 'reason', $2::text, 'document', jsonb_build_object('comment', $3::text, 'runNo', 'R-1'))) where id = $1", Ct,
             run["id"]!, why, remark);
-        return [custom, routePhone, routeReason, held, note, why, remark];
+        return [custom, routePhone, routeReason, held, note, why, remark, "1984-03-07", "3520211842217", "35202118"]; // G31: a real date and a real number inside a json value
     }
 
     private static async Task<(Guid Id, string Name, byte[] Content)> UploadAsync(AccessHarness h, Guid user, Guid company)
@@ -266,7 +266,15 @@ public sealed class EnvironmentTests(TenancyFixture fx)
             {
                 Assert.Equal(hr.ToString(), route.RootElement.GetProperty("line_manager").GetString());
                 Assert.Equal("1250.5000", route.RootElement.GetProperty("amount").GetString());
-                Assert.Equal("2026-01-05", route.RootElement.GetProperty("on").GetString());
+
+                // G31: the dates of one request move by the same days, half a year at most, so its order and length stay; a long number is another one of the same length; a count stays.
+                DateOnly Day(string name) => DateOnly.Parse(route.RootElement.GetProperty(name).GetString()![..10], System.Globalization.CultureInfo.InvariantCulture);
+                var moved = Day("from").DayNumber - new DateOnly(2026, 1, 5).DayNumber;
+                Assert.InRange(Math.Abs(moved), 1, 180);
+                Assert.Equal((moved, moved), (Day("to").DayNumber - new DateOnly(2026, 1, 9).DayNumber, Day("born").DayNumber - new DateOnly(1984, 3, 7).DayNumber));
+                Assert.EndsWith("T09:30:00+05:00", route.RootElement.GetProperty("seen").GetString(), StringComparison.Ordinal);
+                Assert.Equal(13, route.RootElement.GetProperty("number").GetRawText().Length);
+                Assert.Equal(5, route.RootElement.GetProperty("days").GetInt32());
                 Assert.Equal("[masked]", route.RootElement.GetProperty("summary").GetString());
             }
 
@@ -274,6 +282,12 @@ public sealed class EnvironmentTests(TenancyFixture fx)
                 select count(*) from hrm.pay_runs where stage_log -> 0 = '{"stage": "created", "reason": "[masked]", "document": {"comment": "[masked]", "runNo": "R-1"}}'::jsonb
                 """, Ct));
             Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from hrm.outbox_messages", Ct));
+
+            using (var own = JsonDocument.Parse((await AccessHarness.ScalarAsync<string>(copy, "select custom::text from hrm.persons where id = $1", Ct, person))!))
+            {
+                Assert.NotEqual(172, own.RootElement.GetProperty("height").GetInt32()); // a custom field's number can be about the person whatever its length
+                Assert.Matches(@"^\d{4}-\d{2}-\d{2}$", own.RootElement.GetProperty("born").GetString());
+            }
 
             // The copy's encrypted identifier opens with the copy's key, not production's, and is not the original.
             var cipher = await AccessHarness.ScalarAsync<byte[]>(copy, "select value from hrm.person_identifiers where person_id = $1", Ct, person);

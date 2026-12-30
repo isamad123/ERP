@@ -41,7 +41,9 @@ export const payScenarios: Record<string, (w: World) => Promise<void>> = {
     assert.equal(summary.breakdown.payslipId, s.slipId);
     assert.ok(summary.breakdown.earnings.length > 0);
     assert.equal(exact(summary.breakdown.yearToDate.net), exact(s.net));
-    assert.equal(summary.salaryHistory, null);
+    // G1 (R-3265): the role Employee reads the history of its own salary.
+    assert.ok(summary.salaryHistory.length > 0, 'the own salary history is answered');
+    assert.equal(typeof summary.salaryHistory[0].grossAmount, 'string', 'money is read as exact text');
     assert.deepEqual(summary.mobile, { cachePayrollMinutes: 0, idleMaskSeconds: 0, downloadAllowed: false });
 
     // MD-27: the company's minutes are 0, so the cache keeps nothing and removes what was there.

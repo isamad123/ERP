@@ -87,7 +87,12 @@ export const caseTypesApi = {
   raisable: (signal?: AbortSignal) => items(requestJson<{ items: TypeChoice[] }>('GET', `${TYPES}/raisable`, { ...(signal ? { signal } : {}) })),
 };
 
+export interface CasePerson { employmentId: string; userId: string | null; employeeNo: string; name: string; current: boolean }
+
 export const casesApi = {
+  /** People to name in a case: name and employee number only (G1, R-3268). With `team` only those who can sit on one. */
+  people: (q: { companyId: string; search: string; team: boolean }, signal?: AbortSignal) =>
+    items(requestJson<{ items: CasePerson[] }>('GET', '/api/hrm/case-people' + query({ companyId: q.companyId, search: q.search, team: q.team }), { ...(signal ? { signal } : {}) })),
   list: (q: { view: CaseView; companyId?: string; status?: string; limit: number; offset: number }, signal?: AbortSignal) =>
     requestJson<{ total: number; items: CaseRow[] }>('GET', CASES + query({ companyId: q.companyId, status: q.status, asAuditor: q.view === 'auditor', asLineManager: q.view === 'manager', limit: q.limit, offset: q.offset }),
       { ...(signal ? { signal } : {}) }),

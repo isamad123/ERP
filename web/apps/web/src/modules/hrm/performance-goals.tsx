@@ -143,7 +143,7 @@ function GoalDetailScreen() {
     return (
       <div className="erp-page">{heading()}
         {isForbidden(detail.error) ? <EmptyState title={t('perf.denied')}>{t('perf.denied.body')}</EmptyState>
-          : isMissing(detail.error) ? <EmptyState title={t('perf.detail.gone')}>{t('perf.detail.gone.body')}</EmptyState>
+          : isMissing(detail.error) ? <EmptyState title={t('perf.detail.gone')}>{t('perf.cycle.gone.body')}</EmptyState>
             : <ErrorPanel title={t('perf.detail.error')} message={message(detail.error)} action={<Button onPress={() => { void detail.refetch(); }}>{t('perf.retry')}</Button>} />}
       </div>);
   }

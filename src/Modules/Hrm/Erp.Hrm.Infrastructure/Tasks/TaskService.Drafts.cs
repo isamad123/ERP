@@ -25,6 +25,7 @@ internal sealed partial class TaskService
     public const string DatesInvalid = "errors.hrm.task.dates_invalid";
     public const string ReviewerRequired = "errors.hrm.task.reviewer_required";
     public const string ActivityInvalid = "errors.hrm.task.activity_invalid";
+    public const string StepMissing = "errors.hrm.task.compulsory_step_missing";
 
     private const int MaxDependencies = 20;
 
@@ -233,6 +234,20 @@ internal sealed partial class TaskService
         if (!checkpointsValid)
         {
             errors["checkpoints"] = [TaskRules.CheckpointsInvalid];
+        }
+
+        // FR-HRM-TFA-07, R-3730: the compulsory steps of the kind. A write with its own steps that lacks one is refused by name; a write without steps (a template, an import,
+        // a repeating rule) gets the missing ones added.
+        var missing = TaskRules.MissingCompulsory(TaskRules.ParseCheckpoints(type.Checkpoints.RootElement).Checkpoints, checkpoints);
+        if (checkpointsValid && missing.Count > 0)
+        {
+            if (w.Checkpoints is { ValueKind: not JsonValueKind.Null })
+            {
+                return DraftPlan.Refused(PeopleResult.Fields(new Dictionary<string, string[]> { ["checkpoints"] = [StepMissing] })
+                    with { Extensions = new Dictionary<string, object?> { ["missingSteps"] = missing.Select(m => m.Title).ToArray() } });
+            }
+
+            checkpoints = [.. checkpoints.Where(c => !missing.Any(m => TaskRules.SameStep(m, c))), .. missing];
         }
 
         if (w.ExpectedMinutes is { } minutes && minutes is < 1 or > 100_000)

@@ -15,6 +15,12 @@ public interface IUserDirectory
     Task<bool> IsLinkableAsync(Guid userId, DbTransaction? transaction, CancellationToken cancellationToken);
 
     /// <summary>
+    /// True when the account is active and its last day is not over (G4, R-3711), read on the caller's transaction: whether what this sign-in asked for may still be carried out. A short lock after wrong
+    /// passwords does not count.
+    /// </summary>
+    Task<bool> IsActiveAsync(Guid userId, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The display names of the users asked for (G11: a report that names the reviewers of tasks, FR-HRM-TFA-55). Names only, for ids the caller already holds; an unknown
     /// id is left out. The caller has checked that the person may see who these people are.
     /// </summary>

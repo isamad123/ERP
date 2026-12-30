@@ -139,7 +139,7 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
   const [roles, setRoles] = useState<string[]>(rule?.recipientRoleCodes ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const counted = kind === 'repeated_failures' || kind === 'bulk_export';
+  const counted = kind === 'repeated_failures' || kind === 'bulk_export' || kind === 'evidence_access';
   const timed = kind === 'repeated_failures';
   const save = async () => {
     // A number counts when its field is left, so the button cannot wait for it: what is missing is said here (review S1.98 L1).
@@ -174,7 +174,7 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
         <TextField label={t('sec.alerts.name')} help={t('sec.alerts.name.help')} value={name} onChange={setName} maxLength={200} isRequired />
         <SelectField label={t('sec.alerts.watches')} {...(rule ? { help: t('sec.alerts.fixed'), isDisabled: true } : {})} value={kind} onChange={(id) => { if (known(id)) setKind(id); }}
           options={ALERT_KINDS.map((k) => ({ id: k, label: t(`sec.alerts.kind.${k}` as MessageKey) }))} isRequired />
-        {counted && <NumberField label={t(timed ? 'sec.alerts.times' : 'sec.alerts.rows')} {...(timed ? {} : { help: t('sec.alerts.rows.help') })} value={count ?? Number.NaN} onChange={(v) => setCount(Number.isNaN(v) ? null : v)} minValue={1} isRequired />}
+        {counted && <NumberField label={t(timed ? 'sec.alerts.times' : kind === 'evidence_access' ? 'sec.alerts.looks' : 'sec.alerts.rows')} {...(timed ? {} : { help: t(kind === 'evidence_access' ? 'sec.alerts.looks.help' : 'sec.alerts.rows.help') })} value={count ?? Number.NaN} onChange={(v) => setCount(Number.isNaN(v) ? null : v)} minValue={1} isRequired />}
         {timed && <NumberField label={t('sec.alerts.minutes')} help={t('sec.alerts.minutes.help')} value={minutes ?? Number.NaN} onChange={(v) => setMinutes(Number.isNaN(v) ? null : v)} minValue={1} isRequired />}
         <fieldset className="erp-fieldset">
           <legend className="erp-label">{t('sec.alerts.tells')}</legend>

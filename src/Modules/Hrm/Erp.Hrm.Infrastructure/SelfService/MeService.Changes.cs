@@ -2,6 +2,7 @@ using Erp.Hrm.Contracts.SelfService;
 using System.Globalization;
 using System.Text.Json;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Settings;
@@ -63,6 +64,7 @@ internal sealed partial class MeService
                     createdAt = r.CreatedAt,
                     instanceId = r.WorkflowInstanceId,
                     returned = returned is not null,
+                    canResend = returned is not null && r.Status == "submitted" && r.CreatedBy == actor.UserId,
                     returnReason = returned is { } x && x.TryGetProperty("reason", out var reason) ? reason.GetString() : null,
                     rowVersion = r.RowVersion,
                 };
@@ -85,6 +87,103 @@ internal sealed partial class MeService
         }
 
         return await CreateChangeAsync(employment, input.Kind, input.EntityId, input.Proposed, onBehalf: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> ResubmitChangeAsync(Guid id, ChangeResubmitInput input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (!await permissions.HasPermissionAsync(SelfServicePermissions.ChangeCreate, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        // Only the person who asked (FR-XM-32: whoever else could write the values could then approve them); anybody else finds nothing.
+        var row = await db.Set<ChangeRequest>().FirstOrDefaultAsync(c => c.Id == id && c.CreatedBy == actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false);
+        var onBehalf = employment.UserRef != actor.UserId;
+        if (onBehalf)
+        {
+            var (member, refused) = await TeamMemberAsync(employment.Id, SelfServicePermissions.TeamRequest, cancellationToken).ConfigureAwait(false);
+            if (member is null)
+            {
+                return refused!;
+            }
+        }
+
+        var snapshot = row.CurrentSnapshot.RootElement;
+        if (row.Status != "submitted" || !(snapshot.TryGetProperty("returned", out var ret) && ret.ValueKind == JsonValueKind.Object))
+        {
+            return PeopleResult.Conflict(SelfServiceErrors.NotReturned);
+        }
+
+        if (input.RowVersion != row.RowVersion)
+        {
+            return PeopleResult.Conflict("errors.data.concurrency_conflict");
+        }
+
+        // What the company has closed since is closed for a second sending too, as for a new request (R-3757).
+        var mode = row.EntityType == ChangeKinds.Photo
+            ? await PhotoModeAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false)
+            : (await ModesAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false))[row.EntityType];
+        if (mode == ChangeModes.NotAllowed)
+        {
+            return PeopleResult.Forbidden(SelfServiceErrors.KindNotAllowed);
+        }
+
+        if (input.Proposed is not { ValueKind: JsonValueKind.Object } proposed)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["proposed"] = [ChangeApplier.ObjectRequired] });
+        }
+
+        var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        var changes = new ChangeApplier(db);
+        var (errors, before) = await changes.CheckAsync(employment.PersonId, row.EntityType, row.EntityId, proposed, today, cancellationToken).ConfigureAwait(false);
+        if (errors.Count == 0 && row.EntityType == ChangeKinds.Photo)
+        {
+            await CheckPhotoFileAsync(employment.PersonId, proposed, errors, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (errors.Count > 0)
+        {
+            return PeopleResult.Fields(errors);
+        }
+
+        try
+        {
+            var now = clock.UtcNow;
+            var strategy = db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                row = await db.Set<ChangeRequest>().FirstOrDefaultAsync(c => c.Id == id && c.RowVersion == input.RowVersion, cancellationToken).ConfigureAwait(false)
+                    ?? throw new DbUpdateConcurrencyException();
+                row.Proposed = JsonDocument.Parse(proposed.GetRawText());
+                row.CurrentSnapshot = Snapshot(before, null);
+                EmploymentApplier.Bump(row, now, actor.UserId);
+                // The engine first, then the row: a withdrawal takes its locks in that order, so the two cannot wait for each other (R-3757).
+                await workflow.ResubmitAsync(SelfServiceNames.ChangeDocumentType, row.Id, WorkflowValues(employment, row.EntityType, proposed, onBehalf ? null : before), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        catch (WorkflowException ex)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(ex.ErrorKey, ex.Details.Count == 0 ? null : new Dictionary<string, object?> { ["details"] = ex.Details });
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict("errors.data.concurrency_conflict");
+        }
+
+        return new PeopleResult(PeopleOutcome.Pending, Body: new { id = row.Id, kind = row.EntityType, status = row.Status, instanceId = row.WorkflowInstanceId, rowVersion = row.RowVersion });
     }
 
     /// <summary>

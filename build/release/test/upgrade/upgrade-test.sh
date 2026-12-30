@@ -206,11 +206,13 @@ fi
 log "4. an upgrade that fails half way, and the way back from it"
 snapshot take --psql "$DB" --out "$OUT/before-failure.json"
 migrator "$OLD_RELEASE" tenant backup --code acme --out "$WORK/acme-before-failure.dump.enc" --as support@install.test --otp "$(otp support)"
-# Something in the customer's database is in the way of one of the last new scripts: a view with the name of a table the new release makes.
-made() { find "$1/migrator/migrations" -name '*__hrm__*.sql' | awk -F/ '{ print $NF "\t" $0 }' | sort | cut -f2 | xargs grep -hoE '^create table if not exists hrm\.[a-z_]+' | awk '{ print $NF }'; }
-IN_THE_WAY="$(grep -vxFf <(made "$OLD_RELEASE") <(made "$NEW_RELEASE") | tail -1)"
-[ -n "$IN_THE_WAY" ] || die "the new release makes no new HR table: choose another cause for the failure"
-psql "$DB" -v ON_ERROR_STOP=1 -qc "set role erp_t_acme_owner" -c "create view $IN_THE_WAY as select 1 as in_the_way" # the owner's: else the first script that grants rights already fails
+# Something in the customer's database is in the way of the last new script, whatever it does: what records it as applied is refused. (A view with the name of a new table did this before; it
+# needs a new table in a late script, and not every release has one.)
+scripts() { find "$1/migrator/migrations" -name '*__hrm__*.sql' -printf '%f\n' | sort; }
+IN_THE_WAY="$(comm -13 <(scripts "$OLD_RELEASE") <(scripts "$NEW_RELEASE") | tail -1)"
+[ -n "$IN_THE_WAY" ] || die "the new release has no new HR script: choose another cause for the failure"
+psql "$DB" -v ON_ERROR_STOP=1 -qc "set role erp_t_acme_owner" -c "create function meta.in_the_way() returns trigger language plpgsql as \$f\$ begin raise exception 'in the way'; end \$f\$" \
+  -c "create trigger in_the_way before insert on meta.schema_history for each row when (new.script_name = '$IN_THE_WAY') execute function meta.in_the_way()"
 if [ "$PROFILE" = saas ]; then
   beside; wait_api
   sleep 35 # the new API learns the host names within its host cache time

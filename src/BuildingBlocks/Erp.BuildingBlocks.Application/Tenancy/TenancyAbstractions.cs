@@ -67,4 +67,10 @@ public interface ISecretStore
     Task<string?> GetAsync(string reference, CancellationToken cancellationToken);
 
     Task PutAsync(string reference, string value, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// G31: removes every value whose reference begins with <paramref name="folder"/>, which ends with a slash. Only for what belongs to a removed UAT or sandbox copy; keys of a customer are
+    /// never removed. A store that cannot remove says so.
+    /// </summary>
+    Task RemoveFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException("This secret store cannot remove a folder.");
 }

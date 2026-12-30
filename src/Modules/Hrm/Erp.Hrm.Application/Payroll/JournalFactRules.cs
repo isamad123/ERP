@@ -20,6 +20,9 @@ public static class JournalFactRules
     public const string KindExpense = "expense";
     public const string KindLiability = "liability";
 
+    /// <summary>G8 (CR-236): an approved claim under a benefit plan that the company pays, keyed by the plan's code; its payment is the run's own fact.</summary>
+    public const string KindBenefitClaim = "benefit_claim";
+
     /// <summary>S1.62b: a fact of an <c>expense_payment</c> run (the claim's expense was booked when it was approved; this is its payment).</summary>
     public const string KindExpenseReimbursement = "expense_reimbursement";
 
@@ -309,6 +312,25 @@ public static class JournalFactRules
 
         var no = Text(p, "claimNo") ?? claim.Value.ToString("N")[..8];
         return new JournalEventDraft("hrm.expense_claim.approved", claim.Value, "EXP-" + no, DateOnly.FromDateTime(at.Value.UtcDateTime), currency, company.Value, facts);
+    }
+
+    /// <summary>
+    /// G8 (CR-236; FR-HRM-CMP-05, FR-XM-27): an approved benefit claim the company pays: one fact, the approved amount under the plan's code. No person, patient or reason is in the event.
+    /// </summary>
+    public static JournalEventDraft? FromBenefitClaimApproved(JsonElement p)
+    {
+        var claim = Guid(p, "claimId");
+        var company = Guid(p, "companyId");
+        var currency = Text(p, "currencyCode");
+        var plan = Text(p, "planCode");
+        var date = Date(p, "date");
+        if (claim is null || company is null || currency is null || plan is null || date is null)
+        {
+            return null;
+        }
+
+        var no = Text(p, "claimNo") ?? claim.Value.ToString("N")[..8];
+        return new JournalEventDraft("hrm.benefit_claim.approved", claim.Value, no, date.Value, currency, company.Value, [new JournalFact(KindBenefitClaim, plan, null, null, Amount(p, "amount"), no)]);
     }
 
     /// <summary>

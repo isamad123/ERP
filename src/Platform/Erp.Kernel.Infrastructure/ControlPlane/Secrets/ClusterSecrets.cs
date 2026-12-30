@@ -20,6 +20,10 @@ public static class ClusterSecretRefs
         ArgumentNullException.ThrowIfNull(reference);
         return reference.StartsWith(Prefix, StringComparison.Ordinal) && reference.EndsWith(AdministratorSuffix, StringComparison.Ordinal);
     }
+
+    /// <summary>The store, for the removal of a folder: the credentials of the database servers are never removed that way.</summary>
+    internal static ISecretStore NotOfAServer(string folder, ISecretStore store) =>
+        folder is not null && folder.StartsWith(Prefix, StringComparison.Ordinal) ? throw new InvalidOperationException("The credentials of a database server are not removed as a folder.") : store;
 }
 
 /// <summary>The operator program's view: administrator credentials in the operator's store, everything else in the store of the hosts.</summary>
@@ -28,6 +32,8 @@ public sealed class OperatorSecretStore(ISecretStore hosts, ISecretStore operato
     public Task<string?> GetAsync(string reference, CancellationToken cancellationToken) => Of(reference).GetAsync(reference, cancellationToken);
 
     public Task PutAsync(string reference, string value, CancellationToken cancellationToken) => Of(reference).PutAsync(reference, value, cancellationToken);
+
+    public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken) => ClusterSecretRefs.NotOfAServer(folder, hosts).RemoveFolderAsync(folder, cancellationToken);
 
     private ISecretStore Of(string reference) => ClusterSecretRefs.IsAdministrator(reference) ? operators : hosts;
 }
@@ -42,6 +48,8 @@ public sealed class HostSecretStore(ISecretStore store) : ISecretStore
         ClusterSecretRefs.IsAdministrator(reference)
             ? throw new InvalidOperationException("A server administrator's credential belongs to the operator's store (cluster add).")
             : store.PutAsync(reference, value, cancellationToken);
+
+    public Task RemoveFolderAsync(string folder, CancellationToken cancellationToken) => ClusterSecretRefs.NotOfAServer(folder, store).RemoveFolderAsync(folder, cancellationToken);
 
     /// <summary>Whether the hosts' store still keeps an administrator's credential of an older release (the worker warns at start).</summary>
     public async Task<bool> HoldsAdministratorAsync(IEnumerable<string> references, CancellationToken cancellationToken)

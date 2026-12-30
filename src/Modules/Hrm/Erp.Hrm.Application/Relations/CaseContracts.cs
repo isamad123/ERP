@@ -117,6 +117,13 @@ public interface ICaseTypeService
 /// </summary>
 public interface ICaseService
 {
+    /// <summary>
+    /// Finds people to name in a case (G1, R-3268): the employee number and the name of employees of a company, for whoever may open cases or set up their kinds there, or runs a
+    /// case there as its owner. With <paramref name="team"/> only people who can sit on a team (a current employment and a sign-in). At least two characters, at most fifteen rows,
+    /// written to the access log; nothing else of the person's record.
+    /// </summary>
+    Task<PeopleResult> PeopleAsync(Guid? companyId, string? search, bool team, CancellationToken cancellationToken);
+
     Task<PeopleResult> OpenAsync(CaseOpen open, CancellationToken cancellationToken);
 
     Task<PeopleResult> RaiseAsync(CaseRaise raise, CancellationToken cancellationToken);

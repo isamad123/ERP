@@ -121,6 +121,15 @@ public interface IWorkflowOutcomeHandler
     Task OnOutcomeAsync(WorkflowOutcome outcome, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What a module asks of whoever approves a step of its requests (additive, G9, R-3526): asked on every approval of every step, also of the bulk check, before anything is written. A refusal is a
+/// <see cref="WorkflowException"/>. Rejecting, sending back and asking are never stopped. An <see cref="IWorkflowOutcomeHandler"/> implements it beside its own work.
+/// </summary>
+public interface IWorkflowApprovalCheck
+{
+    Task CheckApprovalAsync(Guid documentId, Guid companyId, CancellationToken cancellationToken);
+}
+
 /// <summary>Approver kinds the organisation directory answers (slice S1.10 ruling Q4).</summary>
 public static class DirectoryKinds
 {
@@ -237,6 +246,15 @@ public sealed record WorkflowDocumentType(
 {
     /// <summary>The title without the fields that repeat a stored value (R-3252, additive; manifest <c>"closed_title"</c>): shown when a customer classed one of them, because everybody who sees the request reads its title.</summary>
     public IReadOnlyDictionary<string, string>? ClosedTitle { get; init; }
+
+    /// <summary>Where the "sent back" notice leads the person who asked, when their page is not the approvers' (G14, additive; manifest <c>"requester_link"</c>).</summary>
+    public string? RequesterLink { get; init; }
+
+    /// <summary>
+    /// The field that must name the requester for <see cref="RequesterLink"/> to hold (manifest <c>"requester_link_if"</c>, R-3758): a request somebody made for another person leads
+    /// to the requester's sent requests instead, because their own page does not list it. Additive.
+    /// </summary>
+    public string? RequesterLinkIf { get; init; }
 }
 
 /// <summary>The title of a request that has a value in <paramref name="Field"/> (CR-230, R-3236), in English and Urdu, with the same placeholders as the ordinary title.</summary>
@@ -338,8 +356,8 @@ public static class WorkflowPermissions
 /// <summary>A task waiting for the person's decision (FR-XM-29).</summary>
 public sealed record OpenApprovalTask(Guid TaskId, Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string StepKey, DateTimeOffset? DueAt);
 
-/// <summary>A request of the person, or about the person, that has not ended (running, or returned for correction).</summary>
-public sealed record OpenApprovalRequest(Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string Status, Guid RequesterUserId, bool IsRequester);
+/// <summary>A request of the person, or about the person, that has not ended (running, or returned for correction). <paramref name="Told"/>: the person made it, or its type tells its subjects (<see cref="WorkflowDocumentType.TellSubjects"/>).</summary>
+public sealed record OpenApprovalRequest(Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string Status, Guid RequesterUserId, bool IsRequester, bool Told = true);
 
 /// <summary>What is still open for one person in the approval engine.</summary>
 public sealed record OpenApprovals(IReadOnlyList<OpenApprovalTask> TasksToDecide, IReadOnlyList<OpenApprovalRequest> OpenRequests)

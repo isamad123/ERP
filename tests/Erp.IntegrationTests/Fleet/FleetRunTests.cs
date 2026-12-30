@@ -54,7 +54,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
     }
 
     private FleetService Fleet(MigrationSet migrations, Alerts? alerts = null, string? backupFolder = null, string? backupKey = null) =>
-        new(new FleetOptions(fx.Options, fx.Options, fx.Secrets, fx.Clock, migrations, backupFolder, backupKey, Environment.GetEnvironmentVariable("ERP_PG_BIN"), alerts ?? new Alerts()),
+        new(new FleetOptions(fx.ApiOptions, fx.ConsoleOptions, fx.Secrets, fx.Clock, migrations, backupFolder, backupKey, Environment.GetEnvironmentVariable("ERP_PG_BIN"), alerts ?? new Alerts()),
             work => work(Ct));
 
     private static FleetPlanBody Plan(string[] tenants, string[]? canaries = null, decimal limit = 50m, bool backup = false, int batch = 2) =>
@@ -111,7 +111,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
         Assert.NotNull(started.RequestId);
         var asker = fx.Admin;
         var approver = await PersonAsync(PlatformRoles.PlatformAdmin);
-        var requests = new PlatformRequests(fx.Options, fx.Clock, null!, new TenantLifecycle(fx.Options, fx.Clock), new EntitlementApplier(fx.Options, fx.Secrets, fx.Clock, release), fleet);
+        var requests = new PlatformRequests(fx.ApiOptions, fx.Clock, null!, new TenantLifecycle(fx.ConsoleOptions, fx.Clock), new EntitlementApplier(fx.ConsoleOptions, fx.Secrets, fx.Clock, release), fleet);
         var own = await requests.ApproveAsync(new PlatformCaller(asker.Id, Guid.NewGuid(), asker.Email, "Admin", asker.Role), started.RequestId!.Value, null, PlatformRequestInfo.CommandLine, Ct);
         Assert.Equal(PlatformRequestErrors.OwnRequest, own.Error); // FR-XM-32 by analogy: nobody approves their own start
         var approved = await requests.ApproveAsync(new PlatformCaller(approver.Id, Guid.NewGuid(), approver.Email, "Approver", approver.Role), started.RequestId!.Value, "go", PlatformRequestInfo.CommandLine, Ct);
@@ -231,7 +231,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
         await TenancyFixture.ExecAsync(cp, "update cp.fleet_run_tenants set status = 'pending', attempts = 0, to_version = null where id = $1", Ct, rows[2].Id);
         Assert.True((await fleet.Reads.RunAsync(run.Id, Ct))!.Interrupted);
 
-        await using (var hold = await FleetClaim.TryAsync(fx.Options, run.Id, Ct))
+        await using (var hold = await FleetClaim.TryAsync(fx.ConsoleOptions, run.Id, Ct))
         {
             Assert.NotNull(hold);
             Assert.Equal(FleetErrors.Busy, (await fleet.ResumeAsync(fx.Admin, run.Id, PlatformRequestInfo.CommandLine, Ct)).Error); // one process per run
@@ -308,7 +308,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
             where id = $1 and payload -> 'lost' ->> 'backup_taken_at' is not null and payload -> 'lost' ->> 'maintenance_since' is not null
             """, Ct, asked.RequestId!.Value));
         Assert.Equal(PlatformRequestErrors.AlreadyOpen, (await fleet.AskRollbackAsync(asker, row.Id, "again", PlatformRequestInfo.CommandLine, Ct)).Error);
-        var requests = new PlatformRequests(fx.Options, fx.Clock, null!, new TenantLifecycle(fx.Options, fx.Clock), new EntitlementApplier(fx.Options, fx.Secrets, fx.Clock, release), fleet);
+        var requests = new PlatformRequests(fx.ApiOptions, fx.Clock, null!, new TenantLifecycle(fx.ConsoleOptions, fx.Clock), new EntitlementApplier(fx.ConsoleOptions, fx.Secrets, fx.Clock, release), fleet);
         var applied = await requests.ApproveAsync(new PlatformCaller(fx.Admin.Id, Guid.NewGuid(), fx.Admin.Email, "Admin", fx.Admin.Role), asked.RequestId!.Value, null, PlatformRequestInfo.CommandLine, Ct);
         Assert.True(applied.Done, applied.Error);
 
@@ -349,7 +349,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
         await fx.ProvisionAsync(code, Ct);
         var fleet = Fleet(fx.Migrations);
         var asker = await PersonAsync(PlatformRoles.Provisioning);
-        var requests = new PlatformRequests(fx.Options, fx.Clock, null!, new TenantLifecycle(fx.Options, fx.Clock), new EntitlementApplier(fx.Options, fx.Secrets, fx.Clock, fx.Migrations), fleet);
+        var requests = new PlatformRequests(fx.ApiOptions, fx.Clock, null!, new TenantLifecycle(fx.ConsoleOptions, fx.Clock), new EntitlementApplier(fx.ConsoleOptions, fx.Secrets, fx.Clock, fx.Migrations), fleet);
         var admin = new PlatformCaller(fx.Admin.Id, Guid.NewGuid(), fx.Admin.Email, "Admin", fx.Admin.Role);
 
         Assert.Equal(PlatformErrors.TenantState, (await fleet.AskMaintenanceAsync(asker, code, false, "not in maintenance", PlatformRequestInfo.CommandLine, Ct)).Error);
@@ -474,7 +474,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
         var asker = await PersonAsync(PlatformRoles.Provisioning);
         var off = await fleet.AskMaintenanceAsync(asker, code, false, "serve it again", PlatformRequestInfo.CommandLine, Ct);
         Assert.True(off.Done, off.Error);
-        var requests = new PlatformRequests(fx.Options, fx.Clock, null!, new TenantLifecycle(fx.Options, fx.Clock), new EntitlementApplier(fx.Options, fx.Secrets, fx.Clock, fx.Migrations), fleet);
+        var requests = new PlatformRequests(fx.ApiOptions, fx.Clock, null!, new TenantLifecycle(fx.ConsoleOptions, fx.Clock), new EntitlementApplier(fx.ConsoleOptions, fx.Secrets, fx.Clock, fx.Migrations), fleet);
         var refused = await requests.ApproveAsync(new PlatformCaller(fx.Admin.Id, Guid.NewGuid(), fx.Admin.Email, "Admin", fx.Admin.Role), off.RequestId!.Value, null, PlatformRequestInfo.CommandLine, Ct);
         Assert.False(refused.Done);
         Assert.Equal(PlatformErrors.TenantState, refused.Error);
@@ -499,7 +499,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
         await AbortOpenRunsAsync();
         // The claim's connection is lost: its keeper cancels the work, and the run can be claimed again.
         var runId = Guid.CreateVersion7();
-        var claim = await FleetClaim.TryAsync(fx.Options, runId, Ct);
+        var claim = await FleetClaim.TryAsync(fx.ConsoleOptions, runId, Ct);
         Assert.NotNull(claim);
         await using (claim)
         {
@@ -508,7 +508,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
             await claim.BreakAsync();
             await keep;
             Assert.True(lost.IsCancellationRequested);
-            await using var again = await FleetClaim.TryAsync(fx.Options, runId, Ct);
+            await using var again = await FleetClaim.TryAsync(fx.ConsoleOptions, runId, Ct);
             Assert.NotNull(again);
         }
 

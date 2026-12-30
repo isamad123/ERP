@@ -82,7 +82,8 @@
     - [stats_at, ts, opt, "S1.74b: when size_bytes and the job figures were measured by the tenant report"]
   unique: [[db_cluster_id, database_name], [tenant_id, env_type]]
   # S1.63b (CR-139): a customer keeps at most one database of each environment that is not retired, so a sandbox can be made again after it was retired.
-  uniques_replaced_in: {S1.63b: [[tenant_id, env_type, "where status <> 'retired'"]]}
+  # S1.131 (part G31, line A37): a retired copy keeps its row as history but no longer its database name, so a copy of the same kind can be made again.
+  uniques_replaced_in: {S1.63b: [[tenant_id, env_type, "where status <> 'retired'"]], S1.131: [[db_cluster_id, database_name, "where status <> 'retired'"]]}
   indexes_added_in: {S1.63b: [[status, expires_at]]}
   added_in: {S1.63a: [is_canary, maintenance_reason, maintenance_since], S1.63b: [parent_tenant_database_id, source_taken_at, masked_at, masking_profile_version, masking_report, outbound_allowlist, expires_at], S1.74b: [jobs_queued, jobs_failed_24h, oldest_queued_at, stats_at]}
   reqs: [KRN-TEN-02, KRN-TEN-03, ADM-DAT-08]

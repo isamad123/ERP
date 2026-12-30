@@ -6,10 +6,8 @@ import { X } from 'lucide-react';
 import { Banner, Button, CheckboxField, ComboBoxField, Dialog, IconButton, StatusChip, useToast, type Option, type Status } from '@erp/ui';
 import { formatDate, formatDateTime, formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import type { CaseFile, Names, Party } from '../../api/cases';
-import { employeesApi } from '../../api/employees';
+import { casesApi, type CaseFile, type Names, type Party } from '../../api/cases';
 import { PersonPicker } from '../admin/users-parts';
-import { personName } from '../hr/employee-pickers';
 import { lastMoment } from './cases-model';
 import './cases-messages';
 import './cases.css';
@@ -100,23 +98,29 @@ export function ActionDialog<T>({ title, submit, send, done, onDone, onClose, is
   );
 }
 
-/** Looks up an employment of one company by name or number; the answers are what the person may read, so somebody without that right finds nobody. */
-export function EmploymentField({ label, help, companyId, value, onChange }: { label: string; help?: string; companyId: string; value: Option | null; onChange: (o: Option | null) => void }) {
-  const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
-    if (text.trim().length < 2) return [];
-    const page = await employeesApi.list({ search: text.trim(), companyId, limit: 15 }, signal);
-    return page.items.map((r) => ({ id: r.id, label: personName(r) || r.employeeNo, detail: r.employeeNo }));
-  }, [companyId]);
-  return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(help ? { help } : {})} />;
+type Find = (text: string, signal: AbortSignal) => Promise<Option[]>;
+
+/** Looks up an employee of one company by name or number, as somebody who runs cases there (G1, R-3268), or through another list. */
+export function EmploymentField({ label, help, companyId, value, onChange, find }: { label: string; help?: string; companyId: string; value: Option | null; onChange: (o: Option | null) => void; find?: Find }) {
+  const search = useCallback<Find>(async (text, signal) => (text.trim().length < 2 ? []
+    : (await casesApi.people({ companyId, search: text.trim(), team: false }, signal)).map((p) => ({ id: p.employmentId, label: p.name || p.employeeNo, detail: p.employeeNo }))), [companyId]);
+  return <ComboBoxField label={label} search={find ?? search} value={value} onChange={onChange} {...(help ? { help } : {})} />;
+}
+
+/** People who can sit on a case's team: a current employment and a sign-in (G1, R-3268). */
+export function useTeamSearch(companyId: string): Find {
+  return useCallback<Find>(async (text, signal) => (text.trim().length < 2 ? []
+    : (await casesApi.people({ companyId, search: text.trim(), team: true }, signal)).flatMap((p) => (p.userId ? [{ id: p.userId, label: p.name || p.employeeNo, detail: p.employeeNo }] : []))), [companyId]);
 }
 
 /** A list of people built one by one (a type's intake or committee). */
-export function PeopleField({ label, help, people, onChange, isDisabled }: { label: string; help: string; people: { id: string; label: string; available: boolean }[]; onChange: (next: { id: string; label: string; available: boolean }[]) => void; isDisabled?: boolean }) {
+export function PeopleField({ label, help, companyId, people, onChange, isDisabled }: { label: string; help: string; companyId: string; people: { id: string; label: string; available: boolean }[]; onChange: (next: { id: string; label: string; available: boolean }[]) => void; isDisabled?: boolean }) {
   const { t } = useText();
   const [round, setRound] = useState(0);
+  const find = useTeamSearch(companyId);
   return (
     <div className="erp-stack" role="group" aria-label={label}>
-      <PersonPicker key={round} label={label} help={help} value={null}
+      <PersonPicker key={round} label={label} help={help} value={null} find={find}
         onChange={(o) => { if (o) { if (!people.some((p) => p.id === o.id)) onChange([...people, { id: o.id, label: o.label, available: true }]); setRound(round + 1); } }} />
       {people.length === 0 ? <span className="erp-muted">{t('cas.people.none')}</span> : (
         <ul className="erp-case-list">

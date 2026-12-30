@@ -54,10 +54,15 @@ public sealed class PlatformEnvironments(EnvironmentService service, ControlPlan
             {
                 run.Fail(clock.UtcNow, ex.Code);
             }
+            catch (Masking.MaskingRefusedException ex)
+            {
+                // G31 (A38): which tables and columns stopped the copy; never the word that was found.
+                run.Fail(clock.UtcNow, ex.Found ? "errors.platform.environment.masking_found" : "errors.platform.environment.masking_refused", [.. ex.Places.Take(50)]);
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // The platform audit has the step and the kind of failure; the console shows a key, never the database's words.
-                run.Fail(clock.UtcNow, ex is Masking.MaskingRefusedException ? "errors.platform.environment.masking_refused" : "errors.platform.environment.failed");
+                run.Fail(clock.UtcNow, "errors.platform.environment.failed");
             }
             catch (OperationCanceledException)
             {
@@ -107,6 +112,10 @@ public sealed class PlatformEnvironments(EnvironmentService service, ControlPlan
         catch (EnvironmentException ex) when (ex.Code == EnvironmentErrors.Unknown)
         {
             return PlatformOperationResult.Missing;
+        }
+        catch (EnvironmentException ex) when (ex.Code == EnvironmentErrors.Busy)
+        {
+            return PlatformOperationResult.Refused(ex.Code);
         }
     }
 

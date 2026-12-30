@@ -55,6 +55,8 @@ export interface HeadcountDraft { orgUnitId: string; name: string; scenario: str
 export interface HeadcountLineBody { positionId: string | null; gradeId: string | null; plannedHeadcount: number | null; lineBudget: string | null; requisitionId: string | null; note: string | null }
 
 export interface Successor { id: string; employmentId: string; employeeNo: string | null; name: string | null; readiness: string; ready: boolean; note: string | null; reviewedOn: string }
+/** A readiness rating of the customer's own list, with its label (R-3263). */
+export interface Readiness { code: string; label: { en?: string | null; ur?: string | null }; isActive: boolean }
 export interface CriticalRoleView {
   id: string; code: string; positionId: string; positionCode: string | null; positionTitle: string | null; rationale: string | null;
   holders: (Who & { onNotice: boolean })[]; successors: Successor[]; vacancyRisk: ('vacant' | 'holder_on_notice' | 'no_ready_successor')[];
@@ -96,10 +98,13 @@ export const talentApi = {
   approveHeadcount: (id: string) => requestJson<unknown>('POST', `/api/hrm/planning/headcount-plans/${enc(id)}/approve`),
   cancelHeadcount: (id: string) => requestJson<unknown>('POST', `/api/hrm/planning/headcount-plans/${enc(id)}/cancel`),
 
-  succession: async (signal?: AbortSignal) => (await requestJson<{ asOf: string; items: CriticalRoleView[] }>('GET', '/api/hrm/planning/succession', { signal })),
+  succession: (signal?: AbortSignal) => requestJson<{ asOf: string; readiness: Readiness[]; items: CriticalRoleView[] }>('GET', '/api/hrm/planning/succession', { signal }),
   nameSuccessor: (body: { criticalRoleId: string; employmentId: string; readiness: string; note: string | null; reviewedOn: string }) => requestJson<unknown>('POST', '/api/hrm/planning/succession/successors', { body }),
   withdrawSuccessor: (id: string) => requestJson<unknown>('POST', `/api/hrm/planning/succession/successors/${enc(id)}/withdraw`),
 };
 
 /** The staff directory (S1.71a): the colleagues an ordinary employee may name, by name, number or title. */
-
+export interface DirectoryPerson { employmentId: string; employeeNo: string | null; name: string | null; title: string | null }
+export const directoryApi = {
+  search: async (search: string, signal?: AbortSignal) => (await requestJson<{ enabled: boolean; people: DirectoryPerson[] }>('GET', `/api/hrm/directory${q({ search, limit: '15' })}`, { signal })),
+};

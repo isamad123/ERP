@@ -1,0 +1,30 @@
+{
+  "employmentId": "01a2c0be-f208-7683-8cd5-f28a6ed119a6",
+  "revealSeconds": 15,
+  "items": [],
+  "upcoming": [],
+  "firstDay": "2026-12-29",
+  "mayAsk": true,
+  "request": {
+    "id": "01a2c0be-f5f0-7284-bf4b-bfbd5380670b",
+    "status": "pending",
+    "requestedAt": "2026-12-29T07:41:10+00:00",
+    "expiresAt": "2027-01-05T07:41:10+00:00",
+    "decidedAt": null,
+    "reason": "my new bank",
+    "changes": [
+      {
+        "action": "add",
+        "accountId": null,
+        "paymentMode": "bank_transfer",
+        "bankId": "01a2c0be-c4e8-7373-92fd-266f1ea29bb1",
+        "accountTitle": "Ayesha Khan",
+        "last4": "4915",
+        "splitKind": "remainder",
+        "splitValue": null,
+        "from": "2026-12-29",
+        "validTo": null
+      }
+    ]
+  }
+}

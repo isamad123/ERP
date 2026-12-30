@@ -240,6 +240,7 @@ public static partial class ApiHost
         services.AddScoped<Erp.Kernel.Contracts.Access.IApiClientTokens, ApiClientTokenService>();
         services.AddSingleton(tokenIssuer); // S1.63b: also issues support tokens
         services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
+        services.AddSingleton<Erp.Kernel.Contracts.Security.ISlowHashes, SlowHashes>(); // G21: the PIN of the shared check-in screen
         services.AddSingleton<FieldKeyCache>();
         services.AddScoped<IFieldEncryptorProvider, TenantFieldEncryptorProvider>();
         services.AddScoped<IAuthenticationService, AuthenticationService>();

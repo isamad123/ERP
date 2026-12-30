@@ -66,13 +66,13 @@ public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid LeaveType, long LeaveTypeVersion, Guid LeaveEntry,
         Guid LeaveDraft, long LeaveDraftVersion, Guid LeaveApproved, Guid YearEndRun, Guid ToLeaveType, Guid Mover,
         Guid Overtime, Guid Penalty, Guid LockedPeriod, Guid LockRun, Guid Adjustment, Guid LockedEmployment, DateOnly LockedStart,
-        Guid OneTime, Guid PayRun, Guid PayRunPeriod, Guid FreePeriod, Guid PayInput,
+        Guid OneTime, Guid PayRun, Guid PayRunPeriod, Guid FreePeriod, Guid PayInput, Guid WaitingInput,
         Guid Category, string ClaimCurrency, Guid Claim, long ClaimVersion, Guid WaitingClaim, Guid WaitingLine,
         Guid LoanType, long LoanTypeVersion, Guid LoanPolicy, Guid LoanDeduction, Guid LoanEmployment, Guid LoanApproved, Guid LoanActive,
         Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession, Guid HeldSession, Guid HeldEnrolment,
         Guid DocRead, Guid DocSubmit, Guid DocVerify, Guid DocReject, Guid DocRemove, string DocType, long DocTypeVersion,
         Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion,
-        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent,
+        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, Guid LetterWords, string LetterType, long LetterTypeVersion, Guid LetterEvent,
 Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Participant, long ParticipantVersion, Guid Goal, long GoalVersion, Guid AgreedGoal, long AgreedGoalVersion, Guid LateEmployment, Guid PerfEmployment, Guid ExcludedParticipant, Guid AppraisalForm,
         Guid CkTemplate, long CkTemplateVersion, Guid CkRetire, Guid CkChecklist, Guid CkCancel, Guid CkClaim, Guid CkDone, Guid CkNa, Guid CkWaive, Guid CkEmployment,
         Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish,
@@ -91,6 +91,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     /// <summary>A required-training rule for the people of the probe's own unit only (a customer's cases share one company, so a rule for everyone would make an item per person of every case: millions of rows).</summary>
     private static object UnitRule(Guid unit) => new { conditions = new[] { new { attribute = "unit", @operator = "equals", values = new[] { unit } } } };
 
+    private static string OwnBankRequest { get; } = Json(new { changes = new[] { new { action = "add", paymentMode = "cheque", splitKind = "percent", splitValue = 10m } }, reason = "probe" });
+
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -100,7 +102,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         packId = await PackProbe.PublishedPackAsync(fx.Tenancy);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive, a.OwnAccount }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.WaitingInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive, a.OwnAccount }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -116,6 +118,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             markers.AddRange(made.Markers);
             path = made.Path;
             body = made.Body;
+        }
+        else if (endpoint.Pattern == "/api/hrm/me/bank-accounts/requests/{id:guid}/withdraw")
+        {
+            // G4: A's token user asks for a change of their own account; the other customer's calls name that request.
+            var asked = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, "/api/hrm/me/bank-accounts/requests", OwnBankRequest, hints: false, ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var request = JsonDocument.Parse(asked.Body).RootElement.GetProperty("requestId").GetGuid();
+            markers.Add(request.ToString());
+            path = $"/api/hrm/me/bank-accounts/requests/{request}/withdraw";
         }
         else if (endpoint.Pattern is "/api/hrm/leave-year-end-runs/preparations/{id:guid}" or "/api/hrm/leave-postings/{id:guid}")
         {
@@ -186,6 +197,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 tokenB = await PhoneTokenAsync(fx.CodeB, ct);
             }
         }
+        else if (endpoint.Method + " " + endpoint.Pattern == "PUT /api/hrm/me/change-requests/{id:guid}")
+        {
+            // G14: the token user's own change, sent back (asked through A's API, returned by SQL as the engine leaves it); the other customer's call names A's id.
+            var made = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, "/api/hrm/me/change-requests", Json(new { kind = "address", proposed = new { kind = "current", address = new { line1 = "1 Probe Road", city = "Lahore" } } }), hints: false, ct);
+            Assert.True((int)made.Status is 200 or 201 or 202, made.Body);
+            var change = JsonDocument.Parse(made.Body).RootElement.GetProperty("id").GetGuid();
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await Recruitment.CareersSupport.ExecAsync(c, "update wf.workflow_instances set status = 'returned' where document_type = 'hrm.change_request' and document_id = $1", ct, change);
+            await Recruitment.CareersSupport.ExecAsync(c, "update hrm.change_requests set current_snapshot = '{\"values\": null, \"returned\": {\"reason\": \"probe\"}}'::jsonb where id = $1", ct, change);
+            var version = await Recruitment.CareersSupport.ScalarAsync<long>(c, "select row_version from hrm.change_requests where id = $1", ct, change);
+            markers.Add(change.ToString());
+            path = $"/api/hrm/me/change-requests/{change}";
+            body = Json(new { proposed = new { kind = "current", address = new { line1 = "2 Probe Road", city = "Lahore" } }, rowVersion = version });
+        }
         else if (CaseRoute(endpoint.Pattern))
         {
             // S1.72a: A's case type and a case of A owned by the token user (a declared member, so membership lets the positive control in), in the status the action needs.
@@ -240,10 +265,26 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (ReviewFormRoute(endpoint.Pattern))
+        {
+            // G30: a person of A in probation whose policy names a published form of A.
+            var made = await ReviewFormSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (TimesheetRoute(endpoint.Pattern))
         {
             // S1.90: timesheets switched on in both customers, A's project and a week of the token user's own employment in the state the route needs.
             var made = await TimesheetSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
+        else if (KioskPinRoute(endpoint.Pattern))
+        {
+            // G21: the PIN switched on in both customers for its own routes only, a number of the token user's own employment and a start code of another person of A.
+            var made = await KioskPinSetupAsync(a, endpoint, ct);
             markers.AddRange(made.Markers);
             path = made.Path;
             body = made.Body;
@@ -651,6 +692,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         ["POST /api/hrm/payment-batches/{id:guid}/download"] = "batch",
         ["POST /api/hrm/payment-batches/{id:guid}/cancel"] = "batch",
         ["POST /api/hrm/payment-batches/{id:guid}/status-import"] = "downloaded",
+        ["POST /api/hrm/payment-batches/{id:guid}/confirm"] = "downloaded",
         ["POST /api/hrm/payment-batches/{id:guid}/reissue"] = "failed",
         ["GET /api/hrm/payment-lines/{id:guid}/reveal"] = "batch",
         ["POST /api/hrm/payment-lines/{id:guid}/mark"] = "cheque",
@@ -1035,8 +1077,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await Run("update hrm.parallel_runs set status = 'compared', compare_no = 1, compared_by = $2, compared_at = now(), summary = '{}'::jsonb where id = $1", run, by);
             await Run("""
                 insert into hrm.parallel_run_differences (id, company_id, parallel_run_id, compare_no, employment_id, employee_key, component_code, legacy_amount, our_amount, difference, currency_code, class, hints, created_at, created_by, updated_at, updated_by, row_version)
-                select $1, company_id, id, 1, $3, 'PROBE-1', 'PROBE', 10, 20, 10, currency_code, 'amount_difference', '[]'::jsonb, now(), $2, now(), $2, 1 from hrm.parallel_runs where id = $4
-                """, difference, by, a.Unlinked, run);
+                select $1, company_id, id, 1, $3, 'PROBE-1', 'PROBE', 10, 20, 10, currency_code, $5, '[]'::jsonb, now(), $2, now(), $2, 1 from hrm.parallel_runs where id = $4
+                """, difference, by, a.Unlinked, run, pattern.EndsWith("/signoff-request", StringComparison.Ordinal) ? "within_tolerance" : "amount_difference"); // a sign-off waits for every unexplained difference (G23)
         }
 
         var root = $"/api/hrm/parallel-runs/{run}";
@@ -1141,6 +1183,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 markers.Add(candidate.ToString());
                 return ($"{endpoint.Pattern}?companyId={company}", null, markers);
             }
+
+            case "GET /api/hrm/recruitment/people": // G1 (R-3266)
+                return ($"{root}/people?companyId={company}&search=an", null, markers);
 
             case "POST /api/hrm/recruitment/requisitions":
                 return ($"{root}/requisitions", Json(new { companyId = company, orgUnitId = unit, jobTitle = "Probe hire", headcount = 1 }), markers);
@@ -1586,7 +1631,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         return tail.StartsWith("pipelines", StringComparison.Ordinal) || tail.StartsWith("interviews", StringComparison.Ordinal) || tail.StartsWith("scorecard", StringComparison.Ordinal)
             || tail.StartsWith("my/scorecards", StringComparison.Ordinal) || tail.StartsWith("assessments", StringComparison.Ordinal) || tail.StartsWith("reference-checks", StringComparison.Ordinal)
             || tail.StartsWith("candidate-merges", StringComparison.Ordinal) || tail.Contains("/duplicates", StringComparison.Ordinal) || tail.EndsWith("/board", StringComparison.Ordinal)
-            || tail.EndsWith("/compare", StringComparison.Ordinal)
+            || tail.EndsWith("/compare", StringComparison.Ordinal) || tail.StartsWith("templates", StringComparison.Ordinal) || tail == "choices"
             || tail.StartsWith("offers", StringComparison.Ordinal) || tail.StartsWith("talent-", StringComparison.Ordinal) || tail.EndsWith("/erase", StringComparison.Ordinal)
             || (tail.StartsWith("applications/{id:guid}/", StringComparison.Ordinal) && !tail.EndsWith("/review", StringComparison.Ordinal));
     }
@@ -1709,6 +1754,23 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 return (Fill(id), Json(new { rowVersion = await VersionAsync("pipelines", id) }), markers);
             }
 
+            // The texts and choices of G15 belong to the whole customer (option lists): a template made here must never be seen with the other customer's session.
+            case "GET /api/hrm/recruitment/choices" or "GET /api/hrm/recruitment/templates" or "PUT /api/hrm/recruitment/templates/{id:guid}":
+            {
+                var item = Guid.CreateVersion7();
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into cfg.option_list_items (id, list_id, code, label_i18n, attributes, is_active, seq, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, l.id, $2, '{"en":"Probe template"}'::jsonb, '{"termsEn":"Dear {candidate_name}","termsUr":""}'::jsonb, true, 99, now(), $3, now(), $3, 1 from cfg.option_lists l where l.code = 'hrm.offer_templates'
+                    """, ct, item, "probe_" + item.ToString("N")[..12], by);
+                List<string> own = ["probe_" + item.ToString("N")[..12]];
+                return key.StartsWith("PUT", StringComparison.Ordinal)
+                    ? (Fill(item), Json(new { kind = "offer", name = new { en = "Probe changed" }, textEn = "Dear {candidate_name}", textUr = "", rowVersion = 1 }), own)
+                    : ($"{root}/{(key.EndsWith("/choices", StringComparison.Ordinal) ? "choices" : "templates")}", null, own);
+            }
+
+            case "POST /api/hrm/recruitment/templates":
+                return ($"{root}/templates", Json(new { kind = "offer", code = "np_" + Guid.NewGuid().ToString("N")[..10], name = new { en = "New template" }, textEn = "Dear {candidate_name}", textUr = "" }), markers);
+
             case "GET /api/hrm/recruitment/postings/{id:guid}/board" or "GET /api/hrm/recruitment/postings/{id:guid}/compare":
             {
                 await PipelineAsync(isDefault: true);
@@ -1718,7 +1780,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
             case "POST /api/hrm/recruitment/applications/{id:guid}/move" or "POST /api/hrm/recruitment/applications/{id:guid}/reject" or "POST /api/hrm/recruitment/applications/{id:guid}/withdraw"
                 or "POST /api/hrm/recruitment/applications/{id:guid}/reopen" or "GET /api/hrm/recruitment/applications/{id:guid}/history" or "POST /api/hrm/recruitment/applications/{id:guid}/parse"
-                or "POST /api/hrm/recruitment/applications/{id:guid}/parse/confirm":
+                or "POST /api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "GET /api/hrm/recruitment/applications/{id:guid}/pay-items":
             {
                 await PipelineAsync(isDefault: true);
                 var made = await ApplicationAsync();
@@ -2041,10 +2103,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     private static readonly HashSet<string> BenefitRoutes =
     [
         "PUT /api/hrm/comp/benefit-plans/{id:guid}", "POST /api/hrm/comp/benefit-enrollments", "POST /api/hrm/comp/benefit-enrollments/{id:guid}/change", "POST /api/hrm/comp/benefit-enrollments/{id:guid}/end",
-        "POST /api/hrm/comp/benefit-claims", "POST /api/hrm/comp/benefit-claims/{id:guid}/decide", "POST /api/hrm/comp/benefit-claims/{id:guid}/paid",
+        "POST /api/hrm/comp/benefit-claims", "POST /api/hrm/comp/benefit-claims/{id:guid}/decide", "POST /api/hrm/comp/benefit-claims/{id:guid}/paid", "POST /api/hrm/comp/benefit-claims/{id:guid}/payment",
     ];
 
-    /// <summary>A's benefit material (slice S1.44a item 3): a plan, an enrolment of the unlinked employment from 2031-01-01 and a claim in the status the action needs; made by SQL as somebody else than the token user.</summary>
+    /// <summary>A's benefit material (slice S1.44a item 3): a plan, an enrolment of the unlinked employment and a claim in the status the action needs; made by SQL as somebody else than the token user.</summary>
     private async Task<(string Path, string? Body, List<string> Markers)> BenefitSetupAsync(Material a, ApiEndpoint endpoint, CancellationToken ct)
     {
         var pattern = endpoint.Pattern;
@@ -2052,7 +2114,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var enrolment = Guid.CreateVersion7();
         var claim = Guid.CreateVersion7();
         var needsEnrolment = pattern.Contains("benefit-enrollments/", StringComparison.Ordinal) || pattern.Contains("benefit-claims", StringComparison.Ordinal);
-        var needsClaim = pattern.EndsWith("/decide", StringComparison.Ordinal) || pattern.EndsWith("/paid", StringComparison.Ordinal);
+        var claims = pattern.Contains("benefit-claims", StringComparison.Ordinal); // a claim is for a treatment that took place, so its enrolment began before today (R-3545)
+        var needsClaim = claims && pattern.Contains("{id:guid}", StringComparison.Ordinal);
+        var moved = pattern.EndsWith("/payment", StringComparison.Ordinal); // R-3539: a claim that waits for a salary
         await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
         async Task Run(string sql, params object[] values)
         {
@@ -2067,26 +2131,45 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
         var by = BaselineSeed.SystemUserId;
         await Run("""
-            insert into hrm.benefit_plans (id, company_id, code, name_i18n, kind, eligibility_rule, coverage, currency_code, is_active, created_at, created_by, updated_at, updated_by, row_version)
-            select $1, $2, 'PROBE' || right($1::text, 8), '{"en": "Probe plan"}'::jsonb, 'medical', '{"conditions": []}'::jsonb, '{"dependentsAllowed": true}'::jsonb, base_currency_code, true, now(), $3, now(), $3, 1
+            insert into hrm.benefit_plans (id, company_id, code, name_i18n, kind, eligibility_rule, coverage, currency_code, claims_paid_via, claim_component_id, is_active, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, $2, 'PROBE' || right($1::text, 8), '{"en": "Probe plan"}'::jsonb, 'medical', '{"conditions": []}'::jsonb, '{"dependentsAllowed": true}'::jsonb, base_currency_code,
+                   case when $4 then 'payroll' else 'outside' end, case when $4 then $5::uuid end, true, now(), $3, now(), $3, 1
             from org.companies where id = $2
-            """, plan, a.Org.Company, by);
+            """, plan, a.Org.Company, by, moved, a.OneTime);
         var markers = new List<string> { plan.ToString() };
         if (needsEnrolment)
         {
             await Run("""
                 insert into hrm.benefit_enrollments (id, company_id, plan_id, employment_id, covered_relation_ids, valid_from, created_at, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, $3, $4, '{}', date '2031-01-01', now(), $5, now(), $5, 1)
-                """, enrolment, a.Org.Company, plan, a.Unlinked, by);
+                values ($1, $2, $3, $4, '{}', $6, now(), $5, now(), $5, 1)
+                """, enrolment, a.Org.Company, plan, a.Unlinked, by, claims ? new DateOnly(2026, 1, 1) : new DateOnly(2031, 1, 1));
             markers.Add(enrolment.ToString());
         }
 
         if (needsClaim)
         {
+            var sender = Guid.CreateVersion7(); // somebody else than the token user, or the decision is refused as the submitter's own (FR-XM-32)
             await Run("""
                 insert into hrm.benefit_claims (id, company_id, enrollment_id, claim_date, amount_claimed, file_ids, status, created_at, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, $3, date '2031-02-01', 100, '{}', $4, now(), $5, now(), $5, 1)
-                """, claim, a.Org.Company, enrolment, pattern.EndsWith("/paid", StringComparison.Ordinal) ? "approved" : "submitted", Guid.CreateVersion7()); // submitted by somebody else than the token user, or the decision is refused as the submitter's own (FR-XM-32)
+                values ($1, $2, $3, date '2026-02-01', 100, '{}', 'submitted', now(), $4, now(), $4, 1)
+                """, claim, a.Org.Company, enrolment, sender);
+            if (moved)
+            {
+                await Run("""
+                    insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, source_id, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, o.id, $2, $3, $4, 100, o.base_currency_code, 'benefit_claim', $5, 'pending', now(), $6, now(), $6, 1 from org.companies o where o.id = $7
+                    """, Guid.CreateVersion7(), a.Unlinked, a.Period, a.OneTime, claim, by, a.Org.Company);
+            }
+
+            if (!pattern.EndsWith("/decide", StringComparison.Ordinal))
+            {
+                await Run("""
+                    update hrm.benefit_claims set status = 'approved', amount_approved = 100, decided_by = $2, decided_at = now(), paid_via = case when $3 then 'payroll' else 'outside' end,
+                        payment_status = case when $3 then 'pending' else 'none' end, pay_input_id = (select i.id from hrm.pay_inputs i where i.source_id = $1), pay_period_id = (select i.pay_period_id from hrm.pay_inputs i where i.source_id = $1)
+                    where id = $1
+                    """, claim, by, moved);
+            }
+
             markers.Add(claim.ToString());
         }
 
@@ -2094,7 +2177,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         {
             "/api/hrm/comp/benefit-plans/{id:guid}" => ($"/api/hrm/comp/benefit-plans/{plan}", null, markers),
             "/api/hrm/comp/benefit-enrollments" => ("/api/hrm/comp/benefit-enrollments", Json(new { planId = plan, employmentId = a.Unlinked, validFrom = "2031-01-01" }), markers),
-            "/api/hrm/comp/benefit-claims" => ("/api/hrm/comp/benefit-claims", Json(new { enrollmentId = enrolment, claimDate = "2031-02-01", amountClaimed = 100m }), markers),
+            "/api/hrm/comp/benefit-claims" => ("/api/hrm/comp/benefit-claims", Json(new { enrollmentId = enrolment, claimDate = "2026-02-01", amountClaimed = 100m }), markers),
             _ => (pattern.Replace("{id:guid}", (needsClaim ? claim : enrolment).ToString(), StringComparison.Ordinal), null, markers),
         };
     }
@@ -2242,10 +2325,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         }
 
         markers.AddRange([batch.ToString(), line.ToString(), reference]);
+        var downloadedOn = default(DateOnly);
         if (stage is "downloaded" or "failed")
         {
             var downloaded = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/payment-batches/{batch}/download", null, hints: false, ct);
             Assert.True(downloaded.Status == HttpStatusCode.OK, downloaded.Body);
+            downloadedOn = await MadeByAnotherAsync(batch, ct);
         }
 
         if (stage == "failed")
@@ -2262,8 +2347,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
         return stage switch
         {
+            "downloaded" when pattern.EndsWith("/confirm", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/confirm", Json(new { valueDate = Iso(downloadedOn), reference = "Probe statement", reason = "probe" }), markers),
             "downloaded" => ($"/api/hrm/payment-batches/{batch}/status-import", Json(new { content = $"reference,status\n{reference},paid\n" }), markers),
-            "failed" => ($"/api/hrm/payment-batches/{batch}/reissue", Json(new { }), markers),
+            "failed" => ($"/api/hrm/payment-batches/{batch}/reissue", Json(new { sameAccountReason = "probe" }), markers),
             "cheque" => ($"/api/hrm/payment-lines/{line}/mark", Json(new { status = "issued", reference = "CHQ-1" }), markers),
             _ when pattern.EndsWith("/validate", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/validate", null, markers),
             _ when pattern.EndsWith("/download", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/download", null, markers),
@@ -2271,6 +2357,16 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             _ when pattern.EndsWith("/reveal", StringComparison.Ordinal) => ($"/api/hrm/payment-lines/{line}/reveal", null, markers),
             _ => ($"/api/hrm/payment-batches/{batch}/detail", null, markers),
         };
+    }
+
+    /// <summary>G23: the batch as if somebody else had made it (whoever made a batch does not answer for its payments), and the day its file was downloaded, which is the value date.</summary>
+    private async Task<DateOnly> MadeByAnotherAsync(Guid batch, CancellationToken ct)
+    {
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        await using var command = new NpgsqlCommand("""
+            update hrm.payment_batches set created_by = $2 where id = $1 returning (downloaded_at at time zone 'Asia/Karachi')::date
+            """, c) { Parameters = { new() { Value = batch }, new() { Value = BaselineSeed.SystemUserId } } };
+        return (DateOnly)(await command.ExecuteScalarAsync(ct))!;
     }
 
     private static string ProbeIban()
@@ -2449,7 +2545,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             case "POST /api/hrm/settlements/{id:guid}/cancel":
                 return ($"/api/hrm/settlements/{id}/cancel", Json(new { reason = "Probe cancel" }), markers);
             case "POST /api/hrm/settlements/{id:guid}/documents":
-                await ExecAsync("update hrm.final_settlements set status = 'approved', clearance_status = 'cleared', approved_at = now() where id = $1", id);
+                // An approved settlement has its net: the full-and-final letter states it (R-3301).
+                await ExecAsync("update hrm.final_settlements set status = 'approved', clearance_status = 'cleared', approved_at = now(), net_amount = 1 where id = $1", id);
                 return ($"/api/hrm/settlements/{id}/documents", Json(new { }), markers);
             default:
                 throw new InvalidOperationException("no settlement material for " + key);
@@ -2926,6 +3023,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             return (endpoint.Pattern, null); // S1.36b: TaxSetupAsync makes the real target
         }
 
+        if (ReviewFormRoute(endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // G30: ReviewFormSetupAsync makes the real target
+        }
+
         if (OffCycleEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             return (endpoint.Pattern, null); // S1.39b: OffCycleSetupAsync makes the real target
@@ -3045,8 +3147,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             })),
             "POST /api/hrm/attendance/punch" => ("/api/hrm/attendance/punch", Json(new { direction = "in", idempotencyKey = "probe-" + m.Punching, companyId = m.Org.Company })),
             "POST /api/hrm/attendance/qr-punch" => ("/api/hrm/attendance/qr-punch", Json(new { code = m.QrCode, direction = "in", idempotencyKey = "probe-qr-" + m.Punching })),
-            "POST /api/hrm/attendance/kiosk/punch" => ("/api/hrm/attendance/kiosk/punch", Json(new { companyId = m.Org.Company, badgeNo = m.Badge, direction = "in", idempotencyKey = "probe-kiosk-" + m.Punching })),
             "GET /api/hrm/attendance/my-day" => ("/api/hrm/attendance/my-day", null),
+            "GET /api/hrm/attendance/qr-locations" => ($"/api/hrm/attendance/qr-locations?companyId={m.Org.Company}", null),
             "GET /api/hrm/attendance/qr-code" => ($"/api/hrm/attendance/qr-code?companyId={m.Org.Company}&locationId={m.Location}", null),
             // S1.34a: pay groups, the periods of a tax year, the calendar and the readiness checklist of A's group and period.
             "POST /api/hrm/pay-groups" => ("/api/hrm/pay-groups", Json(new
@@ -3093,9 +3195,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/comp/benefit-enrollments/{id:guid}/change" => ($"/api/hrm/comp/benefit-enrollments/{Guid.Empty}/change", Json(new { validFrom = "2031-06-01" })),
             "POST /api/hrm/comp/benefit-enrollments/{id:guid}/end" => ($"/api/hrm/comp/benefit-enrollments/{Guid.Empty}/end", Json(new { validTo = "2031-06-01" })),
             "GET /api/hrm/comp/benefit-claims" => ($"/api/hrm/comp/benefit-claims?companyId={m.Org.Company}&employmentId={m.Unlinked}", null),
-            "POST /api/hrm/comp/benefit-claims" => ("/api/hrm/comp/benefit-claims", Json(new { enrollmentId = Guid.CreateVersion7(), claimDate = "2031-02-01", amountClaimed = 100m })),
+            "POST /api/hrm/comp/benefit-claims" => ("/api/hrm/comp/benefit-claims", Json(new { enrollmentId = Guid.CreateVersion7(), claimDate = "2026-02-01", amountClaimed = 100m })),
             "POST /api/hrm/comp/benefit-claims/{id:guid}/decide" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/decide", Json(new { decision = "approve", amountApproved = 100m })),
             "POST /api/hrm/comp/benefit-claims/{id:guid}/paid" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/paid", null),
+            "POST /api/hrm/comp/benefit-claims/{id:guid}/payment" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/payment", Json(new { way = "payment_run", reason = "TEST" })),
             "GET /api/hrm/my/benefits" => ("/api/hrm/my/benefits", null),
             // S1.66d: the employee's internal postings; the real path and body come from InternalJobSetupAsync.
             "GET /api/hrm/me/internal-jobs" or "GET /api/hrm/me/internal-jobs/{id:guid}" or "POST /api/hrm/me/internal-jobs/{id:guid}/apply"
@@ -3269,6 +3372,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/payment-batches/{id:guid}/download" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/download", null),
             "POST /api/hrm/payment-batches/{id:guid}/cancel" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/cancel", Json(new { reason = "probe" })),
             "POST /api/hrm/payment-batches/{id:guid}/status-import" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/status-import", Json(new { content = "reference,status\n" })),
+            "POST /api/hrm/payment-batches/{id:guid}/confirm" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/confirm", Json(new { valueDate = "2027-01-01", reference = "Probe statement", reason = "probe" })),
             "POST /api/hrm/payment-batches/{id:guid}/reissue" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/reissue", Json(new { })),
             "POST /api/hrm/payment-lines/{id:guid}/mark" => ($"/api/hrm/payment-lines/{Guid.NewGuid()}/mark", Json(new { status = "issued" })),
             "GET /api/hrm/payment-lines/{id:guid}/reveal" => ($"/api/hrm/payment-lines/{Guid.NewGuid()}/reveal", null),
@@ -3302,6 +3406,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/employments/{id:guid}/gratuity" => ($"/api/hrm/employments/{m.LockedEmployment}/gratuity", null),
             "POST /api/hrm/pay/contributions/preview" => ("/api/hrm/pay/contributions/preview", Json(new { runId = m.PayRun, versionIds = new[] { m.PayRun } })),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
+            "GET /api/hrm/pay-inputs/waiting" => ($"/api/hrm/pay-inputs/waiting?payPeriodId={m.PayRunPeriod}", null), // G1 (R-3415)
+            "POST /api/hrm/pay-inputs/waiting/{requestId:guid}/take-back" => ($"/api/hrm/pay-inputs/waiting/{m.WaitingInput}/take-back", null),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),
             "PUT /api/hrm/expense-claims/{id:guid}" => ($"/api/hrm/expense-claims/{m.Claim}", Json(new { reimburseVia = "payment_batch", rowVersion = m.ClaimVersion, lines = new[] { ClaimLine(m) } })),
@@ -3343,6 +3449,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/performance/participants/{id:guid}/assignments" => ($"/api/hrm/performance/participants/{m.RvParticipant}/assignments", Json(new { reviewType = "peer", reviewerEmploymentId = m.LateEmployment })),
             "POST /api/hrm/performance/assignments/{id:guid}/decide" => ($"/api/hrm/performance/assignments/{m.RvProposed}/decide", Json(new { approve = false, reason = "Probe" })),
             "POST /api/hrm/performance/assignments/{id:guid}/cancel" => ($"/api/hrm/performance/assignments/{m.RvCancel}/cancel", null),
+            "POST /api/hrm/performance/participants/{id:guid}/assignments/stop" => ($"/api/hrm/performance/participants/{m.RvParticipant}/assignments/stop", Json(new { reviewType = "360" })),
             "GET /api/hrm/performance/my-reviews" => ("/api/hrm/performance/my-reviews", null),
             "GET /api/hrm/performance/assignments/{id:guid}/form" => ($"/api/hrm/performance/assignments/{m.RvRater}/form", null),
             "PUT /api/hrm/performance/assignments/{id:guid}/answers" => ($"/api/hrm/performance/assignments/{m.RvRater}/answers", Json(new { answers = new { note = "Probe" }, rowVersion = 1 })),
@@ -3445,11 +3552,18 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/employments" => ("/api/hrm/me/employments", null),
             "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
             "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
+            // G14: the person's own birthdays list and date display (the token user's own; none of A's ids in the path); the resubmit's target is made above.
+            "GET /api/hrm/me/birthdays" => ("/api/hrm/me/birthdays", null),
+            "GET /api/hrm/me/date-display" => ("/api/hrm/me/date-display", null),
+            "PUT /api/hrm/me/change-requests/{id:guid}" => (endpoint.Pattern, null),
             "GET /api/hrm/me/search" => ("/api/hrm/me/search?q=Probe", null),
             // S1.68c: the phone's profile summary and the person's own payment accounts (the token user's own; the reveal names A's account, which B's token must not reach).
             "GET /api/hrm/me/profile/summary" => ("/api/hrm/me/profile/summary", null),
             "GET /api/hrm/me/bank-accounts" => ("/api/hrm/me/bank-accounts", null),
             "GET /api/hrm/me/bank-accounts/{id:guid}/reveal" => ($"/api/hrm/me/bank-accounts/{m.OwnAccount}/reveal", null),
+            // G4: the token user's own request (none of A's ids in it) and the withdrawal of one made just before.
+            "POST /api/hrm/me/bank-accounts/requests" => ("/api/hrm/me/bank-accounts/requests", OwnBankRequest),
+            "POST /api/hrm/me/bank-accounts/requests/{id:guid}/withdraw" => ($"/api/hrm/me/bank-accounts/requests/{Guid.Empty}/withdraw", null),
             // S1.68a: the person's own attendance month and day (the token user's own; none of A's ids in the path).
             // The suite calls the same path as B's own control call, so no id of A is named (review S1.68 L6: naming A's employment would refuse B's own call by design).
             "GET /api/hrm/me/attendance/month" => ("/api/hrm/me/attendance/month", null),
@@ -3501,6 +3615,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/me/service-requests/{id:guid}/cancel" => ($"/api/hrm/me/service-requests/{m.SvcCancel}/cancel", null),
             "GET /api/hrm/service-requests/queue" => ("/api/hrm/service-requests/queue", null),
             "POST /api/hrm/service-requests/{id:guid}/status" => ($"/api/hrm/service-requests/{m.SvcHandle}/status", Json(new { status = "in_progress", rowVersion = 1 })),
+            "PUT /api/hrm/letters/{id:guid}/text" => ($"/api/hrm/letters/{m.LetterWords}/text", Json(new { text = "", rowVersion = 1 })), // G9: the maker's own words; the letter's template prints them, taking them away asks no template
             "POST /api/hrm/letters/{id:guid}/submit" => ($"/api/hrm/letters/{m.LetterSubmit}/submit", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/issue" => ($"/api/hrm/letters/{m.LetterIssue}/issue", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/cancel" => ($"/api/hrm/letters/{m.LetterCancel}/cancel", Json(new { reason = "Probe", reissue = false, rowVersion = 1 })),
@@ -3591,6 +3706,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when LocationRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.66a: recruitment; RecruitmentSetupAsync makes the real target.
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
+            // G21: placeholder; KioskPinSetupAsync makes A's own material and replaces it.
+            var key when KioskPinRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.67a: placeholder; TaskSetupAsync makes A's own material and replaces it.
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.81b: placeholder; TrailSetupAsync makes A's own material and replaces it.
@@ -4159,8 +4276,18 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var runPeriod = periods[3].GetProperty("id").GetGuid();
         var freePeriod = periods[4].GetProperty("id").GetGuid();
         var payRun = (await PostAsync(host, token, "/api/hrm/pay-runs", new { payGroupId = groupId, payPeriodId = runPeriod }, ct)).GetProperty("id").GetGuid();
-        var payInput = (await PostAsync(host, token, "/api/hrm/pay-inputs", new { items = new[] { new { employmentId = lockedEmployment, payPeriodId = runPeriod, componentId = oneTime, amount = 100m } } }, ct))
-            .GetProperty("items")[0].GetProperty("id").GetGuid();
+        // An entry of the probe's own user waits for a payroll manager (R-3415); the input in force is written as an approval leaves it.
+        var waitingInput = (await PostAsync(host, token, "/api/hrm/pay-inputs", new { items = new[] { new { employmentId = lockedEmployment, payPeriodId = runPeriod, componentId = oneTime, amount = 100m } } }, ct))
+            .GetProperty("requestIds")[0].GetGuid();
+        var payInput = Guid.CreateVersion7();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, status, created_at, created_by, updated_at, updated_by)
+                select $1, r.company_id, $3, r.pay_period_id, $4, 100, r.currency_code, 'manual', 'pending', now(), r.created_by, now(), r.created_by from hrm.pay_runs r where r.id = $2
+                """, ct, payInput, payRun, lockedEmployment, oneTime);
+        }
+
 
         // S1.42: a category, a draft claim and a submitted claim of the S1.31 employment; the submitted one is made over to another user, so the probe is not
         // the person who made it and may record decisions on it.
@@ -4355,7 +4482,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         // S1.24b: letters written directly (making one needs the template service), one for each action that changes a letter.
         // S1.26a: two service requests written directly: one of another employment for HR's queue to take up, one of the probe user's own employment for them to cancel.
         Guid svcHandle = Guid.CreateVersion7(), svcCancel = Guid.CreateVersion7();
-        var letters = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
+        var letters = Enumerable.Range(0, 6).Select(_ => Guid.CreateVersion7()).ToArray();
         await using (var c = await fx.OpenAdminAsync(code, ct))
         {
             async Task Exec(string sql, params object[] values)
@@ -4401,7 +4528,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     insert into hrm.employee_letters (id, company_id, letter_no, employment_id, template_id, letter_type, language, data, contains_salary, status, created_at, created_by, updated_at, updated_by, row_version)
                     select $1, $2, case when $5 then 'PROBE-' || $1::text else 'DRAFT-' || $1::text end, $3, (select id from doc.templates where code = 'letter_experience' and language = 'en'), 'experience', 'en', '{"company":{"name":"Probe Co"},"employee":{"full_name":"Probe Person","employee_no":"P-1","designation":"Officer","unit":"Unit","joining_date":"2025-01-01"}}'::jsonb, false,
                            'draft', now(), $4, now(), $4, 1
-                    """, letters[i], org.Company, punching.GetProperty("id").GetGuid(), by, i == 4);
+                    """, letters[i], org.Company, i == 4 ? punching.GetProperty("id").GetGuid() : employment, by, i == 4); // only the one to accept is the probe user's own: nobody works on a letter about themselves (R-3524)
                 if (i == 4)
                 {
                     await Exec("update hrm.employee_letters set status = 'issued', issued_at = now() where id = $1", letters[i]);
@@ -4714,6 +4841,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 insert into hrm.review_assignments (id, company_id, participant_id, reviewer_employment_id, review_type, is_anonymous, subject_employment_id, source, status, created_at, created_by, updated_at, updated_by, row_version)
                 values ($1, $2, $3, $4, 'peer', true, $5, 'employee', 'proposed', now(), $6, now(), $6, 1)
                 """, rvProposed, org.Company, rvParticipant, rvB, perfEmployment, BaselineSeed.SystemUserId);
+            await RunAsync("update hrm.review_assignments set status = 'proposed', source = 'employee', row_version = row_version + 1 where id = $1", rvCancel);
             await RunAsync("""
                 insert into hrm.form_responses (id, company_id, form_version_id, subject_employment_id, respondent_employment_id, context_type, context_id, answers, status, created_at, created_by, updated_at, updated_by, row_version)
                 values ($1, $2, $3, $4, $5, 'review', $6, '{}'::jsonb, 'draft', now(), $7, now(), $7, 1)
@@ -4745,14 +4873,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             removalMap, 1, unmapped, 1, mapNo,
             leaveType.GetProperty("id").GetGuid(), leaveType.GetProperty("rowVersion").GetInt64(), leaveEntry.GetProperty("id").GetGuid(),
             leaveDraft.GetProperty("id").GetGuid(), leaveDraft.GetProperty("rowVersion").GetInt64(), leaveApproved, yearEndRun, toLeaveType, mover,
-            overtime, penalty, lockedPeriod, lockRun, adjustment, lockedEmployment, lockedStart, oneTime, payRun, runPeriod, freePeriod, payInput,
+            overtime, penalty, lockedPeriod, lockRun, adjustment, lockedEmployment, lockedStart, oneTime, payRun, runPeriod, freePeriod, payInput, waitingInput,
             category, claimCurrency, draftClaim.GetProperty("id").GetGuid(), draftClaim.GetProperty("rowVersion").GetInt64(), waitingId, waitingLine,
             loanType.GetProperty("id").GetGuid(), loanType.GetProperty("rowVersion").GetInt64(), loanPolicyId, loanDeduction, loanEmployment, loanApproved, loanActive,
             course, sessionId, session.GetProperty("rowVersion").GetInt64(), enrolmentId, learningRecord, plannedSession, heldSession, heldEnrolment,
             docs[0], docs[1], docs[2], docs[3], docs[4], docTypeCode, docType.GetProperty("rowVersion").GetInt64(),
             draftFormId, draftForm.GetProperty("rowVersion").GetInt64(), draftVersion.GetProperty("id").GetGuid(), draftVersionRow, activeFormId, activeForm.GetProperty("rowVersion").GetInt64(), activeVersionId,
             formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64(),
-            letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
+            letters[0], letters[1], letters[2], letters[3], letters[4], letters[5], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
 cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.GetProperty("rowVersion").GetInt64(), participant.GetProperty("id").GetGuid(), participant.GetProperty("rowVersion").GetInt64(),
             draftGoal.GetProperty("id").GetGuid(), draftGoal.GetProperty("rowVersion").GetInt64(), agreedGoal.GetProperty("id").GetGuid(), agreedGoal.GetProperty("rowVersion").GetInt64(), lateEmployment, perfEmployment, excludedParticipant, appraisalId,
 ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").GetInt64(), ckRetire.GetProperty("id").GetGuid(), ckChecklist, ckCancel, ckClaim, ckDone, ckNa, ckWaive, ckEmployment,
@@ -4800,7 +4928,7 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
     private async Task<JsonElement> PostAsync(string host, string token, string path, object body, CancellationToken ct)
     {
         var reply = await SendAsync(host, token, HttpMethod.Post, path, Json(body), hints: false, ct);
-        return reply.Status == HttpStatusCode.Created ? JsonDocument.Parse(reply.Body).RootElement.Clone()
+        return reply.Status is HttpStatusCode.Created or HttpStatusCode.Accepted ? JsonDocument.Parse(reply.Body).RootElement.Clone()
             : throw new InvalidOperationException($"HR probe material {path}: {(int)reply.Status} {Short(reply.Body)}");
     }
 

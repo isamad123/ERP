@@ -68,6 +68,34 @@ const tab = async (name: string) => userEvent.click(await screen.findByRole('tab
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.title = ''; });
 
+describe('FR-HRM-ERL-01 R-3268 finding people for a case without the right to read employee records', () => {
+  const found = [{ employmentId: 'e9', userId: null, employeeNo: 'E-9', name: 'Rashid Khan', current: true }];
+  const answer = (url: string) => (url.startsWith('/api/hrm/case-people') ? json({ items: url.includes('team=true') ? [{ ...found[0], userId: 'u9' }] : found })
+    : url.startsWith('/api/hrm/employee-list') || url.startsWith('/api/iam/people-lookup') ? problem('errors.access.forbidden', 403) : !url.includes('case-types') ? json({ total: 0, items: [] }) : json({ items: [{ id: 't1', companyId: COMPANY, code: 'c', name: names('Conduct'), kind: 'grievance', confidentiality: 'restricted' }] }));
+
+  it('the parties and the owner are found by whoever may open cases', async () => {
+    serve((_m, url) => answer(url));
+    show(<CasesScreen />, shell(['hrm.cases.create']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open a case' }));
+    await userEvent.type(screen.getByRole('combobox', { name: /Respondent/ }), 'rash');
+    expect(await screen.findByRole('option', { name: /Rashid Khan/ })).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    expect(sent.some((c) => c.url.startsWith('/api/hrm/employee-list'))).toBe(false);
+  });
+
+  it('whoever raises a matter finds a colleague in the staff directory', async () => {
+    serve((_m, url) => (url.startsWith('/api/hrm/directory') ? json({ enabled: true, people: [{ employmentId: 'e7', employeeNo: null, name: 'Bilal Ahmed', title: 'Engineer' }] })
+      : url.startsWith('/api/hrm/me/profile/summary') ? json({ job: null }) : url.startsWith('/api/hrm/me/') ? json({ items: [{ id: 'e1', companyId: COMPANY, employeeNo: 'E-1' }] }) : answer(url)));
+    show(<MyCasesScreen />, shell(['hrm.cases.raise', 'hrm.directory.read']));
+    await userEvent.click(await screen.findByRole('button', { name: /^Raise/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Kind of/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Conduct' }));
+    await userEvent.click(screen.getByRole('radio', { name: /else/ }));
+    await userEvent.type(await screen.findByRole('combobox'), 'bil');
+    expect(await screen.findByRole('option', { name: /Bilal Ahmed/ })).toBeTruthy();
+  });
+});
+
 describe('BR-14 S172e who reads a case', () => {
   it('answers an unreadable case with the very page of an address that does not exist', async () => {
     serveCase({ get: () => problem('errors.data.not_found', 404) });
