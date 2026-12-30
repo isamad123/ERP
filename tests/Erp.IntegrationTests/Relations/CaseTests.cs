@@ -517,22 +517,66 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("/api/hrm/my", Erp.Kernel.Api.Access.SupportGrantGate.DeniedPrefixes);
     }
 
+    /// <summary>X2 (review point R-3775): the entries of a case's files follow the entries of the case in both logs and in the record's history.</summary>
+    [Trait("Requirement", "BR-14")]
+    [Fact]
+    public async Task X2_R3775_the_entries_of_a_file_follow_the_case_in_both_logs()
+    {
+        var r = await CaseRig.CreateAsync(_h);
+        var id = await r.OpenAsync(await r.TypeAsync());
+        var file = await UploadAsync(r.Intake, id);
+        await _h.ExecAsync("update doc.files set status = 'clean' where id = $1", Ct, file);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Intake, $"/api/doc/attachments/{file}/content", Ct)).Status); // an entry of the access log
+        string[] rights = ["aud.changes.view", "aud.access_log.view", "aud.history.view", "aud.export"];
+        var (logs, withCases) = (await _h.RoleAsync(Ct, rights, [("*", "all")]), await _h.RoleAsync(Ct, [.. rights, "hrm.cases.audit"], [("*", "all")]));
+        async Task<Guid> ReaderAsync(Guid role, Guid? user = null)
+        {
+            var reader = user ?? await _h.UserAsync(Ct);
+            await _h.AssignAsync(reader, role, null, _h.Today.AddDays(-1), null, Ct);
+            return reader;
+        }
+
+        async Task<bool[]> FoundAsync(Guid reader)
+        {
+            var found = new List<bool>();
+            foreach (var path in new[] { "changes", "export", "access-log" })
+            {
+                var answer = await _h.GetAsync(reader, $"/api/aud/{path}?entityType=doc.files&entityId={file}", Ct);
+                Assert.True(answer.Status == HttpStatusCode.OK, path + answer.Body);
+                found.Add(answer.Body.Contains(file.ToString(), StringComparison.Ordinal));
+            }
+
+            var history = await _h.GetAsync(reader, $"/api/aud/history/doc.files/{file}", Ct);
+            found.Add(history.Status == HttpStatusCode.OK && history.Body.Contains("create", StringComparison.Ordinal));
+            return [.. found];
+        }
+
+        Assert.All((await FoundAsync(await ReaderAsync(withCases))).Take(3), Assert.True); // a designated auditor of cases
+        Assert.All(await FoundAsync(await ReaderAsync(logs)), Assert.False); // the logs alone
+        Assert.All(await FoundAsync(await ReaderAsync(withCases, r.RespondentUser)), Assert.False); // a party
+    }
+
+    private async Task<Guid> UploadAsync(Guid user, Guid caseId)
+    {
+        using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(user));
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("hrm.cases"), "OwnerType" }, { new StringContent(caseId.ToString()), "OwnerId" }, { new StringContent("false"), "IsSensitive" },
+        };
+        form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.4 statement")) { Headers = { ContentType = new("application/pdf") } }, "File", "statement.pdf");
+        using var uploaded = await client.PostAsync(new Uri("/api/doc/attachments", UriKind.Relative), form, Ct);
+        var body = await uploaded.Content.ReadAsStringAsync(Ct);
+        Assert.True(uploaded.StatusCode == HttpStatusCode.Created, body);
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+    }
+
     [Trait("Requirement", "FR-HRM-ERL-01")]
     [Fact]
     public async Task FR_HRM_ERL_01_a_note_carries_only_clean_files_of_its_case_and_puts_them_on_legal_hold()
     {
         var r = await CaseRig.CreateAsync(_h);
         var id = await r.OpenAsync(await r.TypeAsync());
-        using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(r.Intake));
-        using var form = new MultipartFormDataContent
-        {
-            { new StringContent("hrm.cases"), "OwnerType" }, { new StringContent(id.ToString()), "OwnerId" }, { new StringContent("false"), "IsSensitive" },
-        };
-        form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.4 statement")) { Headers = { ContentType = new("application/pdf") } }, "File", "statement.pdf");
-        using var uploaded = await client.PostAsync(new Uri("/api/doc/attachments", UriKind.Relative), form, Ct);
-        var body = await uploaded.Content.ReadAsStringAsync(Ct);
-        Assert.True(uploaded.StatusCode == HttpStatusCode.Created, body);
-        var file = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+        var file = await UploadAsync(r.Intake, id);
         Assert.True(await _h.ScalarAsync<bool>("select is_sensitive from doc.files where id = $1", Ct, file)); // every case file is sensitive
 
         // Waiting for the scan: refused; once clean: carried and held.

@@ -377,6 +377,36 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
         Is(HttpStatusCode.OK, null, await DecideAsync(ofOne, near));
     }
 
+    /// <summary>X2 (review point R-3774): a waiting change of an account is decided by whoever may see the person, also when the account holds no role any more.</summary>
+    [Trait("Requirement", "FR-ADM-USR-01")]
+    [Fact]
+    public async Task X2_R3774_FR_ADM_USR_01_a_waiting_change_of_address_is_decided_by_whoever_sees_the_person()
+    {
+        var other = await SecondCompanyAsync();
+        var (all, second) = (await AdminAsync(), await AdminAsync());
+        var ofOne = await PersonAsync("tenant_admin", _first);
+        await using var owner = await _h.OwnerAsync(_code, Ct);
+        async Task<Answer> AskedAsync(Guid company)
+        {
+            var person = await PersonAsync("tenant_admin", company);
+            await AccessHarness.ExecAsync(owner, "update iam.users set default_company_id = $2 where id = $1", Ct, person, company);
+            var held = await _h.PostAsync(all, $"/api/iam/users/{person}/email", new { email = "n" + Guid.NewGuid().ToString("N")[..9] + "@access.test", reason = "new address" }, Ct, _code);
+            Is(HttpStatusCode.Accepted, null, held);
+            await AccessHarness.ExecAsync(owner, "delete from iam.user_roles where user_id = $1", Ct, person);
+            return held;
+        }
+
+        async Task<bool> ListedAsync(Answer held) =>
+            (await _h.GetAsync(ofOne, "/api/iam/maker-checker-requests/pending", Ct, _code)).Body.Contains(held.Json.GetProperty("requestId").GetString()!, StringComparison.Ordinal);
+
+        var (far, near) = (await AskedAsync(other), await AskedAsync(_first));
+        Assert.Equal((false, true), (await ListedAsync(far), await ListedAsync(near)));
+        Is(HttpStatusCode.Forbidden, null, await DecideAsync(ofOne, far));
+        Is(HttpStatusCode.Forbidden, null, await DecideAsync(ofOne, far, "reject"));
+        Is(HttpStatusCode.OK, null, await DecideAsync(ofOne, near));
+        Is(HttpStatusCode.OK, null, await DecideAsync(second, far));
+    }
+
     // ------------------------------------------------------------------ S1.94b: the last day of an account
 
     [Fact]

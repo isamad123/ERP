@@ -1,7 +1,10 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
+using System.Net.Http.Json;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Application.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Access;
 
@@ -28,6 +31,7 @@ public sealed partial class AdministrationRuleTests
     [InlineData("disabled")]
     [InlineData("role")]
     [InlineData("last_day")]
+    [InlineData("group")]
     public async Task X2_R3773_the_second_administrator_is_asked_for_with_the_waiting_time_in_view(string ended)
     {
         var (code, first, second) = await TwoAdministratorsAsync("sa" + ended[..2]);
@@ -41,6 +45,23 @@ public sealed partial class AdministrationRuleTests
                 var role = await AccessHarness.ScalarAsync<Guid>(owner, "select id from iam.user_roles where user_id = $1", Ct, second);
                 Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(first, $"/api/iam/user-roles/{role}/end", new { reason = "other work" }, Ct, code)).Status);
                 await AccessHarness.ExecAsync(owner, "update iam.user_roles set valid_to = valid_from + 1, updated_at = $2 where id = $1", Ct, role, now);
+                break;
+            case "group":
+                var group = Guid.CreateVersion7();
+                await AccessHarness.ExecAsync(owner, """
+                    insert into iam.user_groups (id, code, name_i18n, created_at, created_by, updated_at, updated_by) values ($1, 'admins', '{"en":"Administrators"}', $3, $2, $3, $2)
+                    """, Ct, group, first, now.AddDays(-30));
+                await AccessHarness.ExecAsync(owner, "insert into iam.user_group_members (group_id, user_id) values ($1, $2)", Ct, group, second);
+                await AccessHarness.ExecAsync(owner, """
+                    insert into iam.user_group_roles (id, group_id, role_id, reason, valid_from, created_at, created_by, updated_at, updated_by)
+                    select gen_random_uuid(), $1, role_id, 'set-up', valid_from, $3, user_id, $3, user_id from iam.user_roles where user_id = $2
+                    """, Ct, group, second, now.AddDays(-30));
+                await AccessHarness.ExecAsync(owner, "delete from iam.user_roles where user_id = $1", Ct, second);
+                var removed = await _h.PostAsync(first, $"/api/iam/user-groups/{group}/members/{second}/remove", new { }, Ct, code);
+                Assert.True(removed.Status == HttpStatusCode.Accepted, removed.Status + removed.Body); // the administrator who leaves the group agrees to it
+                var agreed = await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{removed.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "other work" }, Ct, code);
+                Assert.True(agreed.Status == HttpStatusCode.OK, agreed.Body);
+                Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.user_group_members where user_id = $1", Ct, second));
                 break;
             case "last_day":
                 var user = (await _h.GetAsync(first, $"/api/iam/users/{second}", Ct, code)).Json;
@@ -70,6 +91,35 @@ public sealed partial class AdministrationRuleTests
         var alone = await LoosenAsync(8);
         Assert.True(alone.Status == HttpStatusCode.OK, alone.Body);
         Assert.Equal("8", await StoredAsync());
+    }
+
+    /// <summary>R-3773: an account locked by wrong passwords opens again by itself, so its administrator is the second person all the time.</summary>
+    [Trait("Requirement", "FR-KRN-IAM-14")]
+    [Fact]
+    public async Task X2_R3773_an_administrator_behind_the_automatic_lock_stays_the_second_person()
+    {
+        var (code, first, second) = await TwoAdministratorsAsync("sc");
+        await using var owner = await _h.OwnerAsync(code, Ct);
+        var hasher = _h.App.Services.GetRequiredService<IPasswordHasher>();
+        await AccessHarness.ExecAsync(owner, "insert into iam.user_credentials (user_id, password_hash, hash_algorithm, password_changed_at, must_change, failed_attempts) values ($1, $2, $3, $4, false, 0)", Ct,
+            second, hasher.Hash("A long enough passphrase 7"), hasher.Algorithm, _h.Clock.UtcNow);
+        var login = await AccessHarness.ScalarAsync<string>(owner, "select username from iam.users where id = $1", Ct, second);
+        using (var anonymous = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(code)))
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                using var refused = await anonymous.PostAsJsonAsync("/api/iam/auth/sign-in", new { login, password = "wrong " + i }, Ct);
+                Assert.False(refused.IsSuccessStatusCode);
+            }
+        }
+
+        Assert.Equal("locked", await AccessHarness.ScalarAsync<string>(owner, "select status from iam.users where id = $1", Ct, second));
+        foreach (var days in new[] { 0, 30 })
+        {
+            _h.Clock.Advance(TimeSpan.FromDays(days));
+            var held = await _h.PutAsync(first, Threshold, new { value = 8, reason = "office policy" }, Ct, code);
+            Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        }
     }
 
     /// <summary>An ordinary person whose account is closed gets no such notice, and never counts as an administrator.</summary>
@@ -225,7 +275,7 @@ public sealed partial class AdministrationRuleTests
         }
 
         Assert.False(await ListedAsync(await MessageAsync(member, "a@mail.test", "workflow.task_assigned", marked: true)));
-        Assert.True(await ListedAsync(await MessageAsync(member, "b@mail.test", "workflow.task_assigned", marked: false)));
+        Assert.True(await ListedAsync(await MessageAsync(member, "b@mail.test", "workflow.task_assigned", marked: false, number: "An ordinary request")));
         Assert.True(await ListedAsync(Guid.CreateVersion7()));
     }
 }

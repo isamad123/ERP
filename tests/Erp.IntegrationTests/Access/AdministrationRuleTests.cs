@@ -73,10 +73,10 @@ public sealed partial class AdministrationRuleTests(TenancyFixture fx) : IAsyncL
         }
     }
 
-    private async Task<Guid> MessageAsync(Guid user, string recipient, string eventCode, bool marked)
+    private async Task<Guid> MessageAsync(Guid user, string recipient, string eventCode, bool marked, string number = "CASE-2026-000042")
     {
         var id = Guid.CreateVersion7();
-        var payload = new Dictionary<string, object?> { ["subject"] = "CASE-2026-000042 needs you", ["body"] = "Open CASE-2026-000042", ["link"] = "/cases/42", ["language"] = "en" };
+        var payload = new Dictionary<string, object?> { ["subject"] = number + " needs you", ["body"] = "Open " + number, ["link"] = marked ? "/cases/42" : "/approvals", ["language"] = "en" };
         if (marked)
         {
             payload["confidential"] = true;

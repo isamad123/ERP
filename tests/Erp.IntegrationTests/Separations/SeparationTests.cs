@@ -466,7 +466,7 @@ public sealed class SeparationTests(TenancyFixture fx) : IAsyncLifetime
         var alumnus = alumni.Json.GetProperty("items").EnumerateArray().Single(a => a.GetProperty("id").GetGuid() == managerExit);
         Assert.False(alumnus.GetProperty("isRehireEligible").GetBoolean());
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(user, "/api/hrm/alumni", Ct)).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(manager, "/api/hrm/alumni", Ct)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _h.GetAsync(manager, "/api/hrm/alumni", Ct)).Status); // the account ended above, and its sessions with it (R-3342)
     }
 
     [Fact]
