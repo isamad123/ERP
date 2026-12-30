@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Erp.Kernel.Contracts.Generated;
+using Erp.Kernel.Domain.Settings;
 using Erp.Kernel.Domain.Workflow;
 using Erp.Kernel.Infrastructure.Settings;
 
@@ -24,7 +25,7 @@ internal static class WorkflowTime
 
     private static readonly string[] Keys = [KernelSettingKeys.OrgTimeZone, KernelSettingKeys.OrgWeeklyOffDays, KernelSettingKeys.WfEscalationDefaultWorkingDays];
 
-    private static int DefaultDays(IReadOnlyDictionary<string, ResolvedSetting> settings) =>
+    private static int DefaultDays(Dictionary<string, ResolvedSetting> settings) =>
         settings.TryGetValue(KernelSettingKeys.WfEscalationDefaultWorkingDays, out var d) && d.Value.ValueKind == JsonValueKind.Number && d.Value.TryGetInt32(out var n) && n >= 1 ? n : FallbackWorkingDays;
 
     /// <summary>The limit of a step that sets none, as <see cref="CalendarAsync"/> applies it: the customer's, and that of each company where it differs (G26, B109).</summary>

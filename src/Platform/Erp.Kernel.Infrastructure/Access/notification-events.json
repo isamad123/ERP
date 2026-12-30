@@ -1532,11 +1532,6 @@
    "link_template": "/admin/documents/quarantine",
    "fields": [
     {
-     "name": "file_name",
-     "type": "text",
-     "class": "general"
-    },
-    {
      "name": "virus",
      "type": "text",
      "class": "general"
@@ -1551,11 +1546,11 @@
    "texts": {
     "en": {
      "title": "A file was blocked: virus found",
-     "body": "The file {file_name} contains {virus} and was put in quarantine. Nobody can open it."
+     "body": "A file that was sent contains {virus}. Nobody can open it. The list of blocked files shows when it was sent and which kind of record it belongs to."
     },
     "ur": {
      "title": "ایک فائل روک دی گئی: وائرس ملا",
-     "body": "فائل {file_name} میں {virus} پایا گیا اور اسے الگ کر دیا گیا۔ اسے کوئی نہیں کھول سکتا۔"
+     "body": "بھیجی گئی ایک فائل میں {virus} پایا گیا۔ اسے کوئی نہیں کھول سکتا۔ روکی گئی فائلوں کی فہرست بتاتی ہے کہ یہ کب بھیجی گئی اور کس قسم کے ریکارڈ کی ہے۔"
     }
    }
   },

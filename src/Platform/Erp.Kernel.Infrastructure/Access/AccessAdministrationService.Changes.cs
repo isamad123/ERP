@@ -118,6 +118,11 @@ public sealed partial class AccessAdministrationService
                     """, cancellationToken, assignment, request.RequestedBy, by, now).ConfigureAwait(false);
             }
 
+            if (change.Kind == AccessChange.CopyRole)
+            {
+                await IdentityDb.ExecuteAsync(c, tx, "update iam.roles set created_by = $2 where id = $1", cancellationToken, change.RoleId, request.RequestedBy).ConfigureAwait(false); // who asked for it; the approver stands in the event
+            }
+
             await IdentityDb.ExecuteAsync(c, tx, """
                 update iam.maker_checker_requests set status = 'approved', decided_by = $2, decided_at = $3, reason = $4, updated_at = $3, updated_by = $2,
                     row_version = row_version + 1 where id = $1
@@ -374,9 +379,10 @@ public sealed partial class AccessAdministrationService
 
     // ================================================================== applying a change
 
-    private static async Task<AccessResult> ApplyAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateTimeOffset now, Guid by, CancellationToken ct) =>
+    private async Task<AccessResult> ApplyAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateTimeOffset now, Guid by, CancellationToken ct) =>
         change.Kind switch
         {
+            AccessChange.CopyRole => await InsertRoleAsync(c, tx, change.RoleId!.Value, change.RoleCode!, change.RoleName!, change.RoleDescription, change.SourceRoleId, change.GrantedUnheld, now, by, ct).ConfigureAwait(false),
             AccessChange.SetPermissions => await ApplyPermissionsAsync(c, tx, change, now, by, ct).ConfigureAwait(false),
             AccessChange.SetDataScopes => await ApplyScopesAsync(c, tx, change, now, by, ct).ConfigureAwait(false),
             AccessChange.SetFieldPolicies => await ApplyFieldsAsync(c, tx, change, now, by, ct).ConfigureAwait(false),
@@ -414,7 +420,7 @@ public sealed partial class AccessAdministrationService
             on conflict do nothing
             """, ct, roleId, added).ConfigureAwait(false);
         await AccessDb.TouchRoleAsync(c, tx, roleId, by, now, ct).ConfigureAwait(false);
-        await AccessDb.RaiseAsync(c, tx, AccessEvents.RolePermissionsChanged, "iam.role", roleId, by, now, new { code = role.Code, added, removed, reason = change.Reason }, ct).ConfigureAwait(false);
+        await AccessDb.RaiseAsync(c, tx, AccessEvents.RolePermissionsChanged, "iam.role", roleId, by, now, new { code = role.Code, added, removed, reason = change.Reason, granted_unheld = change.GrantedUnheld }, ct).ConfigureAwait(false);
         return AccessResult.Done(roleId);
     }
 
@@ -442,7 +448,7 @@ public sealed partial class AccessAdministrationService
         }
 
         await AccessDb.TouchRoleAsync(c, tx, roleId, by, now, ct).ConfigureAwait(false);
-        await AccessDb.RaiseAsync(c, tx, AccessEvents.RoleDataScopesChanged, "iam.role", roleId, by, now, new { code = role.Code, scopes = change.Scopes, reason = change.Reason }, ct).ConfigureAwait(false);
+        await AccessDb.RaiseAsync(c, tx, AccessEvents.RoleDataScopesChanged, "iam.role", roleId, by, now, new { code = role.Code, scopes = change.Scopes, reason = change.Reason, granted_unheld = change.GrantedUnheld }, ct).ConfigureAwait(false);
         return AccessResult.Done(roleId);
     }
 
@@ -472,7 +478,7 @@ public sealed partial class AccessAdministrationService
         }
 
         await AccessDb.TouchRoleAsync(c, tx, roleId, by, now, ct).ConfigureAwait(false);
-        await AccessDb.RaiseAsync(c, tx, AccessEvents.RoleFieldPoliciesChanged, "iam.role", roleId, by, now, new { code = role.Code, fields = change.Fields, reason = change.Reason }, ct).ConfigureAwait(false);
+        await AccessDb.RaiseAsync(c, tx, AccessEvents.RoleFieldPoliciesChanged, "iam.role", roleId, by, now, new { code = role.Code, fields = change.Fields, reason = change.Reason, granted_unheld = change.GrantedUnheld }, ct).ConfigureAwait(false);
         return AccessResult.Done(roleId);
     }
 

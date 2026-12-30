@@ -43,6 +43,9 @@ public sealed class AttachmentService(
     private const int HoldableShown = 50;
     private const int HoldableLookedAt = 300;
 
+    /// <summary>How many blocked files the list shows, newest first.</summary>
+    private const int BlockedShown = 100;
+
     /// <summary>Kinds of records a module keeps from everybody but its designated readers: their files are named and held only by that module (S1.97, R-3094).</summary>
     private readonly HashSet<string> _confidential = restricted.SelectMany(r => r.EntityTypes).ToHashSet(StringComparer.Ordinal);
 
@@ -496,6 +499,47 @@ public sealed class AttachmentService(
         }
 
         return new HoldableFiles(items, found.Count > HoldableLookedAt);
+    }
+
+    public async Task<BlockedFiles> BlockedAsync(CancellationToken cancellationToken)
+    {
+        await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        var companies = new List<Guid>();
+        foreach (var company in await Notifications.NotificationConsumer.ReadAsync(c, null, "select id from org.companies", r => r.GetGuid(0), cancellationToken).ConfigureAwait(false))
+        {
+            if (await caller.CoversCompanyAsync(DocumentPermissions.RetentionReview, company, cancellationToken).ConfigureAwait(false))
+            {
+                companies.Add(company);
+            }
+        }
+
+        var me = actor.UserId;
+        var found = await Notifications.NotificationConsumer.ReadAsync(c, null, $"""
+            select {FileRows.Columns} from doc.files f
+            where f.status = any($1) and (f.created_by = $2 or f.company_id = any($3))
+            order by f.created_at desc, f.id limit $4
+            """, FileRows.Read, cancellationToken, new[] { FileStatuses.Quarantined, FileStatuses.Infected }, me, companies.ToArray(), BlockedShown + 1).ConfigureAwait(false);
+        var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+        var names = new Dictionary<Guid, string?>();
+        var items = new List<BlockedFile>();
+        foreach (var file in found.Take(BlockedShown).Select(Marked))
+        {
+            var mine = file.CreatedBy == me;
+            var knows = mine || await MayReadAsync(file, cancellationToken).ConfigureAwait(false);
+            var kept = _confidential.Contains(file.OwnerType);
+
+            // Kind and sender together can tell something about the person: the sender of a sensitive or confidential paper is named to its readers only.
+            var sender = knows || (!kept && !file.IsSensitive
+                && await Access.PeopleReach.SeesAsync(c, null, caller, "iam.users.read", file.CreatedBy, me, today, cancellationToken).ConfigureAwait(false));
+            if (sender && !names.ContainsKey(file.CreatedBy))
+            {
+                names[file.CreatedBy] = await IdentityDb.ScalarAsync<string?>(c, null, "select display_name from iam.users where id = $1", cancellationToken, file.CreatedBy).ConfigureAwait(false);
+            }
+
+            items.Add(new BlockedFile(file.Id, kept && !knows ? null : file.OwnerType, knows ? file.FileName : null, knows ? file.DocumentType : null, file.CreatedAt, file.ScannedAt, sender ? names[file.CreatedBy] : null, mine));
+        }
+
+        return new BlockedFiles(items, found.Count > BlockedShown);
     }
 
     /// <summary>Whether the caller may read the record of the file, and the file itself when it is sensitive. A refusal is an answer here, never an error: the file is left out.</summary>

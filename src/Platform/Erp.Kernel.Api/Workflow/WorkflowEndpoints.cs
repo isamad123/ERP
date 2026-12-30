@@ -100,6 +100,9 @@ public static class WorkflowEndpoints
         Tag(g.MapPost("/tasks/{id:guid}/reassign", (Guid id, ReassignRequest body, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAnyAsync(p, [WorkflowPermissions.TasksDecide, WorkflowPermissions.TasksReassign], async () => Results.Ok(await s.ReassignAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", Tasks, WorkflowPermissions.TasksDecide);
+        Tag(g.MapGet("/tasks/{id:guid}/people", (Guid id, string? search, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
+            RunAnyAsync(p, [WorkflowPermissions.TasksDecide, WorkflowPermissions.TasksReassign], async () => Results.Ok(await s.PeopleForAsync(id, search, ct).ConfigureAwait(false)), ct)),
+            "record_action", Tasks, WorkflowPermissions.TasksDecide); // G26 (B110)
         Tag(g.MapPost("/tasks/{id:guid}/ask", (Guid id, AskRequest body, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.TasksDecide, async () => Results.Ok(await s.AskAsync(id, body, ct).ConfigureAwait(false)), ct)), "record_action", Tasks, WorkflowPermissions.TasksDecide);
         Tag(g.MapPost("/tasks/{id:guid}/claim", (Guid id, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>

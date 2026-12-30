@@ -44,10 +44,13 @@ public static class SecurityAdminEndpoints
             await s.ReadAsync(ct).ConfigureAwait(false) is { } dashboard ? Results.Ok(dashboard) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.DashboardRead);
         Tag(g.MapGet("/access-explain", async ([Microsoft.AspNetCore.Mvc.FromQuery] Guid? userId, [Microsoft.AspNetCore.Mvc.FromQuery] string? permission,
-                [Microsoft.AspNetCore.Mvc.FromQuery] Guid? recordId, [Microsoft.AspNetCore.Mvc.FromQuery] string? field, IAccessExplainer s, Erp.BuildingBlocks.Application.Security.IPermissionChecker p, CancellationToken ct) =>
+                [Microsoft.AspNetCore.Mvc.FromQuery] Guid? recordId, [Microsoft.AspNetCore.Mvc.FromQuery] string? field,
+                [Microsoft.AspNetCore.Mvc.FromQuery] Guid? companyId, [Microsoft.AspNetCore.Mvc.FromQuery] string? recordNumber, IAccessExplainer s, Erp.BuildingBlocks.Application.Security.IPermissionChecker p, CancellationToken ct) =>
             !await p.HasPermissionAsync(SecurityAdminPermissions.AccessExplain, ct).ConfigureAwait(false) ? Forbidden()
-                : userId is not { } user || string.IsNullOrWhiteSpace(permission) ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "errors.data.invalid_request")
-                : await s.ExplainAsync(user, permission.Trim(), recordId, string.IsNullOrWhiteSpace(field) ? null : field.Trim(), ct).ConfigureAwait(false) is { } answer ? Results.Ok(answer)
+                : userId is not { } user || string.IsNullOrWhiteSpace(permission) || (!string.IsNullOrWhiteSpace(recordNumber) && (companyId is null || recordId is not null)) ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "errors.data.invalid_request")
+                : await (string.IsNullOrWhiteSpace(recordNumber)
+                    ? s.ExplainAsync(user, permission.Trim(), recordId, string.IsNullOrWhiteSpace(field) ? null : field.Trim(), ct)
+                    : s.ExplainNumberAsync(user, permission.Trim(), companyId!.Value, recordNumber, string.IsNullOrWhiteSpace(field) ? null : field.Trim(), ct)).ConfigureAwait(false) is { } answer ? Results.Ok(answer)
                 : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "errors.data.not_found")),
             "query", Dashboard, SecurityAdminPermissions.AccessExplain);
         Tag(g.MapGet("/roles/export", async ([Microsoft.AspNetCore.Mvc.FromQuery] string? codes, IRoleExport s, CancellationToken ct) =>

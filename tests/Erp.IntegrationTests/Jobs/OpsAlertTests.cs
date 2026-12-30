@@ -37,7 +37,7 @@ public sealed class OpsAlertTests(TenancyFixture fx) : IAsyncLifetime
         await _rig.ExecAsync("update job.runs set status = 'running', attempt = 1, started_at = $2, lease_owner = 'w1', lease_expires_at = $3 where id = $1", Ct, null, stuck, now.AddMinutes(-3), now.AddMinutes(1));
         await _rig.ExecAsync("update job.runs set status = 'running', attempt = 1, started_at = $2, lease_owner = 'w2', lease_expires_at = $3 where id = $1", Ct, null, orphan, now.AddMinutes(-6), now.AddMinutes(-5));
         // A scheduled slot 20 minutes old, still queued (its definition is off, so the worker does not start it here).
-        await _rig.ExecAsync("update job.runs set scheduled_for = $2, next_attempt_at = $3 where id = $1", Ct, null, late, now.AddMinutes(-20), now.AddHours(1));
+        await _rig.ExecAsync("update job.runs set scheduled_for = $2, created_at = $2, next_attempt_at = $3 where id = $1", Ct, null, late, now.AddMinutes(-20), now.AddHours(1));
         // Events: one waiting 6 minutes, one failing for 2 hours.
         await _rig.ExecAsync("""
             insert into wf.outbox_messages (id, occurred_at, event_type, aggregate_type, aggregate_id, payload, next_attempt_at)
@@ -59,6 +59,32 @@ public sealed class OpsAlertTests(TenancyFixture fx) : IAsyncLifetime
         await CheckAsync();
         Assert.Equal(1, await _rig.AlertsAsync(AlertKinds.JobStuck, Ct));
         Assert.Equal(1, await _rig.AlertsAsync(AlertKinds.EventBacklog, Ct));
+    }
+
+    [Fact]
+    public async Task B116_FR_KRN_JOB_06_a_run_made_just_now_for_a_time_that_is_over_is_not_late_until_it_has_waited_itself()
+    {
+        // As at a new customer: the planner has just made the last past time of a schedule (planned hours ago), and the worker has not come to it yet.
+        var now = _rig.Clock.UtcNow;
+        var run = await _rig.QueueAsync("test.count", ct: Ct);
+        await _rig.ExecAsync("update job.runs set scheduled_for = $2, created_at = $3, next_attempt_at = $4 where id = $1", Ct, null, run, now.AddHours(-9), now.AddMinutes(-1), now.AddHours(2));
+        await CheckAsync();
+        Assert.Equal(0, await _rig.AlertsAsync(AlertKinds.JobOverdue, Ct));
+
+        // It still has not started a good quarter of an hour later: now it is late, and that is said.
+        _rig.Clock.Advance(TimeSpan.FromMinutes(16));
+        await CheckAsync();
+        Assert.Equal(1, await _rig.AlertsAsync(AlertKinds.JobOverdue, Ct));
+
+        // A run planned ahead of its time counts from its time, not from when it was made.
+        var ahead = await _rig.QueueAsync("test.count", ct: Ct);
+        var later = _rig.Clock.UtcNow;
+        await _rig.ExecAsync("update job.runs set scheduled_for = $2, created_at = $3, next_attempt_at = $4 where id = $1", Ct, null, ahead, later.AddMinutes(-10), later.AddHours(-5), later.AddHours(2));
+        await CheckAsync();
+        Assert.Equal(1, await _rig.AlertsAsync(AlertKinds.JobOverdue, Ct));
+        _rig.Clock.Advance(TimeSpan.FromMinutes(6));
+        await CheckAsync();
+        Assert.Equal(2, await _rig.AlertsAsync(AlertKinds.JobOverdue, Ct));
     }
 
     [Fact]

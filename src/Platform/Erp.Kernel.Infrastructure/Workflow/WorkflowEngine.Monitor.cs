@@ -102,6 +102,7 @@ public sealed partial class WorkflowEngine
         var waiting = await WaitingAsync(work, open, cancellationToken).ConfigureAwait(false);
         var requesters = await UserNamesAsync(work, [.. rows.Select(r => r.Instance.RequesterUserId).Distinct()], cancellationToken).ConfigureAwait(false);
         var cancels = await WorkflowCoverage.ForAsync(work, work.Actor, WorkflowPermissions.RequestsCancel, cancellationToken).ConfigureAwait(false);
+        var passes = await WorkflowCoverage.ForAsync(work, work.Actor, WorkflowPermissions.TasksReassign, cancellationToken).ConfigureAwait(false);
         var items = new List<MonitorItem>();
         foreach (var row in rows)
         {
@@ -110,14 +111,15 @@ public sealed partial class WorkflowEngine
                 var i = row.Instance;
                 items.Add(new MonitorItem(i.Id, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, request.Type.Confidential && i.RequesterUserId != work.Actor ? null : i.RequesterUserId, i.StartedAt, i.CompletedAt, Titles(request), Link(request),
                     row.Open, row.Overdue, row.Cannot, request.Type.Name, request.Type.Confidential ? null : requesters.GetValueOrDefault(i.RequesterUserId), request.Type.Confidential,
-                    i.Status is "running" or "returned" && !request.Type.Confidential && cancels.CoversCompany(i.CompanyId) && !i.Excludes(work.Actor), waiting.GetValueOrDefault(i.Id)));
+                    i.Status is "running" or "returned" && !request.Type.Confidential && cancels.CoversCompany(i.CompanyId) && !i.Excludes(work.Actor), waiting.GetValueOrDefault(i.Id),
+                    i.Status == "running" && !request.Type.Confidential && passes.CoversCompany(i.CompanyId) && !i.Excludes(work.Actor)));
             }
         }
 
         return items;
     }
 
-    /// <summary>The people and queues with an open task of these requests.</summary>
+    /// <summary>The people and queues with an open task of these requests, and the tasks nobody could be found for.</summary>
     private static async Task<Dictionary<Guid, IReadOnlyList<WaitingFor>>> WaitingAsync(WorkflowWork work, Guid[] instances, CancellationToken ct)
     {
         var found = new List<(Guid Instance, WaitingFor Who)>();
@@ -127,15 +129,15 @@ public sealed partial class WorkflowEngine
         }
 
         await using var command = work.Command("""
-            select distinct t.instance_id, u.display_name, case when u.id is null then r.name_i18n::text end
+            select t.instance_id, u.display_name, case when u.id is null then r.name_i18n::text end, t.id
             from wf.workflow_tasks t left join iam.users u on u.id = t.assignee_user_id left join iam.roles r on r.id = t.assignee_role_id
-            where t.instance_id = any($1) and t.status = 'pending' and (u.id is not null or r.id is not null)
-            order by 1, 2, 3
+            where t.instance_id = any($1) and t.status = 'pending'
+            order by 1, 2, 3, 4
             """, instances);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            found.Add((reader.GetGuid(0), new WaitingFor(reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(reader.GetString(2)))));
+            found.Add((reader.GetGuid(0), new WaitingFor(reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(reader.GetString(2)), reader.GetGuid(3))));
         }
 
         return found.GroupBy(f => f.Instance).ToDictionary(g => g.Key, g => (IReadOnlyList<WaitingFor>)[.. g.Select(f => f.Who)]);

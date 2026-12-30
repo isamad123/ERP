@@ -259,10 +259,11 @@ public sealed record AccessExplainRole(
 /// <summary>
 /// The answer of the effective-access viewer (FR-ADM-ROL-05; slice S1.74a, R-1262): whether the user may do the action, on the record when one is named, the field's
 /// resulting level when one is named, its class (with an administrator's class, FR-ADM-SEC-05), and every role with its part in the answer. The roles of an account that is not
-/// active give nothing today, because the person cannot sign in: <c>AccountActive</c> says so (S1.98, R-3021).
+/// active give nothing today, because the person cannot sign in: <c>AccountActive</c> says so (S1.98, R-3021). A record named by its number is answered with that number and never with its id, and
+/// <c>Unread</c> says that the caller may not read it, so a "no" may also mean that there is no such record (G26, B117).
 /// </summary>
 public sealed record AccessExplanation(Guid UserId, string Permission, string Resource, Guid? RecordId, bool Allowed, string? Field, string? FieldClass, string? FieldLevel,
-    IReadOnlyList<AccessExplainRole> Roles, bool AccountActive = true, bool? ChangesField = null);
+    IReadOnlyList<AccessExplainRole> Roles, bool AccountActive = true, bool? ChangesField = null, string? RecordNumber = null, bool Unread = false);
 
 public interface IAccessExplainer
 {
@@ -271,6 +272,12 @@ public interface IAccessExplainer
     /// read the record (the viewer learns nothing about records it cannot see).
     /// </summary>
     Task<AccessExplanation?> ExplainAsync(Guid userId, string permission, Guid? recordId, string? field, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same about one record named by its number in a company, for the kinds a module names as ordinary (<see cref="Erp.Kernel.Contracts.Access.IExplainableRecord"/>; G26, B117, R-3926): the caller need not read the record and
+    /// learns nothing of it, not even whether it exists; the question is written to the access log. Null as above, for every other kind, and for a company the caller's right does not cover.
+    /// </summary>
+    Task<AccessExplanation?> ExplainNumberAsync(Guid userId, string permission, Guid companyId, string number, string? field, CancellationToken cancellationToken);
 }
 
 /// <summary>Roles of the customer written as <c>role</c> objects of a configuration package (FR-ADM-ROL-12; slice S1.74a, R-1263), each in the pack source file shape.</summary>

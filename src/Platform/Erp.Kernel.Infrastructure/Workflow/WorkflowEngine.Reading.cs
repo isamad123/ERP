@@ -4,6 +4,7 @@ using Erp.Kernel.Application.Workflow;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Workflow;
+using Erp.Kernel.Domain.Workflow;
 using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -308,6 +309,96 @@ public sealed partial class WorkflowEngine
             [.. request.Type.Fields.Where(f => routeOnly.ContainsKey(f.Name)).Select(f => f.Label)], amounts.Check);
         var view = InstanceView(request);
         return new WorkflowTaskDetail(TaskView(request, task), amounts.Withheld.Count == 0 ? view : view with { Values = Without(view.Values, amounts.Withheld) }, history, context);
+    }
+
+    private const int PeopleShown = 30;
+
+    /// <summary>
+    /// Whom a waiting task can be passed on to (G26, B110, R-3925), asked by whoever may pass it on: its approver with the right to decide it, or an administrator of the request's company; never a person the
+    /// request is about, and never for a confidential request. The people are those <see cref="ReassignCoreAsync"/> accepts: active, allowed to decide this kind in this company, neither its sender nor
+    /// anybody it is about, and without a word or a task on this step yet. The change itself, and the decision after it, ask everything again.
+    /// </summary>
+    public async Task<IReadOnlyList<TaskPerson>> PeopleForAsync(Guid taskId, string? search, CancellationToken cancellationToken)
+    {
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
+        if (await work.TaskAsync(taskId, lockRow: false, cancellationToken).ConfigureAwait(false) is not { } task
+            || await work.InstanceAsync(task.InstanceId, lockRow: false, cancellationToken).ConfigureAwait(false) is not { } instance
+            || await LoadAsync(work, instance, cancellationToken).ConfigureAwait(false) is not { } request
+            || instance.Excludes(work.Actor))
+        {
+            throw new KeyNotFoundException(TaskNotFound);
+        }
+
+        var capacity = await CapacityAsync(work, request, task, work.Actor, cancellationToken).ConfigureAwait(false);
+        var may = capacity is not null && await CanDecideAsync(work, request, capacity.ActingFor ?? work.Actor, cancellationToken).ConfigureAwait(false);
+        if (!may && !(await WorkflowCoverage.ForAsync(work, work.Actor, WorkflowPermissions.TasksReassign, cancellationToken).ConfigureAwait(false)).CoversCompany(instance.CompanyId))
+        {
+            throw new KeyNotFoundException(TaskNotFound);
+        }
+
+        if (request.Type.Confidential)
+        {
+            throw new WorkflowException(ConfidentialRefused);
+        }
+
+        if (task.Status != "pending")
+        {
+            throw new WorkflowException("errors.workflow.task_not_pending");
+        }
+
+        RunningOnly(request);
+        var today = ApproverResolution.Today(work);
+        string Holds(string permission) => $"""
+            exists (select 1 from (
+                select ur.role_id, ur.company_id, ur.valid_from, ur.valid_to from iam.user_roles ur where ur.user_id = u.id
+                union all
+                select gr.role_id, gr.company_id, gr.valid_from, gr.valid_to from iam.user_group_roles gr
+                join iam.user_groups g on g.id = gr.group_id and not g.is_deleted and g.is_active join iam.user_group_members m on m.group_id = gr.group_id and m.user_id = u.id
+            ) a join iam.roles r on r.id = a.role_id and r.is_active and not r.is_deleted join iam.role_permissions rp on rp.role_id = r.id
+            join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = {permission}
+            where a.valid_from <= $2 and (a.valid_to is null or a.valid_to > $2) and (a.company_id is null or a.company_id = $1))
+            """;
+        var text = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        var people = new List<TaskPerson>();
+        await using var command = work.Command($"""
+            select u.id, u.display_name, u.username from iam.users u
+            where u.status = 'active' and not u.is_deleted and not u.is_system and {AccountEnd.OpenSql("u", "$3")}
+              and {Holds("$4")} and ($5::text is null or {Holds("$5")}) and u.id <> all($6)
+              and ($7::text is null or position(meta.search_fold($7) in meta.search_fold(u.display_name)) > 0 or position(meta.search_fold($7) in meta.search_fold(u.username)) > 0)
+              and not exists (select 1 from wf.workflow_tasks t where t.instance_id = $8 and t.step_key = $9 and t.status = 'pending' and t.id <> $10 and t.assignee_user_id = u.id)
+            order by lower(u.display_name), u.id
+            """, instance.CompanyId, today, await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false), WorkflowPermissions.TasksDecide, request.Type.DecidePermission,
+            new[] { work.Actor, instance.RequesterUserId, task.AssigneeUserId ?? work.Actor }.Concat(instance.SubjectUserIds).Distinct().ToArray(), text, instance.Id, task.StepKey, task.Id);
+        await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                people.Add(new TaskPerson(r.GetGuid(0), r.GetString(1), r.GetString(2)));
+            }
+        }
+
+        if (request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey) is { Mode: not StepModes.Any })
+        {
+            var free = new List<TaskPerson>();
+            foreach (var person in people)
+            {
+                if (!await HasApprovedStepAsync(work, instance.Id, task.StepKey, [person.Id], cancellationToken).ConfigureAwait(false))
+                {
+                    free.Add(person);
+                }
+
+                if (free.Count == PeopleShown)
+                {
+                    break;
+                }
+            }
+
+            people = free;
+        }
+
+        return [.. people.Take(PeopleShown)];
     }
 
     /// <summary>The actions that need a reason (reject, return and reassign refuse an empty one: <c>errors.workflow.reason_required</c>).</summary>

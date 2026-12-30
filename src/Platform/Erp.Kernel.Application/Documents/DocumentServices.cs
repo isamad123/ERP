@@ -35,6 +35,9 @@ public interface IAttachmentService
     /// a rule of keeping destroys it.
     /// </summary>
     Task<HoldableFiles> HoldableAsync(string name, CancellationToken cancellationToken);
+
+    /// <summary>The files the virus scan stopped: those the caller sent, and those of the companies the caller looks after files for (<see cref="DocumentPermissions.RetentionReview"/>). Names only for whoever may know them (G26, B115).</summary>
+    Task<BlockedFiles> BlockedAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>A refusal of the file mechanism with the HTTP status it is answered with.</summary>

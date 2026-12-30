@@ -105,6 +105,8 @@ public static class HrmAccessServices
     public static IServiceCollection AddHrmAccess(this IServiceCollection services)
     {
         services.AddScoped<IWorkforceDirectory, WorkforceDirectory>();
+        services.AddScoped<IExplainableRecord, ExplainableEmployment>(); // G26 (B117): an employee is known by the number, a case is not
+        services.AddScoped<IExplainableRecord, ExplainablePerson>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomReferenceResolver, EmployeeReferenceResolver>(); // S1.15b: employee custom fields
         services.AddSingleton(HrmFieldResources.Copies); // R-3202
         services.AddSingleton(HrmSupportReadable.List); // S1.63b (R-762): what a support grant's hrm area may read
@@ -131,5 +133,35 @@ public static class HrmAccessServices
         services.AddSingleton(new Erp.Kernel.Contracts.Access.EvidenceLooks("hrm", ["hrm.location_evidence", "hrm.trail_points"], ["position", "grid_cell", "route"],
             [Contracts.Tasks.TaskNames.OwnerType, Contracts.Attendance.LocationNames.ExceptionOwnerType]) { CountsOnly = [";precision=" + Attendance.Location.LocationSimulator.Precision] });
         return services;
+    }
+}
+
+/// <summary>An employee named by the employee number (G26, B117, R-3926): that somebody works here is no secret among colleagues; nothing else of the record is told.</summary>
+internal sealed class ExplainableEmployment(ITenantConnectionProvider tenant) : IExplainableRecord
+{
+    public string Resource => "hrm.employments";
+
+    public Task<Guid?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken) => EmployeeNumber.FindAsync(tenant, "id", companyId, number, cancellationToken);
+}
+
+/// <summary>The person behind an employee number.</summary>
+internal sealed class ExplainablePerson(ITenantConnectionProvider tenant) : IExplainableRecord
+{
+    public string Resource => "hrm.persons";
+
+    public Task<Guid?> FindAsync(Guid companyId, string number, CancellationToken cancellationToken) => EmployeeNumber.FindAsync(tenant, "person_id", companyId, number, cancellationToken);
+}
+
+file static class EmployeeNumber
+{
+    public static async Task<Guid?> FindAsync(ITenantConnectionProvider tenant, string column, Guid companyId, string number, CancellationToken cancellationToken)
+    {
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+#pragma warning disable CA2100 // the column is one of the two constants above
+        await using var command = new NpgsqlCommand($"select {column} from hrm.employments where company_id = $1 and lower(employee_no) = lower($2) and status <> 'cancelled'", connection);
+#pragma warning restore CA2100
+        command.Parameters.Add(new NpgsqlParameter { Value = companyId });
+        command.Parameters.Add(new NpgsqlParameter { Value = number });
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as Guid?;
     }
 }

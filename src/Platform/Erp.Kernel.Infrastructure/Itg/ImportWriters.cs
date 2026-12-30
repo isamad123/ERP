@@ -35,7 +35,7 @@ public sealed class UserImportWriter(IServiceProvider services) : IImportRowWrit
         return outcome.Ok ? outcome : outcome with { Errors = [.. outcome.Errors.Select(e => e.Message switch
         {
             Identity.AccountValueRules.EmailInvalid => e with { Field = "email" },
-            Identity.AccountValueRules.TimeZoneInvalid => e with { Field = "timeZone" },
+            Identity.AccountValueRules.TimeZoneInvalid => e with { Field = "time_zone" },
             _ => e,
         })] };
     }
