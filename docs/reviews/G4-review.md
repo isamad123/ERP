@@ -1,8 +1,10 @@
 # Review of G4: bank accounts of employees (pull request #520)
 
 Fresh review, class B, Opus, high effort. Reviewed head `1e113b3b165c33d3854a625178418020a36e70d0`; G4 is the difference against `4f1032ff` (`main` and pull request #522 joined in). The review began on `7c8125d5`; between the two only the phone's size allowance and three documents changed (compared).
-Numbers R-3710 to R-3719; R-3718 and R-3719 are not used. Measured against `docs/slices/G4-bank-accounts.md`, R-3620 to R-3629, FR-HRM-EMP-06, -18, FR-HRM-MOB-61, -62, FR-XM-32, FR-KRN-IAM-14, GHR-02 and FR-HRM-MSEC-09.
+Numbers R-3710 to R-3719; R-3718 and R-3719 come from the re-check. Measured against `docs/slices/G4-bank-accounts.md`, R-3620 to R-3629, FR-HRM-EMP-06, -18, FR-HRM-MOB-61, -62, FR-XM-32, FR-KRN-IAM-14, GHR-02 and FR-HRM-MSEC-09.
 **Run** means reproduced with throwaway tests on the real API host and PostgreSQL 16 with the shipped roles, or on the real page component. **Read** means from the code alone. No product code was changed; the throwaway tests and the faults put in on purpose are not in the repository.
+
+**Latest verdict, `2081e0ea5469d0c6fd01b86de335fd5ac20ccb42`: MERGE** (High 0, Medium 0, Low 2; section "Re-check" at the end).
 
 **Verdict for `1e113b3b165c33d3854a625178418020a36e70d0`: DO NOT MERGE YET.** High 0, Medium 3, Low 5. The base is sound: no full number leaves the reveal, and an own request always waits. M1 and M2 are small repairs.
 
@@ -56,3 +58,36 @@ one is a gap without harm (taking back a request that has run out), and one belo
 | L4 | Fixed. The form names the planned account and a new one lasts until its first day, web and phone | `employee-accounts-model.test.ts`, `profile.test.ts` |
 | L5 | Fixed both ways. The page, the approval and the notice say it; the check of a batch warns `account_ended` | `PaymentTests`, `PaymentRulesUnitTests`, `G4_R_3715_…` (the card) |
 | Fault without a test (another sign-in's request) | A test now | `G4_R_3711_…` |
+
+## Re-check (fresh reviewer, 2026-12-30, head `2081e0ea5469d0c6fd01b86de335fd5ac20ccb42`)
+
+**Verdict for `2081e0ea5469d0c6fd01b86de335fd5ac20ccb42`: MERGE.** High 0, Medium 0, Low 2 (R-3718, R-3719), both after the merge. Neither pays anybody wrongly or shows anything to the wrong person.
+Looked at: the difference between `1e113b3b` and this head without what came in from `main` (`32c6e2ef2`). The throwaway tests of the first round were run again on the real API host with PostgreSQL 16.
+
+| Finding | State | How known |
+|---|---|---|
+| M1 (R-3710) | Repaired | Run: with six shipped roles beside Employee, one's own waiting request names nobody else and says nothing about another holder. HR's card still does |
+| M2 (R-3711) | Repaired | Run: approving the request of a sign-in that was switched off and unlinked answers `own_sign_in_ended`, no account is made, and the new sign-in neither sees it nor is stopped by it |
+| M3 (R-3712) | Repaired | Run. Details with the coordinator |
+| L1 (R-3713) | Repaired | Run: the "end" of an account that ended 60 days ago is refused |
+| L2 (R-3714) | Repaired for a change of the same record (web and phone); what is left is R-3718 | Run (web component), read (phone) |
+| L3 (R-3715) | Repaired | Run: asked for 30 December, approved on 5 January, the old account ends and the new one starts on 5 January. A row a payment line names is not written over |
+| L4 (R-3716) | Repaired | The builder's tests, run; the code of both forms read |
+| L5 (R-3717) | Repaired; the new warning also comes when it should not, R-3719 | Run |
+| Fault without a test (another sign-in's request) | Repaired | The same fault put in again: a test fails now |
+
+### New findings
+
+| No | Severity | Where | What happens | Proposed repair |
+|---|---|---|---|---|
+| **L6** (R-3718) | Low, run (HR's form), read (My profile) | `target` in `employee-bank.tsx` and `me-bank.tsx`, `standing()` | **The open form does not follow an account that somebody else replaced.** The usual change starts today, so the old row ends and a new row with another id takes its place. The form looks for the old id. HR's form then shows no "changed meanwhile", the second press sends the ended row and gets "The change must start within the account's dates." On My profile the ended row is not listed, so the form falls back to the version it was opened with. Nothing wrong is saved, but the person is not told why and has to close the form and type again. | When the account the form was opened for has ended or is not listed any more, say "this account was replaced meanwhile" and take the one that follows it (same priority, starting on the day the other ended), or offer to open that one with what was typed. |
+| **L7** (R-3719) | Low, run | Warning `account_ended` of the payment batch (`PaymentBatchService`, `PaymentRules`) | **The warning also comes when the account still takes payments.** HR changed only the share of an account "from today". The old row ended and the new one has the same number, yet the check of a batch made before says that the account has ended since and that the employee should be asked whether it still takes payments. The builder's own `PaymentTests` case changes only the title. It blocks nothing, but a warning that is often wrong is soon not read. | Warn only when no account of the employment in force today has the same number (compare the blind index), and give the test a really different number beside the case "only the share changed: no warning". |
+
+### Faults put in on purpose (all ten noticed)
+
+One's own request described in the approver's words; the check that the sign-in still belongs to the employee; the check that it is active; the start on the day of approval; whom the notice of a refusal goes to; writing over a row a payment line names; two for M3; the warning `account_ended`; a request of another sign-in counted as one's own. Each made at least one `G4_…` test fail; without a fault all 14 (and the payment case) pass.
+
+### What was run on this head
+
+Everything passed: build without errors, no difference after generating again; 2,969 unit and 102 architecture tests; integration tests of Employments (85), SelfService (30), Checklists (11), Payments (11), DataDesign (1,001), Access (200), Notifications (32), Sod (13), Privacy (13), Audit (330), Environments (6), SupportAccess (21), ExportCentre (13), PortableExports (29); of Devices the pay gate (7), the endpoint list (2) and `DeviceTests` (30); the phone contract of the profile (8); 21 isolation cases of the account and approval addresses.
+Web: 113 tests of the ten files concerned, types, the browser files `last-functions` and `employees`. Phone: 780 tests, types, gates. Text gate and scope ledger. The other integration suites were not run here, and CI has not run on this head: its three required checks must be green before the merge.
