@@ -528,6 +528,8 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
             c => c.GetProperty("value").GetString() == "member.work@example.test");
     }
 
+    private static readonly string[] MaskedColumns = ["personNo", "lastName", "dateOfBirth", "maritalStatus"];
+
     /// <summary>
     /// A masked value shows its end only where the end finds a long number again (X3, R-3347; FR-KRN-IAM-13, GHR-02): with a role a customer made, on the record, in the list, in the change history and in a
     /// file, a date, a choice, a name and a short value read "****".
@@ -561,7 +563,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var asked = await _h.PostAsync(user, "/api/itg/exports", new
         {
             source = "hrm.persons", query = new { }, format = "csv", language = "en", reason = "TEST masking",
-            columns = new[] { "personNo", "lastName", "dateOfBirth", "maritalStatus" }.Select(c => new { field = c, label = c }).ToArray(),
+            columns = MaskedColumns.Select(c => new { field = c, label = c }).ToArray(),
         }, Ct);
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
         await using (var rig = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))

@@ -4407,16 +4407,16 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 """, Guid.CreateVersion7(), tripInstance, by);
 
             // X3 (R-3355): an approved claim of the same person that waits for a salary, with its payroll input; the probe gives it another way of payment.
-            var moved = ProbeCard(waitingId, "claim-moved");
+            var movedClaim = ProbeCard(waitingId, "claim-moved");
             var movedInput = ProbeCard(waitingId, "claim-moved-input");
             await Exec("""
                 insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, source_id, status, created_at, created_by, updated_at, updated_by, row_version)
                 select $1, company_id, employment_id, $2, $3, 10, currency_code, 'expense_claim', $4, 'pending', now(), $5, now(), $5, 1 from hrm.expense_claims where id = $6
-                """, movedInput, runPeriod, oneTime, moved, by, waitingId);
+                """, movedInput, runPeriod, oneTime, movedClaim, by, waitingId);
             await Exec("""
                 insert into hrm.expense_claims select (jsonb_populate_record(w, jsonb_build_object('id', $1::uuid, 'claim_no', 'PM-' || right(replace($1::uuid::text, '-', ''), 8), 'status', 'approved', 'reimburse_via', 'payroll',
                     'payment_status', 'pending', 'approved_total', 10, 'pay_input_id', $2::uuid, 'pay_period_id', $3::uuid, 'workflow_instance_id', null))).* from hrm.expense_claims w where w.id = $4
-                """, moved, movedInput, runPeriod, waitingId);
+                """, movedClaim, movedInput, runPeriod, waitingId);
         }
 
         // S1.24a: five vault entries (read, submit, verify, reject, remove; the first has no file, the others a clean sensitive PDF where the action needs one) and a type of the customer's own.
