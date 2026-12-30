@@ -73,7 +73,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(salary)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 22,
-      "allowanceKb": 31
+      "allowanceKb": 33
     },
     "tax-compliance": {
       "match": [

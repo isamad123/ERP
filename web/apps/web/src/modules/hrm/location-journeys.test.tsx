@@ -18,7 +18,7 @@ const HR = [...READ, 'hrm.field_journeys.manage', 'hrm.location_evidence.read'];
 const PERSON = { employmentId: 'e1', employeeNo: 'E-101', name: 'Sana Stop' };
 
 const stop = (extra: Partial<JourneyStop> = {}): JourneyStop => ({
-  eventId: 'v1', kind: 'punch', event: 'in', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', result: 'inside', siteId: 's1', syncedLater: false, taskNo: null, taskTitle: null,
+  eventId: 'v1', kind: 'punch', event: 'in', workDate: '2027-03-10', capturedAt: '2027-03-10T04:05:00Z', result: 'inside', atFieldDuty: false, siteId: 's1', syncedLater: false, taskNo: null, taskTitle: null,
   distanceM: null, latitude: null, longitude: null, accuracyM: null, cell: null, ...extra,
 });
 const journey = (extra: Partial<Journey> = {}): Journey => ({

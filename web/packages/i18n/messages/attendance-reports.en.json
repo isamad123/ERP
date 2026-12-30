@@ -157,6 +157,7 @@
   "arep.col.people": "People",
   "arep.col.inside": "Inside",
   "arep.col.outside": "Outside",
+  "arep.col.atFieldDuty": "At field duty",
   "arep.col.accuracyInsufficient": "Not precise enough",
   "arep.col.unavailable": "No position",
   "arep.col.suspect": "Possibly false",

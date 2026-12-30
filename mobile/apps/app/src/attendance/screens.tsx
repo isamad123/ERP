@@ -22,9 +22,13 @@ export interface AttendanceScreenProps {
   sendsLater: () => boolean;
   /** Proof files on a correction and the answer to a returned review (S1.68c, R-1020); without it those blocks are not shown. */
   proof?: ProofController;
+  /** The part to open first: the message about a published roster opens the coming shifts. */
+  start?: 'today' | 'shifts';
+  /** Whose shifts the message is about. */
+  of?: string | null;
 }
 
-type View_ = { kind: 'today' } | { kind: 'month'; month: string | null } | { kind: 'day'; date: string } | { kind: 'correct'; date: string | null; exception: ExceptionRow | null } | { kind: 'exceptions' };
+type View_ = { kind: 'today' } | { kind: 'shifts'; of?: string | null } | { kind: 'month'; month: string | null } | { kind: 'day'; date: string } | { kind: 'correct'; date: string | null; exception: ExceptionRow | null } | { kind: 'exceptions' };
 
 /** A text by a key built at run time (a server code or a result word), or the fallback when the catalogue has none: the raw code is never shown. */
 export function textOf(t: Translate, key: string, fallback: MessageKey, values?: Record<string, string | number>): string {
@@ -33,16 +37,17 @@ export function textOf(t: Translate, key: string, fallback: MessageKey, values?:
 
 const time = (language: Language, iso: string | null, zone: string) => (iso ? formatTime(language, new Date(iso), zone) : '');
 
-export function AttendanceScreen({ controller, timeZone, sendsLater, proof }: AttendanceScreenProps) {
+export function AttendanceScreen({ controller, timeZone, sendsLater, proof, start = 'today', of }: AttendanceScreenProps) {
   const { t } = useLook();
-  const [view, setView] = useState<View_>({ kind: 'today' });
+  const [view, setView] = useState<View_>({ kind: start, of });
   let content;
   if (view.kind === 'month') content = <MonthScreen controller={controller} timeZone={timeZone()} start={view.month} onDay={(date) => setView({ kind: 'day', date })} />;
   else if (view.kind === 'day') content = <DayScreen controller={controller} timeZone={timeZone()} date={view.date} onCorrect={(date, exception) => setView({ kind: 'correct', date, exception })} proof={proof} />;
   else if (view.kind === 'correct') content = <CorrectionForm controller={controller} date={view.date} exception={view.exception} later={sendsLater()} onDone={() => setView({ kind: 'today' })} />;
   else if (view.kind === 'exceptions') content = <ExceptionsScreen controller={controller} proof={proof} onExplain={(exception) => setView({ kind: 'correct', date: exception.workDate, exception })} />;
+  else if (view.kind === 'shifts') content = <ShiftsScreen controller={controller} of={view.of} />;
   else content = <TodayScreen controller={controller} timeZone={timeZone()} later={sendsLater()} />;
-  const tabs: [View_['kind'], MessageKey][] = [['today', 'att.tab.today'], ['month', 'att.tab.month'], ['exceptions', 'att.tab.exceptions'], ['correct', 'att.tab.correct']];
+  const tabs: [View_['kind'], MessageKey][] = [['today', 'att.tab.today'], ['shifts', 'att.tab.shifts'], ['month', 'att.tab.month'], ['exceptions', 'att.tab.exceptions'], ['correct', 'att.tab.correct']];
   return (
     <View style={styles.gap}>
       <View accessibilityRole="tablist" style={styles.row}>
@@ -173,7 +178,7 @@ function LastPunch({ view, location, timeZone, later, onSettings }: { view: Punc
   const { t, language } = useLook();
   const lines: string[] = [];
   if (view.result) lines.push(textOf(t, `att.result.${view.result}`, 'att.result.other'));
-  if (view.distanceM !== null && view.result !== 'inside') lines.push(t('att.result.distance', { metres: formatNumber(language, Math.round(view.distanceM)) }));
+  if (view.distanceM !== null && view.result !== 'inside' && view.result !== 'field_duty') lines.push(t('att.result.distance', { metres: formatNumber(language, Math.round(view.distanceM)) }));
   if (view.accuracyM !== null) lines.push(t('att.result.accuracy', { metres: formatNumber(language, Math.max(1, Math.round(view.accuracyM))) }));
   if (view.state === 'rejected') lines.push(punchReason(t, view.reason));
   if (view.exceptionKind) lines.push(textOf(t, `att.flag.${view.exceptionKind}`, 'att.flag.other'));
@@ -275,6 +280,28 @@ function DayCell({ day, language, timeZone, onPress }: { day: MonthDay; language
       <Text importantForAccessibility="no" style={[styles.cellWord, { color: c.colorText }]}>{`${TONE_MARK[chip.tone]} ${word}`}</Text>
       {day.flags.length > 0 ? <Text importantForAccessibility="no" style={[styles.cellWord, { color: c.colorText }]}>{day.flags.includes('locked') ? FLAG_MARK.locked : FLAG_MARK.other}</Text> : null}
     </Pressable>
+  );
+}
+
+// ------------------------------------------------------------------ the shifts of the coming days (G25, R-3785; FR-HRM-ATT-07)
+function ShiftsScreen({ controller, of }: { controller: AttendanceController; of?: string | null }) {
+  const { t, language } = useLook();
+  const state = useLoaded(() => controller.planned(of), [controller, of]);
+  if (state?.kind !== 'server') return <LoadState state={state} />;
+  const named = (names: Record<string, string>, code: string) => names[language] ?? names.en ?? code;
+  return (
+    <Card title={state.value.of ?? t('att.tab.shifts')}>
+      {state.value.days.map((d) => (
+        <View key={d.date} accessible style={styles.listRow}>
+          <Body>{formatDay(language, d.date, true)}</Body>
+          <Body muted>{[
+            d.shift ? named(d.shift.name, d.shift.code) : textOf(t, `att.chip.${d.dayType}`, 'att.items.none'),
+            d.shift?.start && d.shift.end ? `${d.shift.start.slice(0, 5)}–${d.shift.end.slice(0, 5)}` : '',
+            ...d.notes.map((n) => named(n, '')),
+          ].filter(Boolean).join(' · ')}</Body>
+        </View>
+      ))}
+    </Card>
   );
 }
 

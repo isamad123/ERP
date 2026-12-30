@@ -103,8 +103,28 @@
    ],
    "audience": {"users": ["employee_user_id", "manager_user_id"]},
    "texts": {
-    "en": {"title": "Roster {roster_name} published or changed", "body": "The roster {roster_name} ({period_start} to {period_end}) has days that concern employee {employee_no}. Open the roster to see the shifts. {reason}"},
-    "ur": {"title": "روسٹر {roster_name} شائع یا تبدیل ہوا", "body": "روسٹر {roster_name} ({period_start} تا {period_end}) میں ملازم {employee_no} سے متعلق دن ہیں۔ شفٹیں دیکھنے کے لیے روسٹر کھولیں۔ {reason}"}
+    "en": {"title": "Roster {roster_name} published or changed", "body": "The roster {roster_name} ({period_start} to {period_end}) has days that concern employee {employee_no}. Open this message to see the shifts. {reason}"},
+    "ur": {"title": "روسٹر {roster_name} شائع یا تبدیل ہوا", "body": "روسٹر {roster_name} ({period_start} تا {period_end}) میں ملازم {employee_no} سے متعلق دن ہیں۔ شفٹیں دیکھنے کے لیے یہ پیغام کھولیں۔ {reason}"}
+   }
+  },
+  {
+   "code": "hrm.roster.ready",
+   "source": "hrm.roster.ready",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "roster_name", "type": "text", "class": "general"},
+    {"name": "period_start", "type": "date", "class": "general"},
+    {"name": "period_end", "type": "date", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["hr_admin"]},
+   "texts": {
+    "en": {"title": "Roster {roster_name} is ready to publish", "body": "The roster {roster_name} ({period_start} to {period_end}) is planned. Open it, look at the checks and publish it, so that the people see their shifts."},
+    "ur": {"title": "روسٹر {roster_name} شائع کرنے کے لیے تیار ہے", "body": "روسٹر {roster_name} ({period_start} تا {period_end}) مکمل ہے۔ اسے کھولیں، جانچ دیکھیں اور شائع کریں تاکہ لوگ اپنی شفٹیں دیکھ سکیں۔"}
    }
   },
   {

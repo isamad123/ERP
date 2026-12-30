@@ -211,6 +211,7 @@ internal sealed class FieldJourneyService(
             workDate = s.EventDate,
             capturedAt = s.CapturedAt,
             result = s.Result,
+            atFieldDuty = s.AtFieldDuty,
             siteId = s.SiteId,
             syncedLater = s.NetworkStatus == "offline",
             taskNo = s.TaskNo,
@@ -247,7 +248,7 @@ internal sealed class FieldJourneyService(
         var tasks = await licences.IsLicensedAsync(TaskNames.Entitlement, ct).ConfigureAwait(false);
         var wanted = days.ToArray();
         var rows = await db.Database.SqlQuery<StopRow>($"""
-            select v.event_id, v.event_date, v.captured_at, v.site_id, v.result, v.distance_m, v.network_status, v.grid_cell, v.accuracy_m, v.task_id, v.task_event_kind,
+            select v.event_id, v.event_date, v.captured_at, v.site_id, v.result, v.at_field_duty, v.distance_m, v.network_status, v.grid_cell, v.accuracy_m, v.task_id, v.task_event_kind,
                    e.direction, t.task_no, t.title as task_title
             from hrm.location_evidence v
             left join hrm.attendance_events e on v.subject_kind = 'attendance_event' and e.id = v.event_id and e.event_date = v.event_date
@@ -293,6 +294,7 @@ internal sealed class FieldJourneyService(
         [Column("captured_at")] public DateTimeOffset CapturedAt { get; set; }
         [Column("site_id")] public Guid? SiteId { get; set; }
         [Column("result")] public string Result { get; set; } = string.Empty;
+        [Column("at_field_duty")] public bool AtFieldDuty { get; set; }
         [Column("distance_m")] public decimal? DistanceM { get; set; }
         [Column("network_status")] public string NetworkStatus { get; set; } = string.Empty;
         [Column("grid_cell")] public string? GridCell { get; set; }

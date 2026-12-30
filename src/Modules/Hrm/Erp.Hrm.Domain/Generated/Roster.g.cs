@@ -39,6 +39,12 @@ public sealed partial class Roster : global::Erp.BuildingBlocks.Domain.Entities.
     /// <summary>copied_from_roster_id: fk hrm.rosters; the roster this one was copied forward from (S1.28a)</summary>
     public global::System.Guid? CopiedFromRosterId { get; set; }
 
+    /// <summary>ready_at: when the planner said the draft is ready to publish; any change of the draft empties it (G25)</summary>
+    public global::System.DateTimeOffset? ReadyAt { get; set; }
+
+    /// <summary>ready_by: the user who said so (G25)</summary>
+    public global::System.Guid? ReadyBy { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

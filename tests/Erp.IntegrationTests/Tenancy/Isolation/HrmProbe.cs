@@ -3278,6 +3278,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "PUT /api/hrm/rosters/{id:guid}/days" => ($"/api/hrm/rosters/{m.Roster}/days", Json(new { changes = new[] { new { employmentId = m.Employment, workDate = "2030-03-05", dayType = "weekly_off" } } })),
             "GET /api/hrm/rosters/{id:guid}/checks" => ($"/api/hrm/rosters/{m.Roster}/checks", null),
             "POST /api/hrm/rosters/{id:guid}/publish" => ($"/api/hrm/rosters/{m.Roster}/publish", Json(new { rowVersion = m.RosterVersion })),
+            "POST /api/hrm/rosters/{id:guid}/ready" => ($"/api/hrm/rosters/{m.Roster}/ready", Json(new { rowVersion = m.RosterVersion })), // G25
+            "DELETE /api/hrm/rosters/{id:guid}" => ($"/api/hrm/rosters/{m.Roster}?rowVersion={m.RosterVersion}", null),
+            "GET /api/hrm/shifts/planned" => ($"/api/hrm/shifts/planned?employment={m.Employment}&from=2030-03-04&to=2030-03-10", null),
+            "GET /api/hrm/attendance/duty-places" => ($"/api/hrm/attendance/duty-places?employment={m.Employment}", null),
             // S1.28b: holidays with Hijri dates, an employment's holidays and optional-holiday choice, and the effective shift of a day.
             "GET /api/hrm/holidays" => ($"/api/hrm/holidays?companyId={m.Org.Company}&year=2030", null),
             "GET /api/hrm/employments/{id:guid}/holidays" => ($"/api/hrm/employments/{m.Employment}/holidays?year=2030", null),
@@ -4037,6 +4041,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var shift = await PostAsync(host, token, "/api/hrm/shifts", new { companyId = org.Company, code = "SH" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe shift" }, shiftType = "fixed", startTime = "08:00", endTime = "16:00", crossesMidnight = false, minFullDayMinutes = 420 }, ct);
         var roster = await PostAsync(host, token, "/api/hrm/rosters", new { companyId = org.Company, name = "Probe week", orgUnitId = org.OrgUnit, periodStart = "2030-03-04", periodEnd = "2030-03-10" }, ct);
         await PutAsync(host, token, $"/api/hrm/rosters/{roster.GetProperty("id").GetGuid()}/days", new { changes = new[] { new { employmentId = employment, workDate = "2030-03-04", dayType = "working", shiftId = shift.GetProperty("id").GetGuid() } } }, ct);
+        roster = await GetAsync(host, token, $"/api/hrm/rosters/{roster.GetProperty("id").GetGuid()}", ct); // with its day it has a new version (G25, R-3809)
         // S1.27b: the biometric switch of the company, a pushing and a pulling device at A's location, a consented mapping, a mapping with a removal task and an unmapped punch.
         await PutAsync(host, token, "/api/cfg/settings/hrm.att.biometric_enabled", new { layer = "company", scopeId = org.Company, value = true, reason = "probe" }, ct);
         var pushDevice = await PostAsync(host, token, "/api/hrm/attendance/devices", new { companyId = org.Company, locationId = location, serialNo = "SN" + Guid.NewGuid().ToString("N")[..10], provider = "generic_push", credentials = PushSecret }, ct);

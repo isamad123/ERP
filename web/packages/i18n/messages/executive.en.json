@@ -94,6 +94,7 @@
   "exec.map.punches": "Punches",
   "exec.map.inside": "Inside",
   "exec.map.outside": "Outside",
+  "exec.map.atFieldDuty": "At field duty",
   "exec.map.exceptions": "Exceptions",
   "exec.map.sentLater": "Sent later",
   "exec.map.none": "No punches with a location that day.",

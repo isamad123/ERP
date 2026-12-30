@@ -28,6 +28,7 @@ public static partial class PortableExportRules
         "hrm.leave_requests", "hrm.regularization_requests", "hrm.duty_requests", "hrm.attendance_exceptions", "hrm.tasks", "hrm.expense_claims", "hrm.benefit_claims",
         "hrm.pay_results", "hrm.payment_batches", "hrm.parallel_runs", "hrm.statutory_returns", "hrm.compliance_tasks", "hrm.company_contributions",
         "hrm.tax_declarations", "hrm.tax_elections", "hrm.previous_employer_income", "hrm.applications", "hrm.assessments", "hrm.reference_checks",
+        "hrm.change_requests", "hrm.service_requests", "hrm.helpdesk_tickets", // G14: the record is asked, as at a download
     };
 
     private static readonly Dictionary<string, string> FilesStay = new(StringComparer.Ordinal)

@@ -52,6 +52,9 @@ public sealed class DutyRequestInput
     public TimeOnly? EndTime { get; init; }
 
     public string? Purpose { get; init; }
+
+    /// <summary>The attendance site of a field duty (G25, R-3786; FR-HRM-ATT-39): once approved, the person may check in there on the days of the request. Left out, somebody enters the field duty by hand.</summary>
+    public Guid? SiteId { get; init; }
 }
 
 /// <summary>
@@ -64,6 +67,9 @@ public interface IAttendanceRequestService
     Task<PeopleResult> RequestRegularizationAsync(RegularizationRequestInput request, CancellationToken cancellationToken);
 
     Task<PeopleResult> RequestDutyAsync(DutyRequestInput request, CancellationToken cancellationToken);
+
+    /// <summary>The names of the sites a field duty of this person may name (G25): asked with the right to make the request for them.</summary>
+    Task<PeopleResult> DutyPlacesAsync(Guid? employmentId, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -78,6 +84,7 @@ public static class AttendanceRequestRules
     public const string TimesRequired = "errors.hrm.attendance.request.times_required";
     public const string TimesOrder = "errors.hrm.attendance.request.times_order";
     public const string TimeOffDay = "errors.hrm.attendance.request.time_off_day";
+    public const string PlaceUnknown = "errors.hrm.attendance.request.place_unknown";
     public const string KindUnknown = "errors.hrm.attendance.request.kind_unknown";
     public const string PeriodOrder = "errors.hrm.attendance.request.period_order";
 

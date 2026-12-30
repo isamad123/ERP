@@ -148,7 +148,8 @@ public sealed partial class PayGateTests
             "GET /api/hrm/attendance/unmapped", "POST /api/hrm/attendance/unmapped/{id:guid}/discard", "GET /api/hrm/employments/{id:guid}/weekly-off", "GET /api/hrm/field-duty-assignments",
             "POST /api/hrm/field-duty-assignments", "POST /api/hrm/field-duty-assignments/{id:guid}/cancel", "POST /api/hrm/rosters", "PUT /api/hrm/rosters/{id:guid}",
             "POST /api/hrm/rosters/{id:guid}/assign", "GET /api/hrm/rosters/{id:guid}/checks", "POST /api/hrm/rosters/{id:guid}/copy-forward", "PUT /api/hrm/rosters/{id:guid}/days",
-            "POST /api/hrm/rosters/{id:guid}/publish", "POST /api/hrm/shifts", "PUT /api/hrm/shifts/{id:guid}",
+            "POST /api/hrm/rosters/{id:guid}/publish", "POST /api/hrm/rosters/{id:guid}/ready", "DELETE /api/hrm/rosters/{id:guid}", "GET /api/hrm/shifts/planned", "GET /api/hrm/attendance/duty-places",
+            "GET /api/hrm/field-duty-assignments/sites", "POST /api/hrm/shifts", "PUT /api/hrm/shifts/{id:guid}",
         ],
         ["Work-time trails and field journeys: places, times and notices."] =
         [

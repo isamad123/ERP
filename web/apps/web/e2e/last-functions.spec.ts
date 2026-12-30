@@ -184,7 +184,8 @@ test('FR-HRM-ATT-07 a draft roster gets another name and unit, once with an answ
   await dialog(page).getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { name: 'Week with a unit' })).toBeVisible();
   await page.getByRole('button', { name: 'Change the roster' }).click();
-  await expect(dialog(page)).toContainText('Unit TEAM'); // the server kept it
+  // The server kept it. With many units the choice is a search box, whose name stands in the field and not in the text.
+  await expect.poll(async () => `${await dialog(page).innerText()} ${await dialog(page).getByRole('combobox').evaluateAll((all) => all.map((x) => (x as HTMLInputElement).value).join(' '))}`).toContain('Unit TEAM');
 
   // The change is carried out and its answer is lost: the page finds it when it reads again and sends nothing twice.
   let sent = 0;

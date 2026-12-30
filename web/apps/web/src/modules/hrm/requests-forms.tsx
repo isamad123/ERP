@@ -2,16 +2,17 @@
 // themselves; HR and managers type the employee number of someone in their scope (the server decides what is in scope and records who acted).
 // Times are clock times of the company's day; the server turns them into instants in the company's time zone.
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, CheckboxField, DateField, Dialog, SelectField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { PROOF_OWNER, attendanceRequestsApi, type ProofOwner, type Requested } from '../../api/attendance-requests';
 import { useShell } from '../../shell/context';
 import { ProofPicker, UploadProgress, useProofUploads, type ProofUploads } from './proof-files';
 import './requests-messages';
-import { EmployeePicker } from '../hr/employee-pickers';
+import { EmployeePicker, nameOf } from '../hr/employee-pickers';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export const DUTY_KINDS = ['on_duty', 'official_visit', 'work_from_home', 'field_duty'] as const;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -107,6 +108,7 @@ export function CorrectionDialog({ company, isOpen, onOpenChange, exceptionId, w
 
 export function DutyDialog({ company, isOpen, onOpenChange }: FormProps) {
   const { t, server } = useText();
+  const { locale } = useLocaleSettings();
   const { writable, can } = useShell();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
@@ -117,16 +119,20 @@ export function DutyDialog({ company, isOpen, onOpenChange }: FormProps) {
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
   const [purpose, setPurpose] = useState('');
+  const [place, setPlace] = useState('');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const after = useAfterRequest(PROOF_OWNER.duty, onOpenChange);
   const found = person?.id;
+  // The place of a field duty (R-3786): its approval enters the field duty, so that the punch there is judged at that place.
+  const atPlace = kind === 'field_duty';
+  const places = useQuery({ queryKey: ['hrm', 'duty-places', found ?? 'own'], enabled: isOpen && atPlace, retry: false, queryFn: ({ signal }) => attendanceRequestsApi.dutyPlaces(found, signal) });
   const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
   const badTime = (v: string) => v.trim() !== '' && !TIME.test(v.trim());
   const ready = kind !== '' && first !== null && last !== null && purpose.trim() !== '' && !badTime(from) && !badTime(until) ;
   const send = useMutation({
     mutationFn: () => attendanceRequestsApi.duty({
       ...(found ? { employmentId: found } : {}), kind, startDate: first?.toString() ?? '', endDate: last?.toString() ?? '',
-      ...optional('startTime', withSeconds(from)), ...optional('endTime', withSeconds(until)), purpose,
+      ...optional('startTime', withSeconds(from)), ...optional('endTime', withSeconds(until)), purpose, ...(atPlace ? optional('siteId', place || undefined) : {}),
     }),
     onSuccess: async (requested) => {
       setProblem(null);
@@ -143,8 +149,9 @@ export function DutyDialog({ company, isOpen, onOpenChange }: FormProps) {
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !ready} onPress={() => send.mutate()}>{t('req.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
-      {can('hrm.employments.read') && <EmployeePicker label={t('req.form.employee')} mode="employment" companyId={company} help={t('req.form.employee.help')} value={person} onChange={setPerson} error={field('employmentId')} />}
+      {can('hrm.employments.read') && <EmployeePicker label={t('req.form.employee')} mode="employment" companyId={company} help={t('req.form.employee.help')} value={person} onChange={(p) => { setPerson(p); setPlace(''); }} error={field('employmentId')} />}
       <SelectField label={t('req.form.kind')} isRequired options={DUTY_KINDS.map((k) => ({ id: k, label: t(`req.kind.${k}` as MessageKey) }))} value={kind} onChange={setKind} error={field('kind')} />
+      {atPlace && <RecordPicker label={t('req.form.place')} help={t('req.form.place.help')} emptyId="" options={[{ id: '', label: t('req.form.place.none') }, ...(places.data ?? []).map((p) => ({ id: p.id, label: nameOf(p.name, locale === 'ur' ? 'ur' : 'en', p.code), detail: p.code }))]} value={place} onChange={setPlace} error={field('siteId')} />}
       <DateField label={t('req.form.first')} isRequired value={first} onChange={(v) => setFirst(v ? parseDate(v.toString()) : null)} error={field('startDate')} />
       <DateField label={t('req.form.last')} isRequired value={last} onChange={(v) => setLast(v ? parseDate(v.toString()) : null)} error={field('endDate')} />
       <TextField label={t('req.form.from')} help={t('req.form.time.help')} value={from} onChange={setFrom} error={badTime(from) ? t('req.error.generic') : field('startTime')} isCode inputMode="numeric" maxLength={5} />

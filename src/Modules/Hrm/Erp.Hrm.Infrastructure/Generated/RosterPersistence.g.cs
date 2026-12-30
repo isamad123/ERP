@@ -25,6 +25,8 @@ internal sealed class RosterConfiguration : IEntityTypeConfiguration<global::Erp
         builder.Property(e => e.PublishedAt).HasColumnName("published_at").HasColumnType("timestamptz");
         builder.Property(e => e.PublishedBy).HasColumnName("published_by").HasColumnType("uuid");
         builder.Property(e => e.CopiedFromRosterId).HasColumnName("copied_from_roster_id").HasColumnType("uuid");
+        builder.Property(e => e.ReadyAt).HasColumnName("ready_at").HasColumnType("timestamptz");
+        builder.Property(e => e.ReadyBy).HasColumnName("ready_by").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

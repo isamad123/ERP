@@ -46,6 +46,16 @@
       "format": "uuid",
       "nullable": true
     },
+    "readyAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "readyBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
