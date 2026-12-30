@@ -3340,6 +3340,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/expense-claims/{id:guid}/cancel" => ($"/api/hrm/expense-claims/{m.Claim}/cancel", Json(new { rowVersion = m.ClaimVersion })),
             "GET /api/hrm/expense-claims/{id:guid}/detail" => ($"/api/hrm/expense-claims/{m.Claim}/detail", null),
             "POST /api/hrm/expense-claims/{id:guid}/line-decisions" => ($"/api/hrm/expense-claims/{m.WaitingClaim}/line-decisions", Json(new { decisions = new[] { new { lineId = m.WaitingLine, approvedAmount = 10m, reason = (string?)null } } })),
+            "POST /api/hrm/expense-claims/{id:guid}/payment" => ($"/api/hrm/expense-claims/{ProbeCard(m.WaitingClaim, "claim-moved")}/payment", Json(new { way = "payment_run", reason = "Probe" })),
             "GET /api/hrm/employments/{id:guid}/open-expense-claims" => ($"/api/hrm/employments/{m.LockedEmployment}/open-expense-claims", null),
             "GET /api/hrm/expense-claims/new-context" => ("/api/hrm/expense-claims/new-context", null),
             // S1.49a: cycles (list, one, make, change, open, advance, close), participants (list, generate, add, leave out, put back), a person's cycles, goals (list, one, tree, make, change, cascade, submit, version, cancel) and progress (record, history).
@@ -4220,6 +4221,18 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             madeOver.Parameters.Add(new NpgsqlParameter { Value = freeUser });
             madeOver.Parameters.Add(new NpgsqlParameter { Value = waitingId });
             await madeOver.ExecuteNonQueryAsync(ct);
+
+            // X3: only whoever the running step asks sets the amounts, so the step asks the probe user about somebody else's request.
+            await using var asked = new NpgsqlCommand("""
+                update wf.workflow_instances set requester_user_id = $1, subject_user_ids = '{}'::uuid[] where document_id = $2;
+                """, c);
+            asked.Parameters.Add(new NpgsqlParameter { Value = freeUser });
+            asked.Parameters.Add(new NpgsqlParameter { Value = waitingId });
+            await asked.ExecuteNonQueryAsync(ct);
+            await using var assigned = new NpgsqlCommand("update wf.workflow_tasks t set assignee_user_id = $1, assignee_role_id = null from wf.workflow_instances i where i.id = t.instance_id and i.document_id = $2", c);
+            assigned.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
+            assigned.Parameters.Add(new NpgsqlParameter { Value = waitingId });
+            await assigned.ExecuteNonQueryAsync(ct);
         }
 
         var waitingLine = (await GetAsync(host, token, $"/api/hrm/expense-claims/{waitingId}/detail", ct)).GetProperty("lines")[0].GetProperty("id").GetGuid();
@@ -4381,6 +4394,29 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     from hrm.expense_claims c where c.id = $5
                     """, ProbeCard(waitingId, tag), tag + "-" + waitingId.ToString("N")[^8..], status, Guid.CreateVersion7(), waitingId);
             }
+
+            // X3: the trip that waits asks the probe user (its advance is set by whoever the running step asks).
+            var tripInstance = Guid.CreateVersion7();
+            await Exec("""
+                insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, started_at, context, status, subject_user_ids, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, (select active_version_id from wf.workflow_definitions where code = 'hrm.travel_request'), 'hrm.travel_request', $3, $5, now(), '{}'::jsonb, 'running', '{}'::uuid[], now(), $4, now(), $4)
+                """, tripInstance, org.Company, ProbeCard(waitingId, "trip-waiting"), by, freeUser);
+            await Exec("""
+                insert into wf.workflow_tasks (id, instance_id, step_key, assignee_user_id, status, escalation_level, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'manager', $3, 'pending', 0, now(), $3, now(), $3)
+                """, Guid.CreateVersion7(), tripInstance, by);
+
+            // X3 (R-3355): an approved claim of the same person that waits for a salary, with its payroll input; the probe gives it another way of payment.
+            var moved = ProbeCard(waitingId, "claim-moved");
+            var movedInput = ProbeCard(waitingId, "claim-moved-input");
+            await Exec("""
+                insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, source_id, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, employment_id, $2, $3, 10, currency_code, 'expense_claim', $4, 'pending', now(), $5, now(), $5, 1 from hrm.expense_claims where id = $6
+                """, movedInput, runPeriod, oneTime, moved, by, waitingId);
+            await Exec("""
+                insert into hrm.expense_claims select (jsonb_populate_record(w, jsonb_build_object('id', $1::uuid, 'claim_no', 'PM-' || right(replace($1::uuid::text, '-', ''), 8), 'status', 'approved', 'reimburse_via', 'payroll',
+                    'payment_status', 'pending', 'approved_total', 10, 'pay_input_id', $2::uuid, 'pay_period_id', $3::uuid, 'workflow_instance_id', null))).* from hrm.expense_claims w where w.id = $4
+                """, moved, movedInput, runPeriod, waitingId);
         }
 
         // S1.24a: five vault entries (read, submit, verify, reject, remove; the first has no file, the others a clean sensitive PDF where the action needs one) and a type of the customer's own.

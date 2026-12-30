@@ -103,6 +103,13 @@ public sealed class ReviewUnitTests
         var reversed = ReviewRules.Aggregate(schema, [.. answers.Reverse()], [.. scores.Reverse()]);
         Assert.Equal(aggregate.Comments, reversed.Comments);
         Assert.Equal(aggregate.AverageScore, reversed.AverageScore);
+        // X3 (R-3351): the whole answer is the same for every order the three could stand in, so nothing repeats from one reading to the next that tells one author from another.
+        var first = JsonSerializer.Serialize(aggregate);
+        foreach (var order in new int[][] { [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0] })
+        {
+            Assert.Equal(first, JsonSerializer.Serialize(ReviewRules.Aggregate(schema, [.. order.Select(i => answers[i])], [.. order.Select(i => scores[i])])));
+        }
+
         Assert.DoesNotContain(aggregate.Blocks, b => b.BlockId == "self_notes");
         Assert.DoesNotContain(aggregate.Comments, c => c.Text == "not mine");
     }

@@ -269,6 +269,14 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("errors.hrm.location.review_running", (await _h.PostAsync(r.Org.Approver, decide, new { decision = "reject" }, Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{task}/return", new { comment = "Say which gate" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.User, decide, new { decision = "accept" }, Ct)).Status);
+
+        // An HR administrator with an employment of the same person decides it no more than the person's own sign-in does (R-3601).
+        var staff = await _h.UserAsync(Ct, null, "hr_admin");
+        var (other, _) = await r.Org.HireAsync();
+        await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = $3, person_id = (select e.person_id from hrm.employments e join hrm.attendance_exceptions x on x.employment_id = e.id where x.id = $1) where id = $2", Ct, exceptionId, other, staff);
+        var theirs = await _h.PostAsync(staff, decide, new { decision = "accept" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, theirs.Status);
+        Assert.Contains("errors.hrm.location.own_exception", theirs.Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(r.Org.Approver, decide, new { decision = "maybe" }, Ct)).Status);
         var decided = await _h.PostAsync(r.Org.Approver, decide, new { decision = "reject" }, Ct);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);

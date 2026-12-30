@@ -240,7 +240,7 @@ public sealed class AccessControlTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(hidden.Json.TryGetProperty("code", out _));
 
         var masked = await _h.GetAsync(await UserWith("masked"), path, Ct);
-        Assert.Equal("****" + legalName[^4..], masked.Text("legalName"));
+        Assert.Equal("****", masked.Text("legalName")); // a name shows nothing of itself (R-3347)
 
         // Read-only: sending the stored value back is fine, a different value is refused with a field-level error.
         var readOnlyUser = await UserWith("read_only");

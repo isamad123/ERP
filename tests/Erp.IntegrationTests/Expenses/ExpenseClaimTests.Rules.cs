@@ -82,7 +82,9 @@ public sealed partial class ExpenseClaimTests
         }
 
         var payer = await _h.UserAsync(Ct, null, "payroll_manager");
-        Assert.True((await _h.GetAsync(payer, $"{Trips}/{trip}/details", Ct)).Json.GetProperty("canPayOut").GetBoolean());
+        var page = (await _h.GetAsync(payer, $"{Trips}/{trip}/details", Ct)).Json;
+        Assert.True(page.GetProperty("canPayOut").GetBoolean());
+        Web.WebAnswers.Same("travel-request-to-pay", page, "status", "mode", "kind"); // the page is tested with this very answer (R-3441)
         var paid = await EntryAsync(payer, trip, "paid", 500m);
         Assert.True(paid.Status == HttpStatusCode.OK, paid.Body);
         Assert.Equal(HttpStatusCode.OK, (await EntryAsync(approver, trip, "returned", 200m)).Status); // money that comes back may be recorded by either
@@ -114,6 +116,9 @@ public sealed partial class ExpenseClaimTests
         Assert.True(later.Status == HttpStatusCode.OK, later.Body);
         Assert.Equal((100m, 1L, 1L), (await PendingAsync(claim), await CountAsync("select count(*) from hrm.pay_inputs where source_id = $1 and status = 'cancelled'", claim), await CountAsync("select count(*) from hrm.pay_inputs where source_id = $1 and status = 'pending'", claim)));
         Assert.True(await _h.ScalarAsync<bool>("select n.start_date > f.start_date from hrm.expense_claims c join hrm.pay_periods n on n.id = c.pay_period_id join hrm.pay_periods f on f.id = $2 where c.id = $1", Ct, claim, first));
+
+        // The page of whoever pays is tested with this very answer (R-3441).
+        Web.WebAnswers.Same("expense-claim-to-move", await DetailAsync(o.Finance, claim), "status", "reimburseVia", "paymentStatus");
 
         // A payment run: the payroll input goes and the claim waits for a run, which then has it; it is not moved again.
         var batch = await _h.PostAsync(o.Finance, url, new { way = "payment_run", reason = "TEST no salary at all" }, Ct);

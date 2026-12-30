@@ -451,6 +451,33 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task X3_FR_HRM_ATT_01_FR_XM_32_who_had_the_gates_code_shown_does_not_punch_with_it_on_any_sign_in_of_theirs()
+    {
+        var (company, place, hr) = await CompanyAsync();
+        var (guard, employment) = await EmployeeAsync(company, place, hr);
+        var (second, secondEmployment) = await EmployeeAsync(company, place, hr);
+        var (colleague, _) = await EmployeeAsync(company, place, hr);
+        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, employment, secondEmployment);
+        await _h.AssignAsync(guard, await _h.RoleAsync(Ct, ["hrm.attendance.qr_display"], [("*", "all")]), company, _h.Today.AddDays(-1), null, Ct);
+        var (_, code) = await QrAsync(company, guard);
+        foreach (var user in new[] { guard, second })
+        {
+            var refused = await _h.PostAsync(user, $"{Base}/qr-punch", new { code, direction = "in", idempotencyKey = Key() }, Ct);
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.attendance.qr_own_display"), (refused.Status, Title(refused)));
+        }
+
+        Assert.Equal(0L, await CountAsync(employment) + await CountAsync(secondEmployment));
+        var scan = await _h.PostAsync(colleague, $"{Base}/qr-punch", new { code, direction = "in", idempotencyKey = Key() }, Ct);
+        Assert.True(scan.Status == HttpStatusCode.Created, scan.Body);
+
+        // The mark in the code is of its own period: it names nobody and does not repeat.
+        _h.Clock.Advance(TimeSpan.FromSeconds(60));
+        var (_, next) = await QrAsync(company, guard);
+        Assert.NotEqual(code.Split('.')[2], next.Split('.')[2]);
+        Assert.DoesNotContain(guard.ToString("N"), code + next, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task FR_HRM_ATT_01_a_changed_forged_or_foreign_qr_code_is_refused_and_a_photograph_without_a_session_is_useless()
     {
         var (company, place, hr) = await CompanyAsync();
