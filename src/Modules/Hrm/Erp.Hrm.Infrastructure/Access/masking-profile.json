@@ -167,6 +167,12 @@
         "file_ids": {
           "strategy": "keep",
           "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
+        "decision_reason": {
+          "strategy": "text"
+        },
+        "payment_moved_reason": {
+          "strategy": "text"
         }
       }
     },

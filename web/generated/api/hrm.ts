@@ -391,6 +391,20 @@ export interface BenefitClaim
     amountClaimed?: number | string;
     amountApproved?: number | string | null;
     fileIds: string[];
+    decisionReason: string | null;
+    decidedBy: string | null;
+    decidedAt: string | null;
+    paidVia: 'outside' | 'payroll' | 'payment_run' | null;
+    paymentStatus: 'none' | 'pending' | 'paid' | 'failed';
+    paymentReference: string | null;
+    paymentLineId: string | null;
+    paymentRunId: string | null;
+    payInputId: string | null;
+    payPeriodId: string | null;
+    paidAt: string | null;
+    paymentMovedAt: string | null;
+    paymentMovedBy: string | null;
+    paymentMovedReason: string | null;
     status: 'submitted' | 'approved' | 'rejected' | 'paid';
     createdAt: string;
     createdBy: string;
@@ -406,6 +420,9 @@ export interface BenefitClaimListQuery
     companyId?: string;
     enrollmentId?: string;
     patientRelationId?: string;
+    paymentRunId?: string;
+    payInputId?: string;
+    payPeriodId?: string;
     status?: 'submitted' | 'approved' | 'rejected' | 'paid';
 }
 
@@ -467,6 +484,8 @@ export interface BenefitPlan
     employeePremiumComponentId: string | null;
     employerPremiumComponentId: string | null;
     currencyCode: string;
+    claimsPaidVia: 'outside' | 'payroll' | 'payment_run';
+    claimComponentId: string | null;
     isActive: boolean;
     isDeleted: boolean;
     deletedAt: string | null;
@@ -485,6 +504,7 @@ export interface BenefitPlanListQuery
     companyId?: string;
     employeePremiumComponentId?: string;
     employerPremiumComponentId?: string;
+    claimComponentId?: string;
     isActive?: boolean;
     /** code; a leading minus sorts descending. */
     sort?: 'code' | '-code';

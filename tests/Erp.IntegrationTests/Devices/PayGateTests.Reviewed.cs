@@ -60,7 +60,7 @@ public sealed partial class PayGateTests
         ],
         ["Read line by line in S1.74d: a claim, an enrolment, a pay change, a tax paper or a raise answers its id and state; a refusal names the field and never an amount."] =
         [
-            "POST /api/hrm/comp/benefit-claims/{id:guid}/decide", "POST /api/hrm/comp/benefit-claims/{id:guid}/paid", "POST /api/hrm/comp/benefit-enrollments",
+            "POST /api/hrm/comp/benefit-claims/{id:guid}/decide", "POST /api/hrm/comp/benefit-claims/{id:guid}/paid", "POST /api/hrm/comp/benefit-claims/{id:guid}/payment", "POST /api/hrm/comp/benefit-enrollments",
             "POST /api/hrm/comp/benefit-enrollments/{id:guid}/change", "POST /api/hrm/comp/benefit-enrollments/{id:guid}/end", "POST /api/hrm/comp/increment-cycles",
             "PUT /api/hrm/comp/increment-cycles/{id:guid}", "POST /api/hrm/comp/increment-cycles/{id:guid}/apply", "POST /api/hrm/comp/increment-cycles/{id:guid}/exception",
             "POST /api/hrm/comp/increment-cycles/{id:guid}/generate", "POST /api/hrm/comp/increment-cycles/{id:guid}/move", "POST /api/hrm/employments/{id:guid}/compensation",

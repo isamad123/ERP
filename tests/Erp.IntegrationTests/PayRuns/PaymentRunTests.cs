@@ -18,7 +18,7 @@ namespace Erp.IntegrationTests.PayRuns;
 /// nobody makes or approves the run that pays their own claim or salary. TEST ONLY amounts; no statutory value (AS-4). Dates are the harness clock's in Asia/Karachi.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
 
@@ -480,9 +480,14 @@ public sealed class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
     /// <summary>Validates, has a payroll approver who prepared nothing approve, makes the company live (once) and locks a calculated run.</summary>
     private async Task LockAsync(PaymentRig p, Guid run)
     {
-        Assert.Equal("calculated", (await p.Rig.SummaryAsync(run)).GetProperty("status").GetString());
-        var validated = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{run}/validate", null, Ct);
-        Assert.True(validated.Json.GetProperty("passed").GetBoolean(), validated.Body);
+        var status = (await p.Rig.SummaryAsync(run)).GetProperty("status").GetString();
+        if (status != "validated") // a test may have validated it itself to read the answer
+        {
+            Assert.Equal("calculated", status);
+            var validated = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{run}/validate", null, Ct);
+            Assert.True(validated.Json.GetProperty("passed").GetBoolean(), validated.Body);
+        }
+
         var approver = await _h.UserAsync(Ct, null, "payroll_approver");
         var review = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{run}/review", new { }, Ct);
         Assert.True(review.Status == HttpStatusCode.Accepted, review.Body);

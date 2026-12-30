@@ -20,7 +20,7 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
         get
         {
             var data = new TheoryData<string, string>();
-            foreach (var proof in YearProofs.OfTwoMonths.Concat(YearProofs.OfTheYear).Concat(YearProofs.OfPartTwo))
+            foreach (var proof in YearProofs.OfTwoMonths.Concat(YearProofs.OfTheYear).Concat(YearProofs.OfPartTwo).Concat(YearProofs.OfMedical))
             {
                 data.Add(proof.Invariant, proof.Name);
             }

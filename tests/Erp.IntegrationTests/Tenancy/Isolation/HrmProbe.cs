@@ -2066,10 +2066,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     private static readonly HashSet<string> BenefitRoutes =
     [
         "PUT /api/hrm/comp/benefit-plans/{id:guid}", "POST /api/hrm/comp/benefit-enrollments", "POST /api/hrm/comp/benefit-enrollments/{id:guid}/change", "POST /api/hrm/comp/benefit-enrollments/{id:guid}/end",
-        "POST /api/hrm/comp/benefit-claims", "POST /api/hrm/comp/benefit-claims/{id:guid}/decide", "POST /api/hrm/comp/benefit-claims/{id:guid}/paid",
+        "POST /api/hrm/comp/benefit-claims", "POST /api/hrm/comp/benefit-claims/{id:guid}/decide", "POST /api/hrm/comp/benefit-claims/{id:guid}/paid", "POST /api/hrm/comp/benefit-claims/{id:guid}/payment",
     ];
 
-    /// <summary>A's benefit material (slice S1.44a item 3): a plan, an enrolment of the unlinked employment from 2031-01-01 and a claim in the status the action needs; made by SQL as somebody else than the token user.</summary>
+    /// <summary>A's benefit material (slice S1.44a item 3): a plan, an enrolment of the unlinked employment and a claim in the status the action needs; made by SQL as somebody else than the token user.</summary>
     private async Task<(string Path, string? Body, List<string> Markers)> BenefitSetupAsync(Material a, ApiEndpoint endpoint, CancellationToken ct)
     {
         var pattern = endpoint.Pattern;
@@ -2077,7 +2077,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var enrolment = Guid.CreateVersion7();
         var claim = Guid.CreateVersion7();
         var needsEnrolment = pattern.Contains("benefit-enrollments/", StringComparison.Ordinal) || pattern.Contains("benefit-claims", StringComparison.Ordinal);
-        var needsClaim = pattern.EndsWith("/decide", StringComparison.Ordinal) || pattern.EndsWith("/paid", StringComparison.Ordinal);
+        var claims = pattern.Contains("benefit-claims", StringComparison.Ordinal); // a claim is for a treatment that took place, so its enrolment began before today (R-3545)
+        var needsClaim = claims && pattern.Contains("{id:guid}", StringComparison.Ordinal);
+        var moved = pattern.EndsWith("/payment", StringComparison.Ordinal); // R-3539: a claim that waits for a salary
         await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
         async Task Run(string sql, params object[] values)
         {
@@ -2092,26 +2094,45 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
         var by = BaselineSeed.SystemUserId;
         await Run("""
-            insert into hrm.benefit_plans (id, company_id, code, name_i18n, kind, eligibility_rule, coverage, currency_code, is_active, created_at, created_by, updated_at, updated_by, row_version)
-            select $1, $2, 'PROBE' || right($1::text, 8), '{"en": "Probe plan"}'::jsonb, 'medical', '{"conditions": []}'::jsonb, '{"dependentsAllowed": true}'::jsonb, base_currency_code, true, now(), $3, now(), $3, 1
+            insert into hrm.benefit_plans (id, company_id, code, name_i18n, kind, eligibility_rule, coverage, currency_code, claims_paid_via, claim_component_id, is_active, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, $2, 'PROBE' || right($1::text, 8), '{"en": "Probe plan"}'::jsonb, 'medical', '{"conditions": []}'::jsonb, '{"dependentsAllowed": true}'::jsonb, base_currency_code,
+                   case when $4 then 'payroll' else 'outside' end, case when $4 then $5::uuid end, true, now(), $3, now(), $3, 1
             from org.companies where id = $2
-            """, plan, a.Org.Company, by);
+            """, plan, a.Org.Company, by, moved, a.OneTime);
         var markers = new List<string> { plan.ToString() };
         if (needsEnrolment)
         {
             await Run("""
                 insert into hrm.benefit_enrollments (id, company_id, plan_id, employment_id, covered_relation_ids, valid_from, created_at, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, $3, $4, '{}', date '2031-01-01', now(), $5, now(), $5, 1)
-                """, enrolment, a.Org.Company, plan, a.Unlinked, by);
+                values ($1, $2, $3, $4, '{}', $6, now(), $5, now(), $5, 1)
+                """, enrolment, a.Org.Company, plan, a.Unlinked, by, claims ? new DateOnly(2026, 1, 1) : new DateOnly(2031, 1, 1));
             markers.Add(enrolment.ToString());
         }
 
         if (needsClaim)
         {
+            var sender = Guid.CreateVersion7(); // somebody else than the token user, or the decision is refused as the submitter's own (FR-XM-32)
             await Run("""
                 insert into hrm.benefit_claims (id, company_id, enrollment_id, claim_date, amount_claimed, file_ids, status, created_at, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, $3, date '2031-02-01', 100, '{}', $4, now(), $5, now(), $5, 1)
-                """, claim, a.Org.Company, enrolment, pattern.EndsWith("/paid", StringComparison.Ordinal) ? "approved" : "submitted", Guid.CreateVersion7()); // submitted by somebody else than the token user, or the decision is refused as the submitter's own (FR-XM-32)
+                values ($1, $2, $3, date '2026-02-01', 100, '{}', 'submitted', now(), $4, now(), $4, 1)
+                """, claim, a.Org.Company, enrolment, sender);
+            if (moved)
+            {
+                await Run("""
+                    insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, source_id, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, o.id, $2, $3, $4, 100, o.base_currency_code, 'benefit_claim', $5, 'pending', now(), $6, now(), $6, 1 from org.companies o where o.id = $7
+                    """, Guid.CreateVersion7(), a.Unlinked, a.Period, a.OneTime, claim, by, a.Org.Company);
+            }
+
+            if (!pattern.EndsWith("/decide", StringComparison.Ordinal))
+            {
+                await Run("""
+                    update hrm.benefit_claims set status = 'approved', amount_approved = 100, decided_by = $2, decided_at = now(), paid_via = case when $3 then 'payroll' else 'outside' end,
+                        payment_status = case when $3 then 'pending' else 'none' end, pay_input_id = (select i.id from hrm.pay_inputs i where i.source_id = $1), pay_period_id = (select i.pay_period_id from hrm.pay_inputs i where i.source_id = $1)
+                    where id = $1
+                    """, claim, by, moved);
+            }
+
             markers.Add(claim.ToString());
         }
 
@@ -2119,7 +2140,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         {
             "/api/hrm/comp/benefit-plans/{id:guid}" => ($"/api/hrm/comp/benefit-plans/{plan}", null, markers),
             "/api/hrm/comp/benefit-enrollments" => ("/api/hrm/comp/benefit-enrollments", Json(new { planId = plan, employmentId = a.Unlinked, validFrom = "2031-01-01" }), markers),
-            "/api/hrm/comp/benefit-claims" => ("/api/hrm/comp/benefit-claims", Json(new { enrollmentId = enrolment, claimDate = "2031-02-01", amountClaimed = 100m }), markers),
+            "/api/hrm/comp/benefit-claims" => ("/api/hrm/comp/benefit-claims", Json(new { enrollmentId = enrolment, claimDate = "2026-02-01", amountClaimed = 100m }), markers),
             _ => (pattern.Replace("{id:guid}", (needsClaim ? claim : enrolment).ToString(), StringComparison.Ordinal), null, markers),
         };
     }
@@ -3124,9 +3145,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/comp/benefit-enrollments/{id:guid}/change" => ($"/api/hrm/comp/benefit-enrollments/{Guid.Empty}/change", Json(new { validFrom = "2031-06-01" })),
             "POST /api/hrm/comp/benefit-enrollments/{id:guid}/end" => ($"/api/hrm/comp/benefit-enrollments/{Guid.Empty}/end", Json(new { validTo = "2031-06-01" })),
             "GET /api/hrm/comp/benefit-claims" => ($"/api/hrm/comp/benefit-claims?companyId={m.Org.Company}&employmentId={m.Unlinked}", null),
-            "POST /api/hrm/comp/benefit-claims" => ("/api/hrm/comp/benefit-claims", Json(new { enrollmentId = Guid.CreateVersion7(), claimDate = "2031-02-01", amountClaimed = 100m })),
+            "POST /api/hrm/comp/benefit-claims" => ("/api/hrm/comp/benefit-claims", Json(new { enrollmentId = Guid.CreateVersion7(), claimDate = "2026-02-01", amountClaimed = 100m })),
             "POST /api/hrm/comp/benefit-claims/{id:guid}/decide" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/decide", Json(new { decision = "approve", amountApproved = 100m })),
             "POST /api/hrm/comp/benefit-claims/{id:guid}/paid" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/paid", null),
+            "POST /api/hrm/comp/benefit-claims/{id:guid}/payment" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/payment", Json(new { way = "payment_run", reason = "TEST" })),
             "GET /api/hrm/my/benefits" => ("/api/hrm/my/benefits", null),
             // S1.66d: the employee's internal postings; the real path and body come from InternalJobSetupAsync.
             "GET /api/hrm/me/internal-jobs" or "GET /api/hrm/me/internal-jobs/{id:guid}" or "POST /api/hrm/me/internal-jobs/{id:guid}/apply"

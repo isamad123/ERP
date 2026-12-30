@@ -19,7 +19,7 @@ namespace Erp.IntegrationTests.Compensation;
 /// nobody sees another person's claims) and FR-HRM-CMP-03 (allowances and perquisites by employee and type).
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class BenefitTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Employments = "/api/hrm/employments";
     private const string Plans = "/api/hrm/comp/benefit-plans";
@@ -327,9 +327,9 @@ public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
         // HR decides: not above the claim, once.
         Assert.Contains("approved_over_claimed", (await _h.PostAsync(rig.Hr, $"{Claims}/{claim}/decide", new { decision = "approve", amountApproved = 2_000m }, Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(rig.Hr, $"{Claims}/{claim}/paid", null, Ct)).Status); // not approved yet
-        var decided = await _h.PostAsync(rig.Hr, $"{Claims}/{claim}/decide", new { decision = "approve", amountApproved = 1_000.5m }, Ct);
+        var decided = await _h.PostAsync(rig.Hr, $"{Claims}/{claim}/decide", new { decision = "approve", amountApproved = 1_000.5m, reason = "TEST part of the bill" }, Ct);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
-        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(rig.Hr, $"{Claims}/{claim}/decide", new { decision = "reject" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(rig.Hr, $"{Claims}/{claim}/decide", new { decision = "reject", reason = "TEST not covered" }, Ct)).Status);
         var listed = (await _h.GetAsync(rig.Hr, $"{Claims}?companyId={rig.Company}&status=approved", Ct)).Json.GetProperty("claims").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == claim);
         Assert.Equal(1_234.56m, listed.GetProperty("amountClaimed").GetDecimal());
         Assert.Equal(1_000.5m, listed.GetProperty("amountApproved").GetDecimal());
@@ -338,7 +338,7 @@ public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
 
         // A rejection keeps no approved amount.
         var second = (await _h.PostAsync(employee, Claims, new { enrollmentId = enrolment, claimDate = date, amountClaimed = 80m }, Ct)).Json.GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Claims}/{second}/decide", new { decision = "reject" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Claims}/{second}/decide", new { decision = "reject", reason = "TEST not covered" }, Ct)).Status);
         Assert.True(await _h.ScalarAsync<bool>("select amount_approved is null from hrm.benefit_claims where id = $1", Ct, second));
     }
 
@@ -348,7 +348,8 @@ public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
         var rig = await RigAsync();
         var plan = await PlanAsync(rig);
         var hrPerson = await HireAsync(rig, rig.Hr); // the HR administrator is an employee too
-        var enrolment = await EnrolAsync(rig, plan, hrPerson);
+        var other = await _h.UserAsync(Ct, null, "hr_admin");
+        var enrolment = await EnrolAsync(rig with { Hr = other }, plan, hrPerson); // a colleague enrols them: nobody does that for themselves either
         var own = (await _h.PostAsync(rig.Hr, Claims, new { enrollmentId = enrolment, claimDate = Iso(Today.AddDays(-2)), amountClaimed = 500m }, Ct)).Json.GetProperty("id").GetGuid();
         var refused = await _h.PostAsync(rig.Hr, $"{Claims}/{own}/decide", new { decision = "approve", amountApproved = 500m }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
@@ -361,7 +362,6 @@ public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(rig.Hr, $"{Claims}/{forStaff}/decide", new { decision = "approve", amountApproved = 300m }, Ct)).Status);
 
         // A second HR administrator can decide both, and the first cannot pay the one that is theirs.
-        var other = await _h.UserAsync(Ct, null, "hr_admin");
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(other, $"{Claims}/{own}/decide", new { decision = "approve", amountApproved = 500m }, Ct)).Status);
         var pay = await _h.PostAsync(rig.Hr, $"{Claims}/{own}/paid", null, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, pay.Status);

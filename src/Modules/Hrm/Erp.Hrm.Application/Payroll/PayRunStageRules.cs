@@ -148,6 +148,13 @@ public static class PayFlags
 
     public static bool IsApproval(string flag) => Approvals.Contains(flag, StringComparer.Ordinal);
 
+    /// <summary>
+    /// Whether two runs of a month pay one person different claims through the same component (G8, re-check N4): everything either run took for it comes from claims (<paramref name="claimSources"/>), and no claim is in
+    /// both. Then nothing is paid twice. The same claim in both, or an amount entered by hand in either, stays a possible duplicate.
+    /// </summary>
+    public static bool DifferentClaims(IReadOnlyCollection<(string Source, Guid? Id)> mine, IReadOnlyCollection<(string Source, Guid? Id)> theirs, IReadOnlyCollection<string> claimSources) =>
+        mine.Count > 0 && theirs.Count > 0 && mine.Concat(theirs).All(i => i.Id is not null && claimSources.Contains(i.Source)) && !mine.Intersect(theirs).Any();
+
     /// <summary>Whether an open flag stops validation, the review and the lock: a blocking flag, or an approval not yet given (S1.54b).</summary>
     public static bool Stops(string flag) => IsBlocking(flag) || IsApproval(flag);
 

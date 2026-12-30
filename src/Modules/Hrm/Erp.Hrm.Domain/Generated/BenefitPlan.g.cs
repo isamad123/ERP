@@ -45,6 +45,12 @@ public sealed partial class BenefitPlan : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>currency_code</summary>
     public string CurrencyCode { get; set; } = null!;
 
+    /// <summary>claims_paid_via: default outside; how approved claims are paid (G8, R-3310): outside: the insurer or somebody else, nothing is paid or booked here; payroll: with the next salary; payment_run: a run of its own</summary>
+    public string ClaimsPaidVia { get; set; } = "outside";
+
+    /// <summary>claim_component_id: fk hrm.pay_components; the earning or reimbursement that carries an approved claim the company pays (G8, R-3311)</summary>
+    public global::System.Guid? ClaimComponentId { get; set; }
+
     /// <summary>is_active</summary>
     public bool IsActive { get; set; } = true;
 

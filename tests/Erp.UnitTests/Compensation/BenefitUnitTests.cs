@@ -54,6 +54,7 @@ public sealed class BenefitUnitTests
     [InlineData("approve", 1000, 1000.0001, BenefitRules.OverClaimed)]
     [InlineData("approve", 1000, null, BenefitRules.AmountInvalid)]
     [InlineData("approve", 1000, -1.0, BenefitRules.AmountInvalid)]
+    [InlineData("approve", 1000, 0.0, BenefitRules.AmountInvalid)] // G8: an approval of nothing is a refusal, and says why
     [InlineData("reject", 1000, null, null)]
     [InlineData("maybe", 1000, 1.0, BenefitRules.AmountInvalid)]
     public void FR_HRM_CMP_05_an_approval_gives_an_amount_not_above_the_claim_and_a_rejection_none(string decision, double claimed, double? approved, string? expected) =>

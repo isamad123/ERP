@@ -122,6 +122,7 @@
   "fields.itg.account_mappings.allocation_key": "تقسیم کی کلید",
   "fields.itg.account_mappings.debit_account": "ڈیبٹ اکاؤنٹ",
   "fields.itg.account_mappings.credit_account": "کریڈٹ اکاؤنٹ",
+  "options.itg.account_mappings.source_kind.benefit_claim": "مراعات کا دعویٰ",
   "options.itg.account_mappings.source_kind.pay_component": "تنخواہ کا جزو",
   "options.itg.account_mappings.source_kind.liability": "ذمہ داری",
   "options.itg.account_mappings.source_kind.payment": "ادائیگی",

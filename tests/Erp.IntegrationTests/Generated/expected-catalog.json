@@ -18881,10 +18881,161 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "decision_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "paid_via",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "outside",
+            "payroll",
+            "payment_run"
+          ]
+        },
+        {
+          "name": "payment_status",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "none",
+            "pending",
+            "paid",
+            "failed"
+          ]
+        },
+        {
+          "name": "payment_reference",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_line_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_run_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "pay_input_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "pay_period_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "paid_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_moved_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_moved_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_moved_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
       "checks": [
+        "ck_benefit_claims_paid_via",
+        "ck_benefit_claims_payment_status",
         "ck_benefit_claims_status"
       ],
       "exclusions": [],
@@ -18920,14 +19071,55 @@
           "target_columns": [
             "id"
           ]
+        },
+        {
+          "name": "fk_benefit_claims_payment_run_id",
+          "columns": [
+            "company_id",
+            "payment_run_id"
+          ],
+          "target": "hrm.pay_runs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_benefit_claims_pay_input_id",
+          "columns": [
+            "company_id",
+            "pay_input_id"
+          ],
+          "target": "hrm.pay_inputs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_benefit_claims_pay_period_id",
+          "columns": [
+            "company_id",
+            "pay_period_id"
+          ],
+          "target": "hrm.pay_periods",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_benefit_claims_company_id",
         "ix_benefit_claims_company_id_enrollment_id",
-        "ix_benefit_claims_patient_relation_id"
+        "ix_benefit_claims_patient_relation_id",
+        "ix_benefit_claims_company_id_payment_run_id",
+        "ix_benefit_claims_company_id_pay_input_id",
+        "ix_benefit_claims_company_id_pay_period_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_benefit_claims_payment"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.benefit_claims"
@@ -19389,6 +19581,30 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "claims_paid_via",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "outside",
+            "payroll",
+            "payment_run"
+          ]
+        },
+        {
+          "name": "claim_component_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -19398,7 +19614,8 @@
       "checks": [
         "ck_benefit_plans_code_code",
         "ck_benefit_plans_name_i18n_object",
-        "ck_benefit_plans_kind"
+        "ck_benefit_plans_kind",
+        "ck_benefit_plans_claims_paid_via"
       ],
       "exclusions": [],
       "foreign_keys": [
@@ -19435,11 +19652,24 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_benefit_plans_claim_component_id",
+          "columns": [
+            "company_id",
+            "claim_component_id"
+          ],
+          "target": "hrm.pay_components",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_benefit_plans_company_id_employee_premium_component_id",
-        "ix_benefit_plans_company_id_employer_premium_component_id"
+        "ix_benefit_plans_company_id_employer_premium_component_id",
+        "ix_benefit_plans_company_id_claim_component_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
@@ -84333,7 +84563,8 @@
             "expense",
             "expense_reimbursement",
             "held_salary_release",
-            "early_salary_payment"
+            "early_salary_payment",
+            "benefit_claim"
           ]
         },
         {
