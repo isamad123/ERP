@@ -74,7 +74,7 @@ export default function Restructures() {
   const { t, server } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
-  const { activeCompany, writable } = useShell();
+  const { activeCompany, writable, can } = useShell();
   const toast = useToast();
   const client = useQueryClient();
   const [name, setName] = useState('');
@@ -82,7 +82,7 @@ export default function Restructures() {
   const [reasonCode, setReasonCode] = useState('');
   const [open, setOpen] = useState<string | null>(() => linked('restructure'));
   const [problem, setProblem] = useState<string | null>(null);
-  const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
+  const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000, enabled: can('hrm.restructures.create', activeCompany?.id) });
   const rows = useQuery({ queryKey: ['ptl', '/api/hrm/restructures'], queryFn: ({ signal }) => posTools.list('/api/hrm/restructures', signal) });
   const refused = (e: unknown) => (e instanceof ApiProblem ? t('ptl.refused', { reason: server(Object.values(e.fieldErrors)[0]?.[0] ?? e.errors[0] ?? e.key) ?? '' }) : t('ptl.loadError'));
   const act = useMutation({
