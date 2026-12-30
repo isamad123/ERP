@@ -1308,6 +1308,10 @@
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  updatable_added_in:
+    S1.141:
+      columns: [details]
+      note: "From S1.141 an approved erasure takes the person's own values out of the entries that repeat a request's values (rule wf.tg_workflow_history_erasure); nothing else ever changes (R-3346)."
   # S1.10a (CR-041 item 4, Q14): written only by the engine.
   api_actions: [read]
   # S1.84a (R-2281, R-2283): the entries "started" and "resubmitted" repeat the request's values.

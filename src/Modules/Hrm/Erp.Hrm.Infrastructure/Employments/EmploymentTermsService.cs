@@ -445,7 +445,10 @@ internal sealed class EmploymentTermsService(
             return (null, PeopleResult.NotFound);
         }
 
-        return CurrentStatuses.Contains(employment.Status) ? (employment, null) : (null, PeopleResult.Conflict(EmploymentService.NotCurrent));
+        // Somebody else enters the contract, the probation and the registrations of a person (X3, R-3348).
+        return await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false) ? (null, PeopleResult.Forbidden(OwnEmployment.Refused))
+            : CurrentStatuses.Contains(employment.Status) ? (employment, null)
+            : (null, PeopleResult.Conflict(EmploymentService.NotCurrent));
     }
 
     /// <summary>The employment's open probation, tracked, when the caller may change it; else the answer.</summary>

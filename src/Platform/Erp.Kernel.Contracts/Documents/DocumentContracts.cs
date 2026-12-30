@@ -181,6 +181,14 @@ public interface IDeviceGatedAttachmentOwner
 }
 
 /// <summary>
+/// An attachment owner whose records hold papers of two sides (G14 review, R-3756): a file is deleted, restored to an earlier version or replaced by a new one only by the person who added
+/// every version of it, so one side never removes the other's paper. Additive.
+/// </summary>
+public interface IOwnFileChangesOwner
+{
+}
+
+/// <summary>
 /// The current files of a record (CR-114, first used by slice S1.32b): the ids of its attachments that are not deleted, archived, infected or
 /// quarantined (clean, or still waiting for the scan), newest first. For a module that keeps the file ids on its own document (the leave
 /// request's <c>file_ids</c>, FR-HRM-LVE-16). No access check: the caller has its own. Read on the caller's transaction when given.

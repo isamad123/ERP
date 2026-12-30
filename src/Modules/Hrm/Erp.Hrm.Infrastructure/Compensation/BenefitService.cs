@@ -56,6 +56,7 @@ internal sealed class BenefitService(
     public const string ClaimNotApproved = "errors.hrm.benefit.claim_not_approved";
     public const string SelfDecision = "errors.hrm.benefit.own_claim";
     public const string NoSalaryAccess = "errors.hrm.comp.salary_class_required";
+    public const string OwnEnrollment = "errors.hrm.benefit.own_enrollment";
 
     private static readonly string[] PremiumFields = ["employee_premium", "employer_premium"];
     private static readonly string[] ClaimFields = ["amount_claimed", "amount_approved"];
@@ -295,6 +296,11 @@ internal sealed class BenefitService(
             return PeopleResult.NotFound; // an employment outside the data scope is not described
         }
 
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnEnrollment); // nobody acts on their own record (FR-XM-32)
+        }
+
         if (!plan.IsActive)
         {
             return PeopleResult.Conflict(PlanInactive);
@@ -409,6 +415,11 @@ internal sealed class BenefitService(
         if (row is null || !await scope.AllowsAsync(row, BenefitEnrollmentAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Contains(row.EmploymentId))
+        {
+            return PeopleResult.Forbidden(OwnEnrollment);
         }
 
         var to = request.ValidTo.Value;

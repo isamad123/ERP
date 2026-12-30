@@ -68,6 +68,7 @@
  "errors.hrm.benefit.claim_not_waiting": "The claim has already been decided.",
  "errors.hrm.benefit.claim_not_approved": "Only an approved claim can be marked as paid.",
  "errors.hrm.benefit.own_claim": "Nobody can decide or pay a claim of their own, or one they submitted themselves.",
+ "errors.hrm.benefit.own_enrollment": "Nobody can enrol themselves in a plan or change or end an enrolment of their own. Ask a colleague.",
  "errors.hrm.comp.allowance_kind_unknown": "Choose earning, reimbursement or informational.",
  "permissions.hrm.provident_fund_accounts.create": "Open a provident fund account for an employee",
  "permissions.hrm.provident_fund_accounts.update": "Close a provident fund account",

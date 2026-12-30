@@ -6,10 +6,13 @@ namespace Erp.Hrm.Infrastructure.Employments;
 
 /// <summary>
 /// Whose record it is (CR-230, R-3230, R-3239): an employment is the user's own when it carries their sign-in, or when it belongs to the same person as one that does (an earlier or a second
-/// employment keeps no sign-in of its own). Whoever enters leave, punches or roster days by hand asks this first: somebody else does it for them. What jobs and approvals write is not asked.
+/// employment keeps no sign-in of its own). Whoever enters leave, punches, roster days or a fact of an employment (X3, R-3348) by hand asks this first: somebody else does it for them. What jobs and approvals write is not asked.
 /// </summary>
 internal static class OwnEmployment
 {
+    /// <summary>What whoever enters a fact of their own employment is told where no second person approves it (X3, R-3348).</summary>
+    public const string Refused = "errors.hrm.employment.own_entry";
+
     public static async Task<bool> IsAsync(HrmDbContext db, Employment employment, Guid user, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(employment);

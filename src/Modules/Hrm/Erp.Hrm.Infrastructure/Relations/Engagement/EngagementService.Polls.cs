@@ -173,7 +173,7 @@ internal sealed partial class EngagementService
         {
             // one transaction from the row lock to the commit: an answer that arrives after the lock waits for it and is then refused, never left in the holds (second re-check S1)
             await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
-            await EngagementClose.ClosePollAsync(db, row, Now(), actor.UserId, await keys.GetAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+            await EngagementClose.ClosePollAsync(db, row, Now(), actor.UserId, await keys.GetAsync(cancellationToken).ConfigureAwait(false), await MinGroupAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -205,11 +205,11 @@ internal sealed partial class EngagementService
         }
 
         var votes = await db.Set<PollVote>().AsNoTracking().Where(v => v.PollId == id).Select(v => v.Choices).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var min = await MinGroupAsync(cancellationToken).ConfigureAwait(false);
+        var floor = EngagementRules.Kept(poll.Status == "closed" ? poll.MinGroup : null, await MinGroupAsync(cancellationToken).ConfigureAwait(false)).Floor;
         var total = votes.Count;
         await accessLog.RecordAsync("hrm.polls", id, ["results"], "view", total, cancellationToken).ConfigureAwait(false);
         var reach = (await EngagementSupport.AudienceAsync(db, org, poll.CompanyId, poll.AudienceRule.RootElement, await TodayAsync(poll.CompanyId, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false)).Count;
-        if (poll.Anonymous && total < EngagementRules.OverallFloor(min))
+        if (poll.Anonymous && total < floor)
         {
             return Done(new { pollId = id, anonymous = true, shown = false, reason = "below_minimum_group", asked = reach, responses = (int?)null, responseRate = (string?)null, options = Array.Empty<object>() });
         }

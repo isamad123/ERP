@@ -41,7 +41,8 @@ internal sealed partial class HrmPersonalData(
     IFieldEncryptorProvider keys,
     IPersonalFiles files,
     IEnumerable<IAttachmentOwner> owners,
-    Letters.LetterTypes letterTypes) : IPersonalDataSource
+    Letters.LetterTypes letterTypes,
+    IRequestErasure copies) : IPersonalDataSource
 {
     public const string Contact = "contact";
     public const string Family = "family";
@@ -314,7 +315,7 @@ internal sealed partial class HrmPersonalData(
         }
     }
 
-    /// <summary>Whether the person sent this separation themself (<see cref="MyExitRules.SentByPerson"/>, any of their users).</summary>
+    /// <summary>Whether the person sent this separation themself (<see cref="MyExitRules.SentByPerson(string, Guid?, Guid?)"/>, any of their users).</summary>
     private static bool SentBy(JsonObject row, PersonalDataSubject subject) =>
         Guid.TryParse(Text(row, "created_by"), out var by) && subject.UserIds.Contains(by) && MyExitRules.SentByPerson(Text(row, "kind") ?? string.Empty, by, by);
 
@@ -695,10 +696,43 @@ internal sealed partial class HrmPersonalData(
             }
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            anonymised += await EraseCopiesAsync(code, employments, persons, actor, tx, ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }).ConfigureAwait(false);
         db.ChangeTracker.Clear();
         return (deleted, anonymised);
+    }
+
+    /// <summary>
+    /// The approval types whose requests repeat a person's own values, and the category they are erased with (X3, R-3346). A type of HR that gets a field of the class personal or restricted is added
+    /// here (test <c>ErasureCopyTests</c>).
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> RequestCopies { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [Application.SelfService.SelfServiceNames.ChangeDocumentType] = Requests,
+        [Erp.Hrm.Contracts.Attendance.LocationNames.ExceptionDocumentType] = Application.Privacy.PrivacyRules.Identity,
+    };
+
+    /// <summary>What approval requests and held changes repeat of the erased records goes with them, in the same transaction (R-3346).</summary>
+    private async Task<int> EraseCopiesAsync(string code, List<Guid> employments, List<Guid> persons, Guid actor, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx, CancellationToken ct)
+    {
+        List<Guid> documents;
+        List<Guid> held;
+        switch (code)
+        {
+            case Requests:
+                documents = await db.Set<ChangeRequest>().AsNoTracking().Where(r => employments.Contains(r.EmploymentId)).Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
+                held = [];
+                break;
+            case Application.Privacy.PrivacyRules.Identity:
+                documents = await db.Set<AttendanceException>().AsNoTracking().Where(x => employments.Contains(x.EmploymentId) && x.WorkflowInstanceId != null).Select(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+                held = [.. employments, .. persons]; // a waiting or decided change of bank accounts carries the title of the account
+                break;
+            default:
+                return 0;
+        }
+
+        return await copies.EraseAsync(documents, held, actor, tx.GetDbTransaction(), ct).ConfigureAwait(false);
     }
 
     private async Task<int> AnonymiseIdentityAsync(PersonalDataSubject subject, IFieldEncryptor encryptor, DateTimeOffset now, CancellationToken ct)

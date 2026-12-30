@@ -1,6 +1,7 @@
 using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Generated;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,8 +18,8 @@ internal sealed class SeparationHistoryGate(HrmDbContext db, ICurrentActor actor
     public async Task<IReadOnlySet<Guid>> RefusedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        var user = actor.UserId;
-        var own = await db.Set<Separation>().AsNoTracking().Where(s => ids.Contains(s.Id) && db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == user))
+        var mine = OwnRows.OfPerson(db, actor.UserId); // any employment of the person, with or without a sign-in of its own (R-3352)
+        var own = await db.Set<Separation>().AsNoTracking().Where(s => ids.Contains(s.Id) && mine.Any(e => e.Id == s.EmploymentId))
             .Select(s => s.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         return own.ToHashSet();
     }

@@ -77,7 +77,7 @@ internal sealed class FieldDutyService(
             return PeopleResult.Invalid(Invalid);
         }
 
-        if (employment.UserRef == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(Own); // FR-XM-32: nobody gives themselves a field-duty allowance
         }
@@ -154,6 +154,11 @@ internal sealed class FieldDutyService(
         if (row is null || !await scope.AllowsAsync(row, FieldDutyAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Contains(row.EmploymentId))
+        {
+            return PeopleResult.Forbidden(Own);
         }
 
         if (row.Status != "active")

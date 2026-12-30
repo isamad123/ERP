@@ -53,6 +53,8 @@ internal sealed class SeparationService(
     public async Task<PeopleResult> ListAsync(SeparationQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
+        // "Own" is every employment of the person, one without a sign-in of its own included (R-3352).
+        var mine = OwnRows.OfPerson(db, actor.UserId);
         IQueryable<Separation> q;
         if (query.Mine)
         {
@@ -61,8 +63,7 @@ internal sealed class SeparationService(
                 return PeopleResult.Forbidden();
             }
 
-            var user = actor.UserId;
-            q = db.Set<Separation>().AsNoTracking().Where(s => db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == user));
+            q = db.Set<Separation>().AsNoTracking().Where(s => mine.Any(e => e.Id == s.EmploymentId));
         }
         else
         {
@@ -76,9 +77,9 @@ internal sealed class SeparationService(
         }
 
         // Nobody learns of their own recorded exit from a list before it is accepted, whatever their role (R-1748).
-        var reader = actor.UserId;
-        q = q.Where(s => s.Status == SeparationStatuses.Accepted || s.Status == SeparationStatuses.Completed || (s.Kind == SeparationStatuses.Resignation && s.CreatedBy == reader)
-            || !db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == reader));
+        var users = await OwnRows.SignInsOfAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        q = q.Where(s => s.Status == SeparationStatuses.Accepted || s.Status == SeparationStatuses.Completed || (s.Kind == SeparationStatuses.Resignation && users.Contains(s.CreatedBy))
+            || !mine.Any(e => e.Id == s.EmploymentId));
 
         if (query.Alumni)
         {
@@ -120,11 +121,11 @@ internal sealed class SeparationService(
             return PeopleResult.NotFound;
         }
 
-        var user = actor.UserId;
-        var own = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.EmploymentId && e.UserRef == user, cancellationToken).ConfigureAwait(false);
+        var own = await IsOwnAsync(row, cancellationToken).ConfigureAwait(false);
+        var users = await OwnRows.SignInsOfAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
         var sees = await permissions.HasPermissionAsync(SeparationPermissions.Read, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(row, SeparationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
-        if (own ? !Shown(row) : !sees)
+        if (own ? !Shown(row, users) : !sees)
         {
             return PeopleResult.NotFound; // one's own exit that HR recorded does not exist for the person until it is accepted (R-1748)
         }
@@ -146,9 +147,10 @@ internal sealed class SeparationService(
             return PeopleResult.Forbidden();
         }
 
-        var user = actor.UserId;
-        var row = (await db.Set<Separation>().AsNoTracking().Where(s => db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == user)).ToListAsync(cancellationToken).ConfigureAwait(false))
-            .Where(Shown)
+        var mine = OwnRows.OfPerson(db, actor.UserId);
+        var users = await OwnRows.SignInsOfAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        var row = (await db.Set<Separation>().AsNoTracking().Where(s => mine.Any(e => e.Id == s.EmploymentId)).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .Where(s => Shown(s, users))
             .OrderBy(s => SeparationRules.IsOpen(s.Status) ? 0 : 1).ThenByDescending(s => s.CreatedAt).ThenBy(s => s.Id).FirstOrDefault();
         return new PeopleResult(PeopleOutcome.Done, Body: new { separation = row is null ? null : (await ViewsAsync([row], cancellationToken).ConfigureAwait(false))[0] });
     }
@@ -171,7 +173,8 @@ internal sealed class SeparationService(
         if (await OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false))
         {
             open = await SeparationClearance.ForThePersonAsync(open, db, approvals, cancellationToken).ConfigureAwait(false);
-            if (open.SeparationId is { } known && !Shown(await db.Set<Separation>().AsNoTracking().FirstAsync(s => s.Id == known, cancellationToken).ConfigureAwait(false)))
+            if (open.SeparationId is { } known && !Shown(await db.Set<Separation>().AsNoTracking().FirstAsync(s => s.Id == known, cancellationToken).ConfigureAwait(false),
+                    await OwnRows.SignInsOfAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)))
             {
                 open = open with { SeparationId = null, LastWorkingDay = null }; // the reader's own recorded exit, not accepted yet (R-1748)
             }
@@ -215,7 +218,11 @@ internal sealed class SeparationService(
                 return PeopleResult.NotFound;
             }
 
-            byHr = employment.UserRef != user;
+            byHr = !await OwnEmployment.IsAsync(db, employment, user, cancellationToken).ConfigureAwait(false);
+            if (!byHr && kind != SeparationStatuses.Resignation)
+            {
+                return PeopleResult.Forbidden(SeparationErrors.OwnSeparation); // nobody records an exit of their own but the resignation they send (R-3348)
+            }
         }
         else
         {
@@ -483,20 +490,18 @@ internal sealed class SeparationService(
     private static PeopleResult Field(string name, string key) => PeopleResult.Fields(new Dictionary<string, string[]> { [name] = [key] });
 
     /// <summary>Whether the separation is the caller's own: nobody writes the exit data, letters or withdrawal of their own exit, whatever their role (review S1.71c L4, R-1757).</summary>
-    private Task<bool> IsOwnAsync(Separation row, CancellationToken ct)
-    {
-        var user = actor.UserId;
-        return db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.EmploymentId && e.UserRef == user, ct);
-    }
+    private Task<bool> IsOwnAsync(Separation row, CancellationToken ct) => OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == row.EmploymentId, ct);
 
     /// <summary>Whether the signed-in person may be shown this separation of their own employment.</summary>
-    private bool Shown(Separation s) => MyExitRules.Shown(MyExitRules.SentByPerson(s.Kind, s.CreatedBy, actor.UserId), s.Status);
+    private static bool Shown(Separation s, HashSet<Guid> users) => MyExitRules.Shown(MyExitRules.SentByPerson(s.Kind, s.CreatedBy, users), s.Status);
 
     /// <summary>Why no other separation can start while one is open; the person themselves is not told of one they may not see (R-1748).</summary>
     private async Task<string?> OpenRefusalAsync(Employment employment, CancellationToken ct)
     {
         var open = await db.Set<Separation>().AsNoTracking().FirstOrDefaultAsync(s => s.EmploymentId == employment.Id && (s.Status == SeparationStatuses.Submitted || s.Status == SeparationStatuses.Accepted), ct).ConfigureAwait(false);
-        return open is null ? null : employment.UserRef == actor.UserId && !Shown(open) ? SeparationErrors.ContactHr : SeparationErrors.AlreadyOpen;
+        return open is null ? null
+            : await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false) && !Shown(open, await OwnRows.SignInsOfAsync(db, actor.UserId, ct).ConfigureAwait(false)) ? SeparationErrors.ContactHr
+            : SeparationErrors.AlreadyOpen;
     }
 
     private async Task<bool> IsExitReasonAsync(string code, CancellationToken ct) =>
@@ -537,7 +542,8 @@ internal sealed class SeparationService(
             }
         }
 
-        var user = actor.UserId;
+        var users = await OwnRows.SignInsOfAsync(db, actor.UserId, ct).ConfigureAwait(false);
+        var mine = await OwnEmployment.IdsAsync(db, actor.UserId, ct).ConfigureAwait(false);
         var pending = new HashSet<Guid>();
         foreach (var row in rows.Where(r => r.Status == SeparationStatuses.Accepted))
         {
@@ -552,12 +558,14 @@ internal sealed class SeparationService(
             var e = employments[r.EmploymentId];
             var name = names.TryGetValue(e.PersonId, out var n) ? string.Join(' ', new[] { n.FirstName, n.MiddleName, n.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))) : null;
             // What HR wrote about the reader's own exit never reaches them (R-1748): the note is the person's only on the resignation they sent, and the reason only while nobody else has
-            // changed that row (HR may correct the reason).
-            var own = e.UserRef == user;
-            var sent = own && MyExitRules.SentByPerson(r.Kind, r.CreatedBy, user);
-            var reason = !own || (sent && r.UpdatedBy == user) ? r.ExitReasonCode : null;
+            // changed that row (HR may correct the reason). Of anybody else's exit both are answered only to holders of the exit data right: the note is meant for HR, and no manager or payroll
+            // role reads it (R-3352).
+            var own = mine.Contains(r.EmploymentId);
+            var sent = own && MyExitRules.SentByPerson(r.Kind, r.CreatedBy, users);
+            var hr = !own && exitData.Contains(r.Id);
+            var reason = hr || (sent && users.Contains(r.UpdatedBy)) ? r.ExitReasonCode : null;
             return new SeparationView(r.Id, r.CompanyId, r.EmploymentId, e.EmployeeNo, name, r.Kind, r.Status, r.SubmittedOn, r.NoticePeriodDays, r.RequestedLastDay, r.LastWorkingDay, r.NoticeShortfallDays,
-                own ? null : r.ShortfallWaivedReason, reason, exitData.Contains(r.Id) && !own ? r.IsRehireEligible : null, exitData.Contains(r.Id) && !own ? r.RehireNote : null, !own || sent ? r.ReasonNote : null, r.WorkflowInstanceId, r.AcceptedAt, r.CompletedAt, own, pending.Contains(r.Id), r.RowVersion);
+                own ? null : r.ShortfallWaivedReason, reason, hr ? r.IsRehireEligible : null, hr ? r.RehireNote : null, hr || sent ? r.ReasonNote : null, r.WorkflowInstanceId, r.AcceptedAt, r.CompletedAt, own, pending.Contains(r.Id), r.RowVersion);
         })];
     }
 }

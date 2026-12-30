@@ -160,6 +160,16 @@
       "fieldClass": "salary"
     },
     {
+      "column": "advance_decided_by",
+      "field": "advanceDecidedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.travel_requests.advance_decided_by"
+    },
+    {
       "column": "submitted_at",
       "field": "submittedAt",
       "kind": "Timestamp",

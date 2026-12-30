@@ -40,31 +40,41 @@ internal static class ExpensePayrollInputs
     private static readonly string[] FinalRunStates = ["locked", "paid", "posted", "closed"];
 
     /// <summary>
-    /// One payroll input of what the claim pays, for the first pay period of the employee's pay group that is not closed and has no locked run, whose end is not before today. The employee
-    /// has to be in a pay group and the group's currency has to be the claim's; the claim's component must still be usable. The answer is the reason it cannot be written, or null.
+    /// The pay period a claim approved today is paid in through payroll: the first of the employee's pay group that is not closed and has no locked run, whose end is not before today. The employee has to
+    /// be in a pay group and the group's currency has to be the claim's. The answer is the period, or the reason there is none. Also asked by benefit claims (G8); <paramref name="besides"/>: a period that is not
+    /// taken again (a claim moved out of it, R-3539).
     /// </summary>
-    public static async Task<string?> WriteNextAsync(HrmDbContext db, ExpenseClaim claim, decimal amount, DateOnly today, DateTimeOffset now, Guid user, CancellationToken ct)
+    public static async Task<(Guid? PeriodId, string? Problem)> NextPeriodAsync(HrmDbContext db, Guid employmentId, string currency, DateOnly today, CancellationToken ct, Guid? besides = null)
     {
         var groupId = await db.Set<EmploymentAssignment>().AsNoTracking()
-            .Where(a => a.EmploymentId == claim.EmploymentId && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today) && a.PayGroupId != null)
+            .Where(a => a.EmploymentId == employmentId && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today) && a.PayGroupId != null)
             .Select(a => a.PayGroupId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var group = groupId is null ? null : await db.Set<PayGroup>().AsNoTracking().FirstAsync(g => g.Id == groupId, ct).ConfigureAwait(false);
         if (group is null)
         {
-            return ExpenseClaimHandler.NoPayGroup;
+            return (null, ExpenseClaimHandler.NoPayGroup);
         }
 
-        if (!string.Equals(group.CurrencyCode.Trim(), claim.CurrencyCode.Trim(), StringComparison.Ordinal))
+        if (!string.Equals(group.CurrencyCode.Trim(), currency.Trim(), StringComparison.Ordinal))
         {
-            return ExpenseClaimHandler.CurrencyMismatch;
+            return (null, ExpenseClaimHandler.CurrencyMismatch);
         }
 
         var period = await db.Set<PayPeriod>().AsNoTracking()
-            .Where(p => p.PayGroupId == groupId && p.Status != "closed" && p.EndDate >= today && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && FinalRunStates.Contains(r.Status)))
-            .OrderBy(p => p.StartDate).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        if (period is null)
+            .Where(p => p.PayGroupId == groupId && p.Id != besides && p.Status != "closed" && p.EndDate >= today && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && FinalRunStates.Contains(r.Status)))
+            .OrderBy(p => p.StartDate).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return period is null ? (null, ExpenseClaimHandler.NoOpenPeriod) : (period, null);
+    }
+
+    /// <summary>
+    /// One payroll input of what the claim pays, for <see cref="NextPeriodAsync"/>; the claim's component must still be usable. The answer is the reason it cannot be written, or null.
+    /// </summary>
+    public static async Task<string?> WriteNextAsync(HrmDbContext db, ExpenseClaim claim, decimal amount, DateOnly today, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        var (periodId, problem) = await NextPeriodAsync(db, claim.EmploymentId, claim.CurrencyCode, today, ct).ConfigureAwait(false);
+        if (periodId is not { } period)
         {
-            return ExpenseClaimHandler.NoOpenPeriod;
+            return problem;
         }
 
         var componentId = await (from l in db.Set<ExpenseClaimLine>().AsNoTracking()
@@ -77,26 +87,30 @@ internal static class ExpensePayrollInputs
             return ExpenseClaimHandler.ComponentGone;
         }
 
-        var input = New(claim, componentId.Value, period.Id, amount, null, now, user);
+        var input = New(claim, componentId.Value, period, amount, null, now, user);
         db.Add(input);
         await db.SaveChangesAsync(ct).ConfigureAwait(false); // the input first: the claim refers to it
         claim.PayInputId = input.Id;
-        claim.PayPeriodId = period.Id;
+        claim.PayPeriodId = period;
         return null;
     }
 
     /// <summary>A pending input of a claim's approved amount for a component, for a period, optionally reserved for one run (<c>for_run_id</c>).</summary>
-    public static PayInput New(ExpenseClaim claim, Guid componentId, Guid periodId, decimal amount, Guid? forRunId, DateTimeOffset now, Guid user) => new()
+    public static PayInput New(ExpenseClaim claim, Guid componentId, Guid periodId, decimal amount, Guid? forRunId, DateTimeOffset now, Guid user) =>
+        New(claim.CompanyId, claim.EmploymentId, claim.CurrencyCode, ExpenseEvents.PayInputSource, claim.Id, componentId, periodId, amount, forRunId, now, user);
+
+    /// <summary>The same input for a claim of any source.</summary>
+    public static PayInput New(Guid companyId, Guid employmentId, string currency, string sourceType, Guid claimId, Guid componentId, Guid periodId, decimal amount, Guid? forRunId, DateTimeOffset now, Guid user) => new()
     {
         Id = Guid.CreateVersion7(now),
-        CompanyId = claim.CompanyId,
-        EmploymentId = claim.EmploymentId,
+        CompanyId = companyId,
+        EmploymentId = employmentId,
         PayPeriodId = periodId,
         ComponentId = componentId,
         Amount = PayRounding.Internal(amount),
-        CurrencyCode = claim.CurrencyCode,
-        SourceType = ExpenseEvents.PayInputSource,
-        SourceId = claim.Id,
+        CurrencyCode = currency,
+        SourceType = sourceType,
+        SourceId = claimId,
         ForRunId = forRunId,
         Status = "pending",
         CreatedAt = now,

@@ -495,7 +495,7 @@ public sealed class MetadataTests(TenancyFixture fx) : IAsyncLifetime
         var type = await UnitTypeAsync();
         var blood = await DefineAsync("text", required: true);
         var visible = await DefineAsync("text");
-        var stored = await CreateUnitAsync(_admin, company, type, new Dictionary<string, object?> { [blood.Key] = "BG-1234", [visible.Key] = "shown" });
+        var stored = await CreateUnitAsync(_admin, company, type, new Dictionary<string, object?> { [blood.Key] = "BG-1201234", [visible.Key] = "shown" });
         var permissions = new[] { "org.org_units.read", "org.org_units.create", "org.org_units.update", "iam.self.manage" };
         var hidden = await UserWithAsync(permissions, [("org.org_units", "custom." + blood.Key, "hidden")]);
         var readOnly = await UserWithAsync(permissions, [("org.org_units", "custom." + blood.Key, "read_only")]);
@@ -506,7 +506,7 @@ public sealed class MetadataTests(TenancyFixture fx) : IAsyncLifetime
         Assert.False(seen.Json.GetProperty("custom").TryGetProperty(blood.Key, out _));
         Assert.Equal("shown", seen.Json.GetProperty("custom").GetProperty(visible.Key).GetString());
         Assert.Equal("****1234", (await _h.GetAsync(masked, $"{Units}/{unitId}", Ct)).Json.GetProperty("custom").GetProperty(blood.Key).GetString());
-        Assert.Equal("BG-1234", (await _h.GetAsync(readOnly, $"{Units}/{unitId}", Ct)).Json.GetProperty("custom").GetProperty(blood.Key).GetString());
+        Assert.Equal("BG-1201234", (await _h.GetAsync(readOnly, $"{Units}/{unitId}", Ct)).Json.GetProperty("custom").GetProperty(blood.Key).GetString());
 
         var tryHidden = await CreateUnitAsync(hidden, company, type, new Dictionary<string, object?> { [blood.Key] = "O+" });
         var tryReadOnly = await CreateUnitAsync(readOnly, company, type, new Dictionary<string, object?> { [blood.Key] = "O+" });

@@ -6,6 +6,7 @@
   "errors.hrm.assignment.manager_not_current": "The manager must be a current employee of the same company.",
   "errors.hrm.assignment.not_in_company": "This is not a record of the employment's company.",
   "errors.hrm.assignment.own_manager": "An employee cannot be their own manager.",
+  "errors.hrm.employment.own_entry": "This is your own employment. Nobody enters facts of their own employment: another person of HR does it.",
   "errors.hrm.bank_account.bank_unknown": "Choose a bank from the list of banks.",
   "errors.hrm.bank_account.before_joining": "A payment account cannot start before the joining date.",
   "errors.hrm.bank_account.changes_required": "Give at least one change of a payment account.",

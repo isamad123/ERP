@@ -11,6 +11,7 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Hrm.Infrastructure.Positions;
@@ -141,6 +142,12 @@ internal sealed partial class EmploymentService(
         if (concurrent && (request.PersonId is null || request.Person is not null || previous is not null))
         {
             errors.Add("concurrent", ConcurrencyRules.NeedsPerson);
+        }
+
+        // Nobody hires or rehires themselves, not even into a second employment (X3, R-3348): the kind of employee, the first day of service and the job of it are facts of one's own.
+        if (request.PersonId is { } self && await OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.PersonId == self, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnEmployment.Refused);
         }
 
         if (request.CompanyId is not { } company)

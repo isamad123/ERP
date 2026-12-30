@@ -7,6 +7,7 @@ using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Hrm.Infrastructure.Positions;
 using Erp.Kernel.Contracts.Settings;
@@ -416,7 +417,9 @@ internal sealed partial class EmploymentService
         // so the start cannot be used to change a title, grade or unit without the approval those kinds need (follow-up A, FR-XM-32,
         // CR-076 S1.20b detail r). One that only moves the joining date applies as before.
         // A change written by an approved bulk update or restructure was approved with its batch by a second person who saw it in the preview (review S1.73a M1, ruling R-1350).
-        var needsApproval = batchApproval.Covering(kind!, employment.Id, target?.Id) is null && (await NeedsApprovalAsync(kind!, employment.CompanyId, ct).ConfigureAwait(false)
+        // A change of one's own employment always waits for a second person, whatever the company lists (X3, R-3348; FR-XM-32).
+        var needsApproval = batchApproval.Covering(kind!, employment.Id, target?.Id) is null && (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false)
+            || await NeedsApprovalAsync(kind!, employment.CompanyId, ct).ConfigureAwait(false)
             || (rootKind is not null && await NeedsApprovalAsync(rootKind, employment.CompanyId, ct).ConfigureAwait(false))
             || (StartsEmployment(rootKind) && delta.Count > 0 && await NeedsApprovalAsync(AssignmentKinds, employment.CompanyId, ct).ConfigureAwait(false)));
         if (!save)
@@ -439,7 +442,7 @@ internal sealed partial class EmploymentService
             await StrengthGuard.UseAsync(db, changes, e.Id, now, actor.UserId, ct).ConfigureAwait(false);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, e.Id, employment.CompanyId,
-                employment.UserRef is { } subject ? [subject] : [], RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
+                await OwnRows.UsersOfAsync(db, employment.PersonId, ct).ConfigureAwait(false), RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
             e.WorkflowInstanceId = started.InstanceId;
             Touch(employment, r.RowVersion!.Value);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);

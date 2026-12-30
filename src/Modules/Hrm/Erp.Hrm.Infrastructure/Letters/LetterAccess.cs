@@ -85,7 +85,9 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
         var made = await CoveredAsync(rows, LetterPermissions.Create, ct).ConfigureAwait(false);
         made.UnionWith(await CoveredAsync(rows, LetterPermissions.Issue, ct).ConfigureAwait(false));
         var byCode = await types.ByCodeAsync(ct).ConfigureAwait(false);
-        var hrs = rows.Where(r => made.Contains(r.Id) && !r.ContainsSalary && (!byCode.TryGetValue(r.LetterType, out var type) || type.Salary == LetterSalaryRules.None)).ToList();
+        // A type says who handles it (R-3353): HR's alone stay HR's even when an earlier letter of the type stated a salary.
+        var hrs = rows.Where(r => made.Contains(r.Id) && (byCode.TryGetValue(r.LetterType, out var type)
+            ? type.HandledBy == LetterHandlers.Hr || (!r.ContainsSalary && type.Salary == LetterSalaryRules.None) : !r.ContainsSalary)).ToList();
         if (hrs.Count > 0)
         {
             var shown = await HrShownAsync(ct).ConfigureAwait(false);
@@ -102,9 +104,9 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
         return row => drafts.OfCovered(row).Shows(HrmFieldResources.HrLettersField) || issues.OfCovered(row).Shows(HrmFieldResources.HrLettersField);
     }
 
-    /// <summary>Whether the caller drafts letters of the type for this person: one that states no salary is HR's.</summary>
+    /// <summary>Whether the caller drafts letters of the type for this person: one that states no salary is HR's, and so is one the type leaves to HR.</summary>
     public async Task<bool> MakesAsync(Employment employment, LetterTypeView type, CancellationToken cancellationToken) =>
-        type.Salary != LetterSalaryRules.None
+        (type.Salary != LetterSalaryRules.None && type.HandledBy != LetterHandlers.Hr)
         || (await fields.PlanAsync(HrmFieldResources.HrLetters, EmployeeLetterAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
             .OfCovered(new EmployeeLetter { CompanyId = employment.CompanyId, EmploymentId = employment.Id }).Shows(HrmFieldResources.HrLettersField);
 

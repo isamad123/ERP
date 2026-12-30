@@ -459,7 +459,7 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
         var (location, code) = await QrAsync(company, viewer);
 
         var parts = code.Split('.');
-        foreach (var bad in new[] { "garbage", $"{parts[0]}.{parts[1]}.AAAAAAAAAAAAAAAA", $"{parts[0]}.{long.Parse(parts[1], CultureInfo.InvariantCulture) + 1}.{parts[2]}", $"{Guid.NewGuid()}.{parts[1]}.{parts[2]}", string.Empty })
+        foreach (var bad in new[] { "garbage", $"{parts[0]}.{parts[1]}.{parts[2]}.AAAAAAAAAAAAAAAA", $"{parts[0]}.{long.Parse(parts[1], CultureInfo.InvariantCulture) + 1}.{parts[2]}.{parts[3]}", $"{Guid.NewGuid()}.{parts[1]}.{parts[2]}.{parts[3]}", $"{parts[0]}.{parts[1]}.AAAAAAAAAAAA.{parts[3]}", $"{parts[0]}.{parts[1]}.{parts[3]}", string.Empty })
         {
             var refused = await _h.PostAsync(user, $"{Base}/qr-punch", new { code = bad, direction = "in", idempotencyKey = Key() }, Ct);
             Assert.Equal("errors.hrm.attendance.qr_invalid", Title(refused));

@@ -352,12 +352,12 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
             Assert.False(person.Json.TryGetProperty("religion", out _), $"{role}: {person.Body}");
         }
 
-        // The auditor reads every HR table: the contact is masked (the last four characters), never shown in full; an HR administrator still sees it.
+        // The auditor reads every HR table: the contact is masked, never shown in full; an HR administrator still sees it.
         var auditor = await _h.UserAsync(Ct, null, "auditor");
         var masked = await _h.GetAsync(auditor, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct);
         Assert.True(masked.Status == HttpStatusCode.OK, masked.Body);
         var values = masked.Json.GetProperty("items").EnumerateArray().Select(c => c.GetProperty("value").GetString()).ToList();
-        Assert.Contains("****test", values);
+        Assert.Contains("****", values);
         Assert.DoesNotContain("member.work@example.test", values);
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         Assert.Contains((await _h.GetAsync(hr, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct)).Json.GetProperty("items").EnumerateArray(),
@@ -500,7 +500,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
 
         var search = await _h.GetAsync(auditor, $"/api/aud/changes?entityType=hrm.person_contacts&entityId={id}", Ct);
         Assert.True(search.Status == HttpStatusCode.OK, search.Body);
-        Assert.Contains("****test", search.Body, StringComparison.Ordinal);
+        Assert.Contains("\"****\"", search.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(email, search.Body, StringComparison.Ordinal);
 
         var history = await _h.GetAsync(auditor, $"/api/aud/history/hrm.person_contacts/{id}", Ct);
@@ -509,7 +509,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
 
         var export = await _h.GetAsync(auditor, $"/api/aud/export?entityType=hrm.person_contacts&entityId={id}", Ct);
         Assert.True(export.Status == HttpStatusCode.OK, export.Body);
-        Assert.Contains("****test", export.Body, StringComparison.Ordinal);
+        Assert.Contains("****", export.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(email, export.Body, StringComparison.Ordinal);
     }
 

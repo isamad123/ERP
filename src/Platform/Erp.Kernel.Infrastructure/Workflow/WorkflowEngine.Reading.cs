@@ -200,6 +200,27 @@ public sealed partial class WorkflowEngine
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
     }
 
+    public async Task<IReadOnlySet<Guid>> ApproversOfAsync(string documentType, Guid documentId, CancellationToken cancellationToken)
+    {
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var command = IdentityDb.Command(c, null, """
+            select t.acted_by, t.acting_for_user_id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id
+            where i.document_type = $1 and i.document_id = $2 and t.status = 'approved' and t.acted_by is not null
+            """, documentType, documentId);
+        var people = new HashSet<Guid>();
+        await using var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            people.Add(r.GetGuid(0));
+            if (!r.IsDBNull(1))
+            {
+                people.Add(r.GetGuid(1));
+            }
+        }
+
+        return people;
+    }
+
     /// <summary>
     /// The cross-module summary of the caller's inbox for the workspace (slice S1.69a, FR-HRM-WSP-06): the same tasks as the inbox (one query, so a count equals its list),
     /// grouped by document type and age. Escalated tasks and tasks of a person who delegated to the caller are counted so the workspace can say why they are there.

@@ -31,6 +31,13 @@ public static class EngagementRules
     public static bool BreakdownAllowed(int configured) => configured > 0;
 
     /// <summary>
+    /// The rule for the results of something already closed (X3, R-3351): the number that held when it closed stays, and a stricter one set later counts too. So the floor is the higher of the two,
+    /// and a breakdown is offered only when a number was set then and is set now. <paramref name="atClose"/> is empty for what closed before this was kept: today's number holds.
+    /// </summary>
+    public static (int Floor, bool Breakdown) Kept(int? atClose, int today) =>
+        (Math.Max(OverallFloor(atClose ?? today), OverallFloor(today)), BreakdownAllowed(atClose ?? today) && BreakdownAllowed(today));
+
+    /// <summary>
     /// Shapes one breakdown. Cells at or above the floor are shown. Cells under it are pooled; the pool is shown only when it reaches the floor itself. When something is hidden
     /// and the pool is under the floor, the whole breakdown is suppressed: with the total shown, one hidden cell would otherwise be found by subtraction.
     /// </summary>

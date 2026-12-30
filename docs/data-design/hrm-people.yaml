@@ -1025,7 +1025,9 @@
   indexes_added_in: {S1.25b: [[event_id], [source_probation_id]]}
   api_actions: [read]
   # Rehire eligibility is HR's alone (FR-HRM-ONB-13: visible to HR only): the employee and the line manager roles hide the restricted class of this table.
-  field_class: {is_rehire_eligible: restricted, rehire_note: restricted}
+  # X3 (R-3352): the reason of an exit and the note about it are meant for HR as well; the exit's own page answers them to holders of the exit data right, the change log to nobody.
+  field_class: {is_rehire_eligible: restricted, rehire_note: restricted, exit_reason_code: restricted, reason_note: restricted}
+  audit_withheld: [exit_reason_code, reason_note]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [ONB-03, ONB-06, ONB-13, ONB-14]

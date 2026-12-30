@@ -24,6 +24,7 @@ public sealed class TravelRequestResponse
     public decimal EstimatedCost { get; init; }
     public decimal? AdvanceRequested { get; init; }
     public decimal? AdvanceApproved { get; init; }
+    public global::System.Guid? AdvanceDecidedBy { get; init; }
     public global::System.DateTimeOffset? SubmittedAt { get; init; }
     public global::System.DateTimeOffset? ApprovedAt { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
@@ -96,6 +97,7 @@ internal static class TravelRequestEndpoints
         EstimatedCost = row.EstimatedCost,
         AdvanceRequested = row.AdvanceRequested,
         AdvanceApproved = row.AdvanceApproved,
+        AdvanceDecidedBy = row.AdvanceDecidedBy,
         SubmittedAt = row.SubmittedAt,
         ApprovedAt = row.ApprovedAt,
         WorkflowInstanceId = row.WorkflowInstanceId,

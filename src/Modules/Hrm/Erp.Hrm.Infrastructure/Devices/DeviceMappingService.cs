@@ -44,6 +44,8 @@ internal sealed class DeviceMappingService(
     public const string AlreadyEnded = "errors.hrm.device.already_ended";
     public const string NoRemovalDue = "errors.hrm.device.no_removal_due";
     public const string NotOpen = "errors.hrm.device.punch_not_open";
+    /// <summary>Nobody maps a badge or device number to themselves, ends or confirms a mapping of their own, or sets aside punches of a number of theirs (X3, R-3348).</summary>
+    public const string Own = "errors.hrm.device.own_mapping";
     public const int NumberLength = 50;
 
     private static readonly string[] Current = ["pre_joining", "active", "on_notice"];
@@ -83,6 +85,10 @@ internal sealed class DeviceMappingService(
         if (employment is null || !Current.Contains(employment.Status) || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
         {
             errors["employmentId"] = [EmploymentUnknown];
+        }
+        else if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(Own); // X3, R-3348: also what takes over the open punches of the number
         }
 
         AttendanceDevice? device = null;
@@ -186,6 +192,12 @@ internal sealed class DeviceMappingService(
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
 
+        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Contains(row.EmploymentId))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Forbidden(Own);
+        }
+
         if (row.RowVersion != expected)
         {
             db.ChangeTracker.Clear();
@@ -236,6 +248,12 @@ internal sealed class DeviceMappingService(
         {
             db.ChangeTracker.Clear();
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
+        }
+
+        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Contains(row.EmploymentId))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Forbidden(Own);
         }
 
         if (row.RowVersion != expected)
@@ -352,6 +370,14 @@ internal sealed class DeviceMappingService(
         {
             db.ChangeTracker.Clear();
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
+        }
+
+        var own = await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (own.Count > 0 && await db.Set<DeviceUserMap>().AsNoTracking()
+            .AnyAsync(m => m.CompanyId == row.CompanyId && m.DeviceUserNo == row.DeviceUserNo && (m.DeviceId == null || m.DeviceId == row.DeviceId) && own.Contains(m.EmploymentId), cancellationToken).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Forbidden(Own);
         }
 
         if (row.RowVersion != expected)

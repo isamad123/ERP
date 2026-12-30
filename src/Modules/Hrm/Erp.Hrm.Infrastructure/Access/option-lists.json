@@ -235,7 +235,8 @@
             "needsApproval": true,
             "selfService": false,
             "system": true,
-            "needsText": true
+            "needsText": true,
+            "handledBy": "hr"
           }
         },
         {
@@ -248,7 +249,8 @@
             "needsApproval": true,
             "selfService": false,
             "system": true,
-            "needsText": true
+            "needsText": true,
+            "handledBy": "hr"
           }
         },
         {

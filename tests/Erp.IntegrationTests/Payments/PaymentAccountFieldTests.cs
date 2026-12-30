@@ -52,7 +52,7 @@ public sealed class PaymentAccountFieldTests(TenancyFixture fx) : IAsyncLifetime
         // The shipped auditor: masked as in hrm.employee_bank_accounts; the number was always masked and stays.
         var auditor = await _h.UserAsync(Ct, null, "auditor");
         var masked = await SeenAsync(auditor);
-        Assert.Equal(("****nt 1", "****nt 1"), (masked.Title, masked.ReportTitle));
+        Assert.Equal(("****", "****"), (masked.Title, masked.ReportTitle));
         Assert.Equal((payroll.Iban, payroll.ReportAccount), (masked.Iban, masked.ReportAccount));
         var generated = await _h.GetAsync(auditor, $"/api/hrm/payment-lines?batchId={batch}&limit=10", Ct);
         Assert.True(generated.Status == HttpStatusCode.OK, generated.Body);

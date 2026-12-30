@@ -14284,9 +14284,12 @@
       ],
       "triggers": [
         "tg_application_stage_history_append_only",
-        "tg_application_stage_history_no_truncate"
+        "tg_application_stage_history_no_truncate",
+        "tg_application_stage_history_erasure"
       ],
-      "append_only_updatable": [],
+      "append_only_updatable": [
+        "reason"
+      ],
       "has_api": false,
       "full_name": "hrm.application_stage_history"
     },
@@ -32913,6 +32916,36 @@
           "name": "payment_run_id",
           "kind": "Uuid",
           "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_moved_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_moved_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_move_reason",
+          "kind": "Text",
+          "type": "text",
           "not_null": false,
           "has_default": false,
           "generated": false,
@@ -58627,6 +58660,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "min_group",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -69256,6 +69299,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "min_group",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -78490,6 +78543,16 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "advance_decided_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []
@@ -96071,9 +96134,12 @@
       ],
       "triggers": [
         "tg_workflow_history_append_only",
-        "tg_workflow_history_no_truncate"
+        "tg_workflow_history_no_truncate",
+        "tg_workflow_history_erasure"
       ],
-      "append_only_updatable": [],
+      "append_only_updatable": [
+        "details"
+      ],
       "has_api": true,
       "full_name": "wf.workflow_history"
     },

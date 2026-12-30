@@ -22,6 +22,9 @@ public static class MyExitRules
     /// <summary>Whether the person sent this separation themselves: a resignation entered with their own user. Everything else was recorded by the company.</summary>
     public static bool SentByPerson(string kind, Guid? createdBy, Guid? person) => kind == SeparationStatuses.Resignation && person is not null && createdBy == person;
 
+    /// <summary>The same for a person with more than one sign-in: sent with any of them (X3, R-3352).</summary>
+    public static bool SentByPerson(string kind, Guid? createdBy, IReadOnlyCollection<Guid> users) => kind == SeparationStatuses.Resignation && createdBy is { } by && users.Contains(by);
+
     /// <summary>
     /// Whether the person may be shown a separation of their own employment: always the resignation they sent themselves; an exit the company recorded only once it was accepted, so one that
     /// still waits for a decision, or was refused, is never first learned from a screen (R-1743, R-1748).
