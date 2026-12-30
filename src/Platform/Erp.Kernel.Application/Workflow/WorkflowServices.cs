@@ -13,7 +13,8 @@ public sealed record WorkflowDocumentTypeView(
     IReadOnlyList<WorkflowFieldView> Fields,
     bool BulkApproval,
     bool RequiresApproval,
-    string? DecidePermission);
+    string? DecidePermission,
+    bool Confidential = false);
 
 /// <summary>A problem of a route: where and what (a localization key).</summary>
 public sealed record RouteProblemView(string Path, string Error);
@@ -51,7 +52,13 @@ public sealed record WorkflowVersionView(
     long RowVersion,
     int RunningInstances = 0);
 
-public sealed record WorkflowDefinitionDetail(WorkflowDefinitionView Definition, IReadOnlyList<WorkflowVersionView> Versions);
+/// <param name="StandardLimit">How long a step waits that sets no limit of its own (G26, B109).</param>
+public sealed record WorkflowDefinitionDetail(WorkflowDefinitionView Definition, IReadOnlyList<WorkflowVersionView> Versions, StandardTimeLimit StandardLimit);
+
+/// <summary>The time limit in force where a step names none (setting <c>wf.escalation.default_working_days</c>): for the customer, and for each company with a limit of its own.</summary>
+public sealed record StandardTimeLimit(int WorkingDays, IReadOnlyList<CompanyTimeLimit> Companies);
+
+public sealed record CompanyTimeLimit(Guid CompanyId, int WorkingDays);
 
 /// <summary>A new draft: a copy of <see cref="CopyOf"/> (a version of the same route), or <see cref="Route"/>, or a copy of the active version.</summary>
 public sealed record NewDraftRequest(Guid? CopyOf, JsonElement? Route);

@@ -13,7 +13,7 @@ namespace Erp.Kernel.Infrastructure.Itg;
 
 /// <summary>
 /// Import of users (slice S1.16a, FR-ADM-USR-02, S1.13 ruling Q3): the person is created through the same rules as the user form
-/// (the clash rule, the unique e-mail and username, field security) and starts invited; the invitation e-mail is sent after the
+/// (the clash rule, the unique e-mail and username, a real address and time zone, field security) and starts invited; the invitation e-mail is sent after the
 /// chunk is saved (import type <c>postCommit: invite</c>), never a password.
 /// </summary>
 public sealed class UserImportWriter(IServiceProvider services) : IImportRowWriter
@@ -23,13 +23,21 @@ public sealed class UserImportWriter(IServiceProvider services) : IImportRowWrit
 
     public string Code => "users";
 
-    public Task<ImportRowOutcome> WriteAsync(ImportRow row, Guid? existingId, CancellationToken cancellationToken)
+    public async Task<ImportRowOutcome> WriteAsync(ImportRow row, Guid? existingId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
         var values = (JsonObject)row.Values.DeepClone();
         values["language"] ??= DefaultLanguage;
         values["timeZone"] ??= DefaultTimeZone;
-        return ImportWriters.Generated(services, "iam.users").WriteAsync(new ImportRow(row.RowNumber, values, row.DryRun), existingId, cancellationToken);
+        var outcome = await ImportWriters.Generated(services, "iam.users").WriteAsync(new ImportRow(row.RowNumber, values, row.DryRun), existingId, cancellationToken).ConfigureAwait(false);
+
+        // The problem list names the column to repair (G26, B114).
+        return outcome.Ok ? outcome : outcome with { Errors = [.. outcome.Errors.Select(e => e.Message switch
+        {
+            Identity.AccountValueRules.EmailInvalid => e with { Field = "email" },
+            Identity.AccountValueRules.TimeZoneInvalid => e with { Field = "timeZone" },
+            _ => e,
+        })] };
     }
 }
 

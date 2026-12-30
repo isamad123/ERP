@@ -318,12 +318,11 @@ public sealed class IdentityEmailService(
         return AdminResult.Done;
     }
 
-    public const string EmailInvalid = "errors.user.email_invalid";
+    public const string EmailInvalid = AccountValueRules.EmailInvalid;
     public const string EmailTaken = "errors.user.email_taken";
     public const string EmailUnchanged = "errors.user.email_unchanged";
     public const string EmailChangedMeanwhile = "errors.user.email_changed_meanwhile";
     public const string ReasonRequired = "errors.user.reason_required";
-    private const int MaxEmailLength = 254;
 
     public async Task<EmailChangeResult> ChangeEmailAsync(Guid userId, string? email, string? reason, CancellationToken cancellationToken)
     {
@@ -423,8 +422,7 @@ public sealed class IdentityEmailService(
     /// </summary>
     private static async Task<string?> CheckNewEmailAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string current, string email, CancellationToken ct)
     {
-        if (email.Length is 0 or > MaxEmailLength || !MimeKit.MailboxAddress.TryParse(email, out var parsed) || !string.Equals(parsed.Address, email, StringComparison.Ordinal)
-            || parsed.Address.IndexOf('@', StringComparison.Ordinal) <= 0)
+        if (!AccountValueRules.IsEmail(email))
         {
             return EmailInvalid;
         }

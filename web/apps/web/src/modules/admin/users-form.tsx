@@ -37,7 +37,7 @@ interface Fields {
 }
 
 function useFieldErrors() {
-  const { t } = useText();
+  const { t, server } = useText();
   const problemText = useProblemText();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState<string | null>(null);
@@ -48,6 +48,8 @@ function useFieldErrors() {
       if (e.detail === CLASH_RULE) next.username = t('users.error.clash');
       else if (e.detail === 'uq_users_username') next.username = t('users.error.duplicate');
       else if (e.detail === 'uq_users_email') next.email = t('users.error.duplicate');
+      else if (e.key === 'errors.user.email_invalid') next.email = server(e.key) ?? t('users.field.invalid');
+      else if (e.key === 'errors.user.time_zone_invalid') next.timeZone = server(e.key) ?? t('users.field.invalid');
     }
     setErrors(next);
     setGeneral(Object.keys(next).length === 0 ? problemText(e) : null);
@@ -55,14 +57,14 @@ function useFieldErrors() {
   return { errors, general, fail, clear: () => { setErrors({}); setGeneral(null); } };
 }
 
-function CompanyAndLanguage({ f, set, optionalCompany }: { f: Fields; set: (patch: Partial<Fields>) => void; optionalCompany?: boolean }) {
+function CompanyAndLanguage({ f, set, optionalCompany, zoneError }: { f: Fields; set: (patch: Partial<Fields>) => void; optionalCompany?: boolean; zoneError?: string | undefined }) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
   const { me } = useShell();
   return (
     <>
       <SelectField label={t('users.language')} isRequired value={f.language} onChange={(language) => set({ language })} options={[{ id: 'en', label: t('users.language.en') }, { id: 'ur', label: t('users.language.ur') }]} />
-      <SelectField label={t('users.timeZone')} isRequired value={f.timeZone} onChange={(timeZone) => set({ timeZone })} options={timeZoneOptions(f.timeZone)} />
+      <SelectField label={t('users.timeZone')} isRequired value={f.timeZone} onChange={(timeZone) => set({ timeZone })} options={timeZoneOptions(f.timeZone)} error={zoneError ?? null} />
       <SelectField label={t('users.defaultCompany')} value={f.companyId} onChange={(companyId) => set({ companyId })}
         options={[...(optionalCompany ? [{ id: 'none', label: t('users.none') }] : []), ...me.companies.map((c) => ({ id: c.id, label: companyName(c, locale), detail: c.code }))]} />
     </>
@@ -139,7 +141,7 @@ export function UserCreate() {
         <TextField label={t('users.col.name')} isRequired value={f.displayName} onChange={(displayName) => set({ displayName })} error={errors.displayName} maxLength={200} />
         <TextField label={t('users.col.username')} isRequired value={f.username} onChange={(username) => set({ username })} error={errors.username} help={t('users.username.help')} autoComplete="off" maxLength={100} />
         <TextField label={t('users.col.email')} type="email" isRequired value={f.email} onChange={(email) => set({ email })} error={errors.email} help={t('users.email.help')} autoComplete="off" maxLength={254} />
-        <CompanyAndLanguage f={f} set={set} optionalCompany />
+        <CompanyAndLanguage f={f} set={set} optionalCompany zoneError={errors.timeZone} />
         <DateField label={t('users.accessEnd')} help={t('users.accessEnd.help')} value={f.accessEnd} onChange={(accessEnd) => set({ accessEnd: accessEnd ? parseDate(accessEnd.toString()) : null })} />
         {roleOptions.length > 0 && (
           <fieldset className="erp-fieldset">
@@ -199,7 +201,7 @@ export function ProfileForm({ record, canEdit }: { record: UserRecord; canEdit: 
       <TextField label={t('users.col.name')} isRequired value={f.displayName} onChange={(displayName) => set({ displayName })} error={errors.displayName} isReadOnly={!canEdit} maxLength={200} />
       <TextField label={t('users.col.username')} isRequired value={f.username} onChange={(username) => set({ username })} error={errors.username} isReadOnly={!canEdit} autoComplete="off" maxLength={100} />
       <TextField label={t('users.col.email')} value={f.email} isReadOnly help={t('users.email.readonly')} />
-      {canEdit ? <CompanyAndLanguage f={f} set={set} optionalCompany /> : (
+      {canEdit ? <CompanyAndLanguage f={f} set={set} optionalCompany zoneError={errors.timeZone} /> : (
         <>
           <TextField label={t('users.language')} isReadOnly value={t(`users.language.${f.language === 'ur' ? 'ur' : 'en'}`)} />
           <TextField label={t('users.timeZone')} isReadOnly value={f.timeZone} />

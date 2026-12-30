@@ -9,7 +9,7 @@ Runs beside G28 (several role gifts at once), X2 (administration rules of the ke
 ## Build (in this order)
 1. **B109 The time limit in force** (R-3921). The page of approval routes reads the standard limit from the server (`standardLimit` of `GET /api/wf/definitions/{id}`: days for the customer, and for each company with a limit of its own) and says it in words. "If the time runs out" says that the request first goes to the manager of the
    person asked, and only then to the one chosen here; with nobody chosen it stays open and late.
-2. **B114 One check of e-mail address and time zone** (R-3922). Pure rule `AccountValueRules` (kernel domain), asked by every save of a user (form, interface and file, through one save interceptor) and by the change of an address. Only a value that is new or changed is judged, so a row that already holds a wrong value stays readable,
+2. **B114 One check of e-mail address and time zone** (R-3922). One rule `AccountValueRules` (`Erp.Kernel.Infrastructure/Identity`), asked by every save of a user (form, interface and file, through one save interceptor) and by the change of an address. Only a value that is new or changed is judged, so a row that already holds a wrong value stays readable,
    its other fields can be changed, and the wrong value can be put right.
 3. **B116 Late is counted from when a run could start** (R-3923): the later of the planned time and the making of the run. A schedule nobody plans at all is still reported by its own check.
 4. **B115 Blocked files** (R-3924). `GET /api/doc/blocked-files` and the page `/admin/documents/quarantine`. The caller sees the files of the companies their right on files covers, and the ones they sent themselves. Always: kind of record, when, state. The names of the file and of the person who sent it, and the way to
@@ -44,3 +44,12 @@ Each line has a test that names its FR. B113: one test for each way of widening 
 
 ## Not in this part
 Approving several role gifts together and the tick box of the authenticator (G28). A right for HR to ask "who can do what".
+
+## Where it stands (paused on 2026-12-30 until 2027-01-04)
+**Nothing of this part has been built, tested or reviewed yet:** the last build was stopped by the pause. The branch started from `4ecc631e`, which built without errors.
+- **Written, not compiled or tested:** B109 (server `WorkflowTime.StandardLimitAsync`, `standardLimit` in the answer, `confidential` on the kinds of document, page and texts in both languages), B114 (`AccountValueRules`, the save interceptor, the column in the problem list of the file, the user form, texts), B116 (one condition in `OpsAlerts`).
+- **Not begun:** B115, B110, B117, B113, every test, the real answers for the pages, handoff note, the entries CR-265 and R-3921 to R-3930 in the register.
+- **Found while reading.** B110: the address already refuses the requester, the people a request is about and confidential kinds, and the decision asks again; missing are the list of people (an approver may not be allowed the general people search) and the task's id in the administrators' list. B117: only employee and person need the way by
+  number; other kinds stay as they are. B113: `AccessSnapshot.CoversReach` over a snapshot that holds only the ready-made role gives the comparison of R-3927; a new kind of held change needs its place in `AccessChange`, `SecondPerson`, `DescribeAsync` and the texts of the approvals page; `NeedsSecondPersonAsync` is where G28 works too.
+- **Page sizes:** `administration` 209.5 KB when last measured of 292 KB allowed, `security-administration` 26.6 of 28 KB: the page of B117 may need more there. To be measured by `pnpm build`.
+- **First steps when it goes on:** merge the newest `main` (or the joined branch), build, write the tests of B109, B114 and B116, then B115.
