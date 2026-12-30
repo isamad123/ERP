@@ -35,7 +35,7 @@ Personal details are shown, kept and removed by one rule wherever they stand, an
 ## Data design (D-35, expand only, key S1.141)
 `hrm.surveys.min_group`, `hrm.polls.min_group` (int, empty until closed); `hrm.application_stage_history.reason`, `wf.workflow_history.details` may be cleared inside an erasure only (rules `hrm.tg_application_stage_history_erasure`, `wf.tg_workflow_history_erasure`);
 `hrm.expense_claims.payment_moved_at|payment_moved_by|payment_move_reason`; `hrm.travel_requests.advance_decided_by` (who set the advance, key S1.75d-r1 because that table is a file of S1.75d);
-`hrm.separations.reason_note` and `exit_reason_code` are restricted and never answered by the pages of the change log.
+`hrm.separations.reason_note` and `exit_reason_code` are restricted and never answered by the pages of the change log; `hrm.employment_events.notes` is of the class restricted (class only, no migration).
 
 ## Rulings (recommendations, CR-083)
 - **R-3346** What approvers wrote (comments, reasons of a decision) is the record of the decision and stays, as do payments that were made (`hrm.payment_lines`) and what an approved bank file held: the lawyer's answer decides (go-live checklist D2).

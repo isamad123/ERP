@@ -309,7 +309,7 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ProbationAsync(o.Hr, o.Company, Ct, months: 3, extra: new { months = 3, extensionMonthsMax = 3 });
         var (managerEmployment, manager) = await o.HireAsync("line_manager");
 
-        // A recorded exit that the daily job completed: its note stays on the separation (R-3352); an event of an earlier version may hold one.
+        // A recorded exit that the daily job completed: its note stays on the separation (R-3352). The copy withholds the notes of an event, whoever wrote them.
         var (left, leaver) = await o.HireAsync("employee", managerEmployment);
         var made = await _h.PostAsync(o.Hr, Separations, new { employmentId = left, kind = "termination", lastWorkingDay = Iso(o.Today.AddDays(-1)), note = HrNote }, Ct);
         await DecideAsync(o, made.Json.GetProperty("id").GetGuid(), "approve");
@@ -322,7 +322,7 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("none", await _h.ScalarAsync<string>("select coalesce(notes, 'none') from hrm.employment_events where employment_id = $1 and kind = 'separation'", Ct, left));
         await using (var c = await _h.OwnerAsync(null, Ct))
         {
-            // An event in force takes no change: written as an earlier version left it.
+            // Written directly: an event in force takes no change.
             await AccessHarness.ExecAsync(c, "alter table hrm.employment_events disable trigger tg_employment_events_fixed", Ct);
             await AccessHarness.ExecAsync(c, "update hrm.employment_events set notes = $2 where employment_id = $1 and kind = 'separation'", Ct, left, HrNote);
             await AccessHarness.ExecAsync(c, "alter table hrm.employment_events enable trigger tg_employment_events_fixed", Ct);

@@ -231,6 +231,14 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
         var hr = (await _h.GetAsync(r.O.Approver, $"{Separations}/{id}", Ct)).Json.GetProperty("separation");
         Assert.Equal(("relocation", "TEST-ONLY-FOR-HR"), (hr.GetProperty("exitReasonCode").GetString(), hr.GetProperty("reasonNote").GetString()));
 
+        // What HR writes with a change of the person's employment is HR's in the same way.
+        var member = await _h.ScalarAsync<Guid>("select employment_id from hrm.separations where id = $1", Ct, id);
+        var change = await _h.PostAsync(r.O.Approver, $"{Employments}/{member}/events", new { kind = "promotion", reasonCode = "merit", effectiveDate = Iso(r.O.Today), assignment = new { title = "Senior officer" }, notes = "TEST-ONLY-FOR-HR", rowVersion = await VersionAsync(member) }, Ct);
+        Assert.True(change.Status == HttpStatusCode.Created, change.Body);
+        var evt = await _h.ScalarAsync<Guid>("select id from hrm.employment_events where employment_id = $1 and kind = 'promotion'", Ct, member);
+        Assert.Contains("TEST-ONLY-FOR-HR", (await _h.GetAsync(r.O.Approver, $"{Employments}/{member}/timeline", Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains("promotion", (await _h.GetAsync(manager, $"{Employments}/{member}/timeline", Ct)).Body, StringComparison.Ordinal);
+
         // The manager decides on the dates; the words stand nowhere they look: the page, the list, the approval, the history.
         var page = await _h.GetAsync(manager, $"{Separations}/{id}", Ct);
         Assert.Equal(HttpStatusCode.OK, page.Status);
@@ -238,7 +246,8 @@ public sealed class OwnRecordTests(TenancyFixture fx) : IAsyncLifetime
         var instance = await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.separations where id = $1", Ct, id);
         foreach (var reader in new[] { manager, payroll, auditor })
         {
-            foreach (var path in new[] { $"{Separations}/{id}", $"{Separations}?companyId={r.O.Company}", $"/api/wf/tasks/{await TaskAsync(id)}", $"/api/wf/instances/{instance}", $"/api/aud/history/hrm.separations/{id}" })
+            foreach (var path in new[] { $"{Separations}/{id}", $"{Separations}?companyId={r.O.Company}", $"/api/wf/tasks/{await TaskAsync(id)}", $"/api/wf/instances/{instance}", $"/api/aud/history/hrm.separations/{id}",
+                $"{Employments}/{member}/timeline", $"/api/hrm/employment-events/{evt}", $"/api/hrm/employment-events?employmentId={member}", $"/api/aud/history/hrm.employment_events/{evt}" })
             {
                 var read = await _h.GetAsync(reader, path, Ct);
                 Assert.True(!read.Body.Contains("TEST-ONLY-FOR-HR", StringComparison.Ordinal) && !read.Body.Contains("relocation", StringComparison.Ordinal), path + ": " + read.Body);
