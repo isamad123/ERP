@@ -108,6 +108,8 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await pick(form, /Company/, /./);
   await pick(form, /Employee type/, /Permanent/);
   await typeDate(form, /Joining date/, joined);
+  // G3 with G1 (A2, B141): the shipped HR administrator alone is offered the place of work, grade and position.
+  for (const label of [/Unit/, /Grade/, /Place of work/, /Position/]) await expect(form.getByRole('button', { name: label }).first()).toBeVisible();
   await pick(form, /Unit/, `Team ${mark}`);
   await pick(form, /Branch/, /./);
   await field(page, 'Title').fill('Accountant');

@@ -217,7 +217,6 @@ GET /api/hrm/card-statements/{id:guid}
 GET /api/hrm/certification-reminders/
 GET /api/hrm/certification-reminders/{id:guid}
 GET /api/hrm/change-requests/
-GET /api/hrm/change-requests/{id:guid}
 GET /api/hrm/checklist-templates/
 GET /api/hrm/checklist-templates/{id:guid}
 GET /api/hrm/checklists/

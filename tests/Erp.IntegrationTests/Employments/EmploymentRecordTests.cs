@@ -64,6 +64,22 @@ public sealed class EmploymentRecordTests(TenancyFixture fx) : IAsyncLifetime
         await _h.PostAsync(user, $"{Employments}/{employment}/contracts", new { startDate = Iso(start), endDate = end is { } e ? Iso(e) : null }, Ct);
 
     [Fact]
+    public async Task G3_A2_B141_G1_the_shipped_HR_administrator_alone_reads_the_lists_behind_the_pickers_of_the_employee_pages()
+    {
+        var (user, company, place) = await SetUpAsync();
+        var location = (Guid)(await _h.RowAsync("org.locations", company, null, Ct))["id"]!;
+        var grade = (Guid)(await _h.RowAsync("hrm.grades", company, null, Ct))["id"]!;
+        foreach (var (address, id) in new[] { ("/api/org/org-units", place.OrgUnit), ("/api/org/branches", place.Branch), ("/api/org/locations", location), ("/api/hrm/grades", grade) })
+        {
+            var answer = await _h.GetAsync(user, $"{address}?companyId={company}&limit=200", Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, address + " " + answer.Body);
+            Assert.Contains(answer.Json.GetProperty("items").EnumerateArray(), i => i.GetProperty("id").GetGuid() == id);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user, $"/api/hrm/positions?companyId={company}", Ct)).Status);
+    }
+
+    [Fact]
     public async Task G3_A2_B141_FR_HRM_EMP_02_a_hire_keeps_place_of_work_grade_cost_split_and_expected_end()
     {
         var (user, company, place) = await SetUpAsync();
