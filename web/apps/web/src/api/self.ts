@@ -74,3 +74,7 @@ export const internalJobs = {
   mine: (signal?: AbortSignal) => requestJson<{ items: OwnApplication[] }>('GET', `${HR}/internal-applications`, { signal }),
   withdraw: (id: string) => requestJson<unknown>('POST', `${HR}/internal-applications/${enc(id)}/withdraw`, { body: {} }),
 };
+
+/** A file the virus scan stopped. What the reader may not know is null (G26, R-3924). */
+export interface BlockedFile { fileId: string; ownerType: string | null; fileName: string | null; documentType: string | null; sentAt: string; foundAt: string | null; sentBy: string | null; mine: boolean }
+export const blockedFiles = (signal?: AbortSignal) => requestJson<{ files: BlockedFile[]; more: boolean }>('GET', '/api/doc/attachments/blocked', signal ? { signal } : {});

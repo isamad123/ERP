@@ -123,5 +123,19 @@
   "self.ntf.time": "In 24 hours, for example 22:00",
   "self.ntf.time.wrong": "Write a time such as 22:00.",
   "self.ntf.save": "Save",
-  "self.ntf.saved": "Your choices were saved."
+  "self.ntf.saved": "Your choices were saved.",
+  "self.blocked.title": "Blocked files",
+  "self.blocked.description": "Files in which the virus scan found something. Nobody can open them. Whoever sent one sends a clean copy instead.",
+  "self.blocked.none": "No file is blocked",
+  "self.blocked.none.body": "Neither one you sent nor one of the companies you look after.",
+  "self.blocked.file": "File",
+  "self.blocked.kind": "Kind of record",
+  "self.blocked.sent": "Sent",
+  "self.blocked.found": "Blocked",
+  "self.blocked.by": "Sent by",
+  "self.blocked.noName": "Name not shown",
+  "self.blocked.noName.help": "The name is shown to whoever may read the record.",
+  "self.blocked.noKind": "Not shown",
+  "self.blocked.mine": "you",
+  "self.blocked.more": "Only the newest files are shown."
 }

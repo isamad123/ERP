@@ -8,6 +8,7 @@ import { access, type RoleSummary } from '../../api/access';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { PersonPicker, ReasonDialog, useProblemText } from './users-parts';
+import './roles-messages';
 import { kindKey, scopesKey, useAnswer, useResources } from './scopes-parts';
 
 const rolesKey = ['iam', 'roles', 'all'] as const;

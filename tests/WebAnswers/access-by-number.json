@@ -1,5 +1,5 @@
 {
-  "userId": "01a2c72e-122d-73ca-a9bc-a3424d51ca47",
+  "userId": "01a2c742-a69e-7105-a5e1-fa2bce26fd81",
   "permission": "hrm.employments.read",
   "resource": "hrm.employments",
   "recordId": null,
@@ -9,8 +9,8 @@
   "fieldLevel": null,
   "roles": [
     {
-      "roleId": "01a2c72e-123e-70b3-a598-5e1f4278dc78",
-      "roleCode": "r406652becbd7",
+      "roleId": "01a2c742-a6b7-7aad-a3e3-0637f44a7c93",
+      "roleCode": "rcf6f76ce05c9",
       "source": "direct",
       "companyId": null,
       "validFrom": "2026-12-29",

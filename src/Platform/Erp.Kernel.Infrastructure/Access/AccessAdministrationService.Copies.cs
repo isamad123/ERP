@@ -71,9 +71,9 @@ public sealed partial class AccessAdministrationService
         await ReadyMadeOfAsync(c, tx, role, ct).ConfigureAwait(false) is { } readyMade
         && (readyMade == role || NoWider(await ContentAsync(c, tx, role, ct).ConfigureAwait(false), await ContentAsync(c, tx, readyMade, ct).ConfigureAwait(false)));
 
-    /// <summary>Whether the person holds the protected Tenant Admin role today, directly or through a group, for the company (null: for all companies).</summary>
-    private Task<bool> IsAdministratorAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid person, Guid? company, CancellationToken ct) =>
-        IdentityDb.ScalarAsync<bool>(c, tx, $"""
+    /// <summary>Whether the person holds the protected Tenant Admin role today, directly or through a group, for the company (null: for all companies). Somebody who left, or whose account is closed, does not count.</summary>
+    private async Task<bool> IsAdministratorAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid person, Guid? company, CancellationToken ct) =>
+        await IdentityDb.ScalarAsync<bool>(c, tx, $"""
             select exists (
                 select 1 from (
                     select ur.role_id, ur.company_id from iam.user_roles ur
@@ -85,8 +85,9 @@ public sealed partial class AccessAdministrationService
                     where gr.valid_from <= $3 and (gr.valid_to is null or gr.valid_to > $3)
                 ) mine
                 join iam.roles r on r.id = mine.role_id and lower(r.code) = lower($4) and r.is_active and not r.is_deleted
-                where mine.company_id is null or mine.company_id = coalesce($2::uuid, {AccessDb.SoleCompanySql}))
-            """, ct, person, company, Today(clock.UtcNow), ProtectedRoles.TenantAdmin);
+                where (mine.company_id is null or mine.company_id = coalesce($2::uuid, {AccessDb.SoleCompanySql}))
+                  and exists (select 1 from iam.users u where u.id = $1 and u.status = 'active' and not u.is_deleted and {AccountEnd.OpenSql("u", "$5")}))
+            """, ct, person, company, Today(clock.UtcNow), ProtectedRoles.TenantAdmin, await AccountEnd.TodayAsync(c, tx, clock.UtcNow, ct).ConfigureAwait(false)).ConfigureAwait(false);
 
     /// <summary>
     /// What an administrator may do to a role without holding what it gives (R-3927, R-3928): have a copy of one that is no wider than a ready-made role, and show less of a copy than the copy shows now. A copy is compared with

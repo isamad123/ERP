@@ -1,11 +1,11 @@
 {
-  "id": "01a2c73a-8b7c-789c-bbe2-f884abf1211e",
-  "code": "rb891a4c129b4",
+  "id": "01a2c742-8ac6-7def-b2ea-c3a5724b547c",
+  "code": "rdfc80a5dec9b",
   "name": {
     "en": "Test role"
   },
   "source": "module",
-  "baselineCode": "rb891a4c129b4",
+  "baselineCode": "rdfc80a5dec9b",
   "isActive": true,
   "rowVersion": 1,
   "isPrivileged": false,
@@ -16,7 +16,7 @@
   "dataScopes": [
     {
       "resource": "*",
-      "dataScopeId": "01a2c73a-2088-7041-b137-13b9a71a64ed",
+      "dataScopeId": "01a2c741-8bd7-7b67-9cc4-aa7922110252",
       "code": "all",
       "kind": "all"
     }

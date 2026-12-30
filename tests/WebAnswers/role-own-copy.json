@@ -1,12 +1,12 @@
 {
-  "id": "01a2c73a-8980-73f3-ae2b-4779c3e05365",
-  "code": "c07e170f6c7",
+  "id": "01a2c742-8860-7635-a574-47ac2f6da928",
+  "code": "c45bad2ac7a",
   "name": {
     "en": "Our role",
     "ur": "ہمارا کردار"
   },
   "source": "tenant",
-  "baselineCode": "rb891a4c129b4",
+  "baselineCode": "rdfc80a5dec9b",
   "isActive": true,
   "rowVersion": 1,
   "isPrivileged": false,
@@ -17,7 +17,7 @@
   "dataScopes": [
     {
       "resource": "*",
-      "dataScopeId": "01a2c73a-2088-7041-b137-13b9a71a64ed",
+      "dataScopeId": "01a2c741-8bd7-7b67-9cc4-aa7922110252",
       "code": "all",
       "kind": "all"
     }

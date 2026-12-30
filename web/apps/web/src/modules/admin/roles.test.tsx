@@ -265,7 +265,7 @@ describe('G26 B113 FR-ADM-ROL-02 a copy of a ready-made role whose rights the ad
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Why the copy is needed/ }), 'For the branch');
     await userEvent.click(create);
     await waitFor(() => expect(s.posted).toEqual([{ method: 'POST', url: '/api/iam/roles', body: { code: 'hr_small', name: { en: 'HR small' }, copyFromRoleId: READY.id, reason: 'For the branch' } }]));
-    expect(await screen.findByText(/second administrator/, { selector: '[role="status"] *, [role="alert"] *, [role="alertdialog"] *' })).toBeTruthy();
+    expect(await screen.findByText('The change is waiting for a second administrator. Find it under Approvals.')).toBeTruthy();
   });
 
   it('calls the copy the customer\'s own, says what may be narrowed, and offers only shipped roles as shipped', async () => {
