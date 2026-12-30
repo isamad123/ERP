@@ -28,3 +28,15 @@ No table and no column. Views: `hrm.rpt_hr_movement_days`, `hrm.rpt_att_correcti
 ## Not in this part
 
 Personal details in reports and files (X3, #539), the words for coded values in files (B176), internal numbers on the recruitment page (C194), roles beside `map_viewer` (G26).
+
+## State at the pause (2026-12-30, until Monday 4 January)
+
+The branch holds a beginning that **has not been compiled or tested since the changes below**; the joined branch it started from built without warnings.
+
+- **Written:** the four views and functions in `rules.yaml` with their generated migration (`V202612240542__hrm__functions_s1_135.sql`, sorts after S1.125, which it needs; not yet applied to a database). B172: the movements read `hrm.rpt_hr_movement_days`. B168: `Reports/ReportFiles.cs`, called by the file readers of the attendance, leave, task and recruitment reports; `ExportColumn.TimeZone` and `ExportQuery.CompanyId` (additive) and the zone in the heading (`ExportJobs.cs`).
+- **Next for B168 and B172:** `using Erp.Hrm.Infrastructure.Reports;` is still missing in the leave and recruitment readers; build; a unit test that reads the row classes against `ReportFiles.Records` and `Moments`; tests of the files; the texts that say "on the last working day" (`reports.hr.movements.description`, `hrDash.attrition.explain`; not the executive definitions, which the phone carries); release note on what older figures change (an exit on the last day of a month moves to that month).
+- **B173, not begun in C#:** codes `corrections`, `field_duty`, `place_days` in `AttendanceReportCodes`; row classes that implement `INamedRow` (X3 then shapes their names by itself); `field_duty` is a function with the company's zone, so `ResolvedFilters` needs it, and its rows from `hrm.duty_requests` are judged by the scope of that table, the others by that of the assignments; `place_days` located by the company alone; `report-catalogue.json`, `reports.{en,ur}.json`, `reports.tsx` (KNOWN, VALUE_TEXTS, STATUSES), the words of the day results for the counts.
+- **B169, not begun:** `ExportButton` in `task-reports.tsx` and `recruitment-reports.tsx`. By the ruling of G1 recruiters and managers with a ready-made role do not hold `itg.exports.run`, so they see no button.
+- **B167, not begun:** the right for `hr_admin` with `announced`; the rule of item 5 in `ReportScheduleService` (list, one, change, pause, end, runs, failures); whether HR may use the picker of recipients on the form.
+- **B171, not begun:** the role, both rights on the list `reserved`, `BaselineWildcardTests`; a module names rights whose giving always waits for a second person (`NeedsSecondPersonAsync`); `/time/map` opens with `hrm.location_map.executive` alone; the answer of the task map carries the names of its places.
+- **Overlap seen:** X3 (#539) changes `AttendanceReportService`, `ReportDefinitions`, `ReportRows`, both file readers, `LeaveReportService`, `HrReportService`, `ReportScheduleService` and `ReportDelivery`; the readers will conflict in a few lines, both sides are kept. X3 also leaves the names of people out of files that are sent by themselves, which opens the HR reports to B167.

@@ -34,10 +34,18 @@ public static class ExportCodes
 /// What a list export reads: the list's own filters as the list endpoint takes them (JSON object of its query string), the
 /// search text and the sort key. The same values give the same rows as the list.
 /// </summary>
-public sealed record ExportQuery(JsonElement Filter, string? Search, string? Sort);
+public sealed record ExportQuery(JsonElement Filter, string? Search, string? Sort)
+{
+    /// <summary>The company the file is made for (G35, R-3941, additive): a reader whose file shows times shows them in the zone of this company, the one <see cref="ExportColumn.TimeZone"/> names. It limits no row.</summary>
+    public Guid? CompanyId { get; init; }
+}
 
 /// <summary>One column of an exportable list: its field key, its name in the list's JSON answer and its field class (salary, personal, restricted) or null.</summary>
-public sealed record ExportColumn(string Key, string JsonName, string? FieldClass, bool IsCustom);
+public sealed record ExportColumn(string Key, string JsonName, string? FieldClass, bool IsCustom)
+{
+    /// <summary>The time zone the values of this column are written in (G35, R-3941, additive); the file names it in the heading. Null for a column that holds no moment, or whose moments are in UTC as before.</summary>
+    public string? TimeZone { get; init; }
+}
 
 /// <summary>A page of an export: rows shaped for the caller (hidden fields left out, masked fields masked), the cursor of the next page and the sensitive field keys shown unmasked.</summary>
 public sealed record ExportPage(IReadOnlyList<JsonObject> Rows, string? Next, IReadOnlyList<string> SensitiveShown);

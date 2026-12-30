@@ -50,6 +50,9 @@ internal sealed partial class HrReportService(
     public const int MostRows = 500;
     public const int DefaultRows = 100;
     public const int MostDays = 366;
+
+    /// <summary>The movements of every reader: an exit stands on the last working day (R-3943), in the list, on the dashboards and in the attrition alike.</summary>
+    private const string MovementsSql = "select * from hrm.rpt_hr_movement_days";
     private const int DefaultMovementDays = 30;
     private const int DefaultCelebrationDays = 30;
     private const int DefaultExpiryDays = 60;
@@ -541,7 +544,7 @@ internal sealed partial class HrReportService(
     private async Task<IQueryable<MovementRow>> MovementsQueryAsync(HrFilters f, DateOnly from, DateOnly to, CancellationToken ct, string? resource = null)
     {
         var b = f.Base;
-        var all = db.Database.SqlQueryRaw<MovementRow>("select * from hrm.rpt_hr_movements").AsNoTracking();
+        var all = db.Database.SqlQueryRaw<MovementRow>(MovementsSql).AsNoTracking();
         var scoped = await scope.ApplyAsync(all, Target<MovementRow>(resource ?? "hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
         if (resource is null)
         {
@@ -559,11 +562,11 @@ internal sealed partial class HrReportService(
             var managing = mine.Select(m => (Guid?)m.Id).ToList();
             if (companies.Count > 0)
             {
-                // The job details end on the day a separation takes effect, so the span that ends that day names the last manager.
+                // The job details end on the day a separation takes effect, the day after the last working day the row shows, so the span that ends that day names the last manager.
                 var left = db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.ValidTo != null && managing.Contains(a.ManagerEmploymentId)).Select(a => new { a.EmploymentId, Day = a.ValidTo!.Value });
                 var inScope = scoped.Select(r => r.EventId);
                 scoped = all.Where(r => inScope.Contains(r.EventId)
-                    || (r.Movement == HrReportKinds.Exit && companies.Contains(r.CompanyId) && left.Any(a => a.EmploymentId == r.EmploymentId && a.Day == r.EffectiveDate)));
+                    || (r.Movement == HrReportKinds.Exit && companies.Contains(r.CompanyId) && left.Any(a => a.EmploymentId == r.EmploymentId && a.Day == r.EffectiveDate.AddDays(1))));
             }
         }
 
@@ -606,7 +609,7 @@ internal sealed partial class HrReportService(
     private async Task BlankReasonsAsync(List<MovementRow> rows, CancellationToken ct)
     {
         var ids = rows.Select(r => r.EventId).ToList();
-        var all = db.Database.SqlQueryRaw<MovementRow>("select * from hrm.rpt_hr_movements").AsNoTracking().Where(r => ids.Contains(r.EventId));
+        var all = db.Database.SqlQueryRaw<MovementRow>(MovementsSql).AsNoTracking().Where(r => ids.Contains(r.EventId));
         var readable = await (await scope.ApplyAsync(all, Target<MovementRow>("hrm.employment_events", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false))
             .Select(r => r.EventId).ToListAsync(ct).ConfigureAwait(false);
         foreach (var row in rows.ExceptBy(readable, r => r.EventId))

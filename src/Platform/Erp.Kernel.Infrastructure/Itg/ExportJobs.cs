@@ -85,7 +85,7 @@ public sealed class ExportRunJob : IJobHandler
         var language = definition["language"]?.GetValue<string>() ?? "en";
         var requested = (definition["columns"] as JsonArray ?? []).OfType<JsonObject>().Select(o => (Field: o["field"]!.GetValue<string>(), Label: o["label"]?.GetValue<string>() ?? o["field"]!.GetValue<string>())).ToList();
         using var queryDocument = JsonDocument.Parse((definition["query"] ?? new JsonObject()).ToJsonString());
-        var query = new ExportQuery(queryDocument.RootElement.Clone(), definition["search"]?.GetValue<string>(), definition["sort"]?.GetValue<string>());
+        var query = new ExportQuery(queryDocument.RootElement.Clone(), definition["search"]?.GetValue<string>(), definition["sort"]?.GetValue<string>()) { CompanyId = company };
 
         // The columns again, with the access the person has now (it may have changed since the request): hidden ones are left out.
         var described = await reader.ColumnsAsync(company, ct).ConfigureAwait(false);
@@ -139,7 +139,8 @@ public sealed class ExportRunJob : IJobHandler
             throw new ExportException("errors.export.no_columns", 400);
         }
 
-        var headers = keep.Select(i => columns[i].Label).ToList();
+        var zones = described.Where(x => x.Column.TimeZone is not null).ToDictionary(x => x.Column.JsonName, x => x.Column.TimeZone, StringComparer.Ordinal); // G35 (R-3941): a time says whose time it is
+        var headers = keep.Select(i => zones.TryGetValue(columns[i].Field, out var zone) ? $"{columns[i].Label} ({zone})" : columns[i].Label).ToList();
         var body = keep.Length == columns.Count ? rows : rows.Select(r => keep.Select(i => r[i]).ToArray()).ToList();
         var now = clock.UtcNow;
         var name = await c.QueryName(by, ct).ConfigureAwait(false);
