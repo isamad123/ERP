@@ -321,7 +321,7 @@ describe('FR-HRM-EXP-05 FR-XM-32 a claim that is not a draft', () => {
     show(screenAt(), shell(['hrm.expense_claims.read']), '/expenses/claims/k1');
     expect(await screen.findByRole('region', { name: 'Pay another way' })).toBeTruthy();
     expect(screen.getByText('Payment changed')).toBeTruthy();
-    expect(screen.getByText(/TEST unpaid leave this month/)).toBeTruthy();
+    expect(screen.getByText(/TEST unpaid leave next month too/)).toBeTruthy();
   });
 
   it('shows a failed payment in words', async () => {
