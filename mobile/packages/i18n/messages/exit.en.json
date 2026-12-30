@@ -29,7 +29,7 @@
   "ex.resign.open": "Start my resignation",
   "ex.resign.last_day": "Last day you ask for (YYYY-MM-DD)",
   "ex.resign.last_day.help": "Leave it empty to go at the end of the notice.",
-  "ex.resign.note": "Anything to add (optional)",
+  "ex.resign.note": "Anything to add for HR (optional). Only HR reads it and the reason.",
   "ex.resign.check": "Show my last working day",
   "ex.resign.sure": "Send your resignation with this last day?",
   "ex.resign.send": "Send my resignation",

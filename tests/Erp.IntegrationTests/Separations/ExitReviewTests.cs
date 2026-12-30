@@ -104,7 +104,11 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
 
         var waiting = await RecordAsync(o, employment);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, History(waiting), Ct)).Status);
-        Assert.Contains("TEST-HR-NOTE", (await _h.GetAsync(o.Approver, History(waiting), Ct)).Body, StringComparison.Ordinal); // HR keeps the history
+        var history = await _h.GetAsync(o.Approver, History(waiting), Ct); // HR keeps the history; the note and the reason stand on the separation itself, for whoever may read them there (R-3352)
+        Assert.Equal(HttpStatusCode.OK, history.Status);
+        Assert.NotEqual(0, history.Json.GetArrayLength());
+        Assert.DoesNotContain("TEST-HR-NOTE", history.Body, StringComparison.Ordinal);
+        Assert.Contains("TEST-HR-NOTE", (await _h.GetAsync(o.Approver, $"{Separations}/{waiting}", Ct)).Body, StringComparison.Ordinal);
         Assert.Null(await CopyAsync(o, employment, user));
         await DecideAsync(o, waiting, "reject");
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, History(waiting), Ct)).Status);
@@ -305,7 +309,7 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ProbationAsync(o.Hr, o.Company, Ct, months: 3, extra: new { months = 3, extensionMonthsMax = 3 });
         var (managerEmployment, manager) = await o.HireAsync("line_manager");
 
-        // A recorded exit that the daily job completed: its note went to the employment event.
+        // A recorded exit that the daily job completed: its note stays on the separation (R-3352); an event of an earlier version may hold one.
         var (left, leaver) = await o.HireAsync("employee", managerEmployment);
         var made = await _h.PostAsync(o.Hr, Separations, new { employmentId = left, kind = "termination", lastWorkingDay = Iso(o.Today.AddDays(-1)), note = HrNote }, Ct);
         await DecideAsync(o, made.Json.GetProperty("id").GetGuid(), "approve");
@@ -315,7 +319,8 @@ public sealed class ExitReviewTests(TenancyFixture fx) : IAsyncLifetime
             await rig.RunUntilIdleAsync(rig.Worker(), Ct);
         }
 
-        Assert.Equal(HrNote, await _h.ScalarAsync<string>("select notes from hrm.employment_events where employment_id = $1 and kind = 'separation'", Ct, left));
+        Assert.Equal("none", await _h.ScalarAsync<string>("select coalesce(notes, 'none') from hrm.employment_events where employment_id = $1 and kind = 'separation'", Ct, left));
+        await _h.ExecAsync("update hrm.employment_events set notes = $2 where employment_id = $1 and kind = 'separation'", Ct, left, HrNote);
         var events = (await SectionAsync(o, left, leaver)).Tables.Single(t => t.Table == "hrm.employment_events");
         Assert.Contains(events.Rows, r => r["kind"]!.GetValue<string>() == "separation" && !r.ContainsKey("notes"));
         Assert.True(events.Withheld.ContainsKey("notes"));

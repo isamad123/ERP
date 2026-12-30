@@ -25,7 +25,7 @@ public sealed partial class FieldLevelTests
         ["CustomObjects.cs"] = "masks",
         ["CustomFieldAdministration.cs"] = "masks",
         ["HrReportExportReader.cs"] = "names each level",
-        ["HrReportService.cs"] = "masks names",
+        ["NamedRows.cs"] = "masks names",
         ["HrReportService.Assignment.cs"] = "masks",
         ["PersonNames.cs"] = "masks names",
         ["EmploymentService.Reads.cs"] = "masks",

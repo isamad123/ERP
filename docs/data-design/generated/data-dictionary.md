@@ -1409,7 +1409,7 @@ Indexes:
 
 ### hrm.application_stage_history
 
-Who moved which application between which stages, and why: moves, rejections, withdrawals, reopenings and automatic rejections with the rule that fired (REC-05); append-only. Requirements: REC-05. Source: hrm-talent.yaml.
+Who moved which application between which stages, and why: moves, rejections, withdrawals, reopenings and automatic rejections with the rule that fired (REC-05); append-only. Requirements: REC-05. From S1.141 the erasure of a candidate empties the reason somebody typed (rule hrm.tg_application_stage_history_erasure); the move, its kind and its reason code stay (R-3346). Source: hrm-talent.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -1442,7 +1442,8 @@ Indexes:
 
 Triggers:
 
-- `tg_application_stage_history_append_only` CREATE TRIGGER tg_application_stage_history_append_only BEFORE DELETE OR UPDATE ON hrm.application_stage_history FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_application_stage_history_append_only` CREATE TRIGGER tg_application_stage_history_append_only BEFORE DELETE OR UPDATE ON hrm.application_stage_history FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change('reason')
+- `tg_application_stage_history_erasure` CREATE TRIGGER tg_application_stage_history_erasure BEFORE UPDATE ON hrm.application_stage_history FOR EACH ROW EXECUTE FUNCTION hrm.tg_application_stage_history_erasure()
 - `tg_application_stage_history_no_truncate` CREATE TRIGGER tg_application_stage_history_no_truncate BEFORE TRUNCATE ON hrm.application_stage_history FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.applications
@@ -4592,6 +4593,9 @@ Requirements: EXP-02, EXP-05, EXP-06. Source: hrm-pay.yaml.
 | payment_reference | text | yes |  | reference of the payment line, set by the payment return (S1.40a) |
 | payment_line_id | uuid | yes |  | reserved for the payment batch line of S1.40a (no foreign key until that table exists) |
 | payment_run_id | uuid | yes |  | fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review) |
+| payment_moved_at | timestamp with time zone | yes |  | when an approved claim was last given another way of payment because the one it had did not pay it (R-3355) |
+| payment_moved_by | uuid | yes |  |  |
+| payment_move_reason | text | yes |  |  |
 | travel_request_id | uuid | yes |  | fk hrm.travel_requests; the approved trip this claim settles (S1.75d, FR-HRM-EXP-04) |
 | company_paid_total | numeric(19,4) | no | 0 | default 0; approved amounts of lines the company paid to the card issuer, not reimbursed (S1.75d, R-2051) |
 | advance_applied_total | numeric(19,4) | no | 0 | default 0; the travel advance set against this claim (S1.75d, R-2052) |
@@ -9181,6 +9185,7 @@ A question to a group of employees with choices, one or several answers, named o
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| min_group | integer | yes |  | the smallest group in force when it closed (0: none was set); its results are never shown for smaller groups than that, whatever is set later (R-3351) |
 
 Constraints:
 
@@ -11025,6 +11030,7 @@ A pulse, engagement or exit survey: its questions, who is asked, when it is open
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| min_group | integer | yes |  | the smallest group in force when it closed (0: none was set); its results are never shown for smaller groups than that, whatever is set later (R-3351) |
 
 Constraints:
 
@@ -12732,6 +12738,7 @@ An employee's request to travel: purpose, dates, estimate and the advance asked 
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| advance_decided_by | uuid | yes |  | who set the advance while deciding their step; somebody else records its payout (R-3349) |
 
 Constraints:
 
@@ -15897,7 +15904,7 @@ Indexes:
 
 ### wf.workflow_history
 
-Requirements: KRN-WFL-05, KRN-WFL-07. Source: kernel.yaml.
+Requirements: KRN-WFL-05, KRN-WFL-07. From S1.141 an approved erasure takes the person's own values out of the entries that repeat a request's values (rule wf.tg_workflow_history_erasure); nothing else ever changes (R-3346). Source: kernel.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -15925,7 +15932,8 @@ Indexes:
 
 Triggers:
 
-- `tg_workflow_history_append_only` CREATE TRIGGER tg_workflow_history_append_only BEFORE DELETE OR UPDATE ON wf.workflow_history FOR EACH ROW EXECUTE FUNCTION wf.tg_refuse_change()
+- `tg_workflow_history_append_only` CREATE TRIGGER tg_workflow_history_append_only BEFORE DELETE OR UPDATE ON wf.workflow_history FOR EACH ROW EXECUTE FUNCTION wf.tg_refuse_change('details')
+- `tg_workflow_history_erasure` CREATE TRIGGER tg_workflow_history_erasure BEFORE UPDATE ON wf.workflow_history FOR EACH ROW EXECUTE FUNCTION wf.tg_workflow_history_erasure()
 - `tg_workflow_history_no_truncate` CREATE TRIGGER tg_workflow_history_no_truncate BEFORE TRUNCATE ON wf.workflow_history FOR EACH STATEMENT EXECUTE FUNCTION wf.tg_refuse_change()
 
 ### wf.workflow_instances
@@ -16085,6 +16093,7 @@ Constraints:
 - `hrm.rpt_att_absenteeism_between` 
 - `hrm.rpt_att_muster_monthly_between` 
 - `hrm.statutory_table_fixed_reason` 
+- `hrm.tg_application_stage_history_erasure` 
 - `hrm.tg_applications_rules` 
 - `hrm.tg_attendance_adjustments_rules` 
 - `hrm.tg_attendance_days_lock` 
@@ -16233,6 +16242,7 @@ Constraints:
 - `org.tg_org_unit_links_checks` 
 - `ref.tg_exchange_rates_append` 
 - `wf.tg_refuse_change` 
+- `wf.tg_workflow_history_erasure` 
 - `wf.tg_workflow_instances_parties_fixed` 
 - `wf.tg_workflow_tasks_no_self_approval` 
 

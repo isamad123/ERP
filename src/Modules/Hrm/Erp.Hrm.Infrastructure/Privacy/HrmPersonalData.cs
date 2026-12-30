@@ -315,7 +315,7 @@ internal sealed partial class HrmPersonalData(
         }
     }
 
-    /// <summary>Whether the person sent this separation themself (<see cref="MyExitRules.SentByPerson(string, Guid?, Guid?)"/>, any of their users).</summary>
+    /// <summary>Whether the person sent this separation themself (<see cref="MyExitRules.SentByPerson"/>, any of their users).</summary>
     private static bool SentBy(JsonObject row, PersonalDataSubject subject) =>
         Guid.TryParse(Text(row, "created_by"), out var by) && subject.UserIds.Contains(by) && MyExitRules.SentByPerson(Text(row, "kind") ?? string.Empty, by, by);
 

@@ -9,7 +9,6 @@ alter table hrm.expense_claims add column if not exists payment_moved_by uuid;
 alter table hrm.expense_claims add column if not exists payment_move_reason text;
 alter table hrm.polls add column if not exists min_group integer;
 alter table hrm.surveys add column if not exists min_group integer;
-alter table hrm.travel_requests add column if not exists advance_decided_by uuid;
 create or replace trigger tg_application_stage_history_append_only before update or delete on hrm.application_stage_history for each row execute function hrm.tg_refuse_change('reason');
 grant update (reason) on hrm.application_stage_history to app_rw;
 
@@ -46,11 +45,3 @@ comment on column hrm.surveys.segment_rule is 'the S1.23 rule of who is asked; {
 comment on column hrm.surveys.anonymous is 'answers hold no person and results follow the minimum group rule';
 comment on column hrm.surveys.breakdown_by is 'the one key results may be split by, fixed when the survey is made (review S1.72c-2 H2: two keys subtract to a group of one); empty: never split';
 comment on column hrm.surveys.min_group is 'the smallest group in force when it closed (0: none was set); its results are never shown for smaller groups than that, whatever is set later (R-3351)';
-comment on table hrm.travel_requests is 'An employee''s request to travel: purpose, dates, estimate and the advance asked for and approved. Requirements: EXP-04. Source: hrm-pay.yaml.';
-comment on column hrm.travel_requests.employment_id is 'fk hrm.employments';
-comment on column hrm.travel_requests.currency_code is 'the claim currency of the employee when the request is made (the pay group''s)';
-comment on column hrm.travel_requests.advance_requested is 'null or above zero: an advance is asked for and the route adds finance';
-comment on column hrm.travel_requests.advance_approved is 'what the approvers allow, at most what was asked for; set when the request is approved';
-comment on column hrm.travel_requests.advance_decided_by is 'who set the advance while deciding their step; somebody else records its payout (R-3349)';
-comment on column hrm.travel_requests.approved_at is 'when the route approved it: no payout or return is dated before that day';
-comment on column hrm.travel_requests.workflow_instance_id is 'fk wf.workflow_instances';

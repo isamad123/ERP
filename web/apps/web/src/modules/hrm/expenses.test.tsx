@@ -285,6 +285,36 @@ describe('FR-HRM-EXP-05 FR-XM-32 a claim that is not a draft', () => {
     expect(screen.queryByText(/PKR 0/)).toBeNull();
   });
 
+  it('EXP-05 R-3355 gives an approved claim that waits for a salary another way of payment, with a reason; nobody else sees it', async () => {
+    let first = true;
+    rig({ view: claim({ status: 'approved', canEdit: false, paymentStatus: 'none', approvedTotal: '1250.5000', canMovePayment: true }),
+      extra: (method, url) => {
+        if (method !== 'POST' || !url.endsWith('/payment')) return null;
+        if (first) { first = false; return problem('errors.hrm.expense.in_a_run', 409); }
+        return raw(wire(claim({ status: 'approved', reimburseVia: 'payment_batch' })));
+      } });
+    show(screenAt(), shell(MAKER), '/expenses/claims/k1');
+    const part = await screen.findByRole('region', { name: 'Pay another way' });
+    expect(within(part).queryByRole('button', { name: 'Change the payment' })).toBeNull();
+    await userEvent.click(within(part).getByRole('button', { name: /How it is paid instead/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'By a payment run' }));
+    const send = within(part).getByRole('button', { name: 'Change the payment' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true); // a reason is required
+    await userEvent.type(within(part).getByRole('textbox', { name: /Why/ }), ' On unpaid leave ');
+    await userEvent.click(send);
+    expect(await within(part).findByRole('alert')).toBeTruthy(); // the refusal is said and what was typed stays
+    expect((within(part).getByRole('textbox', { name: /Why/ }) as HTMLTextAreaElement).value).toBe(' On unpaid leave ');
+    await userEvent.click(send);
+    expect(await screen.findByText('The claim is paid another way now.')).toBeTruthy();
+    expect(posts().map((c) => c.url)).toEqual(['/api/hrm/expense-claims/k1/payment', '/api/hrm/expense-claims/k1/payment']);
+    expect(posts()[1]!.body).toEqual({ way: 'payment_run', reason: 'On unpaid leave' });
+    cleanup();
+    rig({ view: claim({ status: 'approved', canEdit: false, paymentStatus: 'none', approvedTotal: '1250.5000' }) });
+    show(screenAt(), shell(MAKER), '/expenses/claims/k1');
+    expect(await screen.findByRole('heading', { name: /EXP-0001/ })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Pay another way' })).toBeNull();
+  });
+
   it('shows a failed payment in words', async () => {
     rig({ view: claim({ status: 'approved', canEdit: false, paymentStatus: 'failed', approvedTotal: '1250.5000' }) });
     show(screenAt(), shell(MAKER), '/expenses/claims/k1');

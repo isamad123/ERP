@@ -44,7 +44,7 @@ internal sealed class MyExitService(
         var own = await OwnRows.OfPerson(db, actor.UserId).OrderByDescending(e => e.IsPrimary).ThenBy(e => e.EmployeeNo).ToListAsync(ct).ConfigureAwait(false);
         var ids = own.Select(e => e.Id).ToList();
         var separation = (await db.Set<Separation>().AsNoTracking().Where(s => ids.Contains(s.EmploymentId)).ToListAsync(ct).ConfigureAwait(false))
-            .Where(s => MyExitRules.Shown(MyExitRules.SentByPerson(s.Kind, s.CreatedBy, users), s.Status))
+            .Where(s => MyExitRules.Shown(MyExitRules.SentByAnyOf(s.Kind, s.CreatedBy, users), s.Status))
             .OrderBy(s => SeparationRules.IsOpen(s.Status) ? 0 : 1).ThenByDescending(s => s.CreatedAt).ThenBy(s => s.Id).FirstOrDefault();
         var working = own.FirstOrDefault(e => Current.Contains(e.Status)); // the employment a resignation without an id is for (S1.25b)
         var mayResign = working is { Status: "active" } && !(separation is not null && separation.EmploymentId == working.Id && SeparationRules.IsOpen(separation.Status));

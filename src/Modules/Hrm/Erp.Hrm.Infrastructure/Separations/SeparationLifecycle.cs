@@ -107,7 +107,7 @@ internal sealed class SeparationLifecycle(HrmDbContext db, EmploymentApplier app
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(separation);
         ArgumentNullException.ThrowIfNull(employment);
-        if (!MyExitRules.SentByPerson(separation.Kind, separation.CreatedBy, users))
+        if (!MyExitRules.SentByAnyOf(separation.Kind, separation.CreatedBy, users))
         {
             payload["employee_user_id"] = null;
             payload["withheld_from"] = users;

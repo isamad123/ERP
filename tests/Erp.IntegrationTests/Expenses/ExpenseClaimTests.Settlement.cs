@@ -197,7 +197,8 @@ public sealed partial class ExpenseClaimTests
         if (advance is not null)
         {
             Assert.Equal("finance", (await OpenStepAsync(made)).Step);
-            var finance = await _h.PostAsync(o.Finance, $"/api/wf/tasks/{await TaskOfAsync(made)}/approve", new { comment = "ok" }, Ct);
+            var approver = await _h.UserAsync(Ct, null, "payroll_manager"); // who approves the advance is not who records its payout (R-3349)
+            var finance = await _h.PostAsync(approver, $"/api/wf/tasks/{await TaskOfAsync(made)}/approve", new { comment = "ok" }, Ct);
             Assert.True(finance.Status == HttpStatusCode.OK, finance.Body);
         }
 

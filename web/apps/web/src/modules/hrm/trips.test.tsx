@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const TRIP: TripView = {
   id: 't1', requestNo: 'TR-2026-00001', status: 'approved', employmentId: 'e1', employeeNo: 'E-1', purpose: 'Client visit', startDate: '2026-11-20', endDate: '2026-11-22', currencyCode: 'PKR', hasAdvance: true,
-  amountsHidden: false, estimatedCost: '2000.0000', advanceRequested: '1500.0000', advanceApproved: '1000.0000', advanceOpen: '300.0000', submittedAt: null, instanceId: 'w1', returned: false, canEdit: false, canDecide: false,
+  amountsHidden: false, estimatedCost: '2000.0000', advanceRequested: '1500.0000', advanceApproved: '1000.0000', advanceOpen: '300.0000', submittedAt: null, instanceId: 'w1', returned: false, canEdit: false, canDecide: false, canPayOut: true,
   canSettle: false, rowVersion: 4, legsHidden: false, legs: [{ fromPlace: 'Lahore', toPlace: 'Karachi', travelOn: '2026-11-20', mode: 'air', notes: null }],
   entries: [{ kind: 'paid', amount: '1000.0000', entryDate: '2026-11-18', reference: 'BANK-1', claimId: null }, { kind: 'applied', amount: '700.0000', entryDate: '2026-11-25', reference: null, claimId: 'k1' }],
   claims: [{ id: 'k1', claimNo: 'EXP-0001', status: 'reimbursed', approvedTotal: '700.0000', advanceApplied: '700.0000' }],
@@ -71,6 +71,20 @@ describe('FR-HRM-EXP-04 travel requests', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Record' }));
     expect(await within(dialog).findByText(/more than the approved advance, or more than what is still open/)).toBeTruthy();
     expect(posts()[0]!.text).toContain('"amount":300.5');
+  });
+
+  it('EXP-08 leaves the payout of an advance to somebody other than who approved it', async () => {
+    const settle = shell(['hrm.travel_requests.read', 'hrm.travel_requests.settle']);
+    serve(() => wire({ ...TRIP, canSettle: true }));
+    show(<TripsScreen />, settle, '/t1');
+    expect(await screen.findByRole('button', { name: 'Record payout' })).toBeTruthy();
+    expect(screen.queryByText(/another person records its payout/)).toBeNull();
+    cleanup();
+    serve(() => wire({ ...TRIP, canSettle: true, canPayOut: false }));
+    show(<TripsScreen />, settle, '/t1');
+    expect(await screen.findByText('You approved this advance, so another person records its payout.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Record payout' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Record return' })).toBeTruthy();
   });
 
   it('GHR-06 says that amounts are hidden, never zero, and gives an approver no amount to type', async () => {

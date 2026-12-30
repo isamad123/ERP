@@ -9,13 +9,13 @@ Builds on: S1.53a and S1.66c (erasure), S1.63b (test copies), S1.84 (field rules
 Personal details are shown, kept and removed by one rule wherever they stand, and nobody decides alone about a fact, a payment or a day of their own.
 
 ## Build
-1. **Erasure takes the copies along** (R-3346). A kernel contract (`IDecisionErasure`, additive) removes from approval requests the values their type classes as personal, in the request and in its history, and empties the content of held changes about the person's
+1. **Erasure takes the copies along** (R-3346). A kernel contract (`IRequestErasure`, additive) removes from approval requests the values their type classes as personal, in the request and in its history, and empties the content of held changes about the person's
    records; a held change that still waits ends. Who asked, who decided, when and with what result stays. HR calls it when the requests of a person are erased (their changes and service requests) and when the identity is (every record of the person); recruitment when a
    candidate is erased, together with the free text of the stage history. The database allows exactly this, inside an erasure, and nothing else.
 2. **Masking** (R-3347). A masked value shows its last four characters only when it is a long number or code that finds an account, an identifier or a telephone again: at least eight characters with five digits, no words, no date. Dates, choices, names, sentences, short
    values and codes of the product read `****`. It holds for every role, the customer's own included, in lists, records, exports, history and the phone.
 3. **Never one's own** (R-3348), judged by the person, so every employment counts:
-   a change of one's own employment (kind of employee, first day of service, acting charge, grade, unit, manager and every other fact) waits for a second person whatever the company's list of kinds says; a hire, rehire or transfer of oneself, one's own contracts, probation and
+   a change of one's own employment (kind of employee, first day of service, acting charge, grade, unit, manager and every other fact) and a transfer of oneself wait for a second person whatever the company's list of kinds says, as does the choice of one's main employment; a hire or rehire of oneself, one's own exit other than a resignation, one's own contracts, probation and
    statutory registrations are entered by somebody else; nobody gives themselves a badge or device number, ends or confirms one, or throws away an unmatched punch of a number that was theirs; who fetched the code of a gate does not check in with that code;
    nobody enters or ends field duty for any employment of their own, nor decides a location exception of one.
 4. **Money** (R-3349). The approved amounts of a claim are set by whoever the running step asks, and by nobody else. Somebody else enters, changes and ends the enrolment of a person in a benefit plan. Who approved a trip, or set its advance, does not record its payout.
@@ -34,7 +34,8 @@ Personal details are shown, kept and removed by one rule wherever they stand, an
 
 ## Data design (D-35, expand only, key S1.141)
 `hrm.surveys.min_group`, `hrm.polls.min_group` (int, empty until closed); `hrm.application_stage_history.reason`, `wf.workflow_history.details` may be cleared inside an erasure only (rules `hrm.tg_application_stage_history_erasure`, `wf.tg_workflow_history_erasure`);
-`hrm.expense_claims.payment_moved_at|payment_moved_by|payment_moved_reason`.
+`hrm.expense_claims.payment_moved_at|payment_moved_by|payment_move_reason`; `hrm.travel_requests.advance_decided_by` (who set the advance, key S1.75d-r1 because that table is a file of S1.75d);
+`hrm.separations.reason_note` and `exit_reason_code` are restricted and never answered by the pages of the change log.
 
 ## Rulings (recommendations, CR-083)
 - **R-3346** What approvers wrote (comments, reasons of a decision) is the record of the decision and stays, as do payments that were made (`hrm.payment_lines`) and what an approved bank file held: the lawyer's answer decides (go-live checklist D2).

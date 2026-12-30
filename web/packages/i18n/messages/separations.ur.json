@@ -32,7 +32,7 @@
   "sep.resign.requestedLastDay.help": "نوٹس کی مدت کے اختتام پر جانے کے لیے خالی چھوڑیں۔",
   "sep.resign.reason": "جانے کی وجہ",
   "sep.resign.note": "ایچ آر کے لیے نوٹ",
-  "sep.resign.note.help": "زیادہ سے زیادہ 1000 حروف۔",
+  "sep.resign.note.help": "زیادہ سے زیادہ 1000 حروف۔ یہ نوٹ اور وجہ صرف HR پڑھتا ہے؛ آپ کا مینیجر نہیں۔",
   "sep.resign.send": "میرا استعفیٰ جمع کریں",
   "sep.resign.sent": "آپ کا استعفیٰ جمع ہو گیا اور منظوری کا منتظر ہے۔",
   "sep.my.heading": "آپ کا استعفیٰ",

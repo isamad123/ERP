@@ -1019,7 +1019,7 @@
   purpose: "An employee's request to travel: purpose, dates, estimate and the advance asked for and approved"
   traits: [std, co]
   never_deleted: true
-  added_in: {table: S1.75d, S1.141: [advance_decided_by]}
+  added_in: {table: S1.75d, S1.75d-r1: [advance_decided_by]}
   status: [draft, submitted, approved, rejected, cancelled, closed]
   columns:
     - [request_no, text, req]

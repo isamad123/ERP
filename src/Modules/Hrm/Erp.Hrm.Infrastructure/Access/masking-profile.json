@@ -1,6 +1,6 @@
 {
   "module": "hrm",
-  "version": 3,
+  "version": 4,
   "about": "S1.72a (CR-161, R-1201): the four case tables are cleared in a test copy (no confidential case reaches a copy); case types are configuration and kept. Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column). S1.67a (CR-151): the task tables' free text is replaced, a submission's answers and a history row's details are masked as JSON, the recipient's typed name is a masked name, and the sealed task point and field-duty area are re-sealed under the copy's key. S1.66b (CR-148): the stage history, interview, scorecard, assessment and reference check tables and the consent note. A new column that holds only names of things (nobody of the list below) is named under nobody, else one word of a name found there refuses the copy (G31, R-3502; test G31_a_word_a_person_shares_with_a_bank).",
   "nobody": {
     "reason": "Names of things, not of people: job titles, pay components, policies, courses, forms, notices, templates, insurers, schools, employers. A word of a person's name often stands in them (Habib Bank, Iqbal Day), so one word there is no proof that a real person's value is left. In things, two neighbouring words of one person's name still are; in businesses (often called after people) names are not compared. Addresses, phone numbers and numbers of people are searched for everywhere. A column not listed is searched word by word (G31, R-3502). The question for each column: can somebody be named in it? What people write in their own words (descriptions, notes, reasons, instructions, the body of a notice or an article) gets a masking rule instead, and in doubt too (review G31 M1).",
@@ -396,6 +396,10 @@
         "rehire_note": {
           "strategy": "text"
         },
+        "exit_reason_code": {
+          "strategy": "keep",
+          "reason": "an item of the customer's own list of exit reasons; identifies nobody once names are masked"
+        },
         "reason_note": {
           "strategy": "text"
         },
@@ -683,6 +687,9 @@
     },
     "hrm.expense_claims": {
       "columns": {
+        "payment_move_reason": {
+          "strategy": "text"
+        },
         "title": {
           "strategy": "text"
         }

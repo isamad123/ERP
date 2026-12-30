@@ -32,7 +32,7 @@
   "sep.resign.requestedLastDay.help": "Leave empty to leave at the end of your notice period.",
   "sep.resign.reason": "Reason for leaving",
   "sep.resign.note": "Note for HR",
-  "sep.resign.note.help": "Up to 1000 characters.",
+  "sep.resign.note.help": "Up to 1000 characters. Only HR reads this note and the reason; your manager does not.",
   "sep.resign.send": "Submit my resignation",
   "sep.resign.sent": "Your resignation was submitted and waits for acceptance.",
   "sep.my.heading": "Your resignation",

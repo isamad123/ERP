@@ -493,7 +493,7 @@ internal sealed class SeparationService(
     private Task<bool> IsOwnAsync(Separation row, CancellationToken ct) => OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == row.EmploymentId, ct);
 
     /// <summary>Whether the signed-in person may be shown this separation of their own employment.</summary>
-    private static bool Shown(Separation s, HashSet<Guid> users) => MyExitRules.Shown(MyExitRules.SentByPerson(s.Kind, s.CreatedBy, users), s.Status);
+    private static bool Shown(Separation s, HashSet<Guid> users) => MyExitRules.Shown(MyExitRules.SentByAnyOf(s.Kind, s.CreatedBy, users), s.Status);
 
     /// <summary>Why no other separation can start while one is open; the person themselves is not told of one they may not see (R-1748).</summary>
     private async Task<string?> OpenRefusalAsync(Employment employment, CancellationToken ct)
@@ -561,7 +561,7 @@ internal sealed class SeparationService(
             // changed that row (HR may correct the reason). Of anybody else's exit both are answered only to holders of the exit data right: the note is meant for HR, and no manager or payroll
             // role reads it (R-3352).
             var own = mine.Contains(r.EmploymentId);
-            var sent = own && MyExitRules.SentByPerson(r.Kind, r.CreatedBy, users);
+            var sent = own && MyExitRules.SentByAnyOf(r.Kind, r.CreatedBy, users);
             var hr = !own && exitData.Contains(r.Id);
             var reason = hr || (sent && users.Contains(r.UpdatedBy)) ? r.ExitReasonCode : null;
             return new SeparationView(r.Id, r.CompanyId, r.EmploymentId, e.EmployeeNo, name, r.Kind, r.Status, r.SubmittedOn, r.NoticePeriodDays, r.RequestedLastDay, r.LastWorkingDay, r.NoticeShortfallDays,

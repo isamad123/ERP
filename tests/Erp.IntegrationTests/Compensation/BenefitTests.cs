@@ -186,6 +186,36 @@ public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
     // ------------------------------------------------------------------ plans and enrolment
 
     [Fact]
+    public async Task X3_FR_XM_32_FR_HRM_CMP_05_an_enrolment_and_its_premium_are_entered_changed_and_ended_by_somebody_else_for_every_employment_of_the_person()
+    {
+        var rig = await RigAsync();
+        var plan = await PlanAsync(rig);
+        var me = await _h.UserAsync(Ct, null, "hr_admin");
+        var mine = await HireAsync(rig, me);
+        var other = await HireAsync(rig);
+        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, mine, other);
+        foreach (var employment in new[] { mine, other })
+        {
+            object Body(decimal premium) => new { planId = plan, employmentId = employment, validFrom = Iso(Today.AddDays(-60)), coverageLevel = "single", coveredRelationIds = Array.Empty<Guid>(), employeePremium = premium, employerPremium = 700m };
+            var refused = await _h.PostAsync(me, Enrollments, Body(1m), Ct);
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.benefit.own_enrollment"), (refused.Status, refused.Text("title")));
+            var enrolment = await EnrolAsync(rig, plan, employment);
+            foreach (var answer in new[]
+            {
+                await _h.PostAsync(me, $"{Enrollments}/{enrolment}/change", Body(1m), Ct),
+                await _h.PostAsync(me, $"{Enrollments}/{enrolment}/end", new { validTo = Iso(Today) }, Ct),
+            })
+            {
+                Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.benefit.own_enrollment"), (answer.Status, answer.Text("title")));
+            }
+
+            Assert.Equal(500m, await _h.ScalarAsync<decimal>("select employee_premium from hrm.benefit_enrollments where employment_id = $1", Ct, employment));
+        }
+
+        Assert.NotEqual(Guid.Empty, await EnrolAsync(rig with { Hr = me }, plan, await HireAsync(rig))); // a colleague's is theirs to enter
+    }
+
+    [Fact]
     public async Task FR_HRM_CMP_05_a_plan_checks_eligibility_dependants_and_levels_and_the_enrolment_is_a_dated_row_that_changes_from_a_date()
     {
         var rig = await RigAsync();
@@ -348,7 +378,7 @@ public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
         var rig = await RigAsync();
         var plan = await PlanAsync(rig);
         var hrPerson = await HireAsync(rig, rig.Hr); // the HR administrator is an employee too
-        var enrolment = await EnrolAsync(rig, plan, hrPerson);
+        var enrolment = await EnrolAsync(rig with { Hr = await _h.UserAsync(Ct, null, "hr_admin") }, plan, hrPerson); // somebody else enrols them (R-3349)
         var own = (await _h.PostAsync(rig.Hr, Claims, new { enrollmentId = enrolment, claimDate = Iso(Today.AddDays(-2)), amountClaimed = 500m }, Ct)).Json.GetProperty("id").GetGuid();
         var refused = await _h.PostAsync(rig.Hr, $"{Claims}/{own}/decide", new { decision = "approve", amountApproved = 500m }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
