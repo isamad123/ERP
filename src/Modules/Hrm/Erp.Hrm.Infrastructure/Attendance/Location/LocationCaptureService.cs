@@ -265,8 +265,8 @@ internal sealed class LocationCaptureService(
             }
         }
 
-        var duty = policy.Mode == AttendanceLocationPolicy.ModeFieldDuty ? await fieldDuty.PlaceAsync(e.Id, at, position, ct).ConfigureAwait(false) : FieldDutyPlace.None;
-        var facts = new CaptureFacts(punch.Direction!, punch.LocationStatus!, judgements, mine is { Sites.Count: > 0 }, duty, position is null ? null : punch.AccuracyM, punch.MockLocation == true,
+        var inAssignment = policy.Mode == AttendanceLocationPolicy.ModeFieldDuty && await fieldDuty.CoversAsync(e.Id, at, position, ct).ConfigureAwait(false);
+        var facts = new CaptureFacts(punch.Direction!, punch.LocationStatus!, judgements, mine is { Sites.Count: > 0 }, inAssignment, position is null ? null : punch.AccuracyM, punch.MockLocation == true,
             phone.RiskSignals.Contains("mock_location_seen", StringComparer.Ordinal), current.ClockFlagged, current.LateForReview, sentLater, punch.Reason);
         return new Judged(LocationCaptureRules.Decide(policy, facts), position, facts);
     }

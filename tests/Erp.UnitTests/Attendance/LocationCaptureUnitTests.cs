@@ -28,12 +28,12 @@ public sealed class LocationCaptureUnitTests
             """).RootElement.Clone());
 
     private static CaptureFacts At(decimal metresNorth, decimal accuracy = 10m, string direction = "in", string status = LocationStatuses.Ok, bool sites = true, bool mock = false,
-        bool deviceMock = false, bool skew = false, bool late = false, bool offline = false, string? reason = null, bool field = false, bool dutyElsewhere = false)
+        bool deviceMock = false, bool skew = false, bool late = false, bool offline = false, string? reason = null, bool field = false)
     {
         var judgements = sites && status == LocationStatuses.Ok
             ? new[] { new FenceJudgement(SiteId, FenceId, GeoRules.Judge(Circle, North(metresNorth), accuracy, 0m, 50m)) }
             : [];
-        return new CaptureFacts(direction, status, judgements, sites, field ? FieldDutyPlace.There : dutyElsewhere ? FieldDutyPlace.Elsewhere : FieldDutyPlace.None, status == LocationStatuses.Ok ? accuracy : null, mock, deviceMock, skew, late, offline, reason);
+        return new CaptureFacts(direction, status, judgements, sites, field, status == LocationStatuses.Ok ? accuracy : null, mock, deviceMock, skew, late, offline, reason);
     }
 
     [Trait("Requirement", "FR-HRM-ATT-36")]
@@ -150,9 +150,22 @@ public sealed class LocationCaptureUnitTests
             Assert.Equal(!exact, decision.Result == LocationResults.AccuracyInsufficient);
         }
 
-        // Outside the place: said to be outside when the position is exact, not accurate enough otherwise. Without a duty that day nothing changes.
-        Assert.Equal(exact ? LocationExceptionKinds.FieldDutyOutside : LocationExceptionKinds.AccuracyInsufficient, LocationCaptureRules.Decide(Policy("D"), At(3000m, accuracy, dutyElsewhere: true)).ExceptionKind);
-        Assert.Equal(LocationExceptionKinds.FieldDutyOutside, LocationCaptureRules.Decide(Policy("D"), At(3000m, accuracy)).ExceptionKind);
+        // Away from the place nothing depends on it: outside, and the distance decides who reviews.
+        var away = LocationCaptureRules.Decide(Policy("D"), At(3000m, accuracy));
+        Assert.Equal((LocationExceptionKinds.FieldDutyOutside, LocationRoutes.Hr), (away.ExceptionKind, away.Route));
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-39")]
+    [Trait("Requirement", "FR-HRM-ATT-57")]
+    [Fact]
+    public void G25_FR_HRM_ATT_39_FR_HRM_ATT_57_an_inaccurate_position_at_the_place_of_a_field_duty_always_finds_the_reviewer_of_field_duty()
+    {
+        (string?, string?) Of(CaptureFacts facts, string types = "[]") => LocationCaptureRules.Decide(Policy("D", types: types), facts) is { ExceptionKind: LocationExceptionKinds.AccuracyInsufficient } d ? (d.Severity, d.Route) : default;
+        const string duty = """{"type":"field_duty_outside","severity":"medium","route":"supervisor"}""";
+        Assert.Equal(("high", LocationRoutes.Hr), Of(At(3000m, 60_000m, field: true))); // by the distance to the person's own site
+        Assert.Equal(("medium", LocationRoutes.Supervisor), Of(At(0m, 60_000m, sites: false, field: true), $"[{duty}]")); // no own site, so no distance: the entry of the kind
+        Assert.Equal(("low", LocationRoutes.Hr), Of(At(3000m, 60_000m, field: true), """[{"type":"accuracy_insufficient","severity":"low","route":"none"}]""")); // listed only is not enough here
+        Assert.Equal(("low", LocationRoutes.Manager), Of(At(3000m, 60_000m, field: true), $$"""[{"type":"accuracy_insufficient","severity":"low","route":"manager"},{{duty}}]""")); // the policy's own reviewer wins
     }
 
     [Trait("Requirement", "FR-HRM-ATT-39")]

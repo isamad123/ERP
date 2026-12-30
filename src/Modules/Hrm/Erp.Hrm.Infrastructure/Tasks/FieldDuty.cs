@@ -273,47 +273,43 @@ internal static class FieldDutySites
 /// <summary>
 /// The mode D contract of S1.64 (<see cref="IFieldDutyAssignments"/>; FR-HRM-ATT-39, slice S1.67a finding 7, R-1006), replacing "none": a position at an instant is within
 /// a field duty of the employment when it lies inside an attendance site or area of an active field-duty assignment covering that day, or inside the assigned location of
-/// an open task of a field-duty type that runs that day. Judged strictly; how exact the position is, the capture asks with
-/// the policy's own threshold. Reads under no permission of the caller and answers only where the position lies seen from these places.
+/// an open task of a field-duty type that runs that day. Judged strictly (no accuracy allowance: how exact the position must be is the policy's rule, asked by the capture). Reads under no permission
+/// of the caller and answers only yes or no.
 /// </summary>
 internal sealed class FieldDutyAssignments(HrmDbContext db, IGeoService geo, IFieldEncryptorProvider keys, EmploymentApplier applier) : IFieldDutyAssignments
 {
     private static readonly string[] Working = [TaskStatuses.Assigned, TaskStatuses.Acknowledged, TaskStatuses.InProgress, TaskStatuses.OnHold, TaskStatuses.Returned, TaskStatuses.Submitted];
 
-    public async Task<FieldDutyPlace> PlaceAsync(Guid employmentId, DateTimeOffset at, GeoPoint? position, CancellationToken cancellationToken)
+    public async Task<bool> CoversAsync(Guid employmentId, DateTimeOffset at, GeoPoint? position, CancellationToken cancellationToken)
     {
         if (position is null)
         {
-            return FieldDutyPlace.None;
+            return false;
         }
 
         var company = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId).Select(e => (Guid?)e.CompanyId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (company is not { } companyId)
         {
-            return FieldDutyPlace.None;
+            return false;
         }
 
         var day = await applier.TodayAsync(companyId, at, cancellationToken).ConfigureAwait(false);
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
         var duties = await db.Set<FieldDutyAssignment>().AsNoTracking()
             .Where(d => d.EmploymentId == employmentId && d.Status == "active" && d.ValidFrom <= day && (d.ValidTo == null || d.ValidTo > day)).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var any = false;
         foreach (var duty in duties)
         {
-            any |= duty.AreaPoint is not null;
             if (duty.AreaPoint is { } sealedPoint && duty.AreaRadiusM is { } radius
                 && Inside(GeoShape.Circle(TaskPlaceCodec.Open(sealedPoint, enc, TaskNames.FieldDutyAreaPurpose), radius), position))
             {
-                return FieldDutyPlace.There;
+                return true;
             }
 
             foreach (var site in duty.SiteIds.Deserialize<List<Guid>>() ?? [])
             {
-                var fences = await TaskPlaces.FencesAsync(db, keys, site, day, at, cancellationToken).ConfigureAwait(false);
-                any |= fences.Count > 0;
-                if (fences.Any(f => Inside(f.Shape, position)))
+                if ((await TaskPlaces.FencesAsync(db, keys, site, day, at, cancellationToken).ConfigureAwait(false)).Any(f => Inside(f.Shape, position)))
                 {
-                    return FieldDutyPlace.There;
+                    return true;
                 }
             }
         }
@@ -336,20 +332,19 @@ internal sealed class FieldDutyAssignments(HrmDbContext db, IGeoService geo, IFi
                 continue;
             }
 
-            any = true;
             if (task.AssignedPoint is { } point && task.AssignedRadiusM is { } r
                 && Inside(GeoShape.Circle(TaskPlaceCodec.Open(point, enc, TaskNames.AssignedPointPurpose), r), position))
             {
-                return FieldDutyPlace.There;
+                return true;
             }
 
             if (task.AssignedSiteId is { } siteId && (await TaskPlaces.FencesAsync(db, keys, siteId, day, at, cancellationToken).ConfigureAwait(false)).Any(f => Inside(f.Shape, position)))
             {
-                return FieldDutyPlace.There;
+                return true;
             }
         }
 
-        return any ? FieldDutyPlace.Elsewhere : FieldDutyPlace.None;
+        return false;
     }
 
     private bool Inside(GeoShape shape, GeoPoint position) => geo.Judge(shape, position, 0m, 0m, null).Result == GeoResults.Inside;
