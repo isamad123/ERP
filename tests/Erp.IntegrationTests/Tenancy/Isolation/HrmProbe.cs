@@ -3900,7 +3900,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             throw new InvalidOperationException("HR probe material: the seeded location and org unit belong to different companies.");
         }
 
-        var shown = await GetAsync(host, token, $"/api/hrm/attendance/qr-code?companyId={org.Company}&locationId={location}", ct);
+        // Somebody else has the code of the gate shown (X3, R-3348): the probe user punches with it.
+        var shown = await GetAsync(host, fx.Tenancy.Token(host == fx.HostA ? fx.CodeA : fx.CodeB, user: freeUser), $"/api/hrm/attendance/qr-code?companyId={org.Company}&locationId={location}", ct);
         // S1.34a: a pay group of the probe's company with the periods of tax year 2024 (a monthly group starting in July).
         var group = await PostAsync(host, token, "/api/hrm/pay-groups", new { companyId = org.Company, code = "PG" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe group" }, frequency = "monthly", taxYearStartMonth = 7 }, ct);
         var groupId = group.GetProperty("id").GetGuid();

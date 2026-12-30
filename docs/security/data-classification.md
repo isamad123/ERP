@@ -70,6 +70,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.employee_bank_accounts.iban` | personal | encrypted | changed only | role rules | service |
 | `hrm.employee_letters.data` | personal | plain | per person | role rules | generated |
 | `hrm.employment_events.changes` | salary | plain | customer key | hidden | generated |
+| `hrm.employment_events.notes` | restricted | plain | per person | role rules | generated |
 | `hrm.employment_statutory_registrations.registration_no` | personal | encrypted | changed only | role rules | service |
 | `hrm.expense_claim_lines.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claim_lines.approved_amount` | salary | plain | customer key | hidden | generated |
