@@ -520,7 +520,7 @@ internal sealed class ReferenceCheckService(
 }
 
 /// <summary>Files attached to an assessment (owner type <c>hrm.assessments</c>): read by those who read assessments in scope and manage them or have a role that shows their personal fields (S1.84a, R-2280), added by those who manage them; sensitive.</summary>
-internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
+internal sealed class AssessmentFileOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => RecruitmentNames.AssessmentOwnerType;
 
@@ -531,6 +531,11 @@ internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker pe
         if (row is null || application is null)
         {
             return null;
+        }
+
+        if (await OwnApplications.OnPostingAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return new AttachmentOwnerAccess(application.CompanyId, false, false, false); // R-3959
         }
 
         var source = new DbContextScopeSource(db);
@@ -544,7 +549,7 @@ internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker pe
 }
 
 /// <summary>Files attached to a reference or background check (owner type <c>hrm.reference_checks</c>): read only with the result permission through a role that shows restricted fields of a check (S1.84a, R-2280), added by those who manage checks; sensitive.</summary>
-internal sealed class ReferenceCheckFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
+internal sealed class ReferenceCheckFileOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => RecruitmentNames.ReferenceOwnerType;
 
@@ -555,6 +560,11 @@ internal sealed class ReferenceCheckFileOwner(HrmDbContext db, IPermissionChecke
         if (row is null || application is null)
         {
             return null;
+        }
+
+        if (await OwnApplications.OnPostingAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return new AttachmentOwnerAccess(application.CompanyId, false, false, false); // R-3959
         }
 
         var source = new DbContextScopeSource(db);

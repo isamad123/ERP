@@ -98,8 +98,8 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
     {
         var rig = await PartBRig.CreateAsync(_h);
         var (own, candidate, _) = await rig.ApplyAsync();
-        var (rival, _, _) = await rig.ApplyAsync();
-        var (rejected, _, _) = await rig.ApplyAsync();
+        var (rival, rivalCandidate, _) = await rig.ApplyAsync();
+        var (rejected, rejectedCandidate, _) = await rig.ApplyAsync();
         var (waiting, _, _) = await rig.ApplyAsync(review: true);
         async Task<Answer> PostAsync(Guid user, Guid application, string step) =>
             await _h.PostAsync(user, $"{R}/applications/{application}/{step}", new { reasonCode = "not_a_fit", reason = "TEST", decision = "reject", rowVersion = await rig.VersionAsync("applications", application) }, Ct);
@@ -143,6 +143,35 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
             Refused(await _h.GetAsync(applicant, $"{R}/{path}", Ct));
         }
 
+        // The page of an application, the candidate's page, resume, identifier, duplicates and merging; and nobody erases somebody who applied beside them, or themselves.
+        foreach (var path in new[] { $"applications/{own}", $"applications/{rival}", $"candidates/{candidate}", $"candidates/{rivalCandidate}", $"candidates/{rivalCandidate}/duplicates", $"candidate-merges/preview?sourceId={rivalCandidate}&targetId={rejectedCandidate}",
+            $"applications?postingId={rig.Posting.Posting}", $"candidates?postingId={rig.Posting.Posting}" })
+        {
+            Refused(await _h.GetAsync(applicant, $"{R}/{path}", Ct));
+        }
+
+        Refused(await _h.PostAsync(applicant, $"{R}/candidates/{rivalCandidate}/national-id/reveal", null, Ct));
+        Refused(await _h.PostAsync(applicant, $"{R}/candidate-merges", new { sourceId = rivalCandidate, targetId = rejectedCandidate, reason = "TEST" }, Ct));
+        Refused(await _h.PostAsync(applicant, $"{R}/applications/{rival}/parse", null, Ct));
+        Refused(await _h.PostAsync(applicant, $"{R}/applications/{rival}/parse/confirm", new { fields = new[] { "phone" }, rowVersion = await rig.VersionAsync("applications", rival) }, Ct));
+        foreach (var other in new[] { candidate, rivalCandidate, rejectedCandidate })
+        {
+            Refused(await _h.PostAsync(applicant, $"{R}/candidates/{other}/erase", new { reason = "TEST" }, Ct));
+        }
+
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.candidates where id = any($1) and anonymised_at is not null", Ct, new[] { candidate, rivalCandidate, rejectedCandidate }));
+        foreach (var list in new[] { "applications", "candidates" })
+        {
+            var shown = await _h.GetAsync(applicant, $"{R}/{list}?companyId={rig.Company}", Ct);
+            Assert.True(shown.Status == HttpStatusCode.OK, shown.Body);
+            Assert.Equal(0, shown.Json.GetProperty("total").GetInt32());
+            Assert.Equal(4, (await _h.GetAsync(rig.Admin, $"{R}/{list}?companyId={rig.Company}", Ct)).Json.GetProperty("total").GetInt32());
+        }
+
+        var files = $"/api/doc/attachments?ownerType=hrm.applications&ownerId={rival}";
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(rig.Admin, files, Ct)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(applicant, files, Ct)).Status);
+
         // The board stays, without scores; for somebody else nothing changed.
         var board = await _h.GetAsync(applicant, $"{R}/postings/{rig.Posting.Posting}/board", Ct);
         Assert.True(board.Status == HttpStatusCode.OK, board.Body);
@@ -150,6 +179,8 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("average", (await _h.GetAsync(rig.Admin, $"{R}/postings/{rig.Posting.Posting}/board", Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, own, "move")).Status);
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, waiting, "review")).Status);
+        var erased = await _h.PostAsync(rig.Admin, $"{R}/candidates/{rejectedCandidate}/erase", new { reason = "asked" }, Ct);
+        Assert.True(erased.Status == HttpStatusCode.OK, erased.Body);
     }
 
     [Fact]

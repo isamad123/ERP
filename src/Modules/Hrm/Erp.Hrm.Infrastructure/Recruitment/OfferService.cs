@@ -119,9 +119,14 @@ internal sealed partial class OfferService(
         }
 
         var offer = await db.Set<Offer>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken).ConfigureAwait(false);
-        if (offer is null || await ApplicationOfAsync(offer, RecruitmentPermissions.OffersRead, cancellationToken).ConfigureAwait(false) is null)
+        if (offer is null || await ApplicationOfAsync(offer, RecruitmentPermissions.OffersRead, cancellationToken).ConfigureAwait(false) is not { } application)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: await BodyAsync(offer, cancellationToken).ConfigureAwait(false));
@@ -664,9 +669,16 @@ internal sealed partial class OfferService(
 
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.offers where id = {id} for update", ct).ConfigureAwait(false);
         var row = await db.Set<Offer>().FirstOrDefaultAsync(o => o.Id == id, ct).ConfigureAwait(false);
-        if (row is null || await ApplicationOfAsync(row, permission, ct).ConfigureAwait(false) is null)
+        if (row is null || await ApplicationOfAsync(row, permission, ct).ConfigureAwait(false) is not { } application)
         {
             return (null, PeopleResult.NotFound);
+        }
+
+        // Every step of an offer (R-3959); the countersignature and the hire of one's own offer say so in their own words.
+        if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, ct).ConfigureAwait(false) is { } applied)
+        {
+            return (null, permission is RecruitmentPermissions.OffersCountersign or RecruitmentPermissions.OffersHire && await IsCandidateAsync(row.CandidateId, ct).ConfigureAwait(false)
+                ? PeopleResult.Forbidden(OwnCandidate) : applied);
         }
 
         return row.RowVersion != rowVersion ? (null, PeopleResult.Conflict(PersonServiceKeys.Concurrency)) : (row, null);

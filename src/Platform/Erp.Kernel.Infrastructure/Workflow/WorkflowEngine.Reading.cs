@@ -335,7 +335,7 @@ public sealed partial class WorkflowEngine
             request.Type.BulkApproval && step?.BulkApproval == true, await FieldValuesAsync(work, request, amounts.Withheld, cancellationToken).ConfigureAwait(false),
             await ActionsAsync(work, request, task, capacity, cancellationToken).ConfigureAwait(false), ReasonActions,
             [.. request.Type.Fields.Where(f => routeOnly.ContainsKey(f.Name)).Select(f => f.Label)], amounts.Check);
-        var view = InstanceView(request);
+        var view = await InstanceViewAsync(work, request, cancellationToken).ConfigureAwait(false);
         return new WorkflowTaskDetail(TaskView(request, task), amounts.Withheld.Count == 0 ? view : view with { Values = Without(view.Values, amounts.Withheld) }, history, context);
     }
 
@@ -483,12 +483,19 @@ public sealed partial class WorkflowEngine
 
     private static WorkflowTaskView TaskView(Request request, TaskRow t) => TaskViewOf(StepName(request, t.StepKey), t);
 
+    /// <summary>
+    /// The request as its pages read it. Whom it is about is answered once for each person, by the account the module named first (R-3957): the phone app reads the field, and the other accounts of a person
+    /// are for the engine alone.
+    /// </summary>
+    private async Task<WorkflowInstanceView> InstanceViewAsync(WorkflowWork work, Request request, CancellationToken ct) =>
+        InstanceView(request) with { SubjectUserIds = await OnePerPersonAsync(work, request.Instance.SubjectUserIds, ct).ConfigureAwait(false) };
+
     private static WorkflowInstanceView InstanceView(Request request)
     {
         var i = request.Instance;
         using var context = JsonDocument.Parse(i.ContextJson);
         var values = context.RootElement.TryGetProperty("values", out var v) ? v.Clone() : JsonSerializer.SerializeToElement(new Dictionary<string, string>());
-        return new WorkflowInstanceView(i.Id, i.VersionId, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, i.RequesterUserId, i.StartedAt, i.CompletedAt,
+        return new WorkflowInstanceView(i.Id, i.VersionId, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, i.RequesterUserId, [], i.StartedAt, i.CompletedAt,
             values, Titles(request), Link(request));
     }
 }

@@ -99,6 +99,12 @@ internal sealed class CandidateRetention(
             return covered == 0 ? PeopleResult.NotFound : PeopleResult.Forbidden();
         }
 
+        // Nobody erases somebody who applied for the same posting as they did, or themselves (R-3959). The person's own erasure on the careers page and the nightly job do not come here.
+        if (await OwnApplications.RefusalForCandidateAsync(db, candidateId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var result = await AnonymiseAsync(candidateId, "erasure: " + text, actor.UserId, cancellationToken).ConfigureAwait(false);
         return result.Refusal is { } refusal
             ? (refusal == "errors.data.not_found" ? PeopleResult.NotFound : PeopleResult.Conflict(refusal))
