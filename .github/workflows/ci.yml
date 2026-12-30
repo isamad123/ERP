@@ -739,7 +739,7 @@ jobs:
         # Slow servers took 20 of the shard's 30 minutes on 2026-12-30. The browser itself is needed: asked again after 4 minutes. The system packages are extra fonts only, the runner has the
         # libraries (it ships Chrome): given up after 3 minutes, stopped as root, because a package manager that goes on running would block the next one.
         run: |
-          sudo timeout --kill-after=10 180 "$(command -v node)" node_modules/@playwright/test/cli.js install-deps chromium || echo "::warning::The extra fonts could not be fetched in time; going on without them"
+          sudo timeout --kill-after=10 180 "$(command -v node)" ../../node_modules/@playwright/test/cli.js install-deps chromium || echo "::warning::The extra fonts could not be fetched in time; going on without them"
           for try in 1 2 3; do
             timeout --kill-after=10 240 pnpm exec playwright install chromium && exit 0
             echo "Chromium: attempt $try took too long or failed"
