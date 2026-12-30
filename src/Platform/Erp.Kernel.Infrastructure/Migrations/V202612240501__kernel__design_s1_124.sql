@@ -10,6 +10,11 @@ do $do$ begin
         alter table iam.users add constraint ck_users_access_limit check (access_limit in ('leaver'));
     end if;
 end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'ck_users_limited_last_day' and conrelid = 'iam.users'::regclass) then
+        alter table iam.users add constraint ck_users_limited_last_day check (access_limit is null or access_valid_to is not null);
+    end if;
+end $do$;
 
 comment on table iam.users is 'People who sign in (employees, HR, admins). Requirements: KRN-IAM-01, ADM-USR-01, ADM-USR-03, ADM-USR-07. Source: kernel.yaml.';
 comment on column iam.users.username is 'unique lower()';

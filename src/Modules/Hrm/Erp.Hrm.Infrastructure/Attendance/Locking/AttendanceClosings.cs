@@ -22,6 +22,50 @@ internal sealed class AttendanceClosings(HrmDbContext db, IServiceProvider servi
         return employmentId is { } one ? rows.Where(c => c.EmploymentId == one) : rows;
     }
 
+    /// <summary>Whether a final settlement has closed all these days for this person.</summary>
+    public static Task<bool> CoversAsync(HrmDbContext db, Guid employmentId, DateOnly from, DateOnly to, CancellationToken ct) =>
+        Closed(db, employmentId).AnyAsync(c => c.PeriodStart <= from && c.AttendanceClosedThrough >= to, ct);
+
+    /// <summary>
+    /// Why the days this run closed for a person cannot be opened again, or null (R-3910, R-3911), asked in the caller's transaction before anything is cancelled. The months the days stand in are held, so an
+    /// approval of a correction or a lock of the month waits for the caller, or is seen here. A locked month keeps the days closed whatever becomes of the run. A correction that waits or was approved is
+    /// counted as a difference, and the opened days would be counted once more by the next run, so the days stay closed, as a month does (S1.31).
+    /// </summary>
+    public async Task<string?> OpenRefusalAsync(PayRunEmployee row, Guid actor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (row.AttendanceClosedThrough is not { } through)
+        {
+            return null;
+        }
+
+        var ct = cancellationToken;
+        foreach (var payPeriod in await PeriodsAsync(new AttendancePeriodQueries.Leaver(row.EmploymentId, through), row.PeriodStart, ct).ConfigureAwait(false))
+        {
+            var held = await AttendancePeriodQueries.TakeAsync(db, payPeriod, clock.UtcNow, actor, ct).ConfigureAwait(false);
+            if (held.Status == "locked")
+            {
+                return MonthLocked;
+            }
+        }
+
+        return await db.Set<AttendanceAdjustment>().AsNoTracking().AnyAsync(a => a.EmploymentId == row.EmploymentId && a.FromDate <= through && a.ToDate >= row.PeriodStart
+            && (a.Status == "submitted" || a.Status == "approved" || a.Status == "applied"), ct).ConfigureAwait(false) ? CorrectionsOpen : null;
+    }
+
+    /// <summary>Whether a month the closed days stand in is locked for everybody: then cancelling the run opens nothing (R-3911).</summary>
+    public async Task<bool> MonthLockedAsync(PayRunEmployee row, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var periods = row.AttendanceClosedThrough is { } through
+            ? (await PeriodsAsync(new AttendancePeriodQueries.Leaver(row.EmploymentId, through), row.PeriodStart, cancellationToken).ConfigureAwait(false)).ConvertAll(p => p.Id)
+            : [];
+        return await db.Set<AttendancePeriod>().AsNoTracking().AnyAsync(p => periods.Contains(p.PayPeriodId) && p.Status == "locked", cancellationToken).ConfigureAwait(false);
+    }
+
+    public const string MonthLocked = "errors.hrm.settlement.attendance_month_locked";
+    public const string CorrectionsOpen = "errors.hrm.settlement.attendance_corrections_open";
+
     /// <summary>
     /// Closes the days of the run's people, each up to the last working day, in a transaction of its own. What is unfinished of these days, their open exceptions and the requests that wait for a decision
     /// refuse it unless they are accepted, as at the lock of a period, and are counted in the answer; people closed already are not asked about again.
@@ -63,6 +107,7 @@ internal sealed class AttendanceClosings(HrmDbContext db, IServiceProvider servi
 
                 row.AttendanceClosedThrough = leaver.Through;
                 row.AttendanceClosedAt ??= now;
+                row.AttendanceClosedBy = actor;
                 EmploymentApplier.Bump(row, now, actor);
                 closed++;
             }

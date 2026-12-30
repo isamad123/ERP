@@ -25,7 +25,18 @@ public static class StatutoryTableChecks
     public const string AboveLast = "above_last";
     public const string RateAboveOne = "rate_above_one";
 
-    /// <summary>The line that covers amounts an earlier line of the same key and currency covers too (an empty bound is open; the upper bound is not part of a band), or null.</summary>
+    /// <summary>
+    /// The first line in another currency than a line before it, or null (R-3913). Payroll reads a table as one of one currency and never looks at the currency of a single line: a line without one is in
+    /// the table's, and a table of two is refused at every calculation.
+    /// </summary>
+    public static TableLine? SecondCurrency(IReadOnlyList<TableLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var first = lines.FirstOrDefault(l => l.Currency is not null)?.Currency;
+        return lines.FirstOrDefault(l => l.Currency is not null && l.Currency != first);
+    }
+
+    /// <summary>The line that covers amounts an earlier line of the same key covers too, whatever is written as their currency (R-3913; an empty bound is open; the upper bound is not part of a band), or null.</summary>
     public static TableLine? Overlap(IReadOnlyList<TableLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
@@ -34,7 +45,7 @@ public static class StatutoryTableChecks
             for (var j = 0; j < i; j++)
             {
                 var (a, b) = (lines[i], lines[j]);
-                if (a.Key == b.Key && a.Currency == b.Currency && (a.Lower is null || b.Upper is null || a.Lower < b.Upper) && (b.Lower is null || a.Upper is null || b.Lower < a.Upper))
+                if (a.Key == b.Key && (a.Lower is null || b.Upper is null || a.Lower < b.Upper) && (b.Lower is null || a.Upper is null || b.Lower < a.Upper))
                 {
                     return a;
                 }
@@ -51,7 +62,7 @@ public static class StatutoryTableChecks
         var found = new List<TableWarning>();
         if (kind == StatutoryTableValues.Slab)
         {
-            foreach (var bands in lines.GroupBy(l => (l.Key, l.Currency)).Select(g => g.OrderBy(l => l.Lower ?? decimal.MinValue).ToList()))
+            foreach (var bands in lines.GroupBy(l => l.Key).Select(g => g.OrderBy(l => l.Lower ?? decimal.MinValue).ToList()))
             {
                 var name = bands[0].Key is { } key ? key + ": " : string.Empty;
                 if (bands[0].Lower is > 0m and var first)

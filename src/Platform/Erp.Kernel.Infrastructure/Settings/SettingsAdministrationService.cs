@@ -38,7 +38,8 @@ public sealed class SettingsAdministrationService(
     AccessAdministrationService access,
     IEnumerable<ISettingChangeGuard> guards,
     IEnumerable<SettingDelegation> delegations,
-    IEnumerable<SettingWithdrawal> withdrawals) : ISettingsAdministration
+    IEnumerable<SettingWithdrawal> withdrawals,
+    IEnumerable<SettingCeiling> ceilings) : ISettingsAdministration
 {
     public const string Forbidden = "errors.access.forbidden";
 
@@ -293,7 +294,8 @@ public sealed class SettingsAdministrationService(
             var valueJson = value?.GetRawText();
             // S1.74a2 (R-1378, FR-KRN-ENT-11): consent to online activation or usage reporting is given only with a second person; withdrawing it never waits.
             // S1.81b (R-1947): the same for a module's setting registered as a SettingWithdrawal.
-            if (definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value) && !withdrawals.Any(w => w.Is(key, value)))
+            if (definition!.RequiresApproval && !Erp.Kernel.Application.ControlPlane.PushRelay.LicenceConsent.IsWithdrawal(key, value) && !withdrawals.Any(w => w.Is(key, value))
+                && !(ceilings.Any(x => string.Equals(x.Key, key, StringComparison.Ordinal)) && !await RaisesAsync(c, tx, key, layer, scopeId, value, now, ct).ConfigureAwait(false)))
             {
                 return value is null && !await ExistsAsync(c, tx, key, layer, scopeId, ct).ConfigureAwait(false)
                     ? AccessResult.Invalid(SettingsErrors.NothingToReset)
@@ -468,6 +470,15 @@ public sealed class SettingsAdministrationService(
         }
 
         return result;
+    }
+
+    /// <summary>Whether the change of this layer makes the number that applies there larger than it is now (R-1251), read in the change's own transaction.</summary>
+    private static async Task<bool> RaisesAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, string layer, Guid? scopeId, JsonElement? value, DateTimeOffset now, CancellationToken ct)
+    {
+        async Task<JsonElement> OfAsync(Guid? company) => (await SettingsStore.ResolveAsync(c, tx, [key], company, null, DateOnly.FromDateTime(now.UtcDateTime), ct).ConfigureAwait(false))[key].Value;
+        var before = await OfAsync(layer == SettingLayers.Company ? scopeId : null).ConfigureAwait(false);
+        var after = value ?? (layer == SettingLayers.Company ? await OfAsync(null).ConfigureAwait(false) : (await SettingsStore.DefinitionsAsync(c, tx, [key], ct).ConfigureAwait(false))[key].Definition.Default);
+        return after.ValueKind != JsonValueKind.Number || before.ValueKind != JsonValueKind.Number || after.GetDecimal() > before.GetDecimal();
     }
 
     private static Task<bool> ExistsAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, string layer, Guid? scopeId, CancellationToken ct) =>

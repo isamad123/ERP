@@ -16,7 +16,17 @@ public sealed class StatutoryTableChecksTests
         Assert.Equal(3, StatutoryTableChecks.Overlap([L(1, 600, null), L(2, null, 100), L(3, 700, 800)])!.Seq); // inside an open band
         Assert.Equal(2, StatutoryTableChecks.Overlap([L(1, null, null), L(2, null, null)])!.Seq); // the same key twice
         Assert.Null(StatutoryTableChecks.Overlap([L(1, null, null, key: "TA"), L(2, null, null, key: "TB"), L(3, null, null)]));
-        Assert.Null(StatutoryTableChecks.Overlap([L(1, 0, 600, currency: "AAA"), L(2, 0, 600, currency: "BBB")]));
+    }
+
+    [Fact]
+    public void G24_R3913_FR_HRM_PAY_17_a_line_without_a_currency_is_a_line_of_the_same_table_and_a_second_currency_is_found()
+    {
+        Assert.Equal(2, StatutoryTableChecks.Overlap([L(1, 0, 600), L(2, 500, 1200, currency: "AAA")])!.Seq);
+        Assert.Equal(2, StatutoryTableChecks.Overlap([L(1, 0, 600, currency: "AAA"), L(2, 0, 600, currency: "BBB")])!.Seq);
+        Assert.Empty(StatutoryTableChecks.Warnings("slab", [L(1, 0, 600, 0m), L(2, 600, null, currency: "AAA")])); // a right table whose first band has no amount and no currency
+        Assert.Equal([("gap", "600 – 700")], StatutoryTableChecks.Warnings("slab", [L(1, 0, 600), L(2, 700, null, currency: "AAA")]).Select(w => (w.Code, w.Value)));
+        Assert.Null(StatutoryTableChecks.SecondCurrency([L(1, 0, 600), L(2, 600, 900, currency: "AAA"), L(3, 900, null), L(4, null, null, key: "TA", currency: "AAA")]));
+        Assert.Equal(3, StatutoryTableChecks.SecondCurrency([L(1, 0, 600), L(2, 600, 900, currency: "AAA"), L(3, 900, null, currency: "BBB")])!.Seq);
     }
 
     [Fact]

@@ -53905,6 +53905,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "attendance_closed_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -85351,7 +85361,8 @@
       ],
       "checks": [
         "ck_users_access_limit",
-        "ck_users_status"
+        "ck_users_status",
+        "ck_users_limited_last_day"
       ],
       "exclusions": [],
       "foreign_keys": [

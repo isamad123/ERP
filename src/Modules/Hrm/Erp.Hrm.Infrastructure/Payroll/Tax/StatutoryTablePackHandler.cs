@@ -112,7 +112,8 @@ internal sealed partial class StatutoryTablePackHandler : IPackObjectHandler
             }
         }
 
-        return StatutoryTableChecks.Overlap(Lines(rows)) is { } twice ? $"row {twice.Seq}: it covers amounts another row covers too" : null;
+        return StatutoryTableChecks.Overlap(Lines(rows)) is { } twice ? $"row {twice.Seq}: it covers amounts another row covers too"
+            : StatutoryTableChecks.SecondCurrency(Lines(rows)) is { } other ? $"row {other.Seq}: it is in another currency than the table" : null;
     }
 
     /// <summary>G24 (R-3857): gaps between bands and rates above 1, named in the preview and to the approver; they never stop a pack.</summary>

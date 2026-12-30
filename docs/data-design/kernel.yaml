@@ -22,6 +22,9 @@
     - [access_valid_to, date, opt, automatic disable date]
     - [access_limit, "enum(leaver)", opt, "G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one"]
   added_in: {S1.124: [access_limit]}
+  checks_added_in:
+    S1.124:
+      - "a limited sign-in has a last day"
   unique: [[lower(username)], [lower(email)]]
   # CR-012 (S1.05): status changes only through the user status service (transitions, user limit, session revocation).
   # G24 (R-3861): the limit of a leaver is set and ended by the kernel only.

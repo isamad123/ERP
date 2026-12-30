@@ -188,6 +188,16 @@
       "labelKey": "fields.hrm.pay_run_employees.attendance_closed_at"
     },
     {
+      "column": "attendance_closed_by",
+      "field": "attendanceClosedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_run_employees.attendance_closed_by"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

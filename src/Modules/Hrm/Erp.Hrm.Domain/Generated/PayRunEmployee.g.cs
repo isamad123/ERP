@@ -54,6 +54,9 @@ public sealed partial class PayRunEmployee : global::Erp.BuildingBlocks.Domain.E
     /// <summary>attendance_closed_at: G24 (R-3859): when it was closed (the first time)</summary>
     public global::System.DateTimeOffset? AttendanceClosedAt { get; set; }
 
+    /// <summary>attendance_closed_by: G24 (R-3860): who closed it, accepting what was open; that person never opens it again</summary>
+    public global::System.Guid? AttendanceClosedBy { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

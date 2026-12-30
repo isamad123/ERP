@@ -128,7 +128,7 @@
       "tightenOnly": false,
       "selfService": false,
       "visible": true,
-      "requiresApproval": false,
+      "requiresApproval": true,
       "area": "hr.employment",
       "unit": "days",
       "name": {
@@ -140,8 +140,8 @@
         "ur": "آخری کام کے دن کے بعد کتنے دن تک رخصت ہونے والا شخص صرف اپنا حتمی تصفیہ، تنخواہ کی پرچیاں اور ٹیکس سرٹیفکیٹ دیکھ سکے۔ 0: بالکل نہیں"
       },
       "help": {
-        "en": "Everything else stays closed for them, and the phone app too: they sign in on the web page. After the last of these days the user is disabled. HR sees the day at the exit and can end it at once. It has an effect only while \"Disable the user at separation\" is on.",
-        "ur": "باقی سب کچھ ان کے لیے بند رہتا ہے، فون ایپ بھی: وہ ویب صفحے پر سائن ان کرتے ہیں۔ ان دنوں کے آخری دن کے بعد صارف غیر فعال ہو جاتا ہے۔ HR علیحدگی کے صفحے پر یہ دن دیکھتا ہے اور اسے فوراً ختم کر سکتا ہے۔ اس کا اثر صرف تب ہے جب \"علیحدگی پر صارف کو غیر فعال کریں\" آن ہو۔"
+        "en": "Everything else stays closed for them, and the phone app too: they sign in on the web page. After the last of these days the user is disabled. HR sees the day at the exit and can end it at once. More days wait for a second administrator, fewer apply at once. It has an effect only while \"Disable the user at separation\" is on.",
+        "ur": "باقی سب کچھ ان کے لیے بند رہتا ہے، فون ایپ بھی: وہ ویب صفحے پر سائن ان کرتے ہیں۔ ان دنوں کے آخری دن کے بعد صارف غیر فعال ہو جاتا ہے۔ HR علیحدگی کے صفحے پر یہ دن دیکھتا ہے اور اسے فوراً ختم کر سکتا ہے۔ دن بڑھانا دوسرے منتظم کی منظوری کا منتظر رہتا ہے، کم کرنا فوراً لاگو ہوتا ہے۔ اس کا اثر صرف تب ہے جب \"علیحدگی پر صارف کو غیر فعال کریں\" آن ہو۔"
       }
     },
     {

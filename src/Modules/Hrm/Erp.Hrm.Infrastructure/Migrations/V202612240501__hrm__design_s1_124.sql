@@ -6,6 +6,7 @@
 
 alter table hrm.pay_run_employees add column if not exists attendance_closed_through date;
 alter table hrm.pay_run_employees add column if not exists attendance_closed_at timestamptz;
+alter table hrm.pay_run_employees add column if not exists attendance_closed_by uuid;
 create index if not exists ix_pay_run_employees_employment_id_attendance_closed_through on hrm.pay_run_employees (employment_id, attendance_closed_through); -- added by S1.124
 alter table hrm.separations add column if not exists access_limited_at timestamptz;
 
@@ -19,6 +20,7 @@ comment on column hrm.pay_run_employees.validation_flags is 'negative_net, missi
 comment on column hrm.pay_run_employees.hold_id is 'fk hrm.salary_holds';
 comment on column hrm.pay_run_employees.attendance_closed_through is 'G24 (R-3859): a final-settlement run closed this person''s attendance and leave from period_start up to and with this day (the last working day); set with the calculation, only ever later, and ends with the cancellation of the run (FR-XM-26)';
 comment on column hrm.pay_run_employees.attendance_closed_at is 'G24 (R-3859): when it was closed (the first time)';
+comment on column hrm.pay_run_employees.attendance_closed_by is 'G24 (R-3860): who closed it, accepting what was open; that person never opens it again';
 comment on table hrm.separations is 'Requirements: ONB-03, ONB-06, ONB-13, ONB-14. Source: hrm-people.yaml.';
 comment on column hrm.separations.employment_id is 'fk hrm.employments';
 comment on column hrm.separations.notice_period_days is 'from policy';

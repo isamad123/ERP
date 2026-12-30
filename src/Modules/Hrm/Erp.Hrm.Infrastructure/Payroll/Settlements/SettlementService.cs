@@ -48,7 +48,8 @@ internal sealed partial class SettlementService(
     Erp.Hrm.Contracts.Compensation.IProvidentFundBalances funds,
     Erp.Kernel.Contracts.Identity.IUserDirectory users,
     IEnumerable<IPayInputProvider> providers,
-    Erp.Kernel.Contracts.Jobs.IJobRequests jobs) : ISettlementService
+    Erp.Kernel.Contracts.Jobs.IJobRequests jobs,
+    Attendance.AttendanceClosings closings) : ISettlementService
 {
     private const string P = "errors.hrm.settlement.";
     public const string SeparationNotAccepted = P + "separation_not_accepted";
@@ -334,7 +335,7 @@ internal sealed partial class SettlementService(
             }
 
             var opens = request.OpenAttendance == true;
-            if (opens && (!await scope.AllowsActionAsync(row, FinalSettlementAccess.Scope, SettlementPermissions.Approve, Source, ct).ConfigureAwait(false) || (await SubjectsAsync(row, ct).ConfigureAwait(false)).Contains(user)))
+            if (opens && (!await scope.AllowsActionAsync(row, FinalSettlementAccess.Scope, SettlementPermissions.Approve, Source, ct).ConfigureAwait(false) || (await WorkedOnAsync(row, run, ct).ConfigureAwait(false)).Contains(user)))
             {
                 return PeopleResult.Forbidden(OpenNeedsChecker);
             }
@@ -370,6 +371,13 @@ internal sealed partial class SettlementService(
             if (opens && run is not null && (others || run.Status is not ("created" or "inputs_imported" or "calculated" or "validated") || await CalculatingAsync(run, ct).ConfigureAwait(false)))
             {
                 return PeopleResult.Conflict(RunNotOurs, new Dictionary<string, object?> { ["runStatus"] = run.Status });
+            }
+
+            // R-3910, R-3911: before anything is cancelled, whether the days really open.
+            if (opens && run is not null && await db.Set<PayRunEmployee>().AsNoTracking().FirstOrDefaultAsync(e => e.PayRunId == run.Id && e.EmploymentId == row.EmploymentId, ct).ConfigureAwait(false) is { } closed
+                && await closings.OpenRefusalAsync(closed, user, ct).ConfigureAwait(false) is { } stays)
+            {
+                return PeopleResult.Conflict(stays);
             }
 
             row.Status = SettlementStatuses.Cancelled;

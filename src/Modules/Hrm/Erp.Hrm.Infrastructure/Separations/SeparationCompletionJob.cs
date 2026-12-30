@@ -41,7 +41,7 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
         {
             var read = 0;
             var start = after;
-            var toDisable = new List<Leaving>();
+            var toDisable = new HashSet<Guid>();
             await job.CommitChunkAsync(async (connection, transaction, ct) =>
             {
                 toDisable.Clear();
@@ -105,7 +105,7 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                         }
                         else
                         {
-                            toDisable.Add(new Leaving(separation.Id, user, separation.CompanyId, separation.LastWorkingDay.Value));
+                            toDisable.Add(user);
                         }
                     }
                 }
@@ -119,7 +119,7 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
 
         // Pass 2: completed separations whose user is still to be disabled (their open tasks were handed over since).
         var since = context.Now.AddDays(-RetryDays);
-        var retry = new List<Leaving>();
+        var retry = new HashSet<Guid>();
         var (reader, readerApplier) = context.OpenReader();
         await using (reader)
         {
@@ -134,7 +134,7 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                     && !await OtherCurrentAsync(reader, u, s.EmploymentId, cancellationToken).ConfigureAwait(false)
                     && (await approvals.OpenApprovalsOfAsync(u, null, cancellationToken).ConfigureAwait(false)).TasksToDecide.Count == 0)
                 {
-                    retry.Add(new Leaving(s.Id, u, s.CompanyId, s.LastWorkingDay ?? DateOnly.MinValue));
+                    retry.Add(u);
                 }
             }
         }
@@ -156,25 +156,28 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
             ["open_tasks"] = open.ToString(CultureInfo.InvariantCulture),
         }));
 
-    private sealed record Leaving(Guid Separation, Guid User, Guid Company, DateOnly LastWorkingDay);
-
     /// <summary>
-    /// Ends the sign-in of each user (the kernel keeps the last tenant administrator) and records the time on the separation; a user already disabled counts as done. Where the company gives leavers a number
+    /// Ends the sign-in of each user (the kernel keeps the last tenant administrator) and records the time on their exits; a user already disabled counts as done. Where the company gives leavers a number
     /// of days (<c>hrm.sep.leaver_access_days</c>; gap part G24, R-3863), the sign-in is limited to their own settlement, payslips and tax certificates until then, and disabled when these days are over
-    /// already; the daily job of the accounts disables it after the last of them.
+    /// already; the daily job of the accounts disables it after the last of them. There is one decision per account (R-3912): of several exits the latest day any of them gives counts, and an exit without
+    /// days, or whose days are over, never ends a limited sign-in that is open.
     /// </summary>
-    private static async Task<int> DisableAsync(IJobExecution job, DocumentJobContext context, (IUserDisabling Disabling, ILeaverAccess Leavers) accounts, IReadOnlyList<Leaving> users, CancellationToken ct)
+    private static async Task<int> DisableAsync(IJobExecution job, DocumentJobContext context, (IUserDisabling Disabling, ILeaverAccess Leavers) accounts, IReadOnlyCollection<Guid> users, CancellationToken ct)
     {
         var done = 0;
-        foreach (var (separationId, user, company, last) in users)
+        foreach (var user in users)
         {
-            var setting = await context.SettingAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmSepLeaverAccessDays, company, ct).ConfigureAwait(false);
-            var days = setting.ValueKind == System.Text.Json.JsonValueKind.Number && setting.TryGetInt32(out var n) ? n : 0;
-            var limited = days > 0 ? await accounts.Leavers.LimitAsync(user, last.AddDays(days), "separation", ct).ConfigureAwait(false) : LeaverAccessOutcome.NotOpen;
+            var (exits, until) = await ExitsAsync(context, user, ct).ConfigureAwait(false);
+            var limited = until is { } day ? await accounts.Leavers.LimitAsync(user, day, "separation", ct).ConfigureAwait(false) : LeaverAccessOutcome.NotOpen;
+            if (limited == LeaverAccessOutcome.NotOpen && await accounts.Leavers.StateAsync(user, ct).ConfigureAwait(false) is { Open: true })
+            {
+                limited = LeaverAccessOutcome.AlreadyLimited;
+            }
+
             if (limited == LeaverAccessOutcome.NotAllowed
                 || (limited == LeaverAccessOutcome.NotOpen && await accounts.Disabling.DisableAsync(user, "separation", ct).ConfigureAwait(false) is UserDisableOutcome.NotAllowed))
             {
-                await job.LogAsync("warning", $"The user of separation {separationId} could not be disabled.", ct).ConfigureAwait(false);
+                await job.LogAsync("warning", $"The user of separation {string.Join(", ", exits)} could not be disabled.", ct).ConfigureAwait(false);
                 continue;
             }
 
@@ -183,22 +186,53 @@ internal sealed class SeparationCompletionJob(IClock clock) : IJobHandler
                 var (db, _) = context.Open(connection);
                 await using var __ = db;
                 await db.Database.UseTransactionAsync(transaction, c).ConfigureAwait(false);
-                var row = await db.Set<Separation>().FirstAsync(s => s.Id == separationId, c).ConfigureAwait(false);
-                if (limited is LeaverAccessOutcome.Limited or LeaverAccessOutcome.AlreadyLimited)
+                foreach (var row in await db.Set<Separation>().Where(s => exits.Contains(s.Id)).OrderBy(s => s.Id).ToListAsync(c).ConfigureAwait(false))
                 {
-                    row.AccessLimitedAt = context.Now;
-                }
-                else
-                {
-                    row.UserDisabledAt = context.Now;
+                    if (limited is LeaverAccessOutcome.Limited or LeaverAccessOutcome.AlreadyLimited)
+                    {
+                        row.AccessLimitedAt = context.Now;
+                    }
+                    else
+                    {
+                        row.UserDisabledAt = context.Now;
+                    }
+
+                    EmploymentApplier.Bump(row, context.Now, context.Actor);
                 }
 
-                EmploymentApplier.Bump(row, context.Now, context.Actor);
                 await db.SaveChangesAsync(c).ConfigureAwait(false);
             }, null, null, ct).ConfigureAwait(false);
             done++;
         }
 
         return done;
+    }
+
+    /// <summary>The user's completed exits that nothing was decided for yet, and the latest day any completed exit of theirs gives; null when none gives one. Only exits from companies that end the sign-in of leavers count.</summary>
+    private static async Task<(List<Guid> Undecided, DateOnly? Until)> ExitsAsync(DocumentJobContext context, Guid user, CancellationToken ct)
+    {
+        var (db, _) = context.OpenReader();
+        await using var __ = db;
+        var rows = await db.Set<Separation>().AsNoTracking()
+            .Where(s => s.Status == SeparationStatuses.Completed && db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == user))
+            .Select(s => new { s.Id, s.CompanyId, s.LastWorkingDay, Decided = s.UserDisabledAt != null || s.AccessLimitedAt != null }).ToListAsync(ct).ConfigureAwait(false);
+        var (undecided, until) = (new List<Guid>(), (DateOnly?)null);
+        foreach (var company in rows.GroupBy(r => r.CompanyId))
+        {
+            if (!await DisableWantedAsync(context, company.Key, ct).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            undecided.AddRange(company.Where(r => !r.Decided).Select(r => r.Id));
+            var setting = await context.SettingAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmSepLeaverAccessDays, company.Key, ct).ConfigureAwait(false);
+            if (setting.ValueKind == System.Text.Json.JsonValueKind.Number && setting.TryGetInt32(out var days) && days > 0
+                && company.Max(r => r.LastWorkingDay)?.AddDays(days) is { } day && (until is null || day > until))
+            {
+                until = day;
+            }
+        }
+
+        return (undecided, until);
     }
 }

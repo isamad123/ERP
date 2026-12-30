@@ -113,8 +113,8 @@ internal sealed partial class SettlementService
         componentIds.AddRange(resultLines.Select(l => l.ComponentId));
         var components = await db.Set<PayComponent>().AsNoTracking().Where(c => componentIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => new { c.Code, c.Kind, Name = c.NameI18n.RootElement.Clone(), c.PayslipOrder }, ct).ConfigureAwait(false);
-        var closedThrough = run is null || run.Status == "cancelled" ? null
-            : await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && e.EmploymentId == row.EmploymentId).Select(e => e.AttendanceClosedThrough).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var closed = run is null || run.Status == "cancelled" ? null
+            : await db.Set<PayRunEmployee>().AsNoTracking().FirstOrDefaultAsync(e => e.PayRunId == run.Id && e.EmploymentId == row.EmploymentId && e.AttendanceClosedThrough != null, ct).ConfigureAwait(false);
         var drafting = SettlementStatuses.Drafting.Contains(row.Status);
         var problems = drafting ? (await ProblemsAsync(row, ct).ConfigureAwait(false)).Problems : [];
         if (drafting && run is not null && row.CalculatedAt is not null && problems.Count == 0 && (await RunResultAsync(row, ct).ConfigureAwait(false)).Problem is { } runProblem)
@@ -164,11 +164,12 @@ internal sealed partial class SettlementService
                 statementLetterId = await SettlementLetters.LiveAsync(db, row.StatementLetterId, ct).ConfigureAwait(false), finalLetterId = await SettlementLetters.LiveAsync(db, row.FinalLetterId, ct).ConfigureAwait(false), statementDocumentId = row.StatementDocumentId, acknowledgedAt = row.AcknowledgedAt,
             },
             // G24 (R-3859, R-3860): up to which day this person's attendance is closed by the run, and whether this caller may cancel the settlement and open it again.
-            attendanceClosedThrough = closedThrough,
-            canOpenAttendance = closedThrough is not null && drafting && run!.Status is "created" or "inputs_imported" or "calculated" or "validated"
+            attendanceClosedThrough = closed?.AttendanceClosedThrough,
+            canOpenAttendance = closed is not null && drafting && run!.Status is "created" or "inputs_imported" or "calculated" or "validated"
                 && await scope.AllowsActionAsync(row, FinalSettlementAccess.Scope, SettlementPermissions.Manage, Source, ct).ConfigureAwait(false)
                 && await scope.AllowsActionAsync(row, FinalSettlementAccess.Scope, SettlementPermissions.Approve, Source, ct).ConfigureAwait(false)
-                && !(await SubjectsAsync(row, ct).ConfigureAwait(false)).Contains(actor.UserId),
+                && !(await WorkedOnAsync(row, run, ct).ConfigureAwait(false)).Contains(actor.UserId)
+                && !await closings.MonthLockedAsync(closed, ct).ConfigureAwait(false), // R-3911: the month is locked for everybody, so nothing would open
             workflowInstanceId = row.WorkflowInstanceId, calculatedAt = row.CalculatedAt, submittedAt = row.SubmittedAt, approvedAt = row.ApprovedAt, paidAt = row.PaidAt,
             cancelledAt = row.CancelledAt, cancelReason = row.CancelReason, rowVersion = row.RowVersion,
         };

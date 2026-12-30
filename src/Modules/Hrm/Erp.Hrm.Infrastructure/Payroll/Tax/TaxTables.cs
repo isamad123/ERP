@@ -38,6 +38,9 @@ internal static partial class TaxTableWriter
     /// <summary>G24 (R-3857): two lines cover the same amounts.</summary>
     public const string RowsOverlap = "errors.hrm.tax.table_rows_overlap";
 
+    /// <summary>R-3913: the table's lines are in two currencies.</summary>
+    public const string Currencies = "errors.hrm.tax.table_currencies";
+
     /// <summary>G24 (R-3857): the table has warnings nobody has accepted yet; the answer names them.</summary>
     public const string HasWarnings = "errors.hrm.tax.table_warnings";
 
@@ -121,6 +124,11 @@ internal static partial class TaxTableWriter
         if (errors.Count == 0 && StatutoryTableChecks.Overlap(Lines(rows)) is { } twice)
         {
             errors[$"rows[{rows.ToList().FindIndex(r => r.Seq == twice.Seq)}].lowerBound"] = [RowsOverlap];
+        }
+
+        if (errors.Count == 0 && StatutoryTableChecks.SecondCurrency(Lines(rows)) is { } other)
+        {
+            errors[$"rows[{rows.ToList().FindIndex(r => r.Seq == other.Seq)}].currencyCode"] = [Currencies];
         }
 
         return errors;

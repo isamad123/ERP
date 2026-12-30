@@ -59,6 +59,12 @@ tables:
         check: { name: ck_push_relay_deliveries_attempts, sql: "attempts >= 0" }
 
   # S1.63c (CR-143; FR-KRN-IAM-15): a segregation-of-duties rule pairs two different codes.
+  iam.users:
+    checks:
+      # G24 (R-3861, S1.124): the limit of a leaver ends by itself; without a last day it would stand for ever.
+      - text: "a limited sign-in has a last day"
+        check: { name: ck_users_limited_last_day, sql: "access_limit is null or access_valid_to is not null" }
+
   iam.sod_rules:
     checks:
       - text: "left_code <> right_code"

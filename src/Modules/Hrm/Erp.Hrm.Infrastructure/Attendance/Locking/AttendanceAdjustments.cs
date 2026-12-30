@@ -635,11 +635,11 @@ internal sealed class AttendanceAdjustmentHandler(IServiceProvider services, ICl
             throw new WorkflowException(AttendanceAdjustmentService.Own);
         }
 
-        // The period must still be locked (read for share, so a reopen waits for this decision or this decision sees the reopen): a reopened period's days are
-        // corrected and paid directly by the recalculated run (review S1.31 finding 2).
+        // The days must still be closed, by the lock of the period or for this person by a final settlement (R-3910), as they were when it was asked for. Read for share, so whoever opens them again waits
+        // for this decision or this decision sees it: open days are corrected and paid directly by the recalculated run (review S1.31 finding 2).
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.attendance_periods where id = {row.PeriodId} for share", cancellationToken).ConfigureAwait(false);
         var period = await db.Set<AttendancePeriod>().AsNoTracking().FirstAsync(p => p.Id == row.PeriodId, cancellationToken).ConfigureAwait(false);
-        if (period.Status != "locked")
+        if (period.Status != "locked" && !await AttendanceClosings.CoversAsync(db, row.EmploymentId, row.FromDate, row.ToDate, cancellationToken).ConfigureAwait(false))
         {
             throw new WorkflowException(PeriodNotLocked);
         }

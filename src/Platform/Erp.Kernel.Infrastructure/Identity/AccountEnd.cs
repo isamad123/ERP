@@ -14,6 +14,7 @@ internal static class AccountEnd
 {
     public const string Ended = "errors.user.access_ended";
     public const string OwnDate = "errors.user.own_access_date";
+    public const string LimitNeedsDay = "errors.user.leaver_needs_last_day";
 
     private static async Task<TimeZoneInfo> ZoneAsync(NpgsqlConnection c, NpgsqlTransaction? tx, DateTimeOffset now, CancellationToken ct) =>
         LicenceStates.Zone(await CustomerLicence.TimeZoneAsync(c, tx, DateOnly.FromDateTime(now.UtcDateTime), ct).ConfigureAwait(false));

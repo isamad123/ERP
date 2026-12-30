@@ -35,6 +35,14 @@ public sealed class LeaverAccess(ITenantConnectionProvider database, IClock cloc
 
         if (await LimitedAsync(connection, tx, userId, cancellationToken).ConfigureAwait(false))
         {
+            // Another exit of the same person that gives a later day moves the end (R-3912); an earlier one changes nothing.
+            if (account.Status is UserStatuses.Active or UserStatuses.Locked && account.AccessValidTo < until)
+            {
+                await IdentityDb.ExecuteAsync(connection, tx, "update iam.users set access_valid_to = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", cancellationToken, userId, until, now, by).ConfigureAwait(false);
+                await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.AccessLimited, userId, by, now, new { limit = Leaver, until, reason, sessions_revoked = 0 }, cancellationToken).ConfigureAwait(false);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             return LeaverAccessOutcome.AlreadyLimited;
         }
 

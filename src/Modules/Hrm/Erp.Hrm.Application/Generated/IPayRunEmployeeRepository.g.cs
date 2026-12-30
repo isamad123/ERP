@@ -55,6 +55,7 @@ public static class PayRunEmployeeAccess
         new("hold_id", "HoldId", null),
         new("attendance_closed_through", "AttendanceClosedThrough", null),
         new("attendance_closed_at", "AttendanceClosedAt", null),
+        new("attendance_closed_by", "AttendanceClosedBy", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

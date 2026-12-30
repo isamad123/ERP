@@ -2,6 +2,8 @@ using System.Net;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Identity;
+using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Erp.IntegrationTests.Web;
@@ -83,10 +85,10 @@ public sealed class MidMonthSettlementTests(TenancyFixture fx) : IAsyncLifetime
         var (leaver, _) = await r.HireAsync(month.AddYears(-3), 60_000m);
         var (stays, _) = await r.HireAsync(month.AddYears(-2), 40_000m);
         var shift = await r.O.ShiftAsync("09:00", "17:00");
-        await PresentAsync(r, leaver, shift, month, last);
+        await PresentAsync(r, leaver, shift, month, last.AddDays(-1));
         await PresentAsync(r, stays, shift, month, last);
-        await r.O.ProcessAsync(stays, month, last);
-        await r.O.ProcessAsync(leaver, month, last.AddDays(-1)); // the last day is not worked out yet
+        await r.RunJobsAsync();
+        await PresentAsync(r, leaver, shift, last, last); // the last day is not worked out yet, and the day before it waits to be worked out again beside it (R-3811)
 
         // On the last working day itself, and before the exit has taken effect, there is no settlement: the run would pay the whole month.
         On(last);
@@ -100,12 +102,12 @@ public sealed class MidMonthSettlementTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ExecAsync("update hrm.employments set separation_date = $1 where id = $2", Ct, last, leaver);
         await _h.ExecAsync("update hrm.separations set status = 'completed', completed_at = now() where id = $1", Ct, separation);
 
-        // The day after: what is unfinished of this person is asked about, one day, and nothing of the colleague; refused, nothing is closed.
+        // The day after: what is unfinished of this person is asked about, two days, and nothing of the colleague; refused, nothing is closed.
         var open = await _h.PostAsync(r.Hr, $"/api/hrm/pay-runs/{run}/calculate", new { acceptOpenItems = false }, Ct);
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.attendance.lock.open_items"), (open.Status, open.Text("title")));
-        Assert.Equal((1, 0, 0), (open.Json.GetProperty("lock").GetProperty("unprocessedDays").GetInt32(), open.Json.GetProperty("lock").GetProperty("openExceptions").GetInt32(), open.Json.GetProperty("lock").GetProperty("waitingRequests").GetInt32()));
+        Assert.Equal((2, 0, 0), (open.Json.GetProperty("lock").GetProperty("unprocessedDays").GetInt32(), open.Json.GetProperty("lock").GetProperty("openExceptions").GetInt32(), open.Json.GetProperty("lock").GetProperty("waitingRequests").GetInt32()));
         Assert.False(await LockedAsync(r, leaver, month));
-        await r.O.ProcessAsync(leaver, last, last);
+        await r.RunJobsAsync();
         await r.CalculateAsync(id);
         var asked = await _h.PostAsync(r.Hr, $"/api/hrm/pay-runs/{run}/calculate", new { acceptOpenItems = false }, Ct);
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
@@ -215,6 +217,17 @@ public sealed class MidMonthSettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.settlement.open_needs_checker"), (maker.Status, maker.Text("title")));
         Assert.True((await r.DetailAsync(id, r.Approver)).GetProperty("canOpenAttendance").GetBoolean());
         Assert.False((await r.DetailAsync(id)).GetProperty("canOpenAttendance").GetBoolean());
+
+        // Nor does whoever calculated the run, or somebody who made the settlement and may approve others (R-3860); another payroll manager does.
+        await _h.AssignAsync(r.Maker, await _h.RoleIdAsync("payroll_manager", Ct), null, r.Today.AddDays(-1), null, Ct);
+        foreach (var person in new[] { r.Maker, r.Hr })
+        {
+            Assert.False((await r.DetailAsync(id, person)).GetProperty("canOpenAttendance").GetBoolean());
+            var worked = await _h.PostAsync(person, $"{S}/{id}/cancel", new { reason = "TEST", openAttendance = true }, Ct);
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.settlement.open_needs_checker"), (worked.Status, worked.Text("title")));
+        }
+
+        Assert.Equal("calculated", (await r.DetailAsync(id)).GetProperty("status").GetString());
         await r.O.PunchAsync(leaver, (ReportOrg.At(last, "19:30"), "out"));
         var before = await WorkOutAsync(r, leaver, month, last);
 
@@ -238,5 +251,99 @@ public sealed class MidMonthSettlementTests(TenancyFixture fx) : IAsyncLifetime
         var refused = await _h.PostAsync(r.Approver, $"{S}/{again}/cancel", new { reason = "TEST", openAttendance = true }, Ct);
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.settlement.run_not_cancellable"), (refused.Status, refused.Text("title")));
         Assert.Equal("calculated", (await r.DetailAsync(again)).GetProperty("status").GetString());
+    }
+
+    private const string Adjustments = "/api/hrm/attendance/adjustments";
+
+    private Task<Answer> AskCorrectionAsync(SettlementRig r, Guid employment, DateOnly day) => _h.PostAsync(r.Hr, Adjustments, new
+    {
+        employmentId = employment, kind = "attendance", reason = "TEST the device lost a punch", days = new[] { new { date = Iso(day), result = "present", workedMinutes = 480, lateMinutes = 0 } },
+    }, Ct);
+
+    [Fact]
+    public async Task G24_R3910_R3911_FR_XM_26_FR_XM_32_a_closed_day_is_corrected_while_the_others_month_is_open_and_then_or_with_the_month_locked_nothing_opens()
+    {
+        var r = await RigAsync();
+        var month = new DateOnly(r.Today.Year, r.Today.Month, 1);
+        var last = month.AddDays(8);
+        var (leaver, _) = await r.HireAsync(month.AddYears(-3), 60_000m);
+        var (stays, _) = await r.HireAsync(month.AddYears(-2), 40_000m);
+        var shift = await r.O.ShiftAsync("09:00", "17:00");
+        await PresentAsync(r, leaver, shift, month, last.AddDays(-2));
+        await PresentAsync(r, stays, shift, month, last);
+        await r.RunJobsAsync();
+        await PresentAsync(r, leaver, shift, last.AddDays(-1), last); // two days stay unfinished and are accepted with the settlement
+        var separation = await r.SeparationAsync(leaver, "resignation", month.AddDays(-60), 30, last, completed: true);
+        var id = await r.OpenAsync(separation);
+        var run = await RunOfAsync(id);
+        await r.CalculateAsync(id);
+
+        // A calculation finds the days closed or does nothing (the closing taken away behind it, the rules off for that): nobody is paid from days that still move.
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(r.Hr, $"/api/hrm/pay-runs/{run}/calculate", new { acceptOpenItems = true }, Ct)).Status);
+        async Task ClosingAsync(DateOnly? through)
+        {
+            await using var admin = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = TenantLogins.DatabaseName(_h.Code) }.ConnectionString);
+            await admin.OpenAsync(Ct);
+            await AccessHarness.ExecAsync(admin, "set session_replication_role = replica", Ct);
+            await AccessHarness.ExecAsync(admin, "update hrm.pay_run_employees set attendance_closed_through = $2 where pay_run_id = $1", Ct, run, through);
+        }
+
+        async Task CalculationAsync()
+        {
+            await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        await ClosingAsync(null);
+        await CalculationAsync();
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where pay_run_id = $1", Ct, run));
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from job.runs where to_jsonb(runs)::text like '%pay.job.not_locked%'", Ct) > 0);
+        await ClosingAsync(last);
+        _h.Clock.Advance(TimeSpan.FromMinutes(30)); // the job tries again by itself
+        await CalculationAsync();
+        Assert.Equal("calculated", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));
+
+        // While somebody waits for an answer about a correction the days stay closed; turned down, they may open.
+        var checker = await _h.UserAsync(Ct, null, "hr_admin");
+        var asked = await AskCorrectionAsync(r, leaver, month.AddDays(3));
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        async Task<Answer> OpenAgainAsync(Guid settlement) => await _h.PostAsync(r.Approver, $"{S}/{settlement}/cancel", new { reason = "TEST", openAttendance = true }, Ct);
+        var waits = await OpenAgainAsync(id);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.settlement.attendance_corrections_open"), (waits.Status, waits.Text("title")));
+        Assert.Equal(("calculated", "calculated"), ((await r.DetailAsync(id)).GetProperty("status").GetString(), await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run)));
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync("hrm.attendance_adjustment", asked.Json.GetProperty("id").GetGuid(), checker, "reject")).Status);
+        var opened = await OpenAgainAsync(id);
+        Assert.True(opened.Status == HttpStatusCode.OK, opened.Body);
+        Assert.False(await LockedAsync(r, leaver, last));
+
+        // Settled again with the two days accepted; now the correction is approved while the month of the others is open, and the days stay closed for good.
+        var again = await r.OpenAsync(separation);
+        var secondRun = await RunOfAsync(again);
+        await r.CalculateAsync(again);
+        await r.CalculateRunAsync(secondRun);
+        var second = await AskCorrectionAsync(r, leaver, month.AddDays(3));
+        Assert.True(second.Status == HttpStatusCode.Accepted, second.Body);
+        var agreed = await r.DecideAsync("hrm.attendance_adjustment", second.Json.GetProperty("id").GetGuid(), checker);
+        Assert.True(agreed.Status == HttpStatusCode.OK, agreed.Body);
+        Assert.Equal("approved|open", await _h.ScalarAsync<string>("select a.status || '|' || p.status from hrm.attendance_adjustments a join hrm.attendance_periods p on p.id = a.period_id where a.id = $1", Ct, second.Json.GetProperty("id").GetGuid()));
+        Assert.Equal("errors.hrm.settlement.attendance_corrections_open", (await OpenAgainAsync(again)).Text("title"));
+        Assert.True(await LockedAsync(r, leaver, last));
+
+        // The others' month: the two accepted days are not asked about again, only what the colleague's month still lacks.
+        On(month.AddDays(25));
+        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, r.O.PayGroup, month);
+        var regular = await _h.PostAsync(r.Hr, "/api/hrm/pay-runs", new { payGroupId = r.O.PayGroup, payPeriodId = period }, Ct);
+        Assert.True(regular.Status == HttpStatusCode.Created, regular.Body);
+        var regularRun = regular.Json.GetProperty("id").GetGuid();
+        var rest = await _h.PostAsync(r.Hr, $"/api/hrm/pay-runs/{regularRun}/calculate", new { acceptOpenItems = false }, Ct);
+        Assert.Equal((HttpStatusCode.Conflict, month.AddMonths(1).AddDays(-1).Day - 9), (rest.Status, rest.Json.GetProperty("lock").GetProperty("unprocessedDays").GetInt32()));
+        await r.CalculateRunAsync(regularRun);
+
+        // With the whole month locked the page does not offer it, and asked for all the same it says why, before anything is cancelled.
+        Assert.False((await r.DetailAsync(again, r.Approver)).GetProperty("canOpenAttendance").GetBoolean());
+        var locked = await OpenAgainAsync(again);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.settlement.attendance_month_locked"), (locked.Status, locked.Text("title")));
+        Assert.Equal(("calculated", "calculated"), ((await r.DetailAsync(again)).GetProperty("status").GetString(), await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, secondRun)));
+        Assert.Equal([stays], await _h.ScalarAsync<Guid[]>("select array_agg(employment_id) from hrm.pay_run_employees where pay_run_id = $1", Ct, regularRun));
     }
 }

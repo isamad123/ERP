@@ -8224,6 +8224,7 @@ Who is in a run, the frozen input snapshot, status and validation flags. Require
 | row_version | bigint | no | 1 |  |
 | attendance_closed_through | date | yes |  | G24 (R-3859): a final-settlement run closed this person's attendance and leave from period_start up to and with this day (the last working day); set with the calculation, only ever later, and ends with the cancellation of the run (FR-XM-26) |
 | attendance_closed_at | timestamp with time zone | yes |  | G24 (R-3859): when it was closed (the first time) |
+| attendance_closed_by | uuid | yes |  | G24 (R-3860): who closed it, accepting what was open; that person never opens it again |
 
 Constraints:
 
@@ -13856,6 +13857,7 @@ People who sign in (employees, HR, admins). Requirements: KRN-IAM-01, ADM-USR-01
 Constraints:
 
 - `ck_users_access_limit` CHECK ((access_limit = 'leaver'::text))
+- `ck_users_limited_last_day` CHECK (((access_limit IS NULL) OR (access_valid_to IS NOT NULL)))
 - `ck_users_status` CHECK ((status = ANY (ARRAY['invited'::text, 'active'::text, 'locked'::text, 'disabled'::text, 'archived'::text])))
 - `fk_users_default_company_id` FOREIGN KEY (default_company_id) REFERENCES org.companies(id)
 - `pk_users` PRIMARY KEY (id)

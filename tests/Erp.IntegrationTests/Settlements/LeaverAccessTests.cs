@@ -1,15 +1,19 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Payslips;
 using Erp.IntegrationTests.Tenancy;
 using Erp.IntegrationTests.Web;
 using Erp.Kernel.Api.Identity;
+using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -57,6 +61,8 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         return ValueTask.CompletedTask;
     }
 
+    private sealed record Asker(Guid UserId) : BuildingBlocks.Application.Security.ICurrentActor;
+
     [GeneratedRegex(@"\{\*{0,2}(?<name>[A-Za-z]+)(?<rule>[:?][^}]*)?\}")]
     private static partial Regex Parameter();
 
@@ -75,12 +81,10 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
     }
 
-    private async Task DaysAsync(Guid company, int days)
-    {
-        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
-        var set = await _h.PutAsync(admin, "/api/cfg/settings/hrm.sep.leaver_access_days", new { layer = "company", scopeId = company, value = days, reason = "TEST" }, Ct);
-        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
-    }
+    private static Task DaysAsync(SettlementRig r, int days) => r.SettingAsync("hrm.sep.leaver_access_days", days); // more days are agreed to by a second administrator
+
+    private Task<string> AccountAsync(Guid user) =>
+        _h.ScalarAsync<string>("select status || '|' || coalesce(access_limit, '-') || '|' || coalesce(to_char(access_valid_to, 'YYYY-MM-DD'), '-') from iam.users where id = $1", Ct, user);
 
     [Fact]
     public async Task G24_FR_KRN_IAM_10_FR_HRM_EMP_17_every_address_refuses_a_leaver_but_the_reviewed_ones()
@@ -133,7 +137,7 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         var r = await SettlementRig.CreateAsync(_h, fx);
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync();
-        await DaysAsync(r.Company, 90);
+        await DaysAsync(r, 90);
         var last = r.LastMonth.AddDays(19);
         var (employment, user) = await r.HireAsync(r.LastMonth.AddYears(-3), 60_000m);
         await _h.AssignAsync(user, await _h.RoleIdAsync("hr_admin", Ct), null, r.Today.AddDays(-1), null, Ct); // left with a role that opens a great deal
@@ -190,6 +194,26 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user, "/api/hrm/my/tax-certificates", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"/api/hrm/me/settlement/{id}/acknowledge", new { }, Ct)).Status);
 
+        // The last day can be moved, never cleared, neither through the address of users nor by any login of the database (R-3861).
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        async Task<Answer> UntilAsync(DateOnly? day)
+        {
+            var now = (await _h.GetAsync(admin, $"/api/iam/users/{user}", Ct)).Json;
+            string? Of(string name) => now.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+            return await _h.PutAsync(admin, $"/api/iam/users/{user}", new
+            {
+                username = Of("username"), email = Of("email"), displayName = Of("displayName"), defaultCompanyId = Of("defaultCompanyId"), language = Of("language"), timeZone = Of("timeZone"),
+                employeeRef = Of("employeeRef"), accessValidTo = day, rowVersion = now.GetProperty("rowVersion").GetInt64(),
+            }, Ct);
+        }
+
+        var cleared = await UntilAsync(null);
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.user.leaver_needs_last_day"), (cleared.Status, cleared.Text("title")));
+        Assert.Equal("ck_users_limited_last_day", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update iam.users set access_valid_to = null where id = $1", Ct, user))).ConstraintName);
+        Assert.Equal(HttpStatusCode.OK, (await UntilAsync(until.AddDays(-1))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await UntilAsync(until)).Status);
+        Assert.Equal($"active|leaver|{Iso(until)}", await AccountAsync(user));
+
         // HR sees the day and ends it at once; somebody who may only read exits does not. The next request is refused, whatever token it carries.
         var page = await _h.GetAsync(r.Hr, $"{Separations}/{separation}", Ct);
         Assert.Equal((Iso(until), true, true), (page.Json.GetProperty("leaverSignIn").GetProperty("until").GetString(), page.Json.GetProperty("leaverSignIn").GetProperty("open").GetBoolean(), page.Json.GetProperty("leaverSignIn").GetProperty("mayEnd").GetBoolean()));
@@ -206,12 +230,114 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         Assert.False((await _h.GetAsync(r.Hr, $"{Separations}/{separation}", Ct)).Json.GetProperty("leaverSignIn").GetProperty("open").GetBoolean());
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.separations.sign_in_not_open"), await PostedAsync(r.Hr, $"{Separations}/{separation}/end-sign-in"));
 
-        // An administrator who switches the account on again gives the whole of it back, with a later last day.
-        await _h.ExecAsync("update iam.users set access_valid_to = null where id = $1", Ct, user);
-        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        // An administrator who switches the account on again gives the whole of it back; then the last day may go.
         var on = await _h.PostAsync(admin, $"/api/iam/users/{user}/status", new { status = "active", reason = "TEST came back" }, Ct);
         Assert.True(on.Status is HttpStatusCode.OK or HttpStatusCode.NoContent, on.Body);
+        Assert.Equal(HttpStatusCode.OK, (await UntilAsync(null)).Status);
+        Assert.Equal("active|-|-", await AccountAsync(user));
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user, S, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task G24_R3912_FR_HRM_EMP_13_FR_HRM_EMP_17_somebody_who_leaves_two_jobs_keeps_the_sign_in_until_the_latest_day_any_of_the_exits_gives()
+    {
+        var (gives, givesNone) = (await SettlementRig.CreateAsync(_h, fx), await SettlementRig.CreateAsync(_h, fx));
+        await DaysAsync(gives, 60);
+        var (start, yesterday, submitted) = (gives.LastMonth.AddYears(-1), gives.Today.AddDays(-1), gives.LastMonth.AddDays(-90));
+        async Task<(Guid First, Guid Second, Guid User)> TwoJobsAsync(SettlementRig one, SettlementRig two)
+        {
+            var (first, user) = await one.HireAsync(start, 30_000m);
+            var (second, _) = await two.HireAsync(start, 30_000m);
+            await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, user, second);
+            return (first, second, user);
+        }
+
+        Task<string> ExitsAsync(params Guid[] ids) => _h.ScalarAsync<string>(
+            "select string_agg((access_limited_at is not null)::text || '/' || (user_disabled_at is not null)::text, ',' order by id) from hrm.separations where id = any($1)", Ct, (object)ids);
+
+        // The job without days ends first: the account stays whole beside the other one. The exit of the second gives 60 days, and the older exit no longer takes them away in the same night or a later one.
+        var (a, b, user) = await TwoJobsAsync(givesNone, gives);
+        var first = await givesNone.SeparationAsync(a, "resignation", submitted, 30, yesterday.AddDays(-5), completed: false);
+        await RunJobAsync("hrm.separation_complete");
+        Assert.Equal("active|-|-", await AccountAsync(user));
+        var second = await gives.SeparationAsync(b, "resignation", submitted, 30, yesterday, completed: false);
+
+        // The company that gives no days is the last one left; and an older exit of the same company whose days are over.
+        var (c, d, other) = await TwoJobsAsync(gives, givesNone);
+        var third = await gives.SeparationAsync(c, "resignation", submitted, 30, yesterday.AddDays(-3), completed: false);
+        var fourth = await givesNone.SeparationAsync(d, "resignation", submitted, 30, yesterday, completed: false);
+        var (e, f, again) = await TwoJobsAsync(gives, givesNone);
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $2 where id = $1", Ct, e, yesterday.AddDays(-61));
+        var fifth = await gives.SeparationAsync(e, "resignation", submitted, 30, yesterday.AddDays(-61), completed: false);
+        var sixth = await givesNone.SeparationAsync(f, "resignation", submitted, 30, yesterday, completed: false);
+        for (var night = 0; night < 2; night++)
+        {
+            await RunJobAsync("hrm.separation_complete");
+            Assert.Equal($"active|leaver|{Iso(yesterday.AddDays(60))}", await AccountAsync(user));
+            Assert.Equal("true/false,true/false", await ExitsAsync(first, second));
+            Assert.Equal($"active|leaver|{Iso(yesterday.AddDays(57))}", await AccountAsync(other));
+            Assert.Equal("true/false,true/false", await ExitsAsync(third, fourth));
+            Assert.Equal("disabled|-|-", await AccountAsync(again)); // no exit gives a day that is still to come
+            Assert.Equal("false/true,false/true", await ExitsAsync(fifth, sixth));
+        }
+    }
+
+    [Fact]
+    public async Task G24_R1251_FR_KRN_CFG_01_FR_ADM_USR_03_more_days_wait_for_a_second_administrator_fewer_do_not_and_the_last_administrator_is_never_limited()
+    {
+        const string setting = "/api/cfg/settings/hrm.sep.leaver_access_days";
+        var h = await AccessHarness.ForTenantAsync(fx, "la");
+        var company = await h.DefaultCompanyAsync(Ct);
+        var (one, two) = (await h.UserAsync(Ct, null, "tenant_admin"), await h.UserAsync(Ct, null, "tenant_admin"));
+        await h.ExecAsync("update iam.users set status = 'disabled' where id <> all($1) and not is_system", Ct, (object)new[] { one, two });
+        Task<Answer> SetAsync(int days, bool ofCompany) => h.PutAsync(one, setting, new { layer = ofCompany ? "company" : "tenant", scopeId = ofCompany ? company : (Guid?)null, value = days, reason = "TEST" }, Ct);
+        Task<Answer> ResetAsync(bool ofCompany) => h.PostAsync(one, setting + "/reset", new { layer = ofCompany ? "company" : "tenant", scopeId = ofCompany ? company : (Guid?)null, reason = "TEST" }, Ct);
+        async Task AgreedAsync(Answer held)
+        {
+            Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+            Assert.Equal(HttpStatusCode.OK, (await h.PostAsync(two, $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct)).Status);
+        }
+
+        await AgreedAsync(await SetAsync(30, ofCompany: false));
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(10, ofCompany: true)).Status); // fewer than the 30 that apply there
+        await AgreedAsync(await SetAsync(11, ofCompany: true));
+        await AgreedAsync(await ResetAsync(ofCompany: true)); // back to the 30 of all companies is more
+        await AgreedAsync(await SetAsync(40, ofCompany: true));
+        Assert.Equal(HttpStatusCode.OK, (await ResetAsync(ofCompany: true)).Status); // and back from 40 is less
+        Assert.Equal(HttpStatusCode.OK, (await ResetAsync(ofCompany: false)).Status);
+        Assert.Equal(0L, await h.ScalarAsync<long>("select count(*) from cfg.setting_values where setting_key = 'hrm.sep.leaver_access_days'", Ct));
+
+        // An administrator who left is no administrator any more: the one who stays is neither limited nor switched off.
+        ResolvedTenant tenant;
+        await using (var cp = new Npgsql.NpgsqlConnection(fx.Options.ConnectionString))
+        {
+            await cp.OpenAsync(Ct);
+            tenant = (await Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory.FindByCodeAsync(cp, h.Code, Ct))!;
+        }
+
+        await using var scope = h.App.Services.CreateAsyncScope();
+        var source = await h.App.Services.GetRequiredService<ITenantDataSourceFactory>().GetAsync(tenant, Ct);
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, TenantAccessMode.Full, source, await h.App.Services.GetRequiredService<ILicenceResolver>().ResolveAsync(tenant, source, Ct));
+        var leavers = new Kernel.Infrastructure.Identity.LeaverAccess(scope.ServiceProvider.GetRequiredService<ITenantConnectionProvider>(), h.Clock, new Asker(BaselineSeed.SystemUserId)); // as the daily job does it
+        Task<LeaverAccessOutcome> LimitAsync(Guid user) => leavers.LimitAsync(user, h.Today.AddDays(20), "TEST", Ct);
+        Assert.Equal(LeaverAccessOutcome.Limited, await LimitAsync(two));
+        Assert.Equal(LeaverAccessOutcome.NotAllowed, await LimitAsync(one));
+        Assert.Equal("active|-", await h.ScalarAsync<string>("select status || '|' || coalesce(access_limit, '-') from iam.users where id = $1", Ct, one));
+        var off = await h.PostAsync(one, $"/api/iam/users/{one}/status", new { status = "disabled", reason = "TEST" }, Ct);
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.tenant_admin.last_admin"), (off.Status, off.Text("title")));
+
+        // Whatever roles the account still holds, its rights are those named for leavers, over the person's own records only.
+        await h.AssignAsync(two, await h.RoleIdAsync("payroll_manager", Ct), null, h.Today.AddDays(-1), null, Ct);
+        await using var owner = await h.OwnerAsync(null, Ct);
+        var named = h.App.Services.GetServices<Kernel.Contracts.Access.LeaverPermissions>().SelectMany(p => p.Codes).ToHashSet(StringComparer.Ordinal);
+        var snapshot = await Kernel.Infrastructure.Access.AccessSnapshot.LoadAsync(owner, null, two, h.Today, Ct, named);
+        Assert.Contains(snapshot.Roles.Values, r => r.Permissions.Count > 0);
+        Assert.All(snapshot.Roles.Values, r =>
+        {
+            Assert.Subset(named, r.Permissions);
+            Assert.Equal(Kernel.Infrastructure.Access.ScopeRule.Own, r.ScopeFor("hrm.pay_results")!.Kind);
+            Assert.Equal(Kernel.Infrastructure.Access.ScopeRule.Own, Assert.Single(r.Scopes).Value.Kind);
+        });
     }
 
     [Fact]
@@ -224,7 +350,7 @@ public sealed partial class LeaverAccessTests(TenancyFixture fx) : IAsyncLifetim
         Assert.Equal("disabled|-", await _h.ScalarAsync<string>("select status || '|' || coalesce(access_limit, '-') from iam.users where id = $1", Ct, plainUser));
 
         // The days are over already when the exit is recorded late: disabled at once.
-        await DaysAsync(r.Company, 2);
+        await DaysAsync(r, 2);
         var (late, lateUser) = await r.HireAsync(r.LastMonth.AddYears(-1), 30_000m);
         await r.SeparationAsync(late, "resignation", r.LastMonth.AddDays(-60), 30, r.LastMonth.AddDays(19), completed: false);
         await RunJobAsync("hrm.separation_complete");

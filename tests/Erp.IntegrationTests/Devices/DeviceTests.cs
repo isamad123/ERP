@@ -283,6 +283,16 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         var install = NewInstall();
         var phone = await MobileSignInAsync(name, install);
         Assert.Equal(HttpStatusCode.OK, phone.Status);
+        await using (var c = await h.OwnerAsync(C, Ct))
+        {
+            // A browser this person let be remembered: it no longer spares them the second factor.
+            await using var remembered = new Npgsql.NpgsqlCommand("""
+                insert into iam.trusted_devices (id, user_id, token_hash, label, expires_at, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, 'Edge', now() + interval '10 days', now(), $4, now(), $4)
+                """, c) { Parameters = { new() { Value = Guid.CreateVersion7() }, new() { Value = user }, new() { Value = Guid.NewGuid().ToString("N") }, new() { Value = BaselineSeed.SystemUserId } } };
+            await remembered.ExecuteNonQueryAsync(Ct);
+        }
+
         ResolvedTenant tenant;
         await using (var cp = new Npgsql.NpgsqlConnection(fx.Options.ConnectionString))
         {
@@ -301,6 +311,8 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(LeaverAccessOutcome.AlreadyLimited, await leavers.LimitAsync(user, until, "TEST", Ct));
             Assert.Equal((until, true), await leavers.StateAsync(user, Ct) is { } state ? (state.Until, state.Open) : default);
         }
+
+        Assert.Equal((0L, 1L), (await h.CountAsync(C, "select count(*) from iam.trusted_devices where user_id = $1 and revoked_at is null", Ct, user), await h.CountAsync(C, "select count(*) from iam.trusted_devices where user_id = $1", Ct, user)));
 
         // The old sessions: the browser's cannot be renewed and its token is closed at once; the phone is told to erase.
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(C, browser.Text("refreshToken")!, Ct)).Status);

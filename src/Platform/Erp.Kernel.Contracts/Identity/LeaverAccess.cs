@@ -6,7 +6,7 @@ public enum LeaverAccessOutcome
     /// <summary>The sign-in now reaches only what is open to leavers, until the day; every earlier session, remembered browser and phone ended.</summary>
     Limited,
 
-    /// <summary>It was limited before.</summary>
+    /// <summary>It was limited before; a later day than the one it had now counts.</summary>
     AlreadyLimited,
 
     /// <summary>Nothing to limit: the day is over already, or the person never used the account. The caller disables it, as without a limited access.</summary>
@@ -32,7 +32,7 @@ public sealed record LeaverAccessState(DateOnly? Until, bool Open);
 /// </summary>
 public interface ILeaverAccess
 {
-    /// <summary>Limits the sign-in until the day, which still counts. An earlier last day of the account stays.</summary>
+    /// <summary>Limits the sign-in until the day, which still counts. An earlier last day of an account that is not limited yet stays.</summary>
     Task<LeaverAccessOutcome> LimitAsync(Guid userId, DateOnly until, string reason, CancellationToken cancellationToken);
 
     /// <summary>How it stands with the limited sign-in of the account; null when the account is not limited.</summary>

@@ -160,6 +160,15 @@ public sealed class TableCorrectionTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("rows[1].lowerBound", twice.Body, StringComparison.Ordinal);
         Assert.Contains("errors.hrm.tax.table_rows_overlap", twice.Body, StringComparison.Ordinal);
 
+        // A line without a currency is a line of the same table (R-3913): the same refusal; a second currency is refused with its line; a right table is not warned about.
+        static object Money(int seq, decimal? lower, decimal? upper, string? currency) => new { seq, lowerBound = lower, upperBound = upper, fixedAmount = 0m, rate = 0m, currencyCode = currency };
+        var mixed = await Add([Money(1, 0m, 600_000m, null), Money(2, 500_000m, null, "PKR")], true);
+        Assert.Contains("errors.hrm.tax.table_rows_overlap", mixed.Body, StringComparison.Ordinal);
+        var two = await Add([Money(1, 0m, 600_000m, "PKR"), Money(2, 600_000m, null, "USD")], true);
+        Assert.Equal(HttpStatusCode.BadRequest, two.Status);
+        Assert.Contains("rows[1].currencyCode", two.Body, StringComparison.Ordinal);
+        Assert.Contains("errors.hrm.tax.table_currencies", two.Body, StringComparison.Ordinal);
+
         // A gap and 500%: said first, nothing asked for yet.
         object[] odd = [Row(1, 0m, 600_000m, 0m), Row(2, 700_000m, null, 5m)];
         var warned = await Add(odd);
@@ -179,6 +188,13 @@ public sealed class TableCorrectionTests(TenancyFixture fx) : IAsyncLifetime
         Web.WebAnswers.Same("tax-table-approval", change.GetProperty("details"), "label", "type", "items");
         await DecideAsync(checker, held);
         Assert.Equal("0,5", await _h.ScalarAsync<string>("select string_agg(trim_scale(r.rate)::text, ',' order by r.seq) from hrm.statutory_table_rows r join hrm.statutory_tables h on h.id = r.table_id where h.code = $1", Ct, code));
+
+        // A right table whose first band has no currency: no warning, asked for at once.
+        var right = await _h.PostAsync(maker, "/api/hrm/pay/tax/tables", new
+        {
+            code = code + "r", kind = "slab", companyId = t.Rig.Company, validFrom = PayRunRig.Iso(t.Rig.Today.AddYears(4)), description = new { en = "TEST ONLY look" }, rows = new[] { Money(1, 0m, 600_000m, null), Money(2, 600_000m, null, "PKR") },
+        }, Ct);
+        Assert.True(right.Status == HttpStatusCode.Accepted, right.Body);
 
         // The correction of a version asks the same.
         var table = await _h.ScalarAsync<Guid>("select id from hrm.statutory_tables where code = $1", Ct, code);
