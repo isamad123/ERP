@@ -50,8 +50,10 @@ public sealed class ConfigurableGapsTests(TenancyFixture fx) : IAsyncLifetime
 
     // ------------------------------------------------------------------ G1 absent days unpaid with a monthly approval
 
-    [Fact]
-    public async Task FR_HRM_PAY_07_PAY_11_FR_XM_32_G1_unpaid_absent_days_are_deducted_only_after_the_payroll_officers_monthly_approval_and_an_admins_new_version_is_used_next()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_HRM_PAY_07_PAY_11_FR_XM_32_G1_unpaid_absent_days_are_deducted_only_after_the_payroll_officers_monthly_approval_and_an_admins_new_version_is_used_next(bool elsewhere)
     {
         var rig = await PayRunRig.CreateAsync(_h, fx, lanes: 1);
         await rig.SettingAsync("hrm.bank_accounts.requires_approval", false);
@@ -105,7 +107,7 @@ public sealed class ConfigurableGapsTests(TenancyFixture fx) : IAsyncLifetime
         // Only the approval permission approves it (the override permission does not), with a reason; nobody approves a deduction of their own pay.
         var officer = await _h.UserAsync(Ct, null, "payroll_officer");
         var ownOfficer = await _h.UserAsync(Ct, null, "payroll_officer");
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, ownOfficer, e2);
+        await _h.LinkAsync(e2, ownOfficer, elsewhere, Ct);
         var accepter = await _h.UserAsync(Ct);
         await _h.AssignAsync(accepter, await _h.RoleAsync(Ct, ["hrm.pay.run", "hrm.pay_runs.read", "hrm.pay_run_employees.read", "hrm.pay.flags.accept"], [("*", "all")], []), null, rig.Today.AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await ResolveAsync(accepter, run, [e1], "Checked the register")).Status);

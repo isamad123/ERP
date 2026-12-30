@@ -263,7 +263,7 @@ public sealed partial class LetterSalaryTests
         Assert.Equal(HttpStatusCode.OK, (await ActAsync(r.Payroll, draft, "issue")).Status);
         var own = await _h.GetAsync(r.User, $"{Letters}/{id}", Ct);
         Assert.Equal(CertificateKeeps, Kept(own.Json.GetProperty("data")));
-        Assert.DoesNotContain("174000", own.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("174000", Erp.IntegrationTests.Web.Answers.WithoutIds(own.Body), StringComparison.Ordinal);
         Assert.DoesNotContain("174000", await CopyAsync(r.Org, r.Employment, r.User), StringComparison.Ordinal);
 
         // The increment letter is the one that tells of it.

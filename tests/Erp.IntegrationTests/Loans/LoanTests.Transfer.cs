@@ -167,8 +167,10 @@ public sealed partial class LoanTests
         Assert.Equal(second.Next.Start, await _h.ScalarAsync<DateOnly>("select min(p.start_date) from hrm.loan_installments i join hrm.pay_periods p on p.id = i.pay_period_id where i.loan_id = $1", Ct, moved));
     }
 
-    [Fact]
-    public async Task S175b_FR_XM_30_FR_XM_32_what_cannot_move_is_named_HR_chooses_a_type_and_settle_leaves_the_loan()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task S175b_FR_XM_30_FR_XM_32_what_cannot_move_is_named_HR_chooses_a_type_and_settle_leaves_the_loan(bool elsewhere)
     {
         var (first, second) = await GroupOfCompaniesAsync();
         var type = await TypeOfAsync(first, Code("LT"));
@@ -210,8 +212,9 @@ public sealed partial class LoanTests
         var mover = await MoverAsync(null);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(mover, path, Map(advanceThere), Ct)).Status);
         Assert.Equal(JsonValueKind.Null, (await StatesAsync(mover, staff.Employment))[number].GetProperty("balance").ValueKind); // GHR-06: no amount without the salary class
-        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, staff.Employment, mover);
+        var another = await _h.LinkAsync(staff.Employment, mover, elsewhere, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(mover, path, Map(typeThere), Ct)).Status);
+        await _h.UnlinkAsync(another, Ct);
         await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, staff.Employment, staff.User);
 
         var done = await _h.PostAsync(mover, path, Map(typeThere), Ct);

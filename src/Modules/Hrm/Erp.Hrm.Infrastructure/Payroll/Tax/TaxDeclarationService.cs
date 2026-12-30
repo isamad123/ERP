@@ -299,7 +299,7 @@ internal sealed class TaxDeclarationService(
                 && await db.Database.SqlQuery<string>($"select status as \"Value\" from wf.workflow_instances where id = {instance}").FirstOrDefaultAsync(ct).ConfigureAwait(false) == "returned";
             var started = returned
                 ? await workflow.ResubmitAsync(TaxNames.DeclarationDocumentType, declaration.Id, values, tx, ct).ConfigureAwait(false)
-                : await workflow.StartAsync(new WorkflowStartRequest(TaxNames.DeclarationDocumentType, declaration.Id, declaration.CompanyId, employment.UserRef is { } s ? [s] : [], values), tx, ct).ConfigureAwait(false);
+                : await workflow.StartAsync(new WorkflowStartRequest(TaxNames.DeclarationDocumentType, declaration.Id, declaration.CompanyId, await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), values), tx, ct).ConfigureAwait(false);
             declaration.WorkflowInstanceId = started.InstanceId;
             declaration.RowVersion++;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -353,7 +353,7 @@ internal sealed class TaxDeclarationService(
             return PeopleResult.NotFound;
         }
 
-        var own = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == declaration.EmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+        var own = await OwnEmployment.IsAsync(db, declaration.EmploymentId, actor.UserId, ct).ConfigureAwait(false);
         if (own && await permissions.HasPermissionAsync(TaxPermissions.Declare, ct).ConfigureAwait(false))
         {
             return new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(declaration, amounts: true, canDecide: false, ct).ConfigureAwait(false));
@@ -393,8 +393,7 @@ internal sealed class TaxDeclarationService(
         }
 
         // Nobody verifies their own declaration, nor one they made (FR-XM-32).
-        var declarant = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == peek.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        if (declarant == actor.UserId || peek.CreatedBy == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, peek.EmploymentId, actor.UserId, ct).ConfigureAwait(false) || await OwnEmployment.SameAsync(db, peek.CreatedBy, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(TaxDeclarationRules.OwnDeclaration);
         }

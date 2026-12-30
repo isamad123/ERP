@@ -408,7 +408,7 @@ internal sealed class LeaveRequestService(
                 var values = LeaveWorkflowValues.Of(tracked, e, type, rules, e.UserRef != actor.UserId, await LeaveWorkflowValues.LineManagerAsync(db, e.Id, today, cancellationToken).ConfigureAwait(false));
                 values["reason"] = JsonSerializer.SerializeToElement(reason);
                 var started = await workflow.StartAsync(new WorkflowStartRequest(LeaveWorkflowValues.CancellationType, tracked.Id, tracked.CompanyId,
-                    e.UserRef is { } subject ? [subject] : [], values), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                    await OwnEmployment.UsersAsync(db, e, cancellationToken).ConfigureAwait(false), values), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 return new PeopleResult(PeopleOutcome.Pending, Body: new { id = tracked.Id, status = tracked.Status, cancellationInstanceId = started.InstanceId, rowVersion = tracked.RowVersion });
             }
 
@@ -585,7 +585,7 @@ internal sealed class LeaveRequestService(
         var tx = db.Database.CurrentTransaction!.GetDbTransaction();
         var started = returned
             ? await workflow.ResubmitAsync(LeaveWorkflowValues.RequestType, row.Id, values, tx, ct).ConfigureAwait(false)
-            : await workflow.StartAsync(new WorkflowStartRequest(LeaveWorkflowValues.RequestType, row.Id, row.CompanyId, e.UserRef is { } subject ? [subject] : [], values), tx, ct).ConfigureAwait(false);
+            : await workflow.StartAsync(new WorkflowStartRequest(LeaveWorkflowValues.RequestType, row.Id, row.CompanyId, await OwnEmployment.UsersAsync(db, e, ct).ConfigureAwait(false), values), tx, ct).ConfigureAwait(false);
         if (row.WorkflowInstanceId != started.InstanceId)
         {
             row.WorkflowInstanceId = started.InstanceId;

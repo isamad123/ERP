@@ -94,7 +94,7 @@ public sealed class EmploymentRecordTests(TenancyFixture fx) : IAsyncLifetime
 
         var asOf = await _h.GetAsync(user, $"{Employments}/{id}/as-of", Ct);
         Assert.True(asOf.Status == HttpStatusCode.OK, asOf.Body);
-        Web.WebAnswers.Same("employment-as-of-job", asOf.Json, "status", "employeeType", "asOf", "kind"); // the Employment tab is tested with this answer (R-3441)
+        Web.WebAnswers.Same("employment-as-of-job", asOf.Json, "status", "employeeType", "kind"); // never the day (it is today's); the Employment tab is tested with this answer (R-3441)
         var job = asOf.Json.GetProperty("assignment");
         Assert.Equal(location, job.GetProperty("locationId").GetGuid());
         Assert.Equal(grade, job.GetProperty("gradeId").GetGuid());

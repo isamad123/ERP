@@ -1046,7 +1046,6 @@
   "fields.wf.workflow_instances.row_version": "Row version",
   "fields.wf.workflow_instances.started_at": "Started at",
   "fields.wf.workflow_instances.status": "Status",
-  "fields.wf.workflow_instances.subject_user_ids": "Subject user ids",
   "fields.wf.workflow_instances.updated_at": "Updated at",
   "fields.wf.workflow_instances.updated_by": "Updated by",
   "fields.wf.workflow_instances.version_id": "Version",

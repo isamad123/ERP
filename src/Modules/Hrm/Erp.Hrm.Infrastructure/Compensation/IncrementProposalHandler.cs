@@ -40,7 +40,7 @@ internal sealed class IncrementProposalHandler(IServiceProvider services, IClock
         if (outcome.Outcome == WorkflowOutcomes.Approved)
         {
             // Nobody approves their own raise (the kernel's route repeats it: the employee is a subject of the request).
-            if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == proposal.EmploymentId && e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false))
+            if (await OwnEmployment.IsAsync(db, proposal.EmploymentId, actor.UserId, cancellationToken).ConfigureAwait(false))
             {
                 throw new WorkflowException(IncrementRules.OwnIncrement);
             }

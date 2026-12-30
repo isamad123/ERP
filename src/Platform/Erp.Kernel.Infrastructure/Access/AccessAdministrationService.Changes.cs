@@ -55,7 +55,7 @@ public sealed partial class AccessAdministrationService
                 return AccessResult.Invalid(request.Status == "expired" ? Expired : NotPending);
             }
 
-            if (request.RequestedBy == by)
+            if (await IsRequesterAsync(request.RequestedBy, by, tx, cancellationToken).ConfigureAwait(false))
             {
                 return AccessResult.Forbidden(OwnRequest); // nobody approves their own request (FR-XM-32; also a database check)
             }
@@ -154,7 +154,7 @@ public sealed partial class AccessAdministrationService
                 return AccessResult.Invalid(request.Status == "expired" ? Expired : NotPending);
             }
 
-            if (request.RequestedBy == by)
+            if (await IsRequesterAsync(request.RequestedBy, by, tx, cancellationToken).ConfigureAwait(false))
             {
                 return AccessResult.Forbidden(OwnRequest);
             }

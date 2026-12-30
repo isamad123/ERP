@@ -60,9 +60,9 @@ internal sealed partial class TeamDayService(
 
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPage);
-        var user = actor.UserId;
+        var own = Access.OwnRows.OfPerson(db, actor.UserId);
         var team = (await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, SelfServicePermissions.TeamRead, Source, cancellationToken).ConfigureAwait(false))
-            .Where(e => Current.Contains(e.Status) && (e.UserRef == null || e.UserRef != user));
+            .Where(e => Current.Contains(e.Status) && !own.Any(o => o.Id == e.Id));
         var people = await classifier.ClassifyAsync(team, cancellationToken).ConfigureAwait(false);
         int N(string s) => people.Count(p => p.Status == s);
         var totals = new

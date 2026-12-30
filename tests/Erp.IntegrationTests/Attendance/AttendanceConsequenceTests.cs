@@ -643,11 +643,18 @@ public sealed partial class AttendanceConsequenceTests(TenancyFixture fx) : IAsy
         var (o, _, user, entry) = await ClaimableAsync(WorkingOvertime("post", null, null));
         var allow = $"/api/hrm/attendance/overtime-entries/{entry}/allow";
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(o.Approver, allow, new { minutes = 30 }, Ct)).Status); // nothing waits yet
+        // X4: the same person has a second employment with an account of its own that may decide overtime.
+        var employment = await _h.ScalarAsync<Guid>("select employment_id from hrm.overtime_entries where id = $1", Ct, entry);
+        var person = await _h.UserAsync(Ct, null, "hr_admin");
+        await _h.LinkAsync(employment, person, elsewhere: true, Ct);
+        await _h.LinkAsync(employment, user, elsewhere: false, Ct);
         var claim = await _h.PostAsync(user, $"/api/hrm/attendance/overtime-entries/{entry}/claim", new { reason = "Close" }, Ct);
         Assert.True(claim.Status == HttpStatusCode.Accepted, claim.Body);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, allow, new { minutes = 30 }, Ct)).Status); // one's own
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(o.Hr, allow, new { minutes = 30 }, Ct)).Status); // not their turn
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(person, allow, new { minutes = 30 }, Ct)).Status);
+        await _h.NotTheirsToDecideAsync(person, claim.Json.GetProperty("instanceId").GetGuid(), Ct);
         var tooMany = await _h.PostAsync(o.Approver, allow, new { minutes = 100000 }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, tooMany.Status);
         Assert.Contains("errors.hrm.attendance.overtime.allow_too_many", tooMany.Body, StringComparison.Ordinal);

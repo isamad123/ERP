@@ -11,6 +11,166 @@ namespace Erp.IntegrationTests.Recruitment;
 /// </summary>
 public sealed partial class OfferTests
 {
+    /// <summary>Who applied for a posting does nothing with its offers, their own and a rival's, with the shipped role that does all of it otherwise (R-3959).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_10_FR_XM_32_X4_R3959_who_applied_for_a_posting_does_nothing_with_its_offers()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var applicant = await _h.UserAsync(Ct, null, "hr_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(applicant, $"{Staff}/offers/{c.Offer}", Ct)).Status); // nobody's application yet
+        var (application, candidate, _) = await c.Rig.ApplyAsync();
+        await _h.ExecAsync("update hrm.applications set recruiter_user_id = $1 where id = $2", Ct, c.Rig.Recruiter, application);
+        var own = await CreateAsync(_h, c.Rig.Recruiter, Draft(application, c.Component, _h.Clock.UtcNow.AddDays(7)));
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", c.Rig.Company, new Dictionary<string, object?> { ["user_ref"] = applicant, ["status"] = "active" }, Ct))["id"]!;
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, candidate, employment);
+
+        foreach (var offer in new[] { own, c.Offer })
+        {
+            var version = await VersionAsync(_h, offer);
+            var answers = new List<(string Step, Erp.IntegrationTests.Identity.Answer Answer)>
+            {
+                ("read", await _h.GetAsync(applicant, $"{Staff}/offers/{offer}", Ct)),
+                ("prefill", await _h.GetAsync(applicant, $"{Staff}/offers/{offer}/hire", Ct)),
+                ("change", await _h.PutAsync(applicant, $"{Staff}/offers/{offer}", await ChangeAsync(_h, offer, c.Component, _h.Clock.UtcNow.AddDays(9)), Ct)),
+            };
+            foreach (var step in new[] { "submit", "send", "resend", "withdraw", "new-version", "countersign", "hire", "compensation" })
+            {
+                answers.Add((step, await _h.PostAsync(applicant, $"{Staff}/offers/{offer}/{step}", new { rowVersion = version, reason = "TEST", hire = new { } }, Ct)));
+            }
+
+            foreach (var (step, answer) in answers)
+            {
+                var ownWords = offer == own && step is "countersign" or "hire" or "compensation" && offer == own;
+                Assert.True(answer.Status == HttpStatusCode.Forbidden, step + ": " + answer.Body);
+                Assert.True(answer.Body.Contains(ownWords ? "errors.hrm.offer.own_candidate" : "errors.hrm.recruitment.own_posting", StringComparison.Ordinal), step + ": " + answer.Body);
+            }
+
+            Assert.Equal((version, "draft"), (await VersionAsync(_h, offer), await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, offer)));
+        }
+
+        var list = await _h.GetAsync(applicant, $"{Staff}/offers?applicationId={c.Application}", Ct);
+        Assert.True(list.Status == HttpStatusCode.Forbidden, list.Body);
+        Assert.Contains("errors.hrm.recruitment.own_posting", list.Body, StringComparison.Ordinal);
+        var all = await _h.GetAsync(applicant, $"{Staff}/offers?pageSize=100", Ct);
+        Assert.True(all.Status == HttpStatusCode.OK, all.Body);
+        Assert.DoesNotContain(c.Offer.ToString(), all.Body, StringComparison.Ordinal);
+        Assert.Contains(c.Offer.ToString(), (await _h.GetAsync(c.Rig.Admin, $"{Staff}/offers?pageSize=100", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}", await ChangeAsync(_h, c.Offer, c.Component, _h.Clock.UtcNow.AddDays(9)), Ct)).Status);
+    }
+
+    /// <summary>Nor does a person who applied decide the approval of an offer for that posting, by themselves or through a delegate; somebody else does (R-3959).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_10_FR_XM_32_X4_R3959_who_applied_for_a_posting_does_not_decide_its_offers()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var applicant = await _h.UserAsync(Ct, null, "hr_admin", "finance_approver");
+        var delegated = await _h.UserAsync(Ct, null, "business_user");
+        var (_, candidate, _) = await c.Rig.ApplyAsync();
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", c.Rig.Company, new Dictionary<string, object?> { ["user_ref"] = applicant, ["status"] = "active" }, Ct))["id"]!;
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, candidate, employment);
+        var today = DateOnly.FromDateTime(_h.Clock.UtcNow.ToOffset(TimeSpan.FromHours(5)).DateTime);
+        var given = await _h.PostAsync(applicant, "/api/iam/me/delegations", new { toUserId = delegated, from = today, to = today.AddDays(5), reason = "leave" }, Ct);
+        Assert.True(given.Status == HttpStatusCode.Created, given.Body);
+
+        var submitted = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}/submit", new { rowVersion = await VersionAsync(_h, c.Offer) }, Ct);
+        Assert.True(submitted.Status == HttpStatusCode.Accepted, submitted.Body);
+        var instance = submitted.Json.GetProperty("workflowInstanceId").GetGuid();
+        var administrator = await _h.UserAsync(Ct, null, "tenant_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(administrator, "/api/cfg/settings/wf.bulk_approval_enabled", new { layer = "tenant", value = true, reason = "test" }, Ct)).Status);
+        var steps = 0;
+        for (; steps < 6 && await _h.ScalarAsync<long>("select count(*) from wf.workflow_tasks where instance_id = $1 and status = 'pending'", Ct, instance) > 0; steps++)
+        {
+            var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, instance);
+            foreach (var who in new[] { applicant, delegated })
+            {
+                if (who == delegated) // a delegate acts on what the person took from the queue
+                {
+                    var claimed = await _h.PostAsync(applicant, $"/api/wf/tasks/{task}/claim", null, Ct);
+                    Assert.True(claimed.Status == HttpStatusCode.OK, claimed.Body);
+                }
+
+                foreach (var decision in new[] { "approve", "reject", "return" })
+                {
+                    var answer = await _h.PostAsync(who, $"/api/wf/tasks/{task}/{decision}", new { comment = "TEST" }, Ct);
+                    Assert.True(answer.Status is HttpStatusCode.Conflict or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest, decision + ": " + answer.Status + " " + answer.Body);
+                    Assert.True(answer.Body.Contains("errors.hrm.recruitment.own_posting", StringComparison.Ordinal), decision + ": " + answer.Body);
+                }
+            }
+
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(applicant, $"/api/wf/tasks/{task}/release", null, Ct)).Status);
+            var bulk = await _h.PostAsync(applicant, "/api/wf/tasks/bulk-check", new { taskIds = new[] { task } }, Ct);
+            Assert.True(bulk.Status == HttpStatusCode.OK, bulk.Body);
+            Assert.Equal((0, 1), (bulk.Json.GetProperty("eligible").GetInt32(), bulk.Json.GetProperty("refused").GetInt32())); // an offer is never approved in bulk, whoever asks
+            Assert.Equal("pending", await _h.ScalarAsync<string>("select status from wf.workflow_tasks where id = $1", Ct, task));
+            Assert.Equal("pending", (await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, c.Offer))[..7]);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(c.Rig.Admin, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(administrator, "/api/cfg/settings/wf.bulk_approval_enabled/reset", new { layer = "tenant", reason = "test" }, Ct)).Status);
+        Assert.Equal((3, "approved"), (steps, await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, c.Offer)));
+        // Nobody who applied beside the candidate is told anything about the request.
+        Assert.False(await _h.ScalarAsync<bool>("select $2 = any(subject_user_ids) from wf.workflow_instances where id = $1", Ct, instance, applicant));
+    }
+
+    /// <summary>The rule is about the vacancy, whichever of its adverts the person applied by; and an administrator who applied does not end the approval of an offer for it (R-3959).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_10_FR_XM_32_X4_R3959_the_vacancy_counts_and_not_the_advert()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var made = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/postings", new { requisitionId = c.Rig.Posting.Requisition, title = "Second advert", description = "<p>The same job.</p>", language = "en" }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var advert = made.Json.GetProperty("id").GetGuid();
+        var published = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/postings/{advert}/publish", new { rowVersion = await c.Rig.VersionAsync("job_postings", advert) }, Ct);
+        Assert.True(published.Status == HttpStatusCode.OK, published.Body);
+        var second = c.Rig.Posting with { Posting = advert };
+        var administrator = await _h.UserAsync(Ct, null, "hr_admin", "tenant_admin");
+        var application = $"{Staff}/applications/{c.Application}";
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(administrator, application, Ct)).Status); // nobody's application yet
+        var (own, candidate, _) = await c.Rig.ApplyAsync(posting: second);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(distinct requisition_id) from hrm.applications where id = any($1)", Ct, new[] { own, c.Application }));
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", c.Rig.Company, new Dictionary<string, object?> { ["user_ref"] = administrator, ["status"] = "active" }, Ct))["id"]!;
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, candidate, employment);
+
+        void Refused(Erp.IntegrationTests.Identity.Answer answer)
+        {
+            Assert.True(answer.Status != HttpStatusCode.OK, answer.Body);
+            Assert.Contains("errors.hrm.recruitment.own_posting", answer.Body, StringComparison.Ordinal);
+        }
+
+        Refused(await _h.GetAsync(administrator, application, Ct));
+        Refused(await _h.GetAsync(administrator, $"{Staff}/offers/{c.Offer}", Ct));
+        var list = await _h.GetAsync(administrator, $"{Staff}/applications?companyId={c.Rig.Company}", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.Equal(0, list.Json.GetProperty("total").GetInt32());
+
+        async Task<Guid> SendAsync()
+        {
+            var sent = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}/submit", new { rowVersion = await VersionAsync(_h, c.Offer) }, Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            return sent.Json.GetProperty("workflowInstanceId").GetGuid();
+        }
+
+        var instance = await SendAsync();
+        Refused(await _h.PostAsync(administrator, $"/api/wf/instances/{instance}/cancel", new { reason = "TEST" }, Ct));
+        Assert.Equal("running", await _h.ScalarAsync<string>("select status from wf.workflow_instances where id = $1", Ct, instance));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(c.Rig.Recruiter, $"/api/wf/instances/{instance}/withdraw", new { reason = "TEST" }, Ct)).Status); // whoever sent it withdraws it as before
+        var again = await SendAsync();
+        var other = await _h.UserAsync(Ct, null, "tenant_admin");
+        var cancelled = await _h.PostAsync(other, $"/api/wf/instances/{again}/cancel", new { reason = "TEST" }, Ct);
+        Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
+
+        // Sent back and then cancelled, a request always ends, whoever cancels it (R-3123).
+        var last = await SendAsync();
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' limit 1", Ct, last);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(c.Rig.Admin, $"/api/wf/tasks/{task}/return", new { comment = "Look at it again" }, Ct)).Status);
+        var ended = await _h.PostAsync(administrator, $"/api/wf/instances/{last}/cancel", new { reason = "TEST" }, Ct);
+        Assert.True(ended.Status == HttpStatusCode.OK, ended.Body);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, c.Offer));
+    }
+
     [Fact]
     public async Task FR_HRM_REC_10_the_link_alone_shows_no_terms_or_amount_and_the_code_opens_them_without_spending_it()
     {
@@ -26,7 +186,7 @@ public sealed partial class OfferTests
             Assert.False(view.Json.TryGetProperty(name, out _), name + " is behind the code");
         }
 
-        Assert.DoesNotContain("150000", view.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("150000", Erp.IntegrationTests.Web.Answers.WithoutIds(view.Body), StringComparison.Ordinal);
 
         // No code, a wrong code: nothing is shown.
         Assert.Equal("errors.hrm.careers.code_invalid", (await PublicAsync(_h, HttpMethod.Post, $"{Pub}/offers/{token}/read", new { })).Title);

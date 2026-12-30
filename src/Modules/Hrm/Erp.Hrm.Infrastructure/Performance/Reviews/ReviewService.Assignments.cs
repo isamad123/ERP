@@ -155,7 +155,7 @@ internal sealed partial class ReviewService
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["reviewerEmploymentId"] = [ReviewRules.ReviewerIsSubject] });
             }
 
-            var subjectIsMe = await IsMineAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false);
+            var subjectIsMe = await IsAboutMeAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false);
             string status;
             string source;
             if (subjectIsMe)
@@ -221,7 +221,7 @@ internal sealed partial class ReviewService
                 return PeopleResult.Conflict(ReviewRules.NotProposed);
             }
 
-            if (a.SubjectEmploymentId is { } subject && await IsMineAsync(subject, cancellationToken).ConfigureAwait(false))
+            if (a.SubjectEmploymentId is { } subject && await IsAboutMeAsync(subject, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(ReviewRules.OwnProposalDecision);
             }
@@ -270,7 +270,7 @@ internal sealed partial class ReviewService
                 return PeopleResult.Conflict(ReviewRules.AssignmentNotOpen);
             }
 
-            if (a.SubjectEmploymentId is { } subject && await IsMineAsync(subject, cancellationToken).ConfigureAwait(false) && !(a.Status == "proposed" && a.Source == "employee"))
+            if (a.SubjectEmploymentId is { } subject && await IsAboutMeAsync(subject, cancellationToken).ConfigureAwait(false) && !(a.Status == "proposed" && a.Source == "employee"))
             {
                 return PeopleResult.Forbidden();
             }
@@ -306,7 +306,7 @@ internal sealed partial class ReviewService
                 return PeopleResult.NotFound;
             }
 
-            if (await IsMineAsync(peek.EmploymentId, cancellationToken).ConfigureAwait(false))
+            if (await IsAboutMeAsync(peek.EmploymentId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden();
             }
@@ -343,7 +343,7 @@ internal sealed partial class ReviewService
         }
 
         var cycle = await db.Set<ReviewCycle>().AsNoTracking().FirstAsync(c => c.Id == p.CycleId, cancellationToken).ConfigureAwait(false);
-        var subjectIsMe = await IsMineAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false);
+        var subjectIsMe = await IsAboutMeAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false);
         var hr = !subjectIsMe && await IsHrOfAsync(cycle, cancellationToken).ConfigureAwait(false);
         var rows = await db.Set<ReviewAssignment>().AsNoTracking().Where(a => a.ParticipantId == participantId).ToListAsync(cancellationToken).ConfigureAwait(false);
         var min = await MinRespondentsAsync(p.CompanyId, cancellationToken).ConfigureAwait(false);
@@ -425,7 +425,7 @@ internal sealed partial class ReviewService
         var assignments = await db.Set<ReviewAssignment>().AsNoTracking().Where(a => ids.Contains(a.ParticipantId)).Select(a => new { a.ParticipantId, a.ReviewType, a.Status }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var people = await PeopleAsync([.. participants.Select(p => p.EmploymentId), .. participants.Where(p => p.ManagerEmploymentId != null).Select(p => p.ManagerEmploymentId!.Value)], cancellationToken).ConfigureAwait(false);
         var min = await MinRespondentsAsync(cycle.CompanyId, cancellationToken).ConfigureAwait(false);
-        var mineIds = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var mineIds = await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
         var items = participants.Select(p =>
         {
             var mine = assignments.Where(a => a.ParticipantId == p.Id).ToList();

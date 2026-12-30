@@ -6,7 +6,6 @@ using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Domain.Generated;
-using Erp.Hrm.Infrastructure.Access;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
@@ -344,7 +343,7 @@ internal sealed partial class EmploymentService : IEmploymentMoves
                 values["employee"] = JsonSerializer.SerializeToElement(user.ToString());
             }
 
-            var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, separation.Id, from.CompanyId, await OwnRows.UsersOfAsync(db, from.PersonId, ct).ConfigureAwait(false), values), Transaction, ct).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, separation.Id, from.CompanyId, await OwnEmployment.UsersAsync(db, from, ct).ConfigureAwait(false), values), Transaction, ct).ConfigureAwait(false);
             if (started.CannotAssign == WorkflowStarted.OnlyExcluded && await OwnEmployment.IsAsync(db, from, actor.UserId, ct).ConfigureAwait(false))
             {
                 return PeopleResult.Conflict(OwnEmployment.NobodyElse); // as for a change (R-3903)

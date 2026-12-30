@@ -546,7 +546,7 @@ internal sealed partial class CaseService
                 c.HoldReleaseRequestedBy = actor.UserId;
                 c.HoldReleaseReason = reason;
             }
-            else if (c.HoldReleaseRequestedBy == actor.UserId)
+            else if (await OwnEmployment.SameAsync(db, c.HoldReleaseRequestedBy, actor.UserId, ct).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(HoldReleaseOwn); // FR-XM-32: never the person who asked
             }

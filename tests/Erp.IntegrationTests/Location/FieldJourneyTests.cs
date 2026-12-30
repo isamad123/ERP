@@ -154,8 +154,10 @@ public sealed partial class FieldJourneyTests(TenancyFixture fx) : IAsyncLifetim
     }
 
     [Trait("Requirement", "FR-XM-32")]
-    [Fact]
-    public async Task CR_199_R_1915_R_1917_an_assignment_names_one_target_never_everyone_never_its_maker_and_never_a_day_already_begun()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task CR_199_R_1915_R_1917_an_assignment_names_one_target_never_everyone_never_its_maker_and_never_a_day_already_begun(bool elsewhere)
     {
         var r = await LocationRig.CreateAsync(_h);
         await AllowAloneAsync(r, 2);
@@ -197,7 +199,7 @@ public sealed partial class FieldJourneyTests(TenancyFixture fx) : IAsyncLifetim
         r.ClockTo(1, "09:00");
         var people = await _h.GetAsync(r.Org.Hr, $"{Root}/journeys/people?companyId={r.Org.Company}", Ct);
         Assert.Contains(hrEmployment.ToString(), people.Body, StringComparison.Ordinal);
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, approver, hrEmployment); // the approver becomes one of the unit's employees
+        await _h.LinkAsync(hrEmployment, approver, elsewhere, Ct); // the approver becomes one of the unit's employees
         people = await _h.GetAsync(r.Org.Hr, $"{Root}/journeys/people?companyId={r.Org.Company}", Ct);
         Assert.DoesNotContain(hrEmployment.ToString(), people.Body, StringComparison.Ordinal);
         Assert.Contains(r.Employment.ToString(), people.Body, StringComparison.Ordinal);

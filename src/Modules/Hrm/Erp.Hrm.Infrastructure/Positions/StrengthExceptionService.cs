@@ -141,7 +141,7 @@ internal sealed class StrengthExceptionService(
             }
 
             var started = await workflow.StartAsync(new WorkflowStartRequest(OrgModels.DocumentType, row.Id, employment.CompanyId,
-                employment.UserRef is { } subject ? [subject] : [], values), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                await OwnEmployment.UsersAsync(db, employment, cancellationToken).ConfigureAwait(false), values), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
             row.WorkflowInstanceId = started.InstanceId;
             row.RowVersion++;
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

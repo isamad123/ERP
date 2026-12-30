@@ -67,6 +67,11 @@ internal sealed class CandidateTools(
                 return PeopleResult.NotFound;
             }
 
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
+            }
+
             var resumeIds = await db.Set<ApplicationFile>().AsNoTracking().Where(f => f.ApplicationId == applicationId && f.Kind == "resume").Select(f => f.FileId).ToListAsync(cancellationToken).ConfigureAwait(false);
             if (resumeIds.Count == 0)
             {
@@ -135,6 +140,11 @@ internal sealed class CandidateTools(
             if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
+            }
+
+            if (await OwnApplications.RefusalAsync(db, application.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+            {
+                return applied;
             }
 
             if (application.RowVersion != confirm.RowVersion)
@@ -228,12 +238,18 @@ internal sealed class CandidateTools(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalForCandidateAsync(db, candidateId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
+        var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
         var phone = candidate.PhoneHash;
         var identifier = candidate.NationalIdHmac;
         var others = await db.Set<Candidate>().AsNoTracking()
             .Where(c => c.Id != candidateId && c.MergedIntoId == null && c.AnonymisedAt == null
                 && ((phone != null && c.PhoneHash == phone) || (identifier != null && c.NationalIdHmac == identifier)))
-            .Where(c => inView.Any(a => a.CandidateId == c.Id)).Take(20).ToListAsync(cancellationToken).ConfigureAwait(false);
+            .Where(c => inView.Any(a => a.CandidateId == c.Id) && !inView.Any(a => a.CandidateId == c.Id && own.Contains(a.PostingId))).Take(20).ToListAsync(cancellationToken).ConfigureAwait(false);
         var items = new List<JsonObject>();
         foreach (var other in others)
         {
@@ -273,6 +289,16 @@ internal sealed class CandidateTools(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalForCandidateAsync(db, sourceId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
+        if (await OwnApplications.RefusalForCandidateAsync(db, targetId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } also)
+        {
+            return also;
+        }
+
         var problem = await MergePlanner.PreviewAsync(db, scope, sourceId, targetId, cancellationToken).ConfigureAwait(false);
         return problem.Refusal is { } refusal
             ? refusal
@@ -305,6 +331,16 @@ internal sealed class CandidateTools(
         if (source != target && !await MayMergeAsync(source, target, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await OwnApplications.RefusalForCandidateAsync(db, source, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
+        if (await OwnApplications.RefusalForCandidateAsync(db, target, actor.UserId, cancellationToken).ConfigureAwait(false) is { } also)
+        {
+            return also;
         }
 
         var plan = await MergePlanner.PreviewAsync(db, scope, source, target, cancellationToken).ConfigureAwait(false);
@@ -465,9 +501,10 @@ internal static class MergePlanner
 
 /// <summary>
 /// The approval of a held candidate merge (kind <c>hrm.candidate.merge</c>, slice S1.66b R-936): a second person with the merge approval permission, who must see both
-/// candidates in their own data scope, applies it in the approval's transaction; the person who asked never approves it (the kernel's rule, FR-XM-32).
+/// candidates in their own data scope, applies it in the approval's transaction; the person who asked never approves it (the kernel's rule, FR-XM-32),
+/// and nobody approves or rejects one of a candidate who applied for a posting they applied for themselves (R-3959).
 /// </summary>
-internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock) : IHeldChangeHandler
+internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor) : IHeldChangeHandler
 {
     public string Kind => RecruitmentNames.MergeKind;
 
@@ -513,6 +550,11 @@ internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScop
         }
 
         await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
+        if (await OwnPostingAsync(db, payload, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var (plan, refusal) = await MergePlanner.PreviewAsync(db, scope, payload.SourceId, payload.TargetId, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
@@ -531,6 +573,23 @@ internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScop
 
         return null;
     }
+
+    public async Task<HeldChangeProblem?> CheckRejectAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (Read(change) is not { } payload)
+        {
+            return null; // what cannot be read may always be refused
+        }
+
+        await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
+        return await OwnPostingAsync(db, payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<HeldChangeProblem?> OwnPostingAsync(HrmDbContext db, MergePayload payload, CancellationToken ct) =>
+        await OwnApplications.RefusalForCandidateAsync(db, payload.SourceId, actor.UserId, ct).ConfigureAwait(false) is not null
+        || await OwnApplications.RefusalForCandidateAsync(db, payload.TargetId, actor.UserId, ct).ConfigureAwait(false) is not null
+            ? new HeldChangeProblem(RecruitmentErrors.OwnPosting, Forbidden: true) : null;
 
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {

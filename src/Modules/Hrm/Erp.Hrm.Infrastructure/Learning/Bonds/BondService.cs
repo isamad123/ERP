@@ -138,7 +138,7 @@ internal sealed class BondService(
         }
 
         // FR-XM-32: nobody binds themselves to a bond of their own making.
-        if (employment.UserRef == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(BondRules.OwnBond);
         }
@@ -278,7 +278,7 @@ internal sealed class BondService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == peek.EmploymentId, ct).ConfigureAwait(false);
-        if (employment.UserRef == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(BondRules.OwnBond); // FR-XM-32
         }
@@ -325,7 +325,7 @@ internal sealed class BondService(
             }
 
             var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
-            var started = await workflow.StartAsync(new WorkflowStartRequest(BondWaiverFlow.DocumentType, row.Id, row.CompanyId, employment.UserRef is { } subject ? [subject] : [], values), transaction, ct).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(BondWaiverFlow.DocumentType, row.Id, row.CompanyId, await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), values), transaction, ct).ConfigureAwait(false);
             row.WaiverInstanceId = started.InstanceId;
             row.RowVersion++;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);

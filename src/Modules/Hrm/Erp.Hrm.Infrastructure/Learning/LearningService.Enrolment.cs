@@ -229,7 +229,7 @@ internal sealed partial class LearningService
             }
 
             var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
-            var started = await workflow.StartAsync(new WorkflowStartRequest(LearningEvents.DocumentType, row.Id, row.CompanyId, employment.UserRef is { } subject ? [subject] : [], values), transaction, cancellationToken).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(LearningEvents.DocumentType, row.Id, row.CompanyId, await OwnEmployment.UsersAsync(db, employment, cancellationToken).ConfigureAwait(false), values), transaction, cancellationToken).ConfigureAwait(false);
             row.WorkflowInstanceId = started.InstanceId;
             row.RowVersion++;
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

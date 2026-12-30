@@ -99,7 +99,7 @@ internal sealed class PaymentStatusService(
             return PeopleResult.Conflict(BatchNotOpen, new Dictionary<string, object?> { ["status"] = batch.Status });
         }
 
-        var answer = await PaymentBatchService.ConfirmAnswerAsync(roles, batch, user, now, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false); // review point R-3796
+        var answer = await PaymentBatchService.ConfirmAnswerAsync(db, roles, batch, user, now, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false); // review point R-3796
         if (answer == PaymentConfirmations.SomebodyElse)
         {
             return PeopleResult.Conflict(ReplyByMaker);
@@ -300,7 +300,7 @@ internal sealed class PaymentStatusService(
             return PeopleResult.Conflict(NotConfirmable, new Dictionary<string, object?> { ["status"] = batch.Status });
         }
 
-        var answer = await PaymentBatchService.ConfirmAnswerAsync(roles, batch, user, now, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+        var answer = await PaymentBatchService.ConfirmAnswerAsync(db, roles, batch, user, now, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
         if (answer == PaymentConfirmations.SomebodyElse)
         {
             return PeopleResult.Conflict(ConfirmedByMaker);

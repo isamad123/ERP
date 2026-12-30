@@ -34,6 +34,35 @@ internal static class OwnEmployment
         return [.. (employment.UserRef is { } own ? others.Prepend(own) : others).Distinct()];
     }
 
+    /// <summary>Whether the employment, named by its id, is one of the person behind the user (FR-XM-32; X4, R-3892).</summary>
+    public static Task<bool> IsAsync(HrmDbContext db, Guid employmentId, Guid user, CancellationToken ct) => AnyAsync(db, [employmentId], user, ct);
+
+    /// <summary>Whether one of the employments is the person's own: who decides about several people at once is none of them.</summary>
+    public static Task<bool> AnyAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, Guid user, CancellationToken ct) =>
+        Access.OwnRows.OfPerson(db, user).AnyAsync(e => employmentIds.Contains(e.Id), ct);
+
+    /// <summary>The users of the people the employments belong to, each once: whom an approval about several people concerns.</summary>
+    public static Task<List<Guid>> UsersAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, CancellationToken ct) =>
+        db.Set<Employment>().AsNoTracking().Where(x => x.UserRef != null && db.Set<Employment>().Any(y => y.PersonId == x.PersonId && employmentIds.Contains(y.Id)))
+            .Select(x => x.UserRef!.Value).Distinct().Order().ToListAsync(ct);
+
+    /// <summary>Whether two users are one person: the same sign-in, or sign-ins of two employments of theirs. For "somebody else than whoever made it".</summary>
+    public static async Task<bool> SameAsync(HrmDbContext db, Guid? one, Guid other, CancellationToken ct) =>
+        one is { } user && (user == other || await db.Set<Employment>().AsNoTracking().AnyAsync(x => x.UserRef == user && db.Set<Employment>().Any(y => y.PersonId == x.PersonId && y.UserRef == other), ct).ConfigureAwait(false));
+
+    /// <summary>
+    /// For every employment of the people behind the users: which of these users it belongs to. For a rule that keeps whoever made or approved something out of it, whatever employment it names.
+    /// </summary>
+    public static async Task<ILookup<Guid, Guid>> OfUsersAsync(HrmDbContext db, IEnumerable<Guid?> users, CancellationToken ct)
+    {
+        var wanted = users.OfType<Guid>().Distinct().ToList();
+        var rows = await (from mine in db.Set<Employment>().AsNoTracking()
+                          join e in db.Set<Employment>().AsNoTracking() on mine.PersonId equals e.PersonId
+                          where mine.UserRef != null && wanted.Contains(mine.UserRef.Value)
+                          select new { e.Id, User = mine.UserRef!.Value }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        return rows.ToLookup(r => r.Id, r => r.User);
+    }
+
     /// <summary>Every employment of the person who is signed in; empty for a user without one.</summary>
     public static async Task<HashSet<Guid>> IdsAsync(HrmDbContext db, Guid user, CancellationToken ct)
     {

@@ -179,6 +179,11 @@ internal sealed class TalentPoolService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalForCandidateAsync(db, candidateId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var consent = await db.Set<CandidateConsent>().AsNoTracking().Where(c => group.Contains(c.CandidateId) && c.Kind == RecruitmentCodes.PoolConsent)
             .OrderByDescending(c => c.GivenAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (consent is not { Action: RecruitmentCodes.Given } || (consent.ExpiresAt is not null && consent.ExpiresAt <= now))
@@ -248,6 +253,11 @@ internal sealed class TalentPoolService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalForCandidateAsync(db, candidateId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         member.RemovedAt = clock.UtcNow;
         member.RemovedReason = string.IsNullOrEmpty(reason) ? "removed" : reason;
         EmploymentApplier.Bump(member, member.RemovedAt.Value, actor.UserId);
@@ -295,6 +305,9 @@ internal sealed class TalentPoolService(
         var allIds = groups.Values.SelectMany(g => g).Distinct().ToList();
         var applications = await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking().Where(a => allIds.Contains(a.CandidateId)), ApplicationAccess.Scope, RecruitmentPermissions.CandidatesRead, Source, ct).ConfigureAwait(false);
         var reached = (await applications.Select(a => a.CandidateId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        // Who applied for the same posting as the caller is not theirs to look at as staff (R-3959).
+        var own = await OwnApplications.PostingsAsync(db, actor.UserId, ct).ConfigureAwait(false);
+        var rivals = own.Count == 0 ? [] : (await db.Set<JobApplication>().AsNoTracking().Where(a => allIds.Contains(a.CandidateId) && own.Contains(a.PostingId)).Select(a => a.CandidateId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var keptIds = groups.Values.Select(g => g[0]).Distinct().ToList();
         var kept = await db.Set<Candidate>().AsNoTracking().Where(c => keptIds.Contains(c.Id) && c.AnonymisedAt == null).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
         // The candidate's fields follow the field plan of the applications the caller reaches (review S1.66c M2, R-1317); a field the role hides is absent and never matches a search term.
@@ -305,7 +318,7 @@ internal sealed class TalentPoolService(
         foreach (var x in members)
         {
             var group = groups[x.Member.CandidateId];
-            if (!inForce[group[0]] || !group.Any(reached.Contains) || !kept.TryGetValue(group[0], out var candidate))
+            if (!inForce[group[0]] || !group.Any(reached.Contains) || group.Any(rivals.Contains) || !kept.TryGetValue(group[0], out var candidate))
             {
                 continue;
             }

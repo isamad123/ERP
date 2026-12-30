@@ -476,6 +476,12 @@ internal sealed class PostingService(
             return (null, PeopleResult.NotFound);
         }
 
+        // Until when and among whom a job is open is not for somebody who applied for it (R-3959).
+        if (await OwnApplications.RefusalAsync(db, row.Id, actor.UserId, ct).ConfigureAwait(false) is { } applied)
+        {
+            return (null, applied);
+        }
+
         return row.RowVersion != rowVersion ? (null, PeopleResult.Conflict(PersonServiceKeys.Concurrency)) : (row, null);
     }
 

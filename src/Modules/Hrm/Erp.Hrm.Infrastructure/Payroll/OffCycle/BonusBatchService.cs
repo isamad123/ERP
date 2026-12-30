@@ -286,7 +286,7 @@ internal sealed class BonusBatchService(
         var mode = payGroup.RoundingMode ?? (modeValue.ValueKind == JsonValueKind.String ? modeValue.GetString()! : PayRounding.HalfAwayFromZero);
         var basis = await BasisAsync(people.Select(e => e.Id).ToList(), payGroup.CompanyId, rules.BasisComponentCode, asOf, ct).ConfigureAwait(false);
         var excluded = (input.ExcludedEmploymentIds ?? []).ToHashSet();
-        var me = actor.UserId;
+        var mine = await OwnEmployment.IdsAsync(db, actor.UserId, ct).ConfigureAwait(false);
         var worked = new List<(BonusLine, string)>();
         foreach (var e in people)
         {
@@ -295,7 +295,7 @@ internal sealed class BonusBatchService(
             {
                 line = new BonusLine(e.Id, null, null, BonusRules.Excluded, "left out by HR");
             }
-            else if (e.UserRef is { } own && own == me)
+            else if (mine.Contains(e.Id))
             {
                 line = new BonusLine(e.Id, null, null, BonusRules.OwnPay, "nobody enters their own pay"); // FR-XM-32, as one-time inputs (S1.35a)
             }
@@ -408,7 +408,7 @@ internal sealed class BonusBatchService(
         }
 
         var ids = plan.Lines.Select(l => l.EmploymentId).ToList();
-        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => ids.Contains(e.Id) && e.UserRef == approver, ct).ConfigureAwait(false))
+        if (await OwnEmployment.AnyAsync(db, ids, approver, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(ApproverInBatch, Forbidden: true);
         }

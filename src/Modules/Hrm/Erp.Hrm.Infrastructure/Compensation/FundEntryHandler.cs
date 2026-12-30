@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
@@ -162,7 +163,7 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
             return new HeldChangeProblem(ApproverCannotSee, Forbidden: true);
         }
 
-        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == account.EmploymentId && e.UserRef == by, ct).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, account.EmploymentId, by, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(FundService.OwnAccount, Forbidden: true);
         }
@@ -214,7 +215,7 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
             return new HeldChangeProblem(AllocationChanged); // the balances moved since the allocation was asked for: ask again
         }
 
-        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => shares.Select(s => s.EmploymentId).Contains(e.Id) && e.UserRef == by, ct).ConfigureAwait(false))
+        if (await OwnEmployment.AnyAsync(db, [.. shares.Select(s => s.EmploymentId)], by, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(FundService.OwnAccount, Forbidden: true); // the approver would be paid by their own approval
         }

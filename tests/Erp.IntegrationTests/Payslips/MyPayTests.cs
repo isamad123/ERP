@@ -237,7 +237,7 @@ public sealed class MyPayTests(TenancyFixture fx) : IAsyncLifetime
         var answer = await GetAsync(_h.Token(r.UserA), Summary);
         var shown = Json(answer.Body).GetProperty("salaryHistory").EnumerateArray().ToList();
         Assert.Equal(before, shown.Count);
-        Assert.DoesNotContain("987654", answer.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
         // Neither the last day of today's salary, which would say when the next one starts (R-3610), nor the reason of a change (R-3616).
         Assert.True(shown[0].GetProperty("current").GetBoolean());
         Assert.Equal(JsonValueKind.Null, shown[0].GetProperty("validTo").ValueKind);

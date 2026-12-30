@@ -280,7 +280,7 @@ public sealed class ContributionTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(3, masked.Json.GetProperty("items").GetArrayLength());
         Assert.All(masked.Json.GetProperty("items").EnumerateArray(), i => Assert.False(i.TryGetProperty("employee", out _) || i.TryGetProperty("base", out _) || i.TryGetProperty("employeeRate", out _)));
         Assert.All(masked.Json.GetProperty("schemes").EnumerateArray(), s => Assert.Equal(JsonValueKind.Null, s.GetProperty("employer").ValueKind));
-        Assert.DoesNotContain("25000", masked.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("25000", Erp.IntegrationTests.Web.Answers.WithoutIds(masked.Body), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct), $"/api/hrm/pay/contributions?run={run2}", Ct)).Status);
         var noUnits = await _h.GetAsync(reader, $"{PayRunRig.Runs}/{run2}/results?employmentId={a}", Ct);
         Assert.True(noUnits.Status == HttpStatusCode.OK, noUnits.Body);

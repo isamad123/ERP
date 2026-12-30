@@ -2,6 +2,7 @@
 using System.Net;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 
 namespace Erp.IntegrationTests.Recruitment;
@@ -85,6 +86,124 @@ public sealed class PipelineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(rig.Decision, done.Json.GetProperty("stageId").GetGuid());
         // A recommendation never moved it: the move above was the recruiter's own.
         Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.application_stage_history where application_id = $1 and kind = 'move'", Ct, application));
+    }
+
+    /// <summary>Who applied for a posting does nothing as staff on its applications: known by an employment without a sign-in, and by a candidate record merged into another (R-3959).</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_05_FR_XM_32_X4_R3959_who_applied_for_a_posting_does_nothing_as_staff_on_its_applications(bool elsewhere, bool merged)
+    {
+        var rig = await PartBRig.CreateAsync(_h);
+        var (own, candidate, _) = await rig.ApplyAsync();
+        var (rival, rivalCandidate, _) = await rig.ApplyAsync();
+        var (rejected, rejectedCandidate, _) = await rig.ApplyAsync();
+        var (waiting, _, _) = await rig.ApplyAsync(review: true);
+        async Task<Answer> PostAsync(Guid user, Guid application, string step) =>
+            await _h.PostAsync(user, $"{R}/applications/{application}/{step}", new { reasonCode = "not_a_fit", reason = "TEST", decision = "reject", rowVersion = await rig.VersionAsync("applications", application) }, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, rejected, "reject")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, rival, "move")).Status);
+        var interview = await rig.InterviewAsync(rival);
+        Assert.Equal(HttpStatusCode.OK, (await rig.SubmitCardAsync(rig.First, await rig.CardOfAsync(interview, rig.First))).Status);
+        var card = await rig.CardOfAsync(interview, rig.First);
+
+        // An assessment and a reference check of the rival, each a record that carries files.
+        var assessed = await _h.PostAsync(rig.Recruiter, $"{R}/applications/{rival}/assessments", new { kind = "test", provider = "TEST", score = 7, maxScore = 10 }, Ct);
+        Assert.True(assessed.Status == HttpStatusCode.Created, assessed.Body);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Recruiter, $"{R}/applications/{rival}/reference-consents", new { action = "given", note = "Agreed by telephone, noted by the recruiter" }, Ct)).Status);
+        var checkedBy = await _h.PostAsync(rig.Recruiter, $"{R}/applications/{rival}/reference-checks", new { kind = "reference", contact = new { name = "Mr Referee", relationship = "Former manager", email = "referee@example.test" } }, Ct);
+        Assert.True(checkedBy.Status == HttpStatusCode.Created, checkedBy.Body);
+
+        var applicant = await _h.UserAsync(Ct, null, "hr_admin");
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", rig.Company, new Dictionary<string, object?> { ["status"] = "active" }, Ct))["id"]!;
+        await _h.LinkAsync(employment, applicant, elsewhere, Ct);
+        var before = await _h.GetAsync(applicant, $"{R}/applications/{rival}/scorecards", Ct);
+        Assert.True(before.Status == HttpStatusCode.OK, before.Body); // nobody's application yet
+        if (merged)
+        {
+            await using var o = await _h.OwnerAsync(ct: Ct);
+            await CareersSupport.ExecAsync(o, """
+                insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, employment_id, merged_into_id, merged_at, created_at, created_by, updated_at, updated_by, row_version)
+                select gen_random_uuid(), 'Ayesha', 'Khan', 'm-' || email, sha256(id::text::bytea), 'internal', now(), $2, id, now(), now(), created_by, now(), updated_by, 1 from hrm.candidates where id = $1
+                """, Ct, candidate, employment);
+        }
+        else
+        {
+            await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, candidate, employment);
+        }
+
+        void Refused(Answer answer)
+        {
+            Assert.True(answer.Status == HttpStatusCode.Forbidden, answer.Body);
+            Assert.Contains("errors.hrm.recruitment.own_posting", answer.Body, StringComparison.Ordinal);
+        }
+
+        foreach (var (application, step) in new[] { (own, "move"), (own, "reject"), (own, "withdraw"), (rival, "move"), (rival, "reject"), (rival, "withdraw"), (rejected, "reopen"), (waiting, "review") })
+        {
+            Refused(await PostAsync(applicant, application, step));
+        }
+
+        foreach (var path in new[] { $"applications/{rival}/scorecards", $"applications/{own}/scorecards", $"applications/{own}/history", $"scorecards/{card}", $"applications/{own}/assessments", $"applications/{own}/reference-checks", $"postings/{rig.Posting.Posting}/compare",
+            $"interviews/{interview}", $"interviews/{interview}/calendar", $"interviews?applicationId={rival}" })
+        {
+            Refused(await _h.GetAsync(applicant, $"{R}/{path}", Ct));
+        }
+
+        // The page of an application, the candidate's page, resume, identifier, duplicates and merging; and nobody erases somebody who applied beside them, or themselves.
+        foreach (var path in new[] { $"applications/{own}", $"applications/{rival}", $"candidates/{candidate}", $"candidates/{rivalCandidate}", $"candidates/{rivalCandidate}/duplicates", $"candidate-merges/preview?sourceId={rivalCandidate}&targetId={rejectedCandidate}",
+            $"applications?postingId={rig.Posting.Posting}", $"candidates?postingId={rig.Posting.Posting}" })
+        {
+            Refused(await _h.GetAsync(applicant, $"{R}/{path}", Ct));
+        }
+
+        Refused(await _h.PostAsync(applicant, $"{R}/candidates/{rivalCandidate}/national-id/reveal", null, Ct));
+        Refused(await _h.PostAsync(applicant, $"{R}/candidate-merges", new { sourceId = rivalCandidate, targetId = rejectedCandidate, reason = "TEST" }, Ct));
+        Refused(await _h.PostAsync(applicant, $"{R}/applications/{rival}/parse", null, Ct));
+        Refused(await _h.PostAsync(applicant, $"{R}/applications/{rival}/parse/confirm", new { fields = new[] { "phone" }, rowVersion = await rig.VersionAsync("applications", rival) }, Ct));
+        foreach (var other in new[] { candidate, rivalCandidate, rejectedCandidate })
+        {
+            Refused(await _h.PostAsync(applicant, $"{R}/candidates/{other}/erase", new { reason = "TEST" }, Ct));
+        }
+
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.candidates where id = any($1) and anonymised_at is not null", Ct, new[] { candidate, rivalCandidate, rejectedCandidate }));
+        foreach (var list in new[] { "applications", "candidates" })
+        {
+            var shown = await _h.GetAsync(applicant, $"{R}/{list}?companyId={rig.Company}", Ct);
+            Assert.True(shown.Status == HttpStatusCode.OK, shown.Body);
+            Assert.Equal(0, shown.Json.GetProperty("total").GetInt32());
+            Assert.Equal(4, (await _h.GetAsync(rig.Admin, $"{R}/{list}?companyId={rig.Company}", Ct)).Json.GetProperty("total").GetInt32());
+        }
+
+        foreach (var (type, owner) in new[] { ("hrm.applications", rival), ("hrm.assessments", assessed.Json.GetProperty("id").GetGuid()), ("hrm.reference_checks", checkedBy.Json.GetProperty("id").GetGuid()) })
+        {
+            var files = $"/api/doc/attachments?ownerType={type}&ownerId={owner}";
+            var others = await _h.GetAsync(rig.Admin, files, Ct);
+            Assert.True(others.Status == HttpStatusCode.OK, type + ": " + others.Body);
+            Assert.True((await _h.GetAsync(applicant, files, Ct)).Status != HttpStatusCode.OK, type);
+        }
+
+        var month = $"{R}/interviews?from={Uri.EscapeDataString(_h.Clock.UtcNow.AddDays(-2).ToString("O"))}&pageSize=100";
+        Assert.DoesNotContain(interview.ToString(), (await _h.GetAsync(applicant, month, Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains(interview.ToString(), (await _h.GetAsync(rig.Admin, month, Ct)).Body, StringComparison.Ordinal);
+
+        // Until when the job stays open is another person's to say, by the posting or by its requisition.
+        var requisition = await _h.ScalarAsync<Guid>("select requisition_id from hrm.job_postings where id = $1", Ct, rig.Posting.Posting);
+        Refused(await _h.PostAsync(applicant, $"{R}/postings/{rig.Posting.Posting}/close", new { rowVersion = await rig.VersionAsync("job_postings", rig.Posting.Posting) }, Ct));
+        Refused(await _h.PutAsync(applicant, $"{R}/postings/{rig.Posting.Posting}", new { closesAt = _h.Clock.UtcNow.AddDays(1), rowVersion = await rig.VersionAsync("job_postings", rig.Posting.Posting) }, Ct));
+        Refused(await _h.PostAsync(applicant, $"{R}/requisitions/{requisition}/close", new { reason = "TEST", rowVersion = await rig.VersionAsync("requisitions", requisition) }, Ct));
+
+        // The board stays, without names and scores; for somebody else nothing changed.
+        var board = await _h.GetAsync(applicant, $"{R}/postings/{rig.Posting.Posting}/board", Ct);
+        Assert.True(board.Status == HttpStatusCode.OK, board.Body);
+        Assert.DoesNotContain("average", board.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ayesha", board.Body, StringComparison.Ordinal);
+        Assert.Contains("average", (await _h.GetAsync(rig.Admin, $"{R}/postings/{rig.Posting.Posting}/board", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, own, "move")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(rig.Recruiter, waiting, "review")).Status);
+        var erased = await _h.PostAsync(rig.Admin, $"{R}/candidates/{rejectedCandidate}/erase", new { reason = "asked" }, Ct);
+        Assert.True(erased.Status == HttpStatusCode.OK, erased.Body);
     }
 
     [Fact]

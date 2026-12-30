@@ -283,6 +283,9 @@ public sealed class CaseDisciplineTests(TenancyFixture fx) : IAsyncLifetime
         // Never the person who asked; a designated auditor names a purpose first.
         Assert.Contains("errors.hrm.case.export_own_request", (await _h.PostAsync(r.Intake, $"{CaseRig.Cases}/{id}/exports/{export}/decide", new { approve = true }, Ct)).Body, StringComparison.Ordinal);
         Assert.Contains("errors.hrm.case.purpose_required", (await _h.PostAsync(r.Auditor, $"{CaseRig.Cases}/{id}/exports/{export}/decide", new { approve = true }, Ct)).Body, StringComparison.Ordinal);
+        var linked = await _h.OnePersonAsync(r.Intake, r.Auditor, Ct); // R-3958
+        Assert.Contains("errors.hrm.case.export_own_request", (await _h.PostAsync(r.Auditor, $"{CaseRig.Cases}/{id}/exports/{export}/decide", new { approve = true, purpose = "release to counsel" }, Ct)).Body, StringComparison.Ordinal);
+        await _h.UnlinkAsync(linked, Ct);
         var approved = await _h.PostAsync(r.Auditor, $"{CaseRig.Cases}/{id}/exports/{export}/decide", new { approve = true, purpose = "release to counsel" }, Ct);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
 
@@ -361,6 +364,9 @@ public sealed class CaseDisciplineTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
             Assert.True(asked.Json.GetProperty("legalHold").GetBoolean());
             Assert.Contains("errors.hrm.case.hold_release_own", (await _h.PostAsync(r.Intake, $"{CaseRig.Cases}/{id}/legal-hold", new { hold = false, reason = "Again" }, Ct)).Body, StringComparison.Ordinal);
+            var linked = await _h.OnePersonAsync(r.Intake, r.Auditor, Ct); // R-3958
+            Assert.Contains("errors.hrm.case.hold_release_own", (await _h.PostAsync(r.Auditor, $"{CaseRig.Cases}/{id}/legal-hold", new { hold = false, reason = "Agreed", purpose = "legal hold review" }, Ct)).Body, StringComparison.Ordinal);
+            await _h.UnlinkAsync(linked, Ct);
             await rig.QueueAsync("hrm.case_retention", ct: Ct);
             await rig.RunUntilIdleAsync(worker, Ct);
             Assert.Equal(0L, await CountAsync("select count(*) from hrm.cases where id = $1 and purged_at is not null", id)); // still held while the lift waits

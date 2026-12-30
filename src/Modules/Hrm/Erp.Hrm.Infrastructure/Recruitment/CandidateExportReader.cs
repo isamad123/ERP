@@ -19,7 +19,7 @@ namespace Erp.Hrm.Infrastructure.Recruitment;
 /// approval while the customer's setting asks for it, every export logged). The list never carries the national identifier, a score or a comment. The filter takes <c>companyId</c>,
 /// <c>postingId</c> and <c>status</c>; the cursor is the row offset.
 /// </summary>
-internal sealed class CandidateExportReader(HrmDbContext db, IDataScopeFilter scope, IFieldAccess fields) : IExportRowReader
+internal sealed class CandidateExportReader(HrmDbContext db, ICurrentActor actor, IDataScopeFilter scope, IFieldAccess fields) : IExportRowReader
 {
     public const string ListCode = "hrm.recruitment_candidates";
     private static readonly string[] Keys = ["applicationId", "postingTitle", "status", "source", "submittedAt", "firstName", "lastName", "email", "phone", "city"];
@@ -42,7 +42,8 @@ internal sealed class CandidateExportReader(HrmDbContext db, IDataScopeFilter sc
     {
         ArgumentNullException.ThrowIfNull(query);
         var source = new DbContextScopeSource(db);
-        var rows = db.Set<JobApplication>().AsNoTracking();
+        var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        var rows = db.Set<JobApplication>().AsNoTracking().Where(a => !own.Contains(a.PostingId)); // as the lists (R-3959)
         if (query.Filter.ValueKind == JsonValueKind.Object)
         {
             if (query.Filter.TryGetProperty("companyId", out var company) && company.TryGetGuid(out var companyId))

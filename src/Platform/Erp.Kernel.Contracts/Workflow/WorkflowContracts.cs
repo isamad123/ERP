@@ -128,6 +128,9 @@ public interface IWorkflowOutcomeHandler
 public interface IWorkflowApprovalCheck
 {
     Task CheckApprovalAsync(Guid documentId, Guid companyId, CancellationToken cancellationToken);
+
+    /// <summary>The same question with the person a delegate acts for (additive, X4, R-3959); a module that does not care who that is answers as without it.</summary>
+    Task CheckApprovalAsync(Guid documentId, Guid companyId, Guid? actingFor, CancellationToken cancellationToken) => CheckApprovalAsync(documentId, companyId, cancellationToken);
 }
 
 /// <summary>Approver kinds the organisation directory answers (slice S1.10 ruling Q4).</summary>

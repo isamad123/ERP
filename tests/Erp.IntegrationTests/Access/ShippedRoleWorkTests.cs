@@ -197,7 +197,7 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(round.ToString(), plain.Body, StringComparison.Ordinal);
         foreach (var answer in new[] { rounds, await _h.GetAsync(manager, $"/api/hrm/comp/increment-cycles/{round}", Ct), plain, one })
         {
-            Assert.DoesNotContain("987654", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("987654", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
             Assert.DoesNotContain("Beyond the plan", answer.Body, StringComparison.Ordinal);
         }
 

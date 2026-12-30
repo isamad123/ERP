@@ -89,8 +89,7 @@ internal sealed partial class TalentService(
     private async Task<Guid[]> MyEmploymentsAsync(CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && CurrentStatuses.Contains(e.Status)).Select(e => e.Id).ToArrayAsync(ct).ConfigureAwait(false);
 
-    private async Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) =>
-        await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+    private Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) => OwnEmployment.IsAsync(db, employmentId, actor.UserId, ct);
 
     private sealed record Person(string No, string Name);
 
@@ -314,7 +313,7 @@ internal sealed partial class TalentService(
             }
 
             var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
-            var started = await workflow.StartAsync(new WorkflowStartRequest(TalentEvents.CalibrationDocumentType, row.Id, p.CompanyId, subject.UserRef is { } u ? [u] : [], values), transaction, cancellationToken).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(TalentEvents.CalibrationDocumentType, row.Id, p.CompanyId, await OwnEmployment.UsersAsync(db, subject, cancellationToken).ConfigureAwait(false), values), transaction, cancellationToken).ConfigureAwait(false);
             row.InstanceId = started.InstanceId;
             EmploymentApplier.Bump(row, now, actor.UserId);
             return new PeopleResult(PeopleOutcome.Pending, Body: new { adjustmentId = row.Id, instanceId = started.InstanceId });

@@ -335,7 +335,7 @@ internal sealed class ChecklistService(
         if (waive)
         {
             // HR within its data scope, never on its own checklist (FR-XM-32 in spirit: nobody waives their own tasks).
-            if (employment.UserRef == actor.UserId)
+            if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
             {
                 db.ChangeTracker.Clear();
                 return PeopleResult.Conflict(ChecklistErrors.OwnChecklist);

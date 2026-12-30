@@ -482,17 +482,15 @@ public sealed partial class OffCycleTests(TenancyFixture fx) : IAsyncLifetime
 
     [Theory]
     [InlineData(false)]
-    [InlineData(true)] // X3 (R-3348): signed in as another employment of the same person
-    public async Task FR_XM_32_nobody_holds_releases_reverses_or_defers_their_own_pay(bool otherEmployment)
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_XM_32_nobody_holds_releases_reverses_or_defers_their_own_pay(bool elsewhere)
     {
         var p = await PaymentRig.CreateAsync(_h, fx);
         var self = await p.EmployeeAsync(50_000m, p.Offline("cash"));
         await p.EmployeeAsync(30_000m, p.Offline("cash"));
         var me = await _h.UserAsync(Ct, null, "payroll_manager");
         var colleague = await _h.UserAsync(Ct, null, "payroll_manager");
-        var signedIn = otherEmployment ? await p.EmployeeAsync(20_000m, p.Offline("cash")) : self;
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, me, signedIn);
-        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $2) where id = $1 and id <> $2", Ct, signedIn, self);
+        await _h.LinkAsync(self, me, elsewhere, Ct);
 
         var run = await p.Rig.RunAsync();
         await p.Rig.AskAsync(run);

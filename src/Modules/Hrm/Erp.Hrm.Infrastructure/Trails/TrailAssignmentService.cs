@@ -147,7 +147,7 @@ internal sealed class TrailAssignmentWriter(HrmDbContext db, IOrgStructure org)
         ArgumentNullException.ThrowIfNull(row);
         var members = row.TargetKind == TrailTargets.Employees ? await db.Set<TrailAssignmentMember>().AsNoTracking().Where(m => m.AssignmentId == row.Id).Select(m => m.EmploymentId).ToListAsync(ct).ConfigureAwait(false) : [];
         var named = await _coverage.NamedAsync(row.CompanyId, TrailCoverage.VersionOf(row, members), row.ValidFrom > today ? row.ValidFrom : today, ct).ConfigureAwait(false);
-        return named.Exists(p => p.User == user);
+        return await OwnEmployment.AnyAsync(db, [.. named.Select(p => p.Id)], user, ct).ConfigureAwait(false);
     }
 
     /// <summary>Lets the next version take over on <paramref name="day"/>: what runs ends then, what has not started by then is withdrawn.</summary>
@@ -635,7 +635,7 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
         var today = await new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).TodayAsync(plan.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
         var series = await db.Set<TrailAssignment>().AsNoTracking().Where(a => a.SeriesId == plan.SeriesId).ToListAsync(ct).ConfigureAwait(false);
         var (people, _, _) = await writer.CountAsync(plan with { ValidFrom = plan.ValidFrom > today ? plan.ValidFrom : today }, plan.Maker ?? change.RequestedBy, ct).ConfigureAwait(false);
-        return people.Any(p => p.User == actor.UserId) || await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false)
+        return await OwnEmployment.AnyAsync(db, [.. people.Select(p => p.Id)], actor.UserId, ct).ConfigureAwait(false) || await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false)
             ? new HeldChangeProblem(TrailErrors.OwnApproval, Forbidden: true) : null;
     }
 
@@ -758,7 +758,7 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
             return TrailHeld.Problem(own);
         }
 
-        if (people.Any(p => p.User == actor.UserId))
+        if (await OwnEmployment.AnyAsync(db, [.. people.Select(p => p.Id)], actor.UserId, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(TrailErrors.OwnApproval, Forbidden: true);
         }
