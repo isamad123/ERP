@@ -3,6 +3,7 @@
 // opens in a drawer; refusals are shown in words; no permission, no screen; the executive tab follows its own permission.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
+import SMALL from '../../../../../../tests/WebAnswers/location-summary-small.json';
 import userEvent from '@testing-library/user-event';
 import LocationMapScreen from './location-map';
 import { evidence, json, mapAnswer, point, posts, problem, sent, serve, shell, show, USE } from './location-test-kit';
@@ -144,5 +145,14 @@ describe('Attendance map', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('tab', { name: 'Company summary' }));
     expect(await screen.findByText('The company-wide count per site is switched off for your organisation.')).toBeTruthy();
+  });
+
+  it('G35 opens with the right for senior management alone: counts for each place, and none for a place with too few people (B171)', async () => {
+    serve((_m, url) => json(url.includes('/location-map/summary') ? SMALL : { items: [] }));
+    show(<LocationMapScreen />, shell(['hrm.location_map.executive']), '/time/map');
+    expect(await screen.findByText('Factory')).toBeTruthy();
+    expect(screen.getByText('Too few people to show a count')).toBeTruthy();
+    expect(sent.every((c) => c.url.includes('/location-map/summary'))).toBe(true);
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 });

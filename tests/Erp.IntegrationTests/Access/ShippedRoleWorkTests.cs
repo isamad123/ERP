@@ -397,7 +397,7 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
     {
         // Every report of attendance and leave whose rows name people is on the shipped list, and nothing else.
         var file = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(fx.Migrations.AccessFolders(["hrm"]).Last(f => f.Contains("Erp.Hrm", StringComparison.Ordinal)), "baseline-roles.json"), Ct)).RootElement.GetProperty("announced_columns")[0];
-        var nameless = new[] { "device_sync", "location_sites", "location_weeks" };
+        var nameless = new[] { "device_sync", "location_sites", "location_weeks", "place_days" };
         Assert.Equal(
             Erp.Hrm.Contracts.Attendance.AttendanceReportCodes.All.Except(nameless).Select(Erp.Hrm.Contracts.Attendance.AttendanceReportCodes.ExportType)
                 .Concat(Erp.Hrm.Contracts.Leave.LeaveReportCodes.All.Select(Erp.Hrm.Contracts.Leave.LeaveReportCodes.ExportType)).Append("hrm.cpl_register.muster_roll").Order(StringComparer.Ordinal),

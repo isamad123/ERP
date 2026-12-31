@@ -3,10 +3,11 @@
 // of task events or of positions is never offered as a measure of work (TFA-56): the page says so once, plainly. The export is the export centre's, from the same readers.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, TextField, type Option } from '@erp/ui';
+import { EngineProvider, ExportButton, useDocumentTitle, type EngineApi } from '@erp/engine';
+import { Banner, Button, DateField, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, TextField, type Option } from '@erp/ui';
 import { formatDecimal, formatInteger, formatMonth, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import type { DateValue } from 'react-aria-components';
+import { sendText } from '../../api/client';
 import { REPORT_CODES, tasksApi, type ReportCode } from '../../api/tasks';
 import { useShell } from '../../shell/context';
 import { EmployeePicker } from '../hr/employee-pickers';
@@ -15,6 +16,7 @@ import { fractionToPercent, MINUTE_COLUMNS, RATE_COLUMNS } from './tasks-model';
 import { isDenied, TASKS_KEY, useRefusal, useWhen } from './tasks-parts';
 import './tasks-messages';
 
+const exportApi: EngineApi = { send: sendText };
 const PAGE = 100;
 const ONE_PERSON: ReportCode = 'employee_activity';
 
@@ -62,6 +64,12 @@ export default function TaskReportsScreen() {
         <DateField label={t('tf.map.from')} value={from} onChange={(v) => { setFrom(v); setPage(0); }} />
         <DateField label={t('tf.map.to')} value={to} onChange={(v) => { setTo(v); setPage(0); }} />
         <TextField label={t('tf.filter.search')} value={search} onChange={(v) => { setSearch(v); setPage(0); }} maxLength={100} />
+        {can('itg.exports.run') && data && (
+          <EngineProvider api={exportApi}>
+            <ExportButton source={`hrm.rpt_tfa_${code}`} title={t(`tf.report.${code}` as MessageKey)} companyId={company || null} columns={data.columns.map((c) => ({ field: c, label: t(`tf.reports.col.${c}` as MessageKey) }))}
+              query={{ companyId: company, from: filter.from, to: filter.to, groupBy: group || data.group || undefined, employmentId: filter.employmentId }} search={filter.search ?? null} />
+          </EngineProvider>
+        )}
       </form>
       <p className="erp-small">{t(`tf.report.${code}.about` as MessageKey)}</p>
       {ofOne && !person ? <EmptyState title={t('tf.reports.person.choose')} /> : report.isPending && <Skeleton lines={6} />}
@@ -84,7 +92,6 @@ export default function TaskReportsScreen() {
           <h3>{t('tf.reports.definitions')}</h3>
           <dl className="erp-facts">{data.definitions.map((d) => <><dt key={`${d.code}-t`}>{t(`tf.reports.measure.${d.code}` as MessageKey)}</dt><dd key={`${d.code}-d`}>{server(d.definitionKey) ?? d.definitionKey}</dd></>)}</dl>
         </section>)}
-      {can('itg.exports.run') && <p className="erp-small"><Link href="/admin/exports">{t('tf.reports.export')}</Link></p>}
     </div>
   );
 }

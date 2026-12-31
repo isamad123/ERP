@@ -32,6 +32,9 @@ const APPLIES: Record<string, Applies[]> = {
   late_early: ['dates', 'unit', 'location', 'search'],
   punch_log: ['dates', 'unit', 'location', 'search', 'kind'],
   overtime: ['dates', 'unit', 'location', 'search', 'status'],
+  corrections: ['dates', 'unit', 'location', 'search', 'status'],
+  field_duty: ['dates', 'unit', 'location', 'search', 'status'],
+  place_days: ['dates', 'location'],
   device_sync: ['location', 'status'],
   exception_ageing: ['dates', 'unit', 'location', 'search', 'status', 'kind', 'minAge'],
   // S1.64c (R-978): phone punches with a location check counted by site and day, and the exception rate by site and week; counts only.
@@ -40,26 +43,24 @@ const APPLIES: Record<string, Applies[]> = {
 };
 const EXCEPTION_KINDS = ['missing_in', 'missing_out', 'late', 'early', 'absent', 'unscheduled', 'odd_count', 'outside_tolerance'];
 /** Columns that only carry an id the person cannot use (the name beside it is shown instead). */
-const HIDDEN = new Set(['companyId', 'employmentId', 'shiftId', 'deviceId', 'branchId', 'siteId', 'dayId', 'eventId', 'exceptionId', 'attendanceDayId', 'supersedesEventId', 'overtimeId']);
+const HIDDEN = new Set(['companyId', 'employmentId', 'shiftId', 'deviceId', 'branchId', 'siteId', 'dayId', 'eventId', 'exceptionId', 'attendanceDayId', 'supersedesEventId', 'overtimeId', 'requestId', 'dutyId']);
 /** The text of a coded value: the prefix of its key, by column (and by report where the same column means something else). */
-const VALUE_TEXTS: Record<string, string> = { dayType: 'atd.daytype', result: 'atd.result', direction: 'att.direction', source: 'att.source', kind: 'exc.kind' };
-const STATUS_TEXTS: Record<string, string> = { device_sync: 'dev.status', exception_ageing: 'exc.status', overtime: 'atd.ot.status', muster_daily: 'atd.result' };
+const VALUE_TEXTS: Record<string, string> = { dayType: 'atd.daytype', result: 'atd.result', direction: 'att.direction', source: 'att.source', kind: 'exc.kind', origin: 'arep.duty.origin' };
+const STATUS_TEXTS: Record<string, string> = { device_sync: 'dev.status', exception_ageing: 'exc.status', overtime: 'atd.ot.status', muster_daily: 'atd.result', corrections: 'req.status', field_duty: 'arep.duty' };
 /** The choices of the status filter of a report that has one. */
 const STATUSES: Record<string, string[]> = {
   muster_daily: ['present', 'absent', 'late', 'half_day', 'on_leave', 'holiday', 'weekly_off', 'on_duty', 'incomplete'],
   device_sync: ['active', 'offline', 'retired'],
   exception_ageing: ['open', 'regularized', 'accepted', 'rejected', 'closed'],
+  corrections: ['submitted', 'approved', 'rejected', 'cancelled'],
+  field_duty: ['waiting', 'approved', 'rejected', 'cancelled'],
   overtime: ['calculated', 'submitted', 'approved', 'rejected', 'paid', 'converted_to_comp_off'],
 };
 const SOURCES = ['web', 'mobile', 'biometric', 'kiosk', 'qr', 'hr_entry', 'import', 'regularization'];
 const UNIT_COLUMNS = new Set(['orgUnitId', 'unitId']);
-const DAY_COLUMNS = new Set(['workDate', 'eventDate', 'weekStart']);
+const DAY_COLUMNS = new Set(['workDate', 'eventDate', 'weekStart', 'firstDay', 'lastDay']);
 /** Shares written as a decimal (a percentage or a fraction), shown as the exact decimal the server sent. */
-const DECIMAL_COLUMNS = new Set(['absencePercent', 'exceptionShare']);
-const KNOWN = new Set(['employeeNo', 'firstName', 'lastName', 'orgUnitId', 'unitId', 'locationId', 'workDate', 'dayType', 'result', 'firstIn', 'lastOut', 'workedMinutes', 'lateMinutes', 'earlyMinutes', 'overtimeMinutes',
-  'month', 'presentDays', 'absentDays', 'lateDays', 'halfDays', 'leaveDays', 'holidayDays', 'weeklyOffDays', 'dutyDays', 'incompleteDays', 'scheduledDays', 'absencePercent', 'eventDate', 'eventAt', 'direction',
-  'source', 'deviceSerialNo', 'receivedAt', 'isDuplicate', 'serialNo', 'model', 'status', 'lastSeenAt', 'lastSyncAt', 'lastError', 'syncCursorAt', 'openUnmappedPunches', 'kind', 'ageDays', 'createdAt',
-  'requestedMinutes', 'approvedMinutes', 'compOffMinutes', 'updatedAt', 'rows', 'days', 'punches', 'people', 'inside', 'outside', 'atFieldDuty', 'accuracyInsufficient', 'unavailable', 'suspect', 'exceptions', 'sentLater', 'weekStart', 'exceptionShare']);
+const DECIMAL_COLUMNS = new Set(['absencePercent', 'exceptionShare', 'decisionHours']);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_MONTH = /^\d{4}-\d{2}$/;
 
@@ -67,7 +68,7 @@ export default function ReportsScreen() {
   const { t, has } = useText();
   const { can } = useShell();
   const text = useNumberText();
-  const { numbers } = useLocaleSettings();
+  const { numbers, locale } = useLocaleSettings();
   const refusal = useRefusal();
   useDocumentTitle(t('arep.title'));
   const allowed = can('hrm.attendance_reports.read');
@@ -107,7 +108,8 @@ export default function ReportsScreen() {
   const change = <T,>(set: (v: T) => void) => (v: T) => { set(v); reset(); };
   const reportOptions = (catalogue.data?.reports.map((r) => r.code) ?? [...REPORT_CODES]).map((c) => ({ id: c, label: t(`arep.report.${c}` as MessageKey) }));
   const columns = (info?.columns ?? Object.keys(report.data?.items[0] ?? {})).filter((c) => !HIDDEN.has(c));
-  const label = (c: string) => (KNOWN.has(c) ? t(`arep.col.${c}` as MessageKey) : c);
+  /** The heading of a column: its text, `arep.col.<column>`; a column without one shows its own name. */
+  const label = (c: string) => (has(`arep.col.${c}`) ? t(`arep.col.${c}` as MessageKey) : c);
   /** A coded value in words; a value this build has no words for stays as it is. */
   const worded = (prefix: string | undefined, v: string) => (prefix && has(`${prefix}.${v}`) ? t(`${prefix}.${v}` as MessageKey) : v);
   const textsOf = (column: string) => (column === 'status' ? STATUS_TEXTS[code] : VALUE_TEXTS[column]);
@@ -121,6 +123,7 @@ export default function ReportsScreen() {
     if (v === null || v === undefined || v === '') return '';
     if (UNIT_COLUMNS.has(c)) return names.unitName(String(v));
     if (c === 'locationId') return names.locationName(String(v));
+    if (Array.isArray(v)) return v.map((id) => names.locationName(String(id))).join(locale === 'ur' ? '، ' : ', ');
     if (typeof v === 'boolean') return v ? t('arep.yes') : t('arep.no');
     if (typeof v === 'number') return DECIMAL_COLUMNS.has(c) ? formatDecimal(String(v), numbers) : text.count(v);
     if (DAY_COLUMNS.has(c) && ISO_DAY.test(v)) return text.date(v);
@@ -157,6 +160,8 @@ export default function ReportsScreen() {
             </EngineProvider>
           )}
         </form>
+        {code === 'place_days' && <p className="erp-small erp-muted">{t('arep.placeDays.help')}</p>}
+        {code === 'field_duty' && <p className="erp-small erp-muted">{t('arep.fieldDuty.help')}</p>}
         {report.isPending && <Skeleton lines={5} />}
         {report.isError && (
           <ErrorPanel title={t('arep.loadError')} message={isDenied(report.error) ? t('arep.denied') : refusal(report.error)}

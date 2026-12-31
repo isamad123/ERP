@@ -7,12 +7,14 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Reports;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Attendance.Sites;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Reports.Executive;
 using Erp.Kernel.Contracts.Geo;
 using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
@@ -282,7 +284,9 @@ internal sealed class LocationMapService(
                 SentLater = g.Count(v => v.NetworkStatus == "offline"),
             }).ToListAsync(ct).ConfigureAwait(false);
         var siteIds = counts.Where(c => c.SiteId is not null).Select(c => c.SiteId!.Value).ToList();
-        return new PeopleResult(PeopleOutcome.Done, Body: new
+        // A place where fewer people checked in than the company's smallest group shows no count, whoever asks and from whichever page (R-1400, R-3949).
+        var floor = ExecutiveRules.Floor(await settings.IntAsync(HrmSettingKeys.HrmExecMinGroupSize, company, 0, ct).ConfigureAwait(false));
+        return new PeopleResult(PeopleOutcome.Done, Body: ExecutiveIndicatorService.FloorSites(new
         {
             companyId = company,
             date,
@@ -291,7 +295,7 @@ internal sealed class LocationMapService(
             {
                 siteId = c.SiteId, punches = c.Punches, people = c.People, inside = c.Inside, outside = c.Outside, atFieldDuty = c.AtFieldDuty, exceptions = c.Exceptions, sentLater = c.SentLater,
             }),
-        });
+        }, floor));
     }
 
     public async Task<PeopleResult> EvidenceAsync(Guid eventId, LocationEvidenceQuery query, CancellationToken cancellationToken)

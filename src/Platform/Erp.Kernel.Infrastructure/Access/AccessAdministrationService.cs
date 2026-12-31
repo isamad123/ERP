@@ -934,10 +934,16 @@ public sealed partial class AccessAdministrationService(
 
     /// <summary>
     /// Maker-checker applies when the setting is on and the change concerns a role holding a sensitive permission (before or after). A sensitive role a
-    /// tenant administrator gives without holding it (CR-210) waits for a second person whatever the setting says.
+    /// tenant administrator gives without holding it (CR-210) waits for a second person whatever the setting says, and so does a right a module names in
+    /// <see cref="SecondPersonPermissions"/> (G35, R-3948).
     /// </summary>
     private async Task<bool> NeedsSecondPersonAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
     {
+        if (await GivesFixedSecondPersonRightAsync(c, tx, change, ct).ConfigureAwait(false))
+        {
+            return true;
+        }
+
         if (!change.GrantedUnheld && !await AccessDb.SettingOnAsync(c, tx, IdentitySettings.MakerCheckerSensitiveRoles, ct).ConfigureAwait(false))
         {
             return false;
@@ -973,6 +979,36 @@ public sealed partial class AccessAdministrationService(
 
         var added = change.PermissionDelta(await AccessDb.RolePermissionsAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false)).Added;
         return await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.permissions where code = any($1) and is_sensitive and retired_at is null)", ct, (object)added.ToArray()).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether the change gives somebody a right of <see cref="SecondPersonPermissions"/>. Taking one away never waits for it.</summary>
+    private async Task<bool> GivesFixedSecondPersonRightAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
+    {
+        var codes = services.GetServices<SecondPersonPermissions>().SelectMany(p => p.Codes).ToHashSet(StringComparer.Ordinal);
+        if (codes.Count == 0)
+        {
+            return false;
+        }
+
+        if (change.Kind == AccessChange.SetPermissions)
+        {
+            return change.PermissionDelta(await AccessDb.RolePermissionsAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false)).Added.Any(codes.Contains);
+        }
+
+        if (change.Kind is not (AccessChange.Assign or AccessChange.AssignGroup or AccessChange.AddMember))
+        {
+            return false;
+        }
+
+        foreach (var (role, _) in await GivenRolesAsync(c, tx, change, ct).ConfigureAwait(false))
+        {
+            if ((await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false)).Any(codes.Contains))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Roles a group gives today or later (assignments not yet ended).</summary>

@@ -670,7 +670,7 @@ internal sealed partial class ExecutiveIndicatorService(
         var date = query.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "today";
         var floor = ExecutiveRules.Floor(await IntAsync(HrmSettingKeys.HrmExecMinGroupSize, company, ct).ConfigureAwait(false));
         await accessLog.RecordAsync("hrm.location_evidence", null, ["site_counts"], "view", 1, purpose, $"executive_summary company={company} date={date}", ct).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { level, cacheable = false, generatedAt = clock.UtcNow, floor, summary = FloorSites(answer.Body, floor) });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { level, cacheable = false, generatedAt = clock.UtcNow, floor, summary = answer.Body });
     }
 
     /// <summary>
@@ -686,7 +686,7 @@ internal sealed partial class ExecutiveIndicatorService(
             [.. sites.Select(e => ((string?)e.GetProperty("siteId").ToString(), Count(e, "people"), new Dictionary<string, decimal>(StringComparer.Ordinal) { ["punches"] = Count(e, "punches") }))], floor);
         var shown = sites.Zip(groups, (e, g) => g.Suppressed
             ? (object)new { siteId = e.GetProperty("siteId"), suppressed = true }
-            : new { siteId = e.GetProperty("siteId"), punches = Count(e, "punches"), people = Count(e, "people"), inside = Count(e, "inside"), outside = Count(e, "outside"), exceptions = Count(e, "exceptions"), sentLater = Count(e, "sentLater"), suppressed = false }).ToList();
+            : new { siteId = e.GetProperty("siteId"), punches = Count(e, "punches"), people = Count(e, "people"), inside = Count(e, "inside"), outside = Count(e, "outside"), atFieldDuty = Count(e, "atFieldDuty"), exceptions = Count(e, "exceptions"), sentLater = Count(e, "sentLater"), suppressed = false }).ToList();
         return new
         {
             companyId = body.TryGetProperty("companyId", out var c) ? c : default,

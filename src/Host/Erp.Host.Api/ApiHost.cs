@@ -211,6 +211,7 @@ public static partial class ApiHost
         services.AddScoped<ISodService>(sp => sp.GetRequiredService<AccessAdministrationService>());
         services.AddSingleton(new SodSuggestionSource(SodCatalog.KernelManifest));
         services.AddSingleton(new SodSuggestionSource(SodCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.sod-rules.json")));
+        services.AddSingleton(new Erp.Kernel.Contracts.Access.SecondPersonPermissions([Erp.Hrm.Contracts.Attendance.LocationPermissions.MapExecutive, Erp.Hrm.Contracts.Tasks.TaskPermissions.MapExecutive])); // G35 (R-3948): the maps for senior management
         services.AddSingleton(sp => new SodCatalog(sp.GetServices<SodSuggestionSource>()));
         // S1.78b: each module's menu manifest, served to the web shell (GET /api/kernel/menu). The order here is the menu order.
         services.AddSingleton(new MenuSource(MenuCatalog.Embedded(typeof(SodCatalog).Assembly, "Erp.Kernel.Infrastructure.Access.menu.json")));

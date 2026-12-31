@@ -1,0 +1,23 @@
+{
+  "mode": "aggregated",
+  "executive": true,
+  "total": 6,
+  "byResult": [
+    {
+      "result": "inside",
+      "count": 6
+    }
+  ],
+  "byPlace": [
+    {
+      "locationId": "01a2ca9b-8401-79fb-babc-cd30f83693b3",
+      "name": {
+        "en": "Factory"
+      },
+      "result": "inside",
+      "count": 6
+    }
+  ],
+  "byCell": [],
+  "hiddenPlaces": true
+}

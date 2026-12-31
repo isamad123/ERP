@@ -3,15 +3,17 @@
 // of the requisition applies to every row, and no row names a person.
 import { useState } from 'react';
 import { parseDate } from '@internationalized/date';
+import { EngineProvider, ExportButton, type EngineApi } from '@erp/engine';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, DateField, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, TextField } from '@erp/ui';
 import { useText } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, sendText } from '../../api/client';
 import { REPORT_CODES, reportsApi, type Cell, type ReportCode } from '../../api/recruitment-reports';
 import { recruitmentApi } from '../../api/recruitment';
 import { useShell } from '../../shell/context';
 import './recruitment-reports-messages';
 
+const exportApi: EngineApi = { send: sendText };
 const KEY = ['hrm', 'recruitment', 'reports'];
 const DATED: ReportCode[] = ['time_to_fill', 'offer_acceptance'];
 
@@ -49,6 +51,12 @@ export function ReportsTab({ companyId }: { companyId: string }) {
             <DateField label={t('rrp.from')} value={from ? parseDate(from) : null} onChange={(v) => setFrom(isoDay(v))} />
             <DateField label={t('rrp.to')} value={to ? parseDate(to) : null} onChange={(v) => setTo(isoDay(v))} />
           </>
+        )}
+        {can('itg.exports.run') && rows && (
+          <EngineProvider api={exportApi}>
+            <ExportButton source={`hrm.rpt_rec_${code}`} title={t(`rrp.name.${code}` as 'rrp.name.time_to_fill')} companyId={companyId || null} columns={rows.columns.filter((c) => c !== 'stageId').map((c) => ({ field: c, label: t(`rrp.col.${c}` as 'rrp.col.status') }))}
+              query={{ companyId, from: DATED.includes(code) ? from : null, to: DATED.includes(code) ? to : null }} />
+          </EngineProvider>
         )}
       </div>
       <p className="erp-muted">{t(`rrp.help.${code}` as 'rrp.help.time_to_fill')}</p>

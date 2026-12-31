@@ -1,0 +1,51 @@
+{
+  "code": "corrections",
+  "from": "2026-12-28",
+  "to": "2026-12-28",
+  "items": [
+    {
+      "companyId": "01a2ca9b-b9dd-7de0-98ec-3283e941d424",
+      "employmentId": "01a2ca9b-b9c8-71a0-ac8e-a65bf71fc9f2",
+      "employeeNo": "EMP-00002",
+      "firstName": "t100210",
+      "lastName": null,
+      "orgUnitId": "01a2ca9b-baa2-7215-bac6-2bfa4d04c8eb",
+      "branchId": "019bc0e2-1280-7b65-9845-b96cfad9b0b5",
+      "locationId": null,
+      "requestId": "01a2ca9b-b9c8-73ae-b702-247407fb2071",
+      "workDate": "2026-12-28",
+      "status": "approved",
+      "requestedAt": "2026-12-31T05:38:53+00:00",
+      "decidedAt": "2026-12-31T08:08:53+00:00",
+      "decisionHours": 2.5,
+      "decidedByNo": "EMP-00001",
+      "ageDays": null
+    },
+    {
+      "companyId": "01a2ca9b-b9dd-7de0-98ec-3283e941d424",
+      "employmentId": "01a2ca9b-b9c8-79d3-b438-22ae440a7f54",
+      "employeeNo": "EMP-00003",
+      "firstName": "t100222",
+      "lastName": null,
+      "orgUnitId": "01a2ca9b-baa2-7215-bac6-2bfa4d04c8eb",
+      "branchId": "019bc0e2-1280-7b65-9845-b96cfad9b0b5",
+      "locationId": null,
+      "requestId": "01a2ca9b-b9c8-747a-be25-19e42b423b4f",
+      "workDate": "2026-12-28",
+      "status": "submitted",
+      "requestedAt": "2026-12-29T05:38:53+00:00",
+      "decidedAt": null,
+      "decisionHours": null,
+      "decidedByNo": null,
+      "ageDays": 2
+    }
+  ],
+  "more": false,
+  "next": null,
+  "total": 2,
+  "summary": {
+    "status.approved": 1,
+    "status.submitted": 1,
+    "averageDecisionHours": 3
+  }
+}

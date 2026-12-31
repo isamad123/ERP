@@ -132,7 +132,7 @@ public sealed class HrReportUnitTests
         var root = Root();
         var rules = File.ReadAllText(Path.Combine(root, "tools/Erp.CodeGen/rules.yaml"));
         var views = Regex.Matches(rules, @"create or replace view (hrm\.rpt_hr_\w+)", RegexOptions.None, TimeSpan.FromSeconds(5));
-        Assert.Equal(5, views.Count);
+        Assert.Equal(6, views.Count); // the five of S1.51 and the movements that count an exit by the last working day (G35)
         var forbidden = new[] { "salary", "pay_", "wage", "amount", "ctc", "bonus", "allowance", "compensation", "bank", "iban", "tax" };
         var foreign = new[] { "org.", "iam.", "ntf.", "doc.", "wf.", "cfg.", "itg.", "ref." };
         foreach (Match view in views)

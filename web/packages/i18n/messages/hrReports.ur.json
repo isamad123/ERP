@@ -50,7 +50,7 @@
   "hrDash.attrition.title": "ملازمت چھوڑنے کی شرح",
   "hrDash.attrition.rate": "ملازمت چھوڑنے کی شرح",
   "hrDash.attrition.rateNone": "دستیاب نہیں: موازنے کے لیے کوئی تعداد نہیں۔",
-  "hrDash.attrition.explain": "مدت میں رخصت ہونے والے افراد کو ابتدائی اور اختتامی تعداد کی اوسط سے تقسیم کیا جاتا ہے۔",
+  "hrDash.attrition.explain": "مدت میں رخصت ہونے والے افراد کو ابتدائی اور اختتامی تعداد کی اوسط سے تقسیم کیا جاتا ہے۔ رخصت ہونے والا اپنے آخری کام کے دن پر گنا جاتا ہے۔",
   "hrDash.attrition.formula": "فارمولا",
   "hrDash.attrition.leavers": "مدت میں رخصت ہونے والے",
   "hrDash.attrition.opening": "آغاز پر تعداد ({date})",

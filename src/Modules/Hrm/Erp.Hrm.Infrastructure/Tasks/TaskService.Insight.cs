@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Reports;
 using Erp.Hrm.Application.Tasks;
 using Erp.Hrm.Contracts.Tasks;
 using Erp.Hrm.Domain.Generated;
@@ -145,34 +146,18 @@ internal sealed partial class TaskService : ITaskInsight
         ArgumentNullException.ThrowIfNull(query);
         var wantsDetail = query.Detail == true;
         var ordinary = await permissions.HasPermissionAsync(TaskPermissions.Map, cancellationToken).ConfigureAwait(false);
-        var executive = !ordinary && await permissions.HasPermissionAsync(TaskPermissions.MapExecutive, cancellationToken).ConfigureAwait(false);
-        if (!ordinary && !executive)
+        var executive = (!ordinary || query.Senior) && await permissions.HasPermissionAsync(TaskPermissions.MapExecutive, cancellationToken).ConfigureAwait(false);
+        if (!executive && (!ordinary || query.Senior))
         {
             return PeopleResult.Forbidden();
         }
 
         if (executive)
         {
-            // TFA-54, MD-17: the senior-management map is off unless the tenant switch is on; it is only ever aggregated.
-            var companies = query.CompanyId is { } one ? [one] : await db.Set<Employment>().AsNoTracking().Select(e => e.CompanyId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
-            var on = false;
-            foreach (var company in companies)
-            {
-                on |= await settings.BoolAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmTfaExecutiveMapEnabled, company, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (!on)
-            {
-                return PeopleResult.Forbidden(ExecutiveMapOff);
-            }
-
-            if (wantsDetail)
-            {
-                return PeopleResult.Forbidden(DetailNeedsPermission);
-            }
+            return await SeniorMapAsync(query, cancellationToken).ConfigureAwait(false);
         }
 
-        var action = ordinary ? TaskScope.ActionOf(TaskPermissions.Map) : TaskScope.ActionOf(TaskPermissions.MapExecutive);
+        var action = TaskScope.ActionOf(TaskPermissions.Map);
         if (wantsDetail)
         {
             return await MapPointsAsync(query, cancellationToken).ConfigureAwait(false);
@@ -186,7 +171,61 @@ internal sealed partial class TaskService : ITaskInsight
             .OrderBy(g => g.locationId).ThenBy(g => g.result).Take(MapCellLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
         var byCell = await q.Where(r => r.GridCell != null).GroupBy(r => new { r.GridCell, r.Result }).Select(g => new { cell = g.Key.GridCell, result = g.Key.Result, count = g.Count() })
             .OrderBy(g => g.cell).ThenBy(g => g.result).Take(MapCellLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { mode = "aggregated", executive, total = byResult.Sum(r => r.count), byResult, byPlace, byCell });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { mode = "aggregated", executive = false, total = byResult.Sum(r => r.count), byResult, byPlace, byCell });
+    }
+
+    /// <summary>
+    /// The map for senior management (TFA-54, MD-17; G35, R-3949): counts of task events for each named place of the companies that switched it on, and of no other company. A place whose events come from fewer
+    /// people than the company's smallest group shows no count, and the totals are those of the places shown. No filter but the company, the days and the place, so no two answers can be set against each other.
+    /// </summary>
+    private async Task<PeopleResult> SeniorMapAsync(TaskMapQuery query, CancellationToken ct)
+    {
+        var companies = query.CompanyId is { } one ? [one] : await db.Set<Employment>().AsNoTracking().Select(e => e.CompanyId).Distinct().OrderBy(c => c).ToListAsync(ct).ConfigureAwait(false);
+        var on = new List<Guid>();
+        foreach (var company in companies)
+        {
+            if (await settings.BoolAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmTfaExecutiveMapEnabled, company, ct).ConfigureAwait(false))
+            {
+                on.Add(company);
+            }
+        }
+
+        if (on.Count == 0)
+        {
+            return PeopleResult.Forbidden(ExecutiveMapOff);
+        }
+
+        if (query.Detail == true || query.OrgUnitId is not null || !string.IsNullOrEmpty(query.Result) || !string.IsNullOrEmpty(query.EventKind))
+        {
+            return PeopleResult.Forbidden(DetailNeedsPermission);
+        }
+
+        var all = db.Database.SqlQueryRaw<EventRow>("select * from hrm.rpt_tfa_events").AsNoTracking();
+        var scoped = await scope.ApplyAsync(all, People<EventRow>(r => r.CompanyId, r => r.EmploymentId), TaskScope.ActionOf(TaskPermissions.MapExecutive), Source, ct).ConfigureAwait(false);
+        var q = MapFilter(scoped, query).Where(r => on.Contains(r.CompanyId) && r.TaskLocationId != null);
+        var people = await q.GroupBy(r => new { r.CompanyId, Place = r.TaskLocationId!.Value }).Select(g => new { g.Key.CompanyId, g.Key.Place, People = g.Select(r => r.EmploymentId).Distinct().Count() })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var results = await q.GroupBy(r => new { r.CompanyId, Place = r.TaskLocationId!.Value, r.Result }).Select(g => new { g.Key.CompanyId, g.Key.Place, g.Key.Result, N = g.Count() }).ToListAsync(ct).ConfigureAwait(false);
+        var shown = new HashSet<(Guid Company, Guid Place)>();
+        foreach (var company in people.GroupBy(p => p.CompanyId))
+        {
+            var floor = ExecutiveRules.Floor(await settings.IntAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmExecMinGroupSize, company.Key, 0, ct).ConfigureAwait(false));
+            shown.UnionWith(company.Where(p => p.People >= floor).Select(p => (company.Key, p.Place))); // no total is given that holds a hidden place, so none has to be hidden with it
+        }
+
+        var names = (await org.FindAsync(Erp.Kernel.Contracts.Org.OrgRecordKind.Location, [.. people.Select(p => p.Place).Distinct()], ct).ConfigureAwait(false)).ToDictionary(r => r.Id);
+        shown.RemoveWhere(s => !names.ContainsKey(s.Place)); // a place that is no longer there has no name to show
+        var rows = results.Where(r => shown.Contains((r.CompanyId, r.Place))).ToList();
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            mode = "aggregated",
+            executive = true,
+            total = rows.Sum(r => r.N),
+            byResult = rows.GroupBy(r => r.Result).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new { result = g.Key, count = g.Sum(r => r.N) }),
+            byPlace = rows.OrderBy(r => names[r.Place].Code, StringComparer.Ordinal).ThenBy(r => r.Result, StringComparer.Ordinal).Select(r => new { locationId = (Guid?)r.Place, name = names[r.Place].Name, result = r.Result, count = r.N }),
+            byCell = Array.Empty<object>(),
+            hiddenPlaces = people.Any(p => !shown.Contains((p.CompanyId, p.Place))),
+        });
     }
 
     private static IQueryable<EventRow> MapFilter(IQueryable<EventRow> q, TaskMapQuery query)

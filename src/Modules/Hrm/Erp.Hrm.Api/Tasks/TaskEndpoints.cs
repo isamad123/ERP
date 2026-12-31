@@ -201,9 +201,10 @@ public sealed record TaskMapParameters(
     [FromQuery] string? Result,
     [FromQuery] string? EventKind,
     [FromQuery] bool? Detail,
-    [FromQuery] int? Limit)
+    [FromQuery] int? Limit,
+    [FromQuery] bool? Senior = null)
 {
-    public TaskMapQuery ToQuery() => new(CompanyId, LocationId, OrgUnitId, From, To, Result, EventKind, Detail, Limit);
+    public TaskMapQuery ToQuery() => new(CompanyId, LocationId, OrgUnitId, From, To, Result, EventKind, Detail, Limit) { Senior = Senior == true };
 }
 
 /// <summary>The query of a task report (FR-HRM-TFA-55).</summary>

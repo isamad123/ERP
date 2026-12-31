@@ -1,0 +1,71 @@
+{
+  "code": "field_duty",
+  "from": null,
+  "to": null,
+  "items": [
+    {
+      "companyId": "01a2ca9b-b4d5-7db6-8ebb-0f7d98efface",
+      "employmentId": "01a2ca9b-b1f8-7496-9849-1179292dbfee",
+      "employeeNo": "EMP-00002",
+      "firstName": "t100133",
+      "lastName": null,
+      "orgUnitId": "01a2ca9b-b5a2-7843-8f1f-5ae7f5dcb649",
+      "branchId": "019bc0e2-1280-7ce9-82ed-07ff05d79560",
+      "locationId": null,
+      "dutyId": "01a2ca9b-b7fa-752a-9bc8-19b8b049940a",
+      "origin": "assigned",
+      "status": "approved",
+      "firstDay": "2026-12-28",
+      "lastDay": "2026-12-29",
+      "dutyLocationIds": [],
+      "hasArea": true,
+      "attendedDays": 1,
+      "absentDays": 1
+    },
+    {
+      "companyId": "01a2ca9b-b4d5-7db6-8ebb-0f7d98efface",
+      "employmentId": "01a2ca9b-b1f8-7496-9849-1179292dbfee",
+      "employeeNo": "EMP-00002",
+      "firstName": "t100133",
+      "lastName": null,
+      "orgUnitId": "01a2ca9b-b5a2-7843-8f1f-5ae7f5dcb649",
+      "branchId": "019bc0e2-1280-7ce9-82ed-07ff05d79560",
+      "locationId": null,
+      "dutyId": "01a2ca9b-b1f8-7785-945c-2d6cfd110cb4",
+      "origin": "requested",
+      "status": "waiting",
+      "firstDay": "2027-01-05",
+      "lastDay": "2027-01-05",
+      "dutyLocationIds": [],
+      "hasArea": false,
+      "attendedDays": null,
+      "absentDays": null
+    },
+    {
+      "companyId": "01a2ca9b-b4d5-7db6-8ebb-0f7d98efface",
+      "employmentId": "01a2ca9b-b1f8-7461-b99b-48305de8c327",
+      "employeeNo": "EMP-00003",
+      "firstName": "t100145",
+      "lastName": null,
+      "orgUnitId": "01a2ca9b-b5a2-7843-8f1f-5ae7f5dcb649",
+      "branchId": "019bc0e2-1280-7ce9-82ed-07ff05d79560",
+      "locationId": null,
+      "dutyId": "01a2ca9b-b1f8-72fa-9a22-53edd5aa94d2",
+      "origin": "requested",
+      "status": "waiting",
+      "firstDay": "2027-01-05",
+      "lastDay": "2027-01-05",
+      "dutyLocationIds": [],
+      "hasArea": false,
+      "attendedDays": null,
+      "absentDays": null
+    }
+  ],
+  "more": false,
+  "next": null,
+  "total": 3,
+  "summary": {
+    "status.approved": 1,
+    "status.waiting": 2
+  }
+}

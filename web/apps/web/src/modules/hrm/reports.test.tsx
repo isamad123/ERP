@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ur from '@erp/i18n/messages/attendance-reports.ur.json';
+import CORRECTIONS from '../../../../../../tests/WebAnswers/report-corrections.json';
+import FIELD_DUTY from '../../../../../../tests/WebAnswers/report-field-duty.json';
+import PLACE_DAYS from '../../../../../../tests/WebAnswers/report-place-days.json';
 import ReportsScreen from './reports';
 import { UNIT, LOCATION, json, orgAnswer, sent, serve, shell, show } from './live-test-support';
 
@@ -139,5 +142,54 @@ describe('attendance reports screen', () => {
     show(<ReportsScreen />, shell(PERMS), 'ur');
     expect(await screen.findByRole('heading', { name: ur['arep.title'] })).toBeTruthy();
     expect(await screen.findByRole('table', { name: ur['arep.report.muster_daily'] })).toBeTruthy();
+  });
+});
+
+// The three reports of G35 with the server's very answers (tests/WebAnswers, R-3441).
+describe('G35 the reports of corrections, field duty and places (B173)', () => {
+  const real = (code: string, answer: { items: Record<string, unknown>[] }) => {
+    serve((_m, url) => {
+      const org = orgAnswer(url);
+      if (org) return org;
+      if (url.endsWith('/attendance/reports')) return json({ reports: [{ code, exportType: `hrm.rpt_att_${code}`, columns: Object.keys(answer.items[0]!) }, { code: 'muster_daily', exportType: 'x', columns: ['employeeNo'] }] });
+      return json(url.includes(`/attendance/reports/${code}`) ? answer : PAGE({ items: [], summary: {} }));
+    });
+    show(<ReportsScreen />, shell(PERMS));
+  };
+  const open = async (name: string) => {
+    await userEvent.click(await screen.findByRole('button', { name: /Report/ }));
+    await userEvent.click(await screen.findByRole('option', { name }));
+    return screen.findByRole('table', { name });
+  };
+  const noKeys = (table: HTMLElement) => {
+    expect(table.textContent).not.toMatch(/arep\.|[a-z][A-Z][a-z]+(At|Id|Ids|Days|No)\b/); // every column and word has its text
+    expect(table.textContent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/); // and no identifier is shown
+  };
+
+  it('FR-HRM-RPT-05 says how long a decision took, in words and exact hours', async () => {
+    real('corrections', CORRECTIONS);
+    const table = await open('Corrections and how long a decision took');
+    expect(within(table).getByText('2.5')).toBeTruthy();
+    expect(within(table).getByText('Approved')).toBeTruthy();
+    expect(within(table).getByText('Decided by (employee no.)')).toBeTruthy();
+    expect(screen.getByLabelText('Summary').textContent).toContain('Hours to the decision, on average');
+    noKeys(table);
+  });
+
+  it('FR-HRM-RPT-05 lists field duty with its state and days, never a position', async () => {
+    real('field_duty', FIELD_DUTY);
+    const table = await open('Field duty');
+    expect(within(table).getAllByText('Waiting for a decision')).toHaveLength(2);
+    expect(within(table).getByText('Assigned')).toBeTruthy();
+    noKeys(table);
+  });
+
+  it('FR-HRM-RPT-05 counts people per day and place and says for whom the report is', async () => {
+    real('place_days', PLACE_DAYS);
+    const table = await open('Attendance per day and place');
+    expect(within(table).getByText('Weekly off')).toBeTruthy();
+    expect(screen.getByText(/A role for a team only sees nothing here/)).toBeTruthy();
+    expect(screen.queryByLabelText('Employee number or name')).toBeNull();
+    noKeys(table);
   });
 });

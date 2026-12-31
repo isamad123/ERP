@@ -23,7 +23,7 @@ export interface MapQuery {
   employmentId?: string | undefined; precision?: Precision | undefined; purpose?: string | undefined;
 }
 
-export interface SiteCount { siteId: string | null; punches: number; people: number; inside: number; outside: number; atFieldDuty: number; exceptions: number; sentLater: number }
+export interface SiteCount { suppressed?: boolean; siteId: string | null; punches: number; people: number; inside: number; outside: number; atFieldDuty: number; exceptions: number; sentLater: number }
 export interface SummaryAnswer { companyId: string; date: string; sites: MapSite[]; bySite: SiteCount[] }
 
 export interface RiskFlags { mock_reported?: boolean; mock_seen_on_device?: boolean; clock_skew?: boolean; late_sync?: boolean; sent_later_said_online?: boolean }

@@ -420,7 +420,9 @@ public sealed class LocationEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         await r.SettingAsync("hrm.att.map_executive_enabled", true);
         var on = await _h.GetAsync(r.Org.Hr, $"{Root}/location-map/summary?companyId={r.Org.Company}", Ct);
         Assert.True(on.Status == HttpStatusCode.OK, on.Body);
-        Assert.Equal(2, on.Json.GetProperty("bySite").EnumerateArray().Single(s => s.GetProperty("siteId").ValueKind == JsonValueKind.String).GetProperty("punches").GetInt32());
+        // Two punches of one person: under the company's smallest group the place is named and shows no count, from whichever page it is asked (G35, R-3949; the counts of a larger group: ReportGapTests).
+        var place = on.Json.GetProperty("bySite").EnumerateArray().Single(s => s.GetProperty("siteId").ValueKind == JsonValueKind.String);
+        Assert.True(place.GetProperty("suppressed").GetBoolean() && !place.TryGetProperty("punches", out _), on.Body);
         Assert.DoesNotContain(r.Employment.ToString(), on.Body, StringComparison.Ordinal); // counts only, no person
     }
 

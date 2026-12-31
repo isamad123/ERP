@@ -150,6 +150,7 @@
   "loc.points.evidence": "{employee} کا ثبوت",
   "loc.summary.caption": "{day} کو ہر جگہ کے پنچ",
   "loc.summary.empty": "اس دن فون کا کوئی پنچ نہیں۔",
+  "loc.summary.small": "گنتی دکھانے کے لیے لوگ بہت کم ہیں",
   "loc.summary.loadError": "کمپنی کا خلاصہ لوڈ نہیں ہو سکا",
   "loc.use.dialog": "مقامات دیکھنے سے پہلے",
   "loc.use.version": "اس عبارت کا ورژن {version}۔",

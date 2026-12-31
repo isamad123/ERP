@@ -26,6 +26,7 @@ public static class HrReportServices
         services.TryAddScoped<VaultAccess>(); // the document expiry report asks the vault which papers the caller may see (the API host registers it with the vault; the worker needs it for exports)
         services.TryAddTransient<NamedRows>(); // each report service remembers the names it showed itself
         services.AddScoped<HrReportService>();
+        services.TryAddScoped<ReportFiles>(); // G35: names and the company's own time in the files of the attendance, leave, task and recruitment reports
         services.AddScoped<IHrReportService>(sp => sp.GetRequiredService<HrReportService>());
         services.AddScoped<IHrDashboardService>(sp => sp.GetRequiredService<HrReportService>());
         foreach (var code in HrReportCodes.All)

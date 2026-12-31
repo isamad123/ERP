@@ -3,6 +3,7 @@
 // reports; the review card and the home tile. Every screen has its denied, empty and refused states. The server judges every move; these tests check what is offered and what is sent.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import SENIOR from '../../../../../../tests/WebAnswers/task-map-senior.json';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { json, problem, sent, serve, shell, show } from './leave-test-kit';
@@ -419,8 +420,28 @@ describe('FR-HRM-TFA-47, -52, -54 the task event map', () => {
     expect(await screen.findByRole('table', { name: 'Task event points as a table' })).toBeTruthy();
   });
 
+  it('G35 shows senior management counts for each named place, asks for no list it may not read and offers no filter but the days (B171)', async () => {
+    serve(() => json(SENIOR));
+    show(<TaskMapScreen />, shell(['hrm.tasks.map_executive']));
+    const places = await screen.findByRole('table', { name: 'Events by place and result' });
+    expect(places.textContent).toContain('Factory');
+    expect(screen.getByText(/Places with too few people are left out/)).toBeTruthy();
+    expect(sent.every((c) => c.url.includes('/api/hrm/task-map'))).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /Show single event points/ })).toBeNull();
+  });
+
+  it('G35 lets who may read both maps choose the one for senior management, which takes no filter but the days (B171)', async () => {
+    serve((_m, url) => (url.includes('/api/hrm/task-map') ? json(url.includes('senior=true') ? SENIOR : aggregated) : json({ items: [] })));
+    show(<TaskMapScreen />, shell(['hrm.tasks.map', 'hrm.tasks.map_executive', 'hrm.tasks.view_location']));
+    await screen.findByRole('checkbox', { name: /Show single event points/ });
+    await userEvent.click(screen.getByRole('checkbox', { name: /Senior-management view/ }));
+    expect(await screen.findByText(/Places with too few people are left out/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /Show single event points/ })).toBeNull();
+    expect(sent.filter((c) => c.url.includes('senior=true')).every((c) => !/detail|result|orgUnitId|locationId/.test(c.url))).toBe(true);
+  });
+
   it('explains a switched-off senior-management map, and is denied without a map right', async () => {
-    serve(() => problem('errors.hrm.task.executive_map_off', 403));
+    serve(() => problem('errors.hrm.task.map_executive_off', 403));
     show(<TaskMapScreen />, shell(['hrm.tasks.map_executive']));
     expect(await screen.findByText('The senior-management map is switched off')).toBeTruthy();
     cleanup();
@@ -443,7 +464,11 @@ describe('FR-HRM-TFA-55 to -58 the task reports', () => {
     expect(within(table).getByText('83.3%')).toBeTruthy();
     expect(screen.getByText('Not a measure of productivity')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'What the measures mean' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Export a report from the export centre' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
+    cleanup();
+    show(<TaskReportsScreen />, shell(['hrm.tasks.reports.read']));
+    await screen.findByText('Not a measure of productivity');
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
   });
   it('asks the server for the chosen report and explains a refusal for a report that names people', async () => {
     serve((_m, url) => (url.includes('/overdue') ? problem('errors.access.forbidden', 403) : json(answer)));

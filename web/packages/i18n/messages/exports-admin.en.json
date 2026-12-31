@@ -1,6 +1,7 @@
 {
   "sched.title": "Scheduled reports",
   "sched.description": "Reports that are made and delivered by themselves: who owns them, who receives them, and what failed. Each person's file holds only what that person may see.",
+  "sched.ofYourReports": "You see the schedules of reports you may open yourself, and your own.",
   "sched.empty": "No scheduled reports",
   "sched.empty.body": "Nothing is delivered on a schedule.",
   "sched.failures": "Failures of the last 30 days",

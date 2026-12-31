@@ -107,6 +107,15 @@ A right counts for the companies and people its role was given for, in every act
 - **A survey or poll keeps the smallest group of the day it closed.** One closed before this version gets the number in force when the nightly job first runs.
 - **An approved expense claim whose salary does not come** can be moved to the next month or to a payment run ("Pay another way").
 
+## Reports, their files and their delivery (G35)
+
+- **Some older figures of leavers change.** An exit now counts on the last working day. Whoever left on the last day of a month stood among the leavers of the next month; they now stand in their own month, in the list of movements, on the HR dashboard, in the attrition and on the executive dashboard. Compare a printed figure of an earlier month with this in mind. The headcount of a day, payroll and leave do not change.
+- **Files of attendance, leave, task and recruitment reports** show the names of departments and places instead of internal numbers, and times in the company's own time; the heading names the time zone.
+- **Three new attendance reports:** corrections with the time a decision took, field duty, and attendance per day and place (counts, for a role that covers the whole company).
+- **The reports of tasks and recruitment have an Export button** for whoever may save files.
+- **HR Administrator can plan reports to be sent by themselves**, those HR may read and no others; each file is made with the rights of whoever receives it. A role of your own that may manage schedules but not read all of them now sees only the schedules of reports it may read, and its own.
+- **New role "Senior management maps"** for the two maps (check-ins per site, field tasks per place). It shows counts for each place, never a person or a position, nothing for a place with too few people, and nothing at all until the company switches the maps on. An administrator gives it to named people and a second administrator always approves. `migrate` names any role of yours that holds one of these two rights (`REVIEW role`).
+
 ## For operators
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
 - **Upgrades from now on: databases first, servers after.** The old servers work on an upgraded database; the new servers do not work on one that is not upgraded (R-2392). `docs/runbooks/fleet-releases.md` gives the order; `install.sh --control-plane-only yes` prepares it.

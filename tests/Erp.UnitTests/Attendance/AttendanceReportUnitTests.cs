@@ -57,7 +57,7 @@ public sealed class AttendanceReportUnitTests
     [Fact]
     public void FR_HRM_ATT_19_every_standard_report_has_an_export_type_and_the_codes_are_unique()
     {
-        Assert.Equal(10, AttendanceReportCodes.All.Count); // the seven of 1.0, overtime (G10) and the two location reports of S1.64c
+        Assert.Equal(13, AttendanceReportCodes.All.Count); // the seven of 1.0, overtime (G10), corrections, field duty and place per day (G35) and the two location reports of S1.64c
         Assert.Equal(AttendanceReportCodes.All.Count, AttendanceReportCodes.All.Distinct().Count());
         Assert.All(AttendanceReportCodes.All, c => Assert.Equal("hrm.rpt_att_" + c, AttendanceReportCodes.ExportType(c)));
     }
@@ -89,8 +89,8 @@ public sealed class AttendanceReportUnitTests
     {
         var rules = File.ReadAllText(Path.Combine(Root(), "tools/Erp.CodeGen/rules.yaml"));
         var views = System.Text.RegularExpressions.Regex.Matches(rules, @"create or replace view (hrm\.rpt_att_\w+)", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
-        Assert.Equal(14, views.Count); // seven views, the view behind the location report since G25, the overtime view (G10), the two redefinitions of the monthly muster and absenteeism (R-318), the two location views of S1.64c and the timesheet entries of S1.90; every definition is checked
-        foreach (System.Text.RegularExpressions.Match view in views)
+        Assert.Equal(17, views.Count); // seven views, the corrections, field duty and the days per place (G35), the view behind the location report since G25, the overtime view (G10), the two redefinitions of the monthly muster and absenteeism (R-318), the two location views of S1.64c and the timesheet entries of S1.90; every definition is checked
+        foreach (var view in views.Cast<System.Text.RegularExpressions.Match>())
         {
             var start = view.Index;
             var end = rules.IndexOf(';', start);

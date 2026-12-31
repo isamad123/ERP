@@ -13,7 +13,8 @@ namespace Erp.Hrm.Infrastructure.Leave.Reports;
 /// One standard leave report as an exportable list (slice S1.33b, FR-HRM-LVE-10, FR-ADM-DAT-04): the export engine asks as the person who requested the file, so the
 /// report's own permission and data scope apply row by row exactly as on screen. The filter of the export is the report's filter (the same names as the URL); the
 /// cursor is the row offset. No report has a pay or salary column; the names are
-/// personal and follow the field rules of the persons, as on screen (X3, R-3350).
+/// personal and follow the field rules of the persons, as on screen (X3, R-3350). Departments and places stand
+/// with their names and times in the company's own time (G35, R-3941; <see cref="ReportFiles"/>).
 /// </summary>
 internal sealed class LeaveReportExportReader(IServiceProvider services, string reportCode) : IExportRowReader
 {
@@ -38,7 +39,7 @@ internal sealed class LeaveReportExportReader(IServiceProvider services, string 
             columns.Add((new ExportColumn(c.Key, c.JsonName, NamedRows.ClassOf(c.Key), false), await service.ColumnAccessAsync(companyId, c.Key, cancellationToken).ConfigureAwait(false)));
         }
 
-        return columns;
+        return await services.GetRequiredService<ReportFiles>().HeadedAsync(columns, companyId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<ExportPage> ReadPageAsync(ExportQuery query, string? after, int limit, CancellationToken cancellationToken)
@@ -54,6 +55,11 @@ internal sealed class LeaveReportExportReader(IServiceProvider services, string 
         };
         var offset = int.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out var o) ? o : 0;
         var page = await services.GetRequiredService<ILeaveReportService>().ReadRowsAsync(reportCode, search, offset, limit, cancellationToken).ConfigureAwait(false);
+        if (page is { } read)
+        {
+            await services.GetRequiredService<ReportFiles>().ShapeAsync(read.Rows, query.CompanyId ?? filter.CompanyId, cancellationToken).ConfigureAwait(false);
+        }
+
         return page is { } p
             ? new ExportPage([.. p.Rows], p.Next?.ToString(CultureInfo.InvariantCulture), p.Shown)
             : new ExportPage(new List<JsonObject>(), null, []);

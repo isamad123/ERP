@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Erp.Hrm.Application.Recruitment;
 using Erp.Hrm.Contracts.Recruitment;
+using Erp.Hrm.Infrastructure.Reports;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,10 +24,10 @@ internal sealed class RecruitmentReportExportReader(IServiceProvider services, s
     /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
     public bool LimitsToCompany => true;
 
-    public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var columns = services.GetRequiredService<IRecruitmentReportService>().ColumnsOf(reportCode) ?? [];
-        return Task.FromResult<IReadOnlyList<(ExportColumn, string)>>([.. columns.Select(c => (new ExportColumn(c, c, null, false), "visible"))]);
+        return await services.GetRequiredService<ReportFiles>().HeadedAsync([.. columns.Select(c => (new ExportColumn(c, c, null, false), "visible"))], companyId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<ExportPage> ReadPageAsync(ExportQuery query, string? after, int limit, CancellationToken cancellationToken)
@@ -37,6 +38,11 @@ internal sealed class RecruitmentReportExportReader(IServiceProvider services, s
             : new RecruitmentReportQuery(null, null, null, null, null);
         var offset = int.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out var o) ? o : 0;
         var page = await services.GetRequiredService<IRecruitmentReportService>().ReadRowsAsync(reportCode, filter, offset, limit, cancellationToken).ConfigureAwait(false);
+        if (page is { } read)
+        {
+            await services.GetRequiredService<ReportFiles>().ShapeAsync(read.Rows, query.CompanyId ?? filter.CompanyId, cancellationToken).ConfigureAwait(false);
+        }
+
         return page is { } p
             ? new ExportPage([.. p.Rows], p.Next?.ToString(CultureInfo.InvariantCulture), [])
             : new ExportPage(new List<System.Text.Json.Nodes.JsonObject>(), null, []);
