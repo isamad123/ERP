@@ -297,7 +297,7 @@ public sealed partial class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(answer.Status == HttpStatusCode.OK, $"{path}: {answer.Body}");
             Assert.Contains("employee_count", answer.Body, StringComparison.Ordinal);
             Assert.DoesNotContain("\"total_net\"", answer.Body, StringComparison.Ordinal);
-            Assert.DoesNotContain("53321", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("53321", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
         }
 
         Assert.True(await _h.ScalarAsync<bool>("select (route_values ->> 'total_net')::numeric = $2 and not context -> 'values' ? 'total_net' from wf.workflow_instances where id = $1", Ct, instance, net));
@@ -336,6 +336,10 @@ public sealed partial class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.hrm.pay.run.second_approver_required", twice.Json.GetProperty("title").GetString());
         Assert.Equal("in_review", await RunStatusAsync(run));
         Assert.Equal("pending", await _h.ScalarAsync<string>("select status from wf.workflow_tasks where id = $1", Ct, step2)); // rolled back: still open
+        var elsewhere = await _h.UserAsync(Ct, null, "payroll_approver"); // the first approver by the sign-in of another employment (R-3954)
+        await _h.OnePersonAsync(first, elsewhere, Ct);
+        Assert.Contains("errors.hrm.pay.run.second_approver_required", (await _h.PostAsync(elsewhere, $"/api/wf/tasks/{step2}/approve", new { comment = "and second" }, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal("in_review", await RunStatusAsync(run));
 
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/wf/tasks/{await PendingTaskAsync(run, second)}/approve", new { comment = "second" }, Ct)).Status);
         Assert.Equal("approved", await RunStatusAsync(run));

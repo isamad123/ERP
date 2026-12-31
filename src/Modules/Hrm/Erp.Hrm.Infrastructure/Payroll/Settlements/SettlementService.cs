@@ -46,7 +46,10 @@ internal sealed partial class SettlementService(
     SettlementFacts facts,
     ILetterService letters,
     Erp.Hrm.Contracts.Compensation.IProvidentFundBalances funds,
-    Erp.Kernel.Contracts.Identity.IUserDirectory users) : ISettlementService
+    Erp.Kernel.Contracts.Identity.IUserDirectory users,
+    IEnumerable<IPayInputProvider> providers,
+    Erp.Kernel.Contracts.Jobs.IJobRequests jobs,
+    Attendance.AttendanceClosings closings) : ISettlementService
 {
     private const string P = "errors.hrm.settlement.";
     public const string SeparationNotAccepted = P + "separation_not_accepted";
@@ -79,6 +82,12 @@ internal sealed partial class SettlementService(
     public const string RunStale = SettlementReadiness.RunStale;
     public const string CancelNeedsChecker = P + "cancel_needs_checker";
     public const string CancelLettersFirst = P + "cancel_letters_first";
+
+    /// <summary>G24 (R-3860): closed attendance is opened by a checker (the right to approve settlements) who did not work on this one, as an approved settlement is undone.</summary>
+    public const string OpenNeedsChecker = P + "open_needs_checker";
+
+    /// <summary>G24 (R-3860): the run is in its own approval or pays somebody else too, so it is not cancelled from here.</summary>
+    public const string RunNotOurs = P + "run_not_cancellable";
     public const string RunLocked = P + "run_locked";
     public const string NotApproved = P + "not_approved";
     public const string DocumentsIssued = P + "documents_issued";
@@ -117,8 +126,8 @@ internal sealed partial class SettlementService(
         }
 
         // Review S1.43 finding 7 (FR-HRM-ONB-17, GHR-06): HR's list never shows a person their own settlement; they see it through /api/hrm/me/settlement only.
-        var caller = actor.UserId;
-        rows = rows.Where(s => !db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == caller));
+        var own = Access.OwnRows.OfPerson(db, actor.UserId);
+        rows = rows.Where(s => !own.Any(e => e.Id == s.EmploymentId));
 
         var joined = from s in rows
                      join e in db.Set<Employment>().AsNoTracking() on s.EmploymentId equals e.Id
@@ -192,7 +201,7 @@ internal sealed partial class SettlementService(
             return PeopleResult.NotFound;
         }
 
-        if (employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnSettlement);
         }
@@ -294,7 +303,8 @@ internal sealed partial class SettlementService(
 
     /// <summary>
     /// Ruling Q6: before its run is locked a settlement is cancelled and redone (a later settlement takes the same run over); after that, a mistake is corrected by an
-    /// adjustment (FR-XM-27). A settlement waiting for approval is withdrawn through its request first. A run that was never calculated is cancelled with it.
+    /// adjustment (FR-XM-27). A settlement waiting for approval is withdrawn through its request first. A run that was never calculated is cancelled with it. With <c>openAttendance</c> (G24, R-3860) a
+    /// calculated run is cancelled too, by a checker who did not work on the settlement: the leaver's closed days open again and are worked out anew.
     /// </summary>
     public async Task<PeopleResult> CancelAsync(Guid id, SettlementCancel request, CancellationToken cancellationToken)
     {
@@ -324,6 +334,12 @@ internal sealed partial class SettlementService(
                 return PeopleResult.Conflict(WaitsForWithdrawal);
             }
 
+            var opens = request.OpenAttendance == true;
+            if (opens && (!await scope.AllowsActionAsync(row, FinalSettlementAccess.Scope, SettlementPermissions.Approve, Source, ct).ConfigureAwait(false) || (await WorkedOnAsync(row, run, ct).ConfigureAwait(false)).Contains(user)))
+            {
+                return PeopleResult.Forbidden(OpenNeedsChecker);
+            }
+
             // Review S1.43 finding 10 (FR-XM-32, ruling of CR-099 S1.43 detail i): an approved settlement is undone only by a checker (the approve right) who did not shape it,
             // and only once its statement and letter are cancelled (S1.24b), so no issued document keeps figures that no longer hold.
             if (row.Status == SettlementStatuses.Approved)
@@ -351,13 +367,33 @@ internal sealed partial class SettlementService(
                 return PeopleResult.Conflict(RunLocked, new Dictionary<string, object?> { ["status"] = row.Status, ["runStatus"] = run?.Status });
             }
 
+            var others = run is not null && await db.Set<PayRunEmployee>().AsNoTracking().AnyAsync(e => e.PayRunId == run.Id && e.EmploymentId != row.EmploymentId, ct).ConfigureAwait(false);
+            if (opens && run is not null && (others || run.Status is not ("created" or "inputs_imported" or "calculated" or "validated") || await CalculatingAsync(run, ct).ConfigureAwait(false)))
+            {
+                return PeopleResult.Conflict(RunNotOurs, new Dictionary<string, object?> { ["runStatus"] = run.Status });
+            }
+
+            // R-3910, R-3911: before anything is cancelled, whether the days really open.
+            if (opens && run is not null && await db.Set<PayRunEmployee>().AsNoTracking().FirstOrDefaultAsync(e => e.PayRunId == run.Id && e.EmploymentId == row.EmploymentId, ct).ConfigureAwait(false) is { } closed
+                && await closings.OpenRefusalAsync(closed, user, ct).ConfigureAwait(false) is { } stays)
+            {
+                return PeopleResult.Conflict(stays);
+            }
+
             row.Status = SettlementStatuses.Cancelled;
             row.CancelledAt = now;
             row.CancelReason = reason;
             EmploymentApplier.Bump(row, now, user);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
-            if (run is not null && run.Status is "created" or "inputs_imported"
-                && !await db.Set<PayRunEmployee>().AsNoTracking().AnyAsync(e => e.PayRunId == run.Id && e.EmploymentId != row.EmploymentId, ct).ConfigureAwait(false))
+            if (opens && run is not null)
+            {
+                var members = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == run.Id).ToListAsync(ct).ConfigureAwait(false);
+                await OffCycle.OffCycleRunService.CancelRunAsync(db, providers, applier, run, members, reason, now, user, ct).ConfigureAwait(false);
+                Attendance.AttendanceClosings.WorkOutAgain(db, members, now, user);
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            }
+            else if (run is not null && !others && run.Status is "created" or "inputs_imported"
+                && !await db.Set<PayRunEmployee>().AsNoTracking().AnyAsync(e => e.PayRunId == run.Id && e.AttendanceClosedThrough != null, ct).ConfigureAwait(false))
             {
                 // Never calculated: nothing is locked and nothing paid, so the run is cancelled with its number kept (FR-XM-06) and the period is free for the regular run.
                 run.Status = "cancelled";
@@ -371,6 +407,10 @@ internal sealed partial class SettlementService(
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Whether a calculation of the run is under way.</summary>
+    private async Task<bool> CalculatingAsync(PayRun run, CancellationToken ct) =>
+        Engine.PayCalculator.LastRequest(run.StageLog) is { } last && (await jobs.StatesAsync(last.JobRunIds, ct).ConfigureAwait(false)).Any(j => j.Status is "queued" or "running");
+
     /// <summary>The caller's own settlements (FR-HRM-ONB-17): status, last working day, their own net once approved, and the documents to acknowledge.</summary>
     public async Task<PeopleResult> MineAsync(CancellationToken cancellationToken)
     {
@@ -381,10 +421,10 @@ internal sealed partial class SettlementService(
             return PeopleResult.Forbidden();
         }
 
-        var user = actor.UserId;
+        // Every employment of the person, one without a sign-in of its own too: HR's pages never show it to them (R-3892).
         var rows = await (from s in db.Set<FinalSettlement>().AsNoTracking()
-                          join e in db.Set<Employment>().AsNoTracking() on s.EmploymentId equals e.Id
-                          where e.UserRef == user && s.Status != SettlementStatuses.Cancelled
+                          join e in Access.OwnRows.OfPerson(db, actor.UserId) on s.EmploymentId equals e.Id
+                          where s.Status != SettlementStatuses.Cancelled
                           orderby s.CreatedAt descending
                           select new { S = s, e.EmployeeNo }).ToListAsync(ct).ConfigureAwait(false);
         var letterIds = rows.SelectMany(x => new[] { x.S.StatementLetterId, x.S.FinalLetterId }).OfType<Guid>().ToList();
@@ -413,6 +453,29 @@ internal sealed partial class SettlementService(
         return new PeopleResult(PeopleOutcome.Done, Body: new { items });
     }
 
+    public async Task<PeopleResult> OwnDocumentAsync(Guid id, Guid letterId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(SettlementPermissions.Acknowledge, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var user = actor.UserId;
+        var named = await (from s in db.Set<FinalSettlement>().AsNoTracking()
+                           join e in db.Set<Employment>().AsNoTracking() on s.EmploymentId equals e.Id
+                           join l in db.Set<EmployeeLetter>().AsNoTracking() on letterId equals l.Id
+                           where s.Id == id && e.UserRef == user && s.Status != SettlementStatuses.Cancelled && (s.StatementLetterId == letterId || s.FinalLetterId == letterId)
+                                 && (l.Status == LetterStatuses.Issued || l.Status == LetterStatuses.Acknowledged)
+                           select l.LetterNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (named.Count == 0)
+        {
+            return PeopleResult.NotFound; // only the two letters of one's own settlement
+        }
+
+        var file = await letters.PreviewAsync(letterId, cancellationToken).ConfigureAwait(false); // an issued letter is the file that was issued, read under the letters' own rules and logged
+        return file.Body is byte[] content ? new PeopleResult(PeopleOutcome.Done, Body: new PayslipFile($"{named[0]}.pdf", content, false)) : file;
+    }
+
     /// <summary>The employee acknowledges their own statement and full-and-final letter (FR-HRM-PAY-27): both letters are acknowledged and the date is kept on the settlement.</summary>
     public async Task<PeopleResult> AcknowledgeAsync(Guid id, SettlementAction request, CancellationToken cancellationToken)
     {
@@ -425,8 +488,8 @@ internal sealed partial class SettlementService(
 
         var user = actor.UserId;
         var row = await (from s in db.Set<FinalSettlement>().AsNoTracking()
-                         join e in db.Set<Employment>().AsNoTracking() on s.EmploymentId equals e.Id
-                         where s.Id == id && e.UserRef == user
+                         join e in Access.OwnRows.OfPerson(db, user) on s.EmploymentId equals e.Id
+                         where s.Id == id
                          select s).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (row is null)
         {
@@ -547,7 +610,7 @@ internal sealed partial class SettlementService(
 
     /// <summary>FR-XM-32: whether the employment is the caller's own.</summary>
     private Task<bool> OwnAsync(Guid employmentId, CancellationToken ct) =>
-        db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct);
+        OwnEmployment.IsAsync(db, employmentId, actor.UserId, ct);
 
     /// <summary>The settlements whose amounts the caller may read (the salary class of <c>net_amount</c> under their data scope; GHR-06).</summary>
     private async Task<HashSet<Guid>> SalaryOfAsync(IReadOnlyList<FinalSettlement> rows, CancellationToken ct)

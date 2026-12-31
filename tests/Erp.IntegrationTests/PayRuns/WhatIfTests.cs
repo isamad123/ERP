@@ -175,7 +175,7 @@ public sealed class WhatIfTests(TenancyFixture fx) : IAsyncLifetime
         await _h.AssignAsync(blind, await _h.RoleAsync(Ct, [.. Reads, "hrm.pay.simulate"], [("*", "all")]), null, r.Pay.Today.AddDays(-1), null, Ct);
         var hidden = await SimulateAsync(r, raise, blind);
         Assert.Equal(HttpStatusCode.Forbidden, hidden.Status);
-        Assert.DoesNotContain("99000", hidden.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("99000", Erp.IntegrationTests.Web.Answers.WithoutIds(hidden.Body), StringComparison.Ordinal);
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.pay_results' and actor_user_id = any($1) and 'whatif' = any(fields)", Ct, new[] { without, blind }));
 
         // With both: the answer, and one access-log row for it (the run, the field 'whatif', the people shown).

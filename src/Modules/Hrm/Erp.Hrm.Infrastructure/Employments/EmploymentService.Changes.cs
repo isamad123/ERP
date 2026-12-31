@@ -94,10 +94,10 @@ internal sealed partial class EmploymentService
         }
         else if (!ChangeKinds.Contains(kind, StringComparer.Ordinal))
         {
-            errors.Add("kind", Catalogue.Kinds.Any(k => k.Code == kind) ? KindNotRecorded : UnknownCode);
+            errors.Add("kind", EmploymentCatalogue.Default.Kinds.Any(k => k.Code == kind) ? KindNotRecorded : UnknownCode);
         }
 
-        if (kind is not null && errors.Has("kind") is false && !Catalogue.IsReason(kind, r.ReasonCode))
+        if (kind is not null && errors.Has("kind") is false && !await EmploymentKinds.IsReasonAsync(optionLists, kind, r.ReasonCode, ct).ConfigureAwait(false))
         {
             errors.Add("reasonCode", r.ReasonCode is null ? Required : UnknownCode);
         }
@@ -178,7 +178,7 @@ internal sealed partial class EmploymentService
             }
             else
             {
-                EmploymentDelta(fieldsInput, employment, employmentDelta, errors);
+                EmploymentDelta(fieldsInput, employment, employmentDelta, errors, await EmploymentKinds.TypesAsync(optionLists, false, ct).ConfigureAwait(false));
             }
         }
 
@@ -416,7 +416,10 @@ internal sealed partial class EmploymentService
         // so the start cannot be used to change a title, grade or unit without the approval those kinds need (follow-up A, FR-XM-32,
         // CR-076 S1.20b detail r). One that only moves the joining date applies as before.
         // A change written by an approved bulk update or restructure was approved with its batch by a second person who saw it in the preview (review S1.73a M1, ruling R-1350).
-        var needsApproval = batchApproval.Covering(kind!, employment.Id, target?.Id) is null && (await NeedsApprovalAsync(kind!, employment.CompanyId, ct).ConfigureAwait(false)
+        // A change of one's own employment always waits for a second person, whatever the company lists (X3, R-3348; FR-XM-32).
+        var own = await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false);
+        var needsApproval = batchApproval.Covering(kind!, employment.Id, target?.Id) is null && (own
+            || await NeedsApprovalAsync(kind!, employment.CompanyId, ct).ConfigureAwait(false)
             || (rootKind is not null && await NeedsApprovalAsync(rootKind, employment.CompanyId, ct).ConfigureAwait(false))
             || (StartsEmployment(rootKind) && delta.Count > 0 && await NeedsApprovalAsync(AssignmentKinds, employment.CompanyId, ct).ConfigureAwait(false)));
         if (!save)
@@ -439,7 +442,12 @@ internal sealed partial class EmploymentService
             await StrengthGuard.UseAsync(db, changes, e.Id, now, actor.UserId, ct).ConfigureAwait(false);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, e.Id, employment.CompanyId,
-                employment.UserRef is { } subject ? [subject] : [], RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
+                await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), RouteValues(employment, e, EmploymentTimeline.On(planned, date))), Transaction, ct).ConfigureAwait(false);
+            if (own && started.CannotAssign == WorkflowStarted.OnlyExcluded)
+            {
+                return PeopleResult.Conflict(OwnEmployment.NobodyElse); // the request would only wait: nothing is saved, and the person is told who is missing (R-3903)
+            }
+
             e.WorkflowInstanceId = started.InstanceId;
             Touch(employment, r.RowVersion!.Value);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -508,7 +516,7 @@ internal sealed partial class EmploymentService
         : target.Changes?.RootElement.TryGetProperty("corrects_kind", out var k) == true && k.ValueKind == JsonValueKind.String ? k.GetString()! : "data_correction";
 
     /// <summary>The employment fields of a correction (ruling Q2), checked and stored as snake_case keys.</summary>
-    private static void EmploymentDelta(EmploymentFieldsInput input, Employment employment, JsonObject delta, Errors errors)
+    private static void EmploymentDelta(EmploymentFieldsInput input, Employment employment, JsonObject delta, Errors errors, IReadOnlyList<CatalogueCode> types)
     {
         var clear = (input.Clear ?? []).ToHashSet(StringComparer.Ordinal);
         foreach (var name in clear.Where(n => n != "expectedEndDate"))
@@ -518,7 +526,7 @@ internal sealed partial class EmploymentService
 
         if (input.EmployeeType is { } type)
         {
-            if (!Catalogue.IsEmployeeType(type))
+            if (!types.Any(t => t.Code == type))
             {
                 errors.Add("employment.employeeType", UnknownCode);
             }

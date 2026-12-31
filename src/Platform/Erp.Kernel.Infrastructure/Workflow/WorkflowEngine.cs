@@ -4,11 +4,13 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Workflow;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Kernel.Domain.Workflow;
 using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Workflow;
@@ -107,8 +109,11 @@ public sealed partial class WorkflowEngine(
         var subjects = new HashSet<Guid>(request.SubjectUserIds);
         var (values, routeOnly) = Split(PrepareValues(type, fields, request.Values, request.CompanyId, subjects, fixedSubjects: false), request.RouteOnly);
         var route = ParseRoute(json, fields, type);
-        var instance = new InstanceRow(work.NewId(), request.CompanyId, versionId, type.Code, request.DocumentId, work.Actor, [.. subjects.Order()],
-            work.Now, null, Context(values), "running", 1, routeOnly);
+        // The people it is about by every account of theirs (R-3890), in the order the module named them (R-3953): the first is the person whose manager or head of department is meant.
+        var named = InOrder(request.SubjectUserIds, subjects);
+        Guid[] about = [.. named, .. (await AccountsAsync(work, type.Code, request.DocumentId, subjects, cancellationToken).ConfigureAwait(false)).Where(p => !subjects.Contains(p)).Order()];
+        var instance = new InstanceRow(work.NewId(), request.CompanyId, versionId, type.Code, request.DocumentId, work.Actor, about,
+            work.Now, null, Context(values), "running", 1, routeOnly) { SamePeople = await AccountsAsync(work, null, null, [work.Actor], cancellationToken).ConfigureAwait(false) };
         await work.ExecuteAsync("""
             insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids,
                 started_at, context, status, created_at, created_by, updated_at, updated_by, row_version, route_values)
@@ -173,7 +178,7 @@ public sealed partial class WorkflowEngine(
 
         var earlier = (await work.TasksOfAsync(instance.Id, cancellationToken).ConfigureAwait(false)).Select(t => t.Id).ToList();
         await work.HistoryAsync(instance.Id, null, "resubmitted", work.Actor, null, new { values = prepared, previous_tasks = earlier }, cancellationToken).ConfigureAwait(false);
-        var running = instance with { Status = "running", ContextJson = context, RouteValuesJson = hidden };
+        var running = await WidenAsync(work, instance with { Status = "running", ContextJson = context, RouteValuesJson = hidden }, cancellationToken).ConfigureAwait(false);
         var opened = await AdvanceAsync(work, new Request(running, type, route, fields, prepared), 0, cancellationToken).ConfigureAwait(false);
         if (opened.Count == 0)
         {
@@ -231,9 +236,11 @@ public sealed partial class WorkflowEngine(
 
         // Each person gets a task of their own (a role queue has one, which cannot collect several approvals). Fewer people than the quorum
         // is a step nobody can complete, so it waits for an administrator like any step without an approver (never approved, FR-XM-32).
-        return step.Mode == StepModes.Quorum && plan.People.Count < step.Quorum
+        // Two accounts of one person are one approver (R-3954).
+        var people = await OnePerPersonAsync(work, plan.People, ct).ConfigureAwait(false);
+        return step.Mode == StepModes.Quorum && people.Count < step.Quorum
             ? StepPlan.Stuck("quorum_unreachable")
-            : StepPlan.Assign(plan.People, null, plan.Via);
+            : StepPlan.Assign(people, null, plan.Via);
     }
 
     private async Task<StepPlan> PlanApproversAsync(WorkflowWork work, Request request, int index, CancellationToken ct)
@@ -412,7 +419,7 @@ public sealed partial class WorkflowEngine(
     private Task<DecisionResult> ApproveCoreAsync(Guid taskId, string? comment, bool bulk, CancellationToken cancellationToken) =>
         DecideAsync(taskId, async (work, req, task, actingFor, ct) =>
         {
-            await CheckApproverAsync(work, req, ct).ConfigureAwait(false);
+            await CheckApproverAsync(work, req, actingFor, ct).ConfigureAwait(false);
             var index = req.Route.Steps.ToList().FindIndex(s => s.Key == task.StepKey);
             var step = index >= 0 ? req.Route.Steps[index] : null;
             if (await AlreadyApprovedAsync(work, req, task, actingFor, ct).ConfigureAwait(false))
@@ -468,7 +475,7 @@ public sealed partial class WorkflowEngine(
     public Task<DecisionResult> ReassignAsync(Guid taskId, ReassignRequest request, CancellationToken cancellationToken) =>
         DecideAsync(taskId, (work, req, task, actingFor, ct) => ReassignCoreAsync(work, req, task, actingFor, request?.ToUserId, Trim(request?.Reason), ct), cancellationToken, allowAdministrator: true);
 
-    private static async Task<DecisionResult> ReassignCoreAsync(WorkflowWork work, Request req, TaskRow task, Guid? actingFor, Guid? toUserId, string? reason, CancellationToken ct)
+    private async Task<DecisionResult> ReassignCoreAsync(WorkflowWork work, Request req, TaskRow task, Guid? actingFor, Guid? toUserId, string? reason, CancellationToken ct)
     {
         if (reason is null)
         {
@@ -501,15 +508,16 @@ public sealed partial class WorkflowEngine(
             throw new WorkflowException("errors.workflow.assignee_cannot_decide");
         }
 
-        // Several people may hold tasks of one step (ruling R1): never a second open task of the step for the same person
+        // Several people may hold tasks of one step (ruling R1): never a second open task of the step for the same person, by whatever account (R-3954),
         // (S1.10b review finding 5; escalation already avoids it).
-        if ((await work.TasksOfAsync(req.Instance.Id, ct).ConfigureAwait(false)).Any(t => t.Status == "pending" && t.StepKey == task.StepKey && t.Id != task.Id && t.AssigneeUserId == to))
+        HashSet<Guid> target = [to, .. await AccountsAsync(work, null, null, [to], ct).ConfigureAwait(false)];
+        if ((await work.TasksOfAsync(req.Instance.Id, ct).ConfigureAwait(false)).Any(t => t.Status == "pending" && t.StepKey == task.StepKey && t.Id != task.Id && t.AssigneeUserId is { } holder && target.Contains(holder)))
         {
             throw new WorkflowException("errors.workflow.reassign_target_has_task");
         }
 
         if (req.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey) is { Mode: not StepModes.Any }
-            && await HasApprovedStepAsync(work, req.Instance.Id, task.StepKey, [to], ct).ConfigureAwait(false))
+            && await HasApprovedStepAsync(work, req.Instance.Id, task.StepKey, [.. target], ct).ConfigureAwait(false))
         {
             throw new WorkflowException("errors.workflow.reassign_target_has_task"); // they have had their say on this step
         }
@@ -729,7 +737,7 @@ public sealed partial class WorkflowEngine(
         {
             var one = await OneAsync(id, () => DecideAsync(id, async (work, req, task, actingFor, ct) =>
             {
-                await CheckApproverAsync(work, req, ct).ConfigureAwait(false);
+                await CheckApproverAsync(work, req, actingFor, ct).ConfigureAwait(false);
                 if (await AlreadyApprovedAsync(work, req, task, actingFor, ct).ConfigureAwait(false))
                 {
                     throw new WorkflowException("errors.workflow.already_decided");
@@ -744,12 +752,12 @@ public sealed partial class WorkflowEngine(
     }
 
     /// <summary>What is asked of the person approving, at every step: segregation of duties, then the module's own check of its document (<see cref="IWorkflowApprovalCheck"/>, R-3526).</summary>
-    private async Task CheckApproverAsync(WorkflowWork work, Request req, CancellationToken ct)
+    private async Task CheckApproverAsync(WorkflowWork work, Request req, Guid? actingFor, CancellationToken ct)
     {
         await CheckSodAsync(work, req, ct).ConfigureAwait(false);
         if (handlers.FirstOrDefault(h => h.DocumentType == req.Type.Code) is IWorkflowApprovalCheck check)
         {
-            await check.CheckApprovalAsync(req.Instance.DocumentId, req.Instance.CompanyId, ct).ConfigureAwait(false);
+            await check.CheckApprovalAsync(req.Instance.DocumentId, req.Instance.CompanyId, actingFor, ct).ConfigureAwait(false);
         }
     }
 
@@ -853,7 +861,7 @@ public sealed partial class WorkflowEngine(
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
         var instanceId = await work.ScalarAsync<Guid?>("select instance_id from wf.workflow_tasks where id = $1", ct, taskId).ConfigureAwait(false)
             ?? throw new KeyNotFoundException(TaskNotFound);
-        var instance = await work.InstanceAsync(instanceId, lockRow: true, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
+        var instance = await WidenAsync(work, await work.InstanceAsync(instanceId, lockRow: true, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound), ct).ConfigureAwait(false);
         var task = await work.TaskAsync(taskId, lockRow: true, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
         var request = await LoadAsync(work, instance, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
         DecisionResult result;
@@ -982,10 +990,17 @@ public sealed partial class WorkflowEngine(
             && (await ApproverResolution.RoleHoldersAsync(work, role, request.Instance.CompanyId, ApproverResolution.Today(work), ct).ConfigureAwait(false)).Contains(assignee);
     }
 
-    /// <summary>One person, one approval of a step (FR-KRN-WFL-04), also when they act for somebody else.</summary>
-    private static async Task<bool> AlreadyApprovedAsync(WorkflowWork work, Request request, TaskRow task, Guid? actingFor, CancellationToken ct) =>
-        request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey) is { Mode: not StepModes.Any }
-        && await HasApprovedStepAsync(work, request.Instance.Id, task.StepKey, [work.Actor, actingFor ?? work.Actor], ct).ConfigureAwait(false);
+    /// <summary>One person, one approval of a step (FR-KRN-WFL-04), also when they act for somebody else and by whatever account of theirs (R-3954).</summary>
+    private async Task<bool> AlreadyApprovedAsync(WorkflowWork work, Request request, TaskRow task, Guid? actingFor, CancellationToken ct)
+    {
+        if (request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey) is not { Mode: not StepModes.Any })
+        {
+            return false;
+        }
+
+        HashSet<Guid> people = [work.Actor, actingFor ?? work.Actor];
+        return await HasApprovedStepAsync(work, request.Instance.Id, task.StepKey, [.. people.Union(await AccountsAsync(work, null, null, people, ct).ConfigureAwait(false))], ct).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Whether the user may take a role-queue task: an eligible holder of its role, and not a person whose own task on this
@@ -1173,6 +1188,7 @@ public sealed partial class WorkflowEngine(
                 outcome,
                 cancel_notice = request.Type.OwnCancelNotice ? "own" : "general",
                 link = Link(request),
+                confidential = request.Type.Confidential,
             }, ct).ConfigureAwait(false);
             return;
         }
@@ -1197,6 +1213,53 @@ public sealed partial class WorkflowEngine(
         [.. (await work.TasksOfAsync(instanceId, ct).ConfigureAwait(false)).Where(t => t.Status == "pending").Select(t => t.Id)];
 
     // ================================================================== helpers
+
+    /// <summary>
+    /// The request with the other accounts of its people as they stand now (R-3890): asked at every start, decision, claim, reassignment, cancellation and escalation, since a sign-in can be given
+    /// to an employment while a request runs.
+    /// </summary>
+    private async Task<InstanceRow> WidenAsync(WorkflowWork work, InstanceRow instance, CancellationToken ct) =>
+        instance with { SamePeople = await AccountsAsync(work, instance.DocumentType, instance.DocumentId, [instance.RequesterUserId, .. instance.SubjectUserIds], ct).ConfigureAwait(false) };
+
+    /// <summary>The people a request names, in the module's order (R-3953); whoever only a field of the request names comes after them.</summary>
+    private static Guid[] InOrder(IReadOnlyCollection<Guid>? named, HashSet<Guid> all)
+    {
+        Guid[] first = [.. (named ?? []).Distinct()];
+        return [.. first, .. all.Except(first).Order()];
+    }
+
+    /// <summary>One account for each person, the first of them in the given order: where every approval counts, two accounts of one person are one approver (R-3954).</summary>
+    private async Task<List<Guid>> OnePerPersonAsync(WorkflowWork work, IEnumerable<Guid> accounts, CancellationToken ct)
+    {
+        var (people, seen) = (new List<Guid>(), new HashSet<Guid>());
+        foreach (var account in accounts.Distinct())
+        {
+            if (seen.Add(account))
+            {
+                people.Add(account);
+                seen.UnionWith(await AccountsAsync(work, null, null, [account], ct).ConfigureAwait(false));
+            }
+        }
+
+        return people;
+    }
+
+    /// <summary>Every account of the people behind the users and, when a document is named, of those it is about.</summary>
+    private async Task<HashSet<Guid>> AccountsAsync(WorkflowWork work, string? documentType, Guid? documentId, HashSet<Guid> users, CancellationToken ct)
+    {
+        if (services?.GetService<IPersonAccounts>() is not { } people)
+        {
+            return [];
+        }
+
+        var found = new HashSet<Guid>(users.Count == 0 ? [] : await people.OfUsersAsync(users, work.Transaction, ct).ConfigureAwait(false));
+        if (documentType is not null && documentId is { } document)
+        {
+            found.UnionWith(await people.OfDocumentAsync(documentType, document, work.Transaction, ct).ConfigureAwait(false));
+        }
+
+        return found;
+    }
 
     /// <summary>The request with its document type and route; null when the type is not registered or not licensed (hidden, ruling Q11).</summary>
     private async Task<Request?> LoadAsync(WorkflowWork work, InstanceRow instance, CancellationToken ct)
@@ -1337,6 +1400,7 @@ public sealed partial class WorkflowEngine(
         recipients,
         outcome,
         link = link is null ? Link(request) : WorkflowCatalog.Render(link, request.Instance.DocumentId, request.Values),
+        confidential = request.Type.Confidential,
     };
 
     private static string? Trim(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

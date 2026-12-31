@@ -83,7 +83,9 @@ public sealed class SettingsFileTests(TenancyFixture fx) : IAsyncLifetime
         }
         finally
         {
-            await _h.PostAsync(admin, Api + "/iam.session.idle_minutes/reset", new { layer = "tenant", reason = "back" }, Ct);
+            // Set-up put back by SQL: through the page the longer time waits for a second administrator (X2, R-3343), and the 12 minutes would stay for the next case (R-3776).
+            await _h.ExecAsync("delete from cfg.setting_values where setting_key = 'iam.session.idle_minutes' and layer = 'tenant'", CancellationToken.None);
+            Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from cfg.setting_values where setting_key = 'iam.session.idle_minutes' and layer = 'tenant'", CancellationToken.None));
         }
     }
 

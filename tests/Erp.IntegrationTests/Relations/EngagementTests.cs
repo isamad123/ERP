@@ -392,6 +392,11 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("minimum_group_not_set", none.Json.GetProperty("breakdownNote").GetString());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, none.Json.GetProperty("breakdown").ValueKind);
         await SetAsync("hrm.erl.survey_min_group", "5");
+
+        // The number that held when a survey closed stays with it (X3, R-3351): this one keeps its floor and shows no breakdown, one that closes from now on has the new number.
+        var before = await _h.GetAsync(hr, $"{Base}/surveys/{survey}/results?by=unit", Ct);
+        Assert.Equal((10, System.Text.Json.JsonValueKind.Null), (before.Json.GetProperty("minimumGroup").GetInt32(), before.Json.GetProperty("breakdown").ValueKind));
+        survey = await AnsweredAsync(org, hr, people);
         var split = await _h.GetAsync(hr, $"{Base}/surveys/{survey}/results?by=unit", Ct);
         Assert.True(split.Status == HttpStatusCode.OK, split.Body);
         Assert.Equal(10, split.Json.GetProperty("breakdown")[0].GetProperty("responses").GetInt32());
@@ -402,6 +407,73 @@ public sealed class EngagementTests(TenancyFixture fx) : IAsyncLifetime
 
         // Employees never read results.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(people[0].User, $"{Base}/surveys/{survey}/results", Ct)).Status);
+    }
+
+    /// <summary>A survey with one question and a breakdown by unit, answered by everybody given and closed.</summary>
+    private async Task<Guid> AnsweredAsync(ReportOrg org, Guid hr, List<(Guid Employment, Guid User)> people)
+    {
+        var survey = await MakeAsync(hr, "/surveys", new
+        {
+            companyId = org.Company, kind = "pulse", title = "Again", anonymous = true, segmentRule = new { }, opensOn = org.Today, closesOn = org.Today.AddDays(7), breakdownBy = "unit",
+            questions = new[] { new { code = "mood", text = "How do you feel?", type = "rating" } },
+        });
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/open?rowVersion=1", new { }, Ct)).Status);
+        foreach (var (_, user) in people)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/surveys/{survey}/respond", new { answers = new Dictionary<string, object> { ["mood"] = 4 } }, Ct)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/surveys/{survey}/close", new { }, Ct)).Status);
+        return survey;
+    }
+
+    [Trait("Requirement", "FR-HRM-ERL-06")]
+    [Trait("Requirement", "FR-HRM-ERL-07")]
+    [Fact]
+    public async Task X3_FR_HRM_ERL_06_the_smallest_group_of_the_day_a_survey_or_poll_closed_stays_and_a_larger_one_set_later_counts_too()
+    {
+        var (org, hr, people) = await OrgAsync(4);
+        var was = await _h.ScalarAsync<string>("select coalesce((select value::text from cfg.setting_values where setting_key = 'hrm.erl.survey_min_group' and layer = 'tenant' limit 1), '0')", Ct);
+        try
+        {
+            await SetAsync("hrm.erl.survey_min_group", "6");
+            var survey = await AnsweredAsync(org, hr, people);
+            var poll = await MakeAsync(hr, "/polls", new { companyId = org.Company, question = "Lunch?", options = new[] { new { code = "pizza", text = "Pizza" }, new { code = "rice", text = "Rice" } }, anonymous = true, audienceRule = new { }, closesOn = org.Today.AddDays(5) });
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/open?rowVersion=1", new { }, Ct)).Status);
+            foreach (var (_, user) in people)
+            {
+                Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/polls/{poll}/vote", new { choices = new[] { "pizza" } }, Ct)).Status);
+            }
+
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/polls/{poll}/close", new { }, Ct)).Status);
+            async Task<(bool Survey, bool Poll)> ShownAsync() => ((await _h.GetAsync(hr, $"{Base}/surveys/{survey}/results", Ct)).Json.GetProperty("shown").GetBoolean(), (await _h.GetAsync(hr, $"{Base}/polls/{poll}/results", Ct)).Json.GetProperty("shown").GetBoolean());
+
+            Assert.Equal((false, false), await ShownAsync()); // four answers, six needed
+            await SetAsync("hrm.erl.survey_min_group", "3");
+            Assert.Equal((false, false), await ShownAsync());
+
+            // One that closed before the number was kept gets the number that holds when the job next runs, and keeps it from then on.
+            await _h.ExecAsync("update hrm.surveys set min_group = null where id = $1", Ct, survey);
+            await _h.ExecAsync("update hrm.polls set min_group = null where id = $1", Ct, poll);
+            await SetAsync("hrm.erl.survey_min_group", "5");
+            await using (var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+            {
+                await rig.QueueAsync("hrm.engagement_sync", ct: Ct);
+                await rig.RunUntilIdleAsync(rig.Worker(), Ct);
+            }
+
+            Assert.Equal((5, 5), (await _h.ScalarAsync<int>("select min_group from hrm.surveys where id = $1", Ct, survey), await _h.ScalarAsync<int>("select min_group from hrm.polls where id = $1", Ct, poll)));
+            await SetAsync("hrm.erl.survey_min_group", "3");
+            Assert.Equal((false, false), await ShownAsync());
+            var open = await AnsweredAsync(org, hr, people); // closed under three: shown, until a larger number is set
+            Assert.True((await _h.GetAsync(hr, $"{Base}/surveys/{open}/results", Ct)).Json.GetProperty("shown").GetBoolean());
+            await SetAsync("hrm.erl.survey_min_group", "8");
+            Assert.False((await _h.GetAsync(hr, $"{Base}/surveys/{open}/results", Ct)).Json.GetProperty("shown").GetBoolean());
+        }
+        finally
+        {
+            await SetAsync("hrm.erl.survey_min_group", was);
+        }
     }
 
     [Trait("Requirement", "FR-HRM-ERL-06")]

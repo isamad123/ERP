@@ -118,13 +118,14 @@ function Loaded({ offerId, prefill, manager }: { offerId: string; prefill: HireP
         </fieldset>
       );
     }
-    if (step === 'employment' && move) {
+    if (step === 'employment' && !move) return <div className="erp-emp-grid"><NewJob prefill={prefill} extra={extra} patch={patch} error={error} /></div>;
+    if (step === 'employment') {
       const kinds = catalogue.data?.kinds ?? [];
       return (
         <div className="erp-emp-grid">
           <SelectField label={t('emp.field.moveKind')} isRequired options={(['transfer', 'promotion'] as const).map((k) => ({ id: k, label: t(`emp.offer.move.${k}`) }))} value={extra.moveKind} onChange={(moveKind) => patch({ moveKind, moveReason: '' })} error={error('moveKind')} />
           <CatalogueSelect label={t('emp.field.moveReason')} isRequired items={kinds.find((k) => k.code === extra.moveKind)?.reasons ?? []} value={extra.moveReason} onChange={(moveReason) => patch({ moveReason })} error={error('moveReason')} />
-          <NewJob prefill={prefill} extra={extra} patch={patch} error={error} />
+          <NewJob prefill={prefill} extra={extra} patch={patch} error={error} stays />
         </div>
       );
     }
@@ -156,7 +157,7 @@ function Loaded({ offerId, prefill, manager }: { offerId: string; prefill: HireP
 const ALREADY = 'errors.hrm.employment.already_employed';
 
 /** Position, grade and place of work of the new job (R-3573): what the request fixed is not asked; what is left empty ends with the old job, and the page says what stays. */
-function NewJob({ prefill, extra, patch, error }: { prefill: HirePrefill; extra: Extra; patch: (p: Partial<Extra>) => void; error: (field: string) => string | null }) {
+function NewJob({ prefill, extra, patch, error, stays }: { prefill: HirePrefill; extra: Extra; patch: (p: Partial<Extra>) => void; error: (field: string) => string | null; stays?: boolean }) {
   const { t } = useText();
   const { companyId, joiningDate, assignment } = prefill.hire;
   const { can } = useShell();
@@ -169,7 +170,7 @@ function NewJob({ prefill, extra, patch, error }: { prefill: HirePrefill; extra:
       {!assignment.positionId && can('hrm.positions.read', companyId) && <PositionPicker companyId={companyId} asOf={joiningDate} value={extra.positionId} onChange={(positionId) => patch({ positionId })} />}
       {!assignment.gradeId && mayGrades && <SelectField label={t('emp.field.grade')} options={[none, ...grades.options]} value={extra.gradeId} onChange={(gradeId) => patch({ gradeId })} error={error('gradeId')} />}
       {!assignment.locationId && mayPlaces && <SelectField label={t('emp.field.workPlace')} options={[none, ...places.options]} value={extra.locationId} onChange={(locationId) => patch({ locationId })} error={error('locationId')} />}
-      <Banner tone="info">{t('emp.offer.move.stays')}</Banner>
+      {stays && <Banner tone="info">{t('emp.offer.move.stays')}</Banner>}
     </>
   );
 }

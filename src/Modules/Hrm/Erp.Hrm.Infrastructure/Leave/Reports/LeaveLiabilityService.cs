@@ -64,6 +64,7 @@ internal sealed class LeaveLiabilityService(
         }
 
         var people = new Dictionary<Guid, Person>();
+        IReadOnlyList<string> names = [];
         var at = 0;
         while (true)
         {
@@ -73,6 +74,7 @@ internal sealed class LeaveLiabilityService(
                 return PeopleResult.Forbidden();
             }
 
+            names = page.Value.Shown;
             foreach (var row in page.Value.Rows)
             {
                 var id = row["employmentId"]!.GetValue<Guid>();
@@ -124,6 +126,11 @@ internal sealed class LeaveLiabilityService(
 
         var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
         var skip = Math.Max(0, offset ?? 0);
+        if (names.Count > 0 && valued.Count > skip)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [.. names], "view", Math.Min(take, valued.Count - skip), ct).ConfigureAwait(false); // the names of the page, as the report behind it (R-3350)
+        }
+
         var items = valued.Skip(skip).Take(take).Select(v => Item(v, shown.Contains(v.Person.EmploymentId))).ToList();
         var allValues = valued.Select(v => v.Value).ToList();
         var payable = valued.SelectMany(v => v.Value.Payouts).GroupBy(p => (p.LeaveTypeCode, p.Unit)).OrderBy(g => g.Key.LeaveTypeCode, StringComparer.Ordinal)

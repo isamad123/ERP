@@ -5,6 +5,7 @@ using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,7 +22,7 @@ internal sealed partial class ExpenseClaimService
         }
 
         var seat = await SeatAsync(claim, cancellationToken).ConfigureAwait(false);
-        if (!seat.Party && !seat.Approver && !seat.Reader)
+        if (!seat.Theirs && !seat.Approver && !seat.Reader)
         {
             return PeopleResult.NotFound; // a claim outside the caller's reach is never confirmed to exist
         }
@@ -29,24 +30,30 @@ internal sealed partial class ExpenseClaimService
         return new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(claim, cancellationToken, seat).ConfigureAwait(false));
     }
 
-    /// <summary>How the caller stands to a claim: the person it is for or who made it, an approver with an open task, a reader inside the data scope (and whether salary-class amounts are open to them).</summary>
-    private sealed record Seat(bool Party, bool Approver, bool Reader, bool AmountsOpen);
+    /// <summary>
+    /// How the caller stands to a claim: the person it is for or who made it (who never decides it, <c>Party</c>), an approver with an open task, a reader inside the data scope (and whether salary-class
+    /// amounts are open to them). <c>Theirs</c>: the person, or who made it for them while it waits and they could still make one (R-3354).
+    /// </summary>
+    private sealed record Seat(bool Party, bool Approver, bool Reader, bool AmountsOpen, bool Theirs, bool Person);
 
     private async Task<Seat> SeatAsync(ExpenseClaim claim, CancellationToken ct)
     {
-        var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == claim.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        var party = employee == actor.UserId || claim.CreatedBy == actor.UserId;
+        var person = await RequestFiles.IsPersonAsync(db, actor.UserId, claim.EmploymentId, ct).ConfigureAwait(false);
+        var party = person || claim.CreatedBy == actor.UserId;
+        var theirs = person || RequestFiles.IsMaker(actor.UserId, claim.CreatedBy, claim.Status is "draft" or "submitted",
+            await permissions.HasPermissionAsync(ExpensePermissions.Create, ct).ConfigureAwait(false)
+                && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "create", Source, ct).ConfigureAwait(false));
         var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, scope, approvals, Source, ct).ConfigureAwait(false);
         var reader = await permissions.HasPermissionAsync(ExpensePermissions.Read, ct).ConfigureAwait(false)
             && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "read", Source, ct).ConfigureAwait(false);
-        var open = party || approver;
+        var open = theirs || approver;
         if (!open && reader)
         {
             var plan = await fields.PlanAsync(ExpenseClaimAccess.Fields, ExpenseClaimAccess.Scope, "read", Source, ct).ConfigureAwait(false);
             open = (await plan.ResolveAsync([claim], Source, ct).ConfigureAwait(false))[0].Of("total_amount") >= FieldAccessLevel.ReadOnly;
         }
 
-        return new Seat(party, approver, reader, open);
+        return new Seat(party, approver, reader, open, theirs, person);
     }
 
     /// <summary>The claim as the caller may see it: header, lines with their flags and decisions, and what the caller may do next. Amounts only when open to the caller (GHR-06).</summary>
@@ -61,12 +68,8 @@ internal sealed partial class ExpenseClaimService
         var amounts = seat.AmountsOpen;
 
         // The rate and the quantity have no class of the product's own. Once the customer gives them one, they are shown to whom the amounts are: the person, the one who decides, and whoever may read them (R-3251).
-        var closed = await fields.ClosedAsync(ExpenseClaimLineAccess.Fields, ExpenseClaimLineAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
-        var ratesClosed = await fields.ClosedAsync(ExchangeRateAccess.Fields, ExchangeRateAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
-        var theirs = seat.Party || seat.Approver;
-        var showsRate = theirs || (!closed.Contains("exchange_rate") && !ratesClosed.Contains("rate"));
-        var showsQuantity = theirs || !closed.Contains("quantity");
-        var maker = claim.Status == "draft" && (seat.Party || await permissions.HasPermissionAsync(ExpensePermissions.Create, ct).ConfigureAwait(false) && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "create", Source, ct).ConfigureAwait(false));
+        var (showsRate, showsQuantity) = await ShowsFiguresAsync(seat.Theirs || seat.Approver, ct).ConfigureAwait(false);
+        var maker = claim.Status == "draft" && (seat.Theirs || await permissions.HasPermissionAsync(ExpensePermissions.Create, ct).ConfigureAwait(false) && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "create", Source, ct).ConfigureAwait(false));
         // Review S1.75d L1: whoever decides a claim sees the person's other open advances; a claim that names no trip is paid in full.
         var advances = !seat.Approver ? [] : await (from r in db.Set<TravelRequest>().AsNoTracking()
                                                     where r.EmploymentId == claim.EmploymentId && r.Id != claim.TravelRequestId && r.Status == "approved"
@@ -74,7 +77,8 @@ internal sealed partial class ExpenseClaimService
                                                     where left > 0m
                                                     orderby r.RequestNo
                                                     select new { r.Id, r.RequestNo, r.CurrencyCode, Open = left }).ToListAsync(ct).ConfigureAwait(false);
-        var canDecide = claim.Status == "submitted" && seat.Approver && await permissions.HasPermissionAsync(ExpensePermissions.Decide, ct).ConfigureAwait(false);
+        var canDecide = claim.Status == "submitted" && seat.Approver && await permissions.HasPermissionAsync(ExpensePermissions.Decide, ct).ConfigureAwait(false)
+            && await approvals.AwaitsCallerAsync(ExpenseEvents.DocumentType, claim.Id, ct).ConfigureAwait(false);
         return new
         {
             id = claim.Id,
@@ -102,6 +106,11 @@ internal sealed partial class ExpenseClaimService
             amountsHidden = !amounts,
             canEdit = maker,
             canDecide,
+            // Finance's own words about the payment are for whoever pays, not for the claimant (R-3355).
+            paymentMovedAt = claim.PaymentMovedAt,
+            paymentMoveReason = seat.Person ? null : claim.PaymentMoveReason,
+            canMovePayment = claim.Status == "approved" && claim.ReimburseVia == ExpenseReimbursement.Payroll && claim.PaymentStatus == "pending" && input == "pending"
+                && !seat.Person && await MayMoveAsync(claim, ct).ConfigureAwait(false),
             rowVersion = claim.RowVersion,
             lines = lines.Select(l => new
             {
@@ -117,6 +126,7 @@ internal sealed partial class ExpenseClaimService
                 rateDate = l.RateDate,
                 amount = amounts ? l.Amount : (decimal?)null,
                 quantity = showsQuantity ? l.Quantity : null,
+                quantityHidden = !showsQuantity, // the form then sends nothing and the stored figure stays (R-3486)
                 description = l.Description,
                 receiptFileId = l.ReceiptFileId,
                 project = Coding(l.CostAllocation, "project"),
@@ -129,6 +139,19 @@ internal sealed partial class ExpenseClaimService
                 companyPaid = l.CompanyPaid,
             }).ToList(),
         };
+    }
+
+    /// <summary>Whether the rate and the quantity of a line are shown: to the person and whoever decides always, to everybody else as the field rules of the customer say.</summary>
+    private async Task<(bool Rate, bool Quantity)> ShowsFiguresAsync(bool theirs, CancellationToken ct)
+    {
+        if (theirs)
+        {
+            return (true, true);
+        }
+
+        var closed = await fields.ClosedAsync(ExpenseClaimLineAccess.Fields, ExpenseClaimLineAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        var rates = await fields.ClosedAsync(ExchangeRateAccess.Fields, ExchangeRateAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        return (!closed.Contains("exchange_rate") && !rates.Contains("rate"), !closed.Contains("quantity"));
     }
 
     private static string? Coding(JsonDocument coding, string name) =>
@@ -162,6 +185,12 @@ internal sealed partial class ExpenseClaimService
         if (!seat.Approver)
         {
             return PeopleResult.NotFound;
+        }
+
+        // R-3349: the amounts are written by the person whose step it is now; whoever may only decide claims in general reads them.
+        if (peek.Status == "submitted" && !await approvals.AwaitsCallerAsync(ExpenseEvents.DocumentType, peek.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(NotYourStep);
         }
 
         if (input.Decisions is not { Count: > 0 } decisions)

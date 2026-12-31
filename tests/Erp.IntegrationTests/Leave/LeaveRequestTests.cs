@@ -250,6 +250,25 @@ public sealed partial class LeaveRequestTests(TenancyFixture fx) : IAsyncLifetim
     // ------------------------------------------------------------------ requests, sandwich and the route (FR-HRM-LVE-04, -05, FR-XM-32)
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-EMP-13")]
+    public async Task FR_XM_32_FR_HRM_LVE_05_X4_leave_a_colleague_enters_for_one_employment_is_never_decided_by_the_person_through_another()
+    {
+        var o = await OrgAsync();
+        var employment = await HireAsync(o, Base.AddYears(-2)); // nobody's team: the request goes to HR
+        var person = await _h.UserAsync(Ct, null, "hr_admin");
+        await _h.LinkAsync(employment, person, elsewhere: true, Ct);
+        var type = await TypeAsync(o, "ANNUAL");
+        await PolicyAsync(o, Rule("ANNUAL"));
+        await GrantAsync(o, employment, type, 5m);
+        var asked = await _h.PostAsync(o.Admin, Requests, Ask(type, Base, employment: employment, submit: true), Ct);
+        Assert.True(asked.Status is HttpStatusCode.Accepted or HttpStatusCode.Created, asked.Body);
+        var id = asked.Json.GetProperty("id").GetGuid();
+        await _h.NotTheirsToDecideAsync(person, await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.leave_requests where id = $1", Ct, id), Ct);
+        await ApproveAsync(o.SecondHr, id);
+        Assert.Equal("approved", await StatusAsync(id));
+    }
+
+    [Fact]
     public async Task FR_HRM_LVE_04_a_half_day_request_across_a_holiday_and_a_weekend_counts_by_the_sandwich_mode_and_shows_the_balance_impact()
     {
         var o = await OrgAsync();

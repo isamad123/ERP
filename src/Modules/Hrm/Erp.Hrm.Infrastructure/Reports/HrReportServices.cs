@@ -24,6 +24,7 @@ public static class HrReportServices
         services.AddSingleton(Erp.Kernel.Contracts.Itg.PortableExportMasking.Load(typeof(HrReportServices).Assembly, "Erp.Hrm.Infrastructure.Access.masking-profile.json"));
         services.AddSingleton(new Erp.Kernel.Contracts.Itg.PortableExportAreas(Generated.HrmDataAreas.All)); // S1.74d3: a copy of all data names areas
         services.TryAddScoped<VaultAccess>(); // the document expiry report asks the vault which papers the caller may see (the API host registers it with the vault; the worker needs it for exports)
+        services.TryAddTransient<NamedRows>(); // each report service remembers the names it showed itself
         services.AddScoped<HrReportService>();
         services.TryAddScoped<ReportFiles>(); // G35: names and the company's own time in the files of the attendance, leave, task and recruitment reports
         services.AddScoped<IHrReportService>(sp => sp.GetRequiredService<HrReportService>());

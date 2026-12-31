@@ -111,6 +111,16 @@ public interface IRestrictedAuditEntities
 }
 
 /// <summary>
+/// Matters that concern the reader (slice X2, review point R-3775; additive): their entries stay in the audit chain, complete, and are never listed to that reader, whatever their role. Registered
+/// per module beside <see cref="IRestrictedAuditEntities"/>.
+/// </summary>
+public interface IOwnMatterAuditEntities
+{
+    /// <summary>The ids of the records (of every type the module keeps for such a matter) the caller finds no entry of.</summary>
+    Task<IReadOnlyCollection<Guid>> OwnMattersAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Records whose own rules narrow who sees their values, beyond the table's permission (a custom object's role list, ruling R-1718; one's own separation, R-1750). The change log keeps
 /// every entry; a reader the record refuses gets no history of it and finds only hidden values in a search.
 /// </summary>
@@ -121,4 +131,7 @@ public interface IRecordValueGate
 
     /// <summary>Those of <paramref name="ids"/> whose values the caller may not see.</summary>
     Task<IReadOnlySet<Guid>> RefusedAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>Those of <paramref name="ids"/> the caller is not told exist (additive; X3, R-3352): a search leaves their entries out instead of showing them with hidden values. None unless the gate says so.</summary>
+    Task<IReadOnlySet<Guid>> UntoldAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
 }

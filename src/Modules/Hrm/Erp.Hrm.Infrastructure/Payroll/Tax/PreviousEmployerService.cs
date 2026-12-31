@@ -205,6 +205,13 @@ internal sealed class PreviousEmployerService(
                     return;
                 }
 
+                if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
+                {
+                    await tx.RollbackAsync(ct).ConfigureAwait(false);
+                    result = PeopleResult.Forbidden(TaxDeclarationRules.OwnDeclaration); // without a second person somebody else enters it (FR-XM-32)
+                    return;
+                }
+
                 var id = await PreviousEmployerApplier.ApplyAsync(db, files, plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
                 await tx.CommitAsync(ct).ConfigureAwait(false);
                 result = plan.Action == "add" ? new PeopleResult(PeopleOutcome.Created, Body: new { id, status = "applied" }) : new PeopleResult(PeopleOutcome.Done, Body: new { id, status = "applied" });
@@ -349,6 +356,11 @@ internal sealed class PreviousEmployerChangeHandler(IServiceProvider services, I
         if (map.Of("taxable_income") < FieldAccessLevel.Editable || map.Of("tax_deducted") < FieldAccessLevel.Editable || !(await SeesAsync(db, plan, ct).ConfigureAwait(false)).All(x => x.Shown))
         {
             return new HeldChangeProblem(PayHeldChanges.ApproverCannotSee, Forbidden: true);
+        }
+
+        if (await OwnEmployment.IsAsync(db, plan.EmploymentId, actor.UserId, ct).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem(TaxDeclarationRules.OwnDeclaration, Forbidden: true); // nobody decides about their own tax figures (FR-XM-32)
         }
 
         if (await PreviousEmployerApplier.CheckAsync(db, plan, ct).ConfigureAwait(false) is { } problem)

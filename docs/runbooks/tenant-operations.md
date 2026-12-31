@@ -10,7 +10,8 @@ the examples below leave the two options out for brevity). The set-up and read c
 | Variable | Meaning |
 | --- | --- |
 | `ERP_CONTROL_PLANE` | Connection string of the control-plane database |
-| `ERP_SECRETS_FILE`, `ERP_SECRETS_KEY` | Encrypted secret store file and its key (base64 of 32 random bytes: `openssl rand -base64 32`). Database passwords live only here |
+| `ERP_SECRETS_FILE`, `ERP_SECRETS_KEY` | Encrypted secret store file and its key (base64 of 32 random bytes: `openssl rand -base64 32`): the customers' database passwords, the console's login on each database server and the platform's keys. The hosts open it |
+| `ERP_OPERATOR_SECRETS_FILE`, `ERP_OPERATOR_SECRETS_KEY` | **The operator's own store and key (X2, R-3340):** the credentials of the database servers' administrators. Only these commands read it, as root; never put either into the settings of a host |
 | `ERP_PLATFORM_ADMIN_EMAIL`, `ERP_PLATFORM_ADMIN_NAME` | First platform admin, created by `migrate` if missing |
 | `ERP_PLATFORM_ADMIN2_EMAIL`, `ERP_PLATFORM_ADMIN2_NAME` | Second platform admin, another person; created by `migrate` only while fewer than two are active (R-3471) |
 | `ERP_PLATFORM_ACTOR` | Platform user the command runs as (defaults to the admin) |
@@ -59,7 +60,10 @@ refuses to start when no key exists. `Auth__SigningPublicKeys__0` may add a furt
    its checksum in `cp.schema_history`; a later run applies only new scripts and stops if a recorded one was changed. A
    control plane set up before S1.11f2 records all its scripts on its next `M migrate` (no action needed).
 2. Register each PostgreSQL server: `ERP_CLUSTER_ADMIN_PASSWORD=... M cluster add --name pk-main --region pk-1 --host db1 --port 5432 --max-databases 200 --admin-user postgres`.
-   The administrator login must be able to create roles and databases (a superuser in Release 1.0).
+   The administrator login must be able to create roles and databases (a superuser in Release 1.0). Its credential goes into the operator's store. The same command makes the console's login
+   on that server (`erp_console_<name>`: no superuser, may create customer databases and logins and reaches only the customers' own), whose password goes into the store of the hosts (X2, R-3340).
+   `M cluster credentials` checks both for every server, repairs what is missing and takes an administrator's credential out of the hosts' store; `M migrate` does the same at its end. Of two different credentials (a password changed with an older release stands in the hosts' store only) it keeps the one the server
+   takes; while the server takes neither, both stay where they are and the command says so (exit code 3). **The login of the server works on the server only (R-3771):** backups, restores, copies and moves work in a customer's database with that customer's own login.
    Running `cluster add` again with the same name updates the credential or capacity. It refuses to change the host or port
    of a cluster that holds customer databases, because that moves all of them. After they have really been moved, repeat
    with `--change-address yes`, then restart the API hosts (S1.03 review finding 6).
@@ -125,10 +129,13 @@ vendor then runs `tenant admin-grant` (below) to make them an administrator. Fro
 Employee and so on) to somebody else and the other approves it in Approvals. Administrators never give such a role to themselves; an administrator who is also an
 employee may be given `employee` by the other one, and sees their own records with it.
 Without the vendor: while they are the only administrator, they can switch **Approval of sensitive role changes** (`iam.maker_checker.sensitive_roles`) off, give the
-Tenant Admin role, and **switch it on again at once**: until then every other sensitive role change applies without a second person. Check that it is on before go-live.
+Tenant Admin role, and **switch it on again at once**: until then every other sensitive role change applies without a second person. Check that it is on before go-live. Where a second administrator left a short while
+ago, such a change waits as long as a request does (R-3773); in a hurry the vendor names another administrator with `tenant admin-grant`, who approves it.
 **For all companies (S1.94).** Both administrators need the role for all companies: only they change and approve what the companies share. While the customer has one company, the role for that company counts as well; before a
 second company is added somebody must have it for all, else the company is refused. `migrate` prints `REVIEW administrators` for a customer with several companies and nobody for all: use `tenant admin-grant`.
 A change nobody else could approve is refused when it is asked for, with this way out in the message.
+**Files that send names (X3, R-3902).** `migrate` prints `REVIEW report schedule "<name>" (<list>)` or `REVIEW file exchange …` for every active one that was set up with names of people from an attendance or leave report or the muster roll. Such a file would need a reason, which nobody gives there, so from this release its files leave the name columns out by themselves and keep the employee number. Nothing stops. Tell whoever receives the files, above all when another system reads them by the position of the columns; saving the schedule or exchange once takes the names off its page and ends the line.
+
 **Accounts with an end date (S1.94b).** `migrate` prints `REVIEW account <name> (<date>)` for every open account whose "Access ends on" date has passed: it no longer signs in, and the next daily run (`kernel.account_end`, 00:05), or the next contact of the person's phone, disables it; the phone then erases its data.
 An administrator gives a later date first to whoever still needs the account. `REVIEW administrators: the access of every active tenant administrator has ended` means nobody there can sign in as one: `tenant admin-grant` removes the date. `REVIEW administrators: every active tenant administrator (or every one for all companies) has an end date` comes earlier, while they still work: the customer lets one of them stay without a date, or `tenant admin-grant` does it.
 Every `employee` role needs the second administrator too, one request each, and a request expires after 7 days (`iam.maker_checker.expiry_days`): plan a large roll-out.

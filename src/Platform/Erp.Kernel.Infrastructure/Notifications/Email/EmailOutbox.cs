@@ -26,10 +26,14 @@ public sealed record QueuedEmail(
     DateTimeOffset CreatedAt,
     DateTimeOffset? SendAt,
     IReadOnlyDictionary<string, string>? Secret = null,
-    string? Calendar = null);
+    string? Calendar = null,
+    bool Confidential = false);
 
-/// <summary>What a queued message holds in <c>payload</c>: the rendered subject and body, the relative deep link and the language.</summary>
-public sealed record EmailPayload(string Subject, string Body, string? Link, string Language, Guid? ResendOf = null, string? Calendar = null);
+/// <summary>
+/// What a queued message holds in <c>payload</c>: the rendered subject and body, the relative deep link and the language. <paramref name="Confidential"/>: the notice belongs to a confidential
+/// request or matter; the message log answers neither its recipient nor its text or link (<see cref="ConfidentialMessages"/>, slice X2, R-3341).
+/// </summary>
+public sealed record EmailPayload(string Subject, string Body, string? Link, string Language, Guid? ResendOf = null, string? Calendar = null, bool Confidential = false);
 
 /// <summary>Writes rows of <c>ntf.outbound_messages</c> in the caller's transaction (the dispatcher's, or an identity service's).</summary>
 public static class EmailOutbox
@@ -60,7 +64,8 @@ public static class EmailOutbox
             NotificationText.Render(template.Body, values, template.Language),
             message.Link,
             template.Language,
-            Calendar: message.Calendar);
+            Calendar: message.Calendar,
+            Confidential: message.Confidential);
         byte[]? secret = null;
         if (message.Secret is { Count: > 0 })
         {

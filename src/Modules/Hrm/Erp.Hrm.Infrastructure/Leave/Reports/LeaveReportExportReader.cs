@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Contracts.Leave;
+using Erp.Hrm.Infrastructure.Reports;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,7 +12,9 @@ namespace Erp.Hrm.Infrastructure.Leave.Reports;
 /// <summary>
 /// One standard leave report as an exportable list (slice S1.33b, FR-HRM-LVE-10, FR-ADM-DAT-04): the export engine asks as the person who requested the file, so the
 /// report's own permission and data scope apply row by row exactly as on screen. The filter of the export is the report's filter (the same names as the URL); the
-/// cursor is the row offset. No report has a pay or salary column, so no column is hidden or masked. Departments and places stand with their names and times in the company's own time (G35, R-3941).
+/// cursor is the row offset. No report has a pay or salary column; the names are
+/// personal and follow the field rules of the persons, as on screen (X3, R-3350). Departments and places stand
+/// with their names and times in the company's own time (G35, R-3941; <see cref="ReportFiles"/>).
 /// </summary>
 internal sealed class LeaveReportExportReader(IServiceProvider services, string reportCode) : IExportRowReader
 {
@@ -25,10 +28,18 @@ internal sealed class LeaveReportExportReader(IServiceProvider services, string 
     /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
     public bool LimitsToCompany => true;
 
+    public IReadOnlyCollection<string> PersonNames => NamedRows.Columns;
+
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
-        var columns = services.GetRequiredService<ILeaveReportService>().ColumnsOf(reportCode) ?? [];
-        return await services.GetRequiredService<ReportFiles>().HeadedAsync([.. columns.Select(c => (new ExportColumn(c.Key, c.JsonName, null, false), "visible"))], companyId, cancellationToken).ConfigureAwait(false);
+        var service = services.GetRequiredService<ILeaveReportService>();
+        var columns = new List<(ExportColumn, string)>();
+        foreach (var c in service.ColumnsOf(reportCode) ?? [])
+        {
+            columns.Add((new ExportColumn(c.Key, c.JsonName, NamedRows.ClassOf(c.Key), false), await service.ColumnAccessAsync(companyId, c.Key, cancellationToken).ConfigureAwait(false)));
+        }
+
+        return await services.GetRequiredService<ReportFiles>().HeadedAsync(columns, companyId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<ExportPage> ReadPageAsync(ExportQuery query, string? after, int limit, CancellationToken cancellationToken)
@@ -50,7 +61,7 @@ internal sealed class LeaveReportExportReader(IServiceProvider services, string 
         }
 
         return page is { } p
-            ? new ExportPage([.. p.Rows], p.Next?.ToString(CultureInfo.InvariantCulture), [])
+            ? new ExportPage([.. p.Rows], p.Next?.ToString(CultureInfo.InvariantCulture), p.Shown)
             : new ExportPage(new List<JsonObject>(), null, []);
     }
 }

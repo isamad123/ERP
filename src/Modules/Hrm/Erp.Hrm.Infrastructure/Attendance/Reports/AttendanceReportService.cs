@@ -27,7 +27,8 @@ internal sealed class AttendanceReportService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     EmploymentApplier applier,
-    IOrgStructure org) : IAttendanceReportService
+    IOrgStructure org,
+    Erp.Hrm.Infrastructure.Reports.NamedRows names) : IAttendanceReportService
 {
     public const string RangeOrder = "errors.hrm.attendance.report.range_order";
     public const string RangeTooLong = "errors.hrm.attendance.report.range_too_long";
@@ -97,7 +98,7 @@ internal sealed class AttendanceReportService(
                 .Maybe(Search<ExceptionRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.ExceptionId),
             async (q, ct) => (await q.GroupBy(r => r.Kind).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "kind." + x.Key, x => x.N),
-            (rows, today) => { foreach (var r in rows) { r.AgeDays = Math.Max(0, today.DayNumber - r.WorkDate.DayNumber); } }),
+            (rows, f) => { foreach (var r in rows) { r.AgeDays = Math.Max(0, f.Today.DayNumber - r.WorkDate.DayNumber); } }),
 
         // G10 (FR-HRM-ATT-19, R-3561): every overtime entry; "calculated" is worked overtime nobody has claimed.
         new ReportDef<OvertimeRow>(AttendanceReportCodes.Overtime, "select * from hrm.rpt_att_overtime", Target<OvertimeRow>("hrm.overtime_entries", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
@@ -107,6 +108,56 @@ internal sealed class AttendanceReportService(
                 .Maybe(Search<OvertimeRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.OvertimeId),
             async (q, ct) => (await q.GroupBy(r => r.Status).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "status." + x.Key, x => x.N)),
+
+        // G35 (FR-HRM-RPT-05, R-3944): the correction requests with the time a decision took.
+        new ReportDef<CorrectionRow>(AttendanceReportCodes.Corrections, "select * from hrm.rpt_att_corrections", Target<CorrectionRow>("hrm.regularization_requests", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
+            (q, f) => q.Dated(f, r => r.WorkDate).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
+                .Maybe(f.Status is { Length: > 0 } s3 ? (Expression<Func<CorrectionRow, bool>>)(r => r.Status == s3) : null)
+                .Maybe(Search<CorrectionRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
+            q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.RequestId),
+            async (q, ct) =>
+            {
+                var states = await q.GroupBy(r => r.Status).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false);
+                var sums = states.ToDictionary(x => "status." + x.Key, x => x.N);
+                if (await q.Where(r => r.DecisionHours != null).AverageAsync(r => r.DecisionHours, ct).ConfigureAwait(false) is { } average)
+                {
+                    sums["averageDecisionHours"] = (long)Math.Round(average, MidpointRounding.AwayFromZero);
+                }
+
+                sums[ReportDef<CorrectionRow>.RowsKey] = states.Sum(x => x.N);
+                return sums;
+            },
+            (rows, f) =>
+            {
+                foreach (var r in rows.Where(r => r.Status == "submitted"))
+                {
+                    r.AgeDays = Math.Max(0, f.Today.DayNumber - DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.RequestedAt, f.Zone).DateTime).DayNumber);
+                }
+            }),
+
+        // G35 (FR-HRM-RPT-05, FR-HRM-ATT-39, R-3945): field duty that touches the days asked, those ahead included while no last day is given.
+        new ReportDef<FieldDutyRow>(AttendanceReportCodes.FieldDuty, "select * from hrm.rpt_att_field_duty('UTC')", Target<FieldDutyRow>("hrm.field_duty_assignments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
+            (q, f) => q.Touching(f).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
+                .Maybe(f.Status is { Length: > 0 } s4 ? (Expression<Func<FieldDutyRow, bool>>)(r => r.Status == s4) : null)
+                .Maybe(Search<FieldDutyRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
+            q => q.OrderBy(r => r.FirstDay).ThenBy(r => r.EmployeeNo).ThenBy(r => r.DutyId),
+            async (q, ct) => (await q.GroupBy(r => r.Status).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "status." + x.Key, x => x.N),
+            ranged: f => $"select * from hrm.rpt_att_field_duty({f.Zone.Id})",
+            second: new SecondSource<FieldDutyRow>(r => r.FromRequest, Target<FieldDutyRow>("hrm.duty_requests", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), r => r.DutyId)),
+
+        // G35 (FR-HRM-RPT-05, R-3946): counts per day and place, located by the company alone as the location reports below: a grant for a team sees nothing.
+        new ReportDef<PlaceDayRow>(AttendanceReportCodes.PlaceDays, "select * from hrm.rpt_att_place_days", Target<PlaceDayRow>("hrm.attendance_days", r => r.CompanyId, null, null, null),
+            (q, f) => q.Dated(f, r => r.WorkDate).Equal(r => r.CompanyId, f.CompanyId).Equal(r => r.LocationId, f.LocationId),
+            q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.CompanyId).ThenBy(r => r.LocationId),
+            async (q, ct) => (await q.GroupBy(_ => 1).Select(g => new
+            {
+                Rows = g.LongCount(), Present = g.Sum(r => r.Present), Late = g.Sum(r => r.Late), Half = g.Sum(r => r.HalfDay), Absent = g.Sum(r => r.Absent), Leave = g.Sum(r => r.OnLeave),
+                Duty = g.Sum(r => r.OnDuty), Remote = g.Sum(r => r.Remote), Field = g.Sum(r => r.AtFieldDuty),
+            }).ToListAsync(ct).ConfigureAwait(false)).SelectMany(x => new Dictionary<string, long>
+            {
+                [ReportDef<PlaceDayRow>.RowsKey] = x.Rows, ["present"] = x.Present, ["late"] = x.Late, ["halfDay"] = x.Half, ["absent"] = x.Absent, ["onLeave"] = x.Leave, ["onDuty"] = x.Duty,
+                ["remote"] = x.Remote, ["atFieldDuty"] = x.Field,
+            }).ToDictionary(p => p.Key, p => p.Value)),
 
         // S1.64c (R-978; FR-HRM-RPT-09, -10, ATT-81): aggregates of phone punches by site, counts only. Located by company alone, so only a grant covering the whole company
         // sees rows (a team scope cannot be applied to a count of everyone, and fails closed).
@@ -141,6 +192,8 @@ internal sealed class AttendanceReportService(
             _ => throw new ArgumentOutOfRangeException(nameof(function), function, "Not a report range function."),
         };
     }
+
+    public Task<string> ColumnAccessAsync(Guid? companyId, string column, CancellationToken cancellationToken) => names.ColumnAccessAsync(companyId, column, cancellationToken);
 
     public IReadOnlyList<(string Key, string JsonName)>? ColumnsOf(string code) => Reports.FirstOrDefault(r => r.Code == code)?.Columns;
 
@@ -179,7 +232,8 @@ internal sealed class AttendanceReportService(
 
         var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
         var skip = Math.Max(0, offset ?? 0);
-        var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value!, skip, take, summary: true, cancellationToken).ConfigureAwait(false);
+        var page = await report.RunAsync(new ReportContext(db, scope, Source, names), filters.Value!, skip, take, summary: true, cancellationToken).ConfigureAwait(false);
+        await names.LogAsync(page.Rows.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             code,
@@ -193,7 +247,7 @@ internal sealed class AttendanceReportService(
         });
     }
 
-    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next)?> ReadRowsAsync(string code, AttendanceReportQuery query, int offset, int limit, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next, IReadOnlyList<string> Shown)?> ReadRowsAsync(string code, AttendanceReportQuery query, int offset, int limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (!await permissions.HasPermissionAsync(AttendanceReportPermissions.Reports, cancellationToken).ConfigureAwait(false))
@@ -214,8 +268,8 @@ internal sealed class AttendanceReportService(
         }
 
         var take = Math.Clamp(limit, 1, MostRows);
-        var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
-        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
+        var page = await report.RunAsync(new ReportContext(db, scope, Source, names), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
+        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null, [.. names.Shown]);
     }
 
     /// <summary>
@@ -231,7 +285,7 @@ internal sealed class AttendanceReportService(
             return [];
         }
 
-        var rows = await report.RowsAsync(new ReportContext(db, scope, Source), filters.Value, resource, ct).ConfigureAwait(false);
+        var rows = await report.RowsAsync(new ReportContext(db, scope, Source, names), filters.Value, resource, ct).ConfigureAwait(false);
         return await rows.Select(r => new MonthlyFact(r.EmploymentId, r.OrgUnitId, r.LocationId, r.PresentDays, r.AbsentDays, r.LateDays, r.HalfDays, r.LeaveDays, r.DutyDays, r.IncompleteDays))
             .ToListAsync(ct).ConfigureAwait(false);
     }
@@ -241,6 +295,7 @@ internal sealed class AttendanceReportService(
     {
         var now = clock.UtcNow;
         var today = q.CompanyId is { } company ? await applier.TodayAsync(company, now, ct).ConfigureAwait(false) : DateOnly.FromDateTime(now.UtcDateTime);
+        var zone = await applier.ZoneAsync(q.CompanyId ?? Guid.Empty, ct).ConfigureAwait(false);
         var from = q.From;
         var to = q.To;
         if (from is { } f && to is { } t && t < f)
@@ -260,7 +315,7 @@ internal sealed class AttendanceReportService(
 
         var oldest = q.MinAgeDays is { } age and > 0 ? today.AddDays(-age) : (DateOnly?)null;
         var units = await ReportQueryExtensions.UnitsAsync(org, q.UnitId, today, ct).ConfigureAwait(false);
-        return (new ResolvedFilters(q.CompanyId, from, to, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, oldest) { Units = units }, null);
+        return (new ResolvedFilters(q.CompanyId, from, to, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, oldest) { Units = units, Zone = zone }, null);
     }
 
     private static ScopeTarget<T> Target<T>(string resource, Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>>? employment, Expression<Func<T, Guid?>>? unit, Expression<Func<T, Guid?>>? branch)
@@ -313,6 +368,9 @@ internal sealed record ResolvedFilters(
 {
     /// <summary>The chosen unit and every unit below it (FR-HRM-RPT-02, R-3299); null when no unit is chosen.</summary>
     public IReadOnlyCollection<Guid?>? Units { get; init; }
+
+    /// <summary>The time zone of the company asked, for a report that turns a moment into a day (G35).</summary>
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Utc;
 }
 
 internal static class ReportQueryExtensions
@@ -323,6 +381,14 @@ internal static class ReportQueryExtensions
         var to = f.To ?? (defaultRange || f.From is not null ? f.Today : (DateOnly?)null);
         var from = f.From ?? (defaultRange && to is { } end ? end.AddDays(-30) : null);
         return q.Between(date, from, to);
+    }
+
+    /// <summary>Field duty that touches the days asked: from the first day given (else thirty days ago) to the last one given (else without an end, so duty ahead is listed too).</summary>
+    public static IQueryable<FieldDutyRow> Touching(this IQueryable<FieldDutyRow> q, ResolvedFilters f)
+    {
+        var from = f.From ?? (f.To ?? f.Today).AddDays(-30);
+        q = q.Where(r => r.LastDay == null || r.LastDay >= from);
+        return f.To is { } to ? q.Where(r => r.FirstDay <= to) : q;
     }
 
     /// <summary>The months of a monthly report: from the first day of the month of From to the one of To (default: this month).</summary>

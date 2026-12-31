@@ -352,7 +352,7 @@ internal sealed class IncrementService(
         }
 
         // Nobody approves their own request (FR-XM-32): the person who made the cycle cannot approve spending beyond its budget.
-        if (cycle.CreatedBy == actor.UserId)
+        if (await OwnEmployment.SameAsync(db, cycle.CreatedBy, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(IncrementRules.ExceptionByMaker);
         }
@@ -649,7 +649,7 @@ internal sealed class IncrementService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == proposal.EmploymentId, cancellationToken).ConfigureAwait(false);
-        if (employment.UserRef is { } own && own == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(IncrementRules.OwnIncrement);
         }
@@ -710,8 +710,9 @@ internal sealed class IncrementService(
             ["over_budget"] = JsonSerializer.SerializeToElement(over),
             ["reviewer"] = JsonSerializer.SerializeToElement(actor.UserId.ToString()),
         };
-        var subjects = new List<Guid> { actor.UserId };
-        if (employment.UserRef is { } employee) { values["employee"] = JsonSerializer.SerializeToElement(employee.ToString()); subjects.Add(employee); }
+        var subjects = await OwnEmployment.UsersAsync(db, employment, cancellationToken).ConfigureAwait(false); // whose manager is meant stands first (R-3953)
+        subjects.Add(actor.UserId);
+        if (employment.UserRef is { } employee) { values["employee"] = JsonSerializer.SerializeToElement(employee.ToString()); }
         if (proposal.RecommendedBy is { } recommender) { values["recommender"] = JsonSerializer.SerializeToElement(recommender.ToString()); subjects.Add(recommender); }
         var started = await workflow.StartAsync(new WorkflowStartRequest(IncrementEvents.DocumentType, proposal.Id, proposal.CompanyId, subjects, values), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -807,8 +808,7 @@ internal sealed class IncrementService(
 
     // ----- helpers -----
 
-    private async Task<bool> IsOwnAsync(Guid employmentId, CancellationToken ct) =>
-        await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+    private Task<bool> IsOwnAsync(Guid employmentId, CancellationToken ct) => OwnEmployment.IsAsync(db, employmentId, actor.UserId, ct);
 
     private async Task<(Dictionary<string, string[]> Errors, string? Currency)> CheckFieldsAsync(Guid company, IncrementCycleRequest r, CancellationToken ct)
     {

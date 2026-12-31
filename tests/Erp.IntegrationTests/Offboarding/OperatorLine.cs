@@ -13,7 +13,7 @@ internal static class OperatorLine
     {
         var names = new Dictionary<string, string?>
         {
-            ["ERP_CONTROL_PLANE"] = fx.Options.ConnectionString, ["ERP_SECRETS_FILE"] = fx.SecretsFile, ["ERP_SECRETS_KEY"] = fx.SecretsKeyBase64, ["ERP_MIGRATIONS_ROOT"] = Infrastructure.MigratedDatabases.Root,
+            ["ERP_CONTROL_PLANE"] = fx.Options.ConnectionString, ["ERP_SECRETS_FILE"] = fx.SecretsFile, ["ERP_SECRETS_KEY"] = fx.SecretsKeyBase64, ["ERP_OPERATOR_SECRETS_FILE"] = fx.SecretsFile, ["ERP_OPERATOR_SECRETS_KEY"] = fx.SecretsKeyBase64, ["ERP_MIGRATIONS_ROOT"] = Infrastructure.MigratedDatabases.Root,
             ["ERP_BACKUP_KEY"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
         };
         foreach (var (name, value) in more)

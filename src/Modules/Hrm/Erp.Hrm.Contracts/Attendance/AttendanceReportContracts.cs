@@ -36,8 +36,17 @@ public static class AttendanceReportCodes
     /// <summary>Phone punches and the exception rate per site and week (slice S1.64c, FR-HRM-RPT-10; no position).</summary>
     public const string LocationWeeks = "location_weeks";
 
+    /// <summary>Correction requests with the time a decision took (G35, R-3944).</summary>
+    public const string Corrections = "corrections";
+
+    /// <summary>Field-duty assignments and the requests for it, with the days attended (G35, R-3945; no position).</summary>
+    public const string FieldDuty = "field_duty";
+
+    /// <summary>The day results counted per day and place (G35, R-3946; counts only, for a grant over the whole company).</summary>
+    public const string PlaceDays = "place_days";
+
     /// <summary>Every report built in 1.0, and the two location reports of 1.1 (S1.64c), and the overtime report (G10).</summary>
-    public static IReadOnlyList<string> All { get; } = [MusterDaily, MusterMonthly, Absenteeism, LateEarly, PunchLog, DeviceSync, ExceptionAgeing, Overtime, LocationSites, LocationWeeks];
+    public static IReadOnlyList<string> All { get; } = [MusterDaily, MusterMonthly, Absenteeism, LateEarly, PunchLog, DeviceSync, ExceptionAgeing, Overtime, LocationSites, LocationWeeks, Corrections, FieldDuty, PlaceDays];
 
     /// <summary>The export type of a report (the key the export centre and the export button use).</summary>
     public static string ExportType(string code) => "hrm.rpt_att_" + code;

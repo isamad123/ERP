@@ -331,7 +331,7 @@ public interface IFieldAccess
 /// Applies field access to API answers and requests: hidden fields are left out, masked fields show only their last four
 /// characters (ruling Q5), and a change to a field that is not editable is reported, never silently dropped.
 /// </summary>
-public static class FieldShaping
+public static partial class FieldShaping
 {
     public const string NotEditable = "errors.access.field_not_editable";
 
@@ -419,8 +419,8 @@ public static class FieldShaping
     }
 
     /// <summary>
-    /// "****" followed by the last four characters of a text, which finds an account or an identifier again; "****" alone for everything else: a number, yes or no, a list or an object, and a text that is an amount,
-    /// because the end of an amount is a part of it (S1.93, R-2851; R-613). Null stays null.
+    /// "****", followed by the last four characters only of a long number or code, which finds an account, an identifier or a telephone again (<see cref="FindsAgain"/>). Everything else shows nothing of itself, because its
+    /// end is a part of what it says: a date, a choice, a name, a sentence, a short value, a number, yes or no, a list or an object (S1.93, R-2851; X3, R-3347). Null stays null.
     /// </summary>
     public static JsonNode? Mask(JsonNode? value)
     {
@@ -430,16 +430,48 @@ public static class FieldShaping
         }
 
         var text = value is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.TryGetValue<string>(out var str) ? str : v.ToJsonString().Trim('"') : string.Empty;
-        return JsonValue.Create(text.Length <= 4 || IsAmount(text) ? MaskPrefix : MaskPrefix + text[^4..]);
+        return JsonValue.Create(FindsAgain(text) ? MaskPrefix + text[^4..] : MaskPrefix);
     }
 
-    /// <summary>A number with decimals written as text, as exact money is answered and logged. Digits alone are an account, a telephone or another number that names something.</summary>
-    private static bool IsAmount(string text)
+    /// <summary>The shortest text and the fewest digits of a number whose end may be shown.</summary>
+    private const int LongNumber = 8;
+    private const int NumberDigits = 5;
+
+    /// <summary>
+    /// Whether a text is a long number or code: digits, capital letters and hyphens, or a telephone number with its signs and spaces; never words, a date however it is written (<see cref="IsDate"/>) or an amount with decimals.
+    /// </summary>
+    private static bool FindsAgain(string text)
     {
-        var digits = text.AsSpan(text[0] is '-' or '+' ? 1 : 0);
-        var point = digits.IndexOf('.');
-        return point > 0 && point < digits.Length - 1 && digits[..point].IndexOfAnyExceptInRange('0', '9') < 0 && digits[(point + 1)..].IndexOfAnyExceptInRange('0', '9') < 0;
+        if (text.Length < LongNumber || text.Count(char.IsAsciiDigit) < NumberDigits)
+        {
+            return false;
+        }
+
+        var letters = text.Any(char.IsAsciiLetterUpper);
+        return text.All(c => char.IsAsciiDigit(c) || c == '-' || (letters ? char.IsAsciiLetterUpper(c) : c is '+' or ' ' or '(' or ')')) && !IsDate(text);
     }
+
+    private static readonly string[] Months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    private static readonly string[] EightDigits = ["yyyyMMdd", "ddMMyyyy", "MMddyyyy"];
+
+    /// <summary>
+    /// A date, a range of years or several dates, with any separator or none: every part is a year, a number of one or two digits or a month, or the whole is the eight digits of a day. A number that only looks like one shows less
+    /// than it could, never more.
+    /// </summary>
+    private static bool IsDate(string text)
+    {
+        var parts = DateParts().Matches(text).Select(m => m.Value).ToList();
+        static bool Year(string p) => p.Length == 4 && (p.StartsWith("19", StringComparison.Ordinal) || p.StartsWith("20", StringComparison.Ordinal));
+        if (parts is [{ Length: 8 } day])
+        {
+            return EightDigits.Any(f => DateOnly.TryParseExact(day, f, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) && d.Year is >= 1900 and < 2100);
+        }
+
+        return parts.Count > 1 && parts.All(p => char.IsAsciiDigit(p[0]) ? p.Length <= 2 || Year(p) : Months.Any(m => p.StartsWith(m, StringComparison.Ordinal)));
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("[0-9]+|[A-Z]+")]
+    private static partial System.Text.RegularExpressions.Regex DateParts();
 
     /// <summary>
     /// True when a request leaves a field the caller may not edit as it is: no value sent, or (on update) the same value

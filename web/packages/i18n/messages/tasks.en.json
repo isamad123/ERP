@@ -420,7 +420,6 @@
   "tf.reports.denied": "You do not have the right to see task reports.",
   "tf.reports.description": "Counts, rates and recorded times of tasks, aggregated by default.",
   "tf.reports.empty": "No rows for these filters",
-  "tf.reports.export": "Export a report from the export centre",
   "tf.reports.group.branch": "Branch",
   "tf.reports.group.department": "Department",
   "tf.reports.group.employee": "Employee",

@@ -5,7 +5,7 @@ namespace Erp.Hrm.Infrastructure.Attendance.Reports;
 // The rows of the read-only reporting views of slice S1.30b (rules.yaml functions hrm.rpt_att_*). Each class mirrors the columns of one view, by name; none has a pay
 // or salary member (FR-HRM-GHR-06; a unit test reads the classes and the catalogue). The members mapped from "on_date" are the report's date column for the date filter.
 
-internal sealed class MusterRow
+internal sealed class MusterRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -28,7 +28,7 @@ internal sealed class MusterRow
     [Column("overtime_minutes")] public int OvertimeMinutes { get; set; }
 }
 
-internal sealed class MonthlyRow
+internal sealed class MonthlyRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -54,7 +54,7 @@ internal sealed class MonthlyRow
     [Column("overtime_minutes")] public long OvertimeMinutes { get; set; }
 }
 
-internal sealed class AbsenteeismRow
+internal sealed class AbsenteeismRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -72,7 +72,7 @@ internal sealed class AbsenteeismRow
     [Column("absence_percent")] public decimal? AbsencePercent { get; set; }
 }
 
-internal sealed class LateEarlyRow
+internal sealed class LateEarlyRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -92,7 +92,7 @@ internal sealed class LateEarlyRow
     [Column("early_minutes")] public int EarlyMinutes { get; set; }
 }
 
-internal sealed class PunchRow
+internal sealed class PunchRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -129,7 +129,7 @@ internal sealed class DeviceRow
     [Column("open_unmapped_punches")] public long OpenUnmappedPunches { get; set; }
 }
 
-internal sealed class ExceptionRow
+internal sealed class ExceptionRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -152,7 +152,7 @@ internal sealed class ExceptionRow
 }
 
 /// <summary>A row of <c>hrm.rpt_att_overtime</c> (G10, FR-HRM-ATT-19, R-3561): one overtime entry; minutes and state, no rate and no amount.</summary>
-internal sealed class OvertimeRow
+internal sealed class OvertimeRow : Erp.Hrm.Infrastructure.Reports.INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -202,4 +202,75 @@ internal sealed class LocationWeekRow
     [Column("people")] public long People { get; set; }
     [Column("exceptions")] public long Exceptions { get; set; }
     [Column("exception_share")] public decimal ExceptionShare { get; set; }
+}
+
+/// <summary>A row of <c>hrm.rpt_att_corrections</c> (G35, FR-HRM-RPT-05, R-3944): one correction request, its state and how long the decision took. The reason somebody typed is not in it.</summary>
+internal sealed class CorrectionRow : Erp.Hrm.Infrastructure.Reports.INamedRow
+{
+    [Column("company_id")] public Guid CompanyId { get; set; }
+    [Column("employment_id")] public Guid EmploymentId { get; set; }
+    [Column("employee_no")] public string EmployeeNo { get; set; } = string.Empty;
+    [Column("first_name")] public string FirstName { get; set; } = string.Empty;
+    [Column("last_name")] public string? LastName { get; set; }
+    [Column("org_unit_id")] public Guid? OrgUnitId { get; set; }
+    [Column("branch_id")] public Guid? BranchId { get; set; }
+    [Column("location_id")] public Guid? LocationId { get; set; }
+    [Column("request_id")] public Guid RequestId { get; set; }
+    [Column("work_date")] public DateOnly WorkDate { get; set; }
+    [Column("status")] public string Status { get; set; } = string.Empty;
+    [Column("requested_at")] public DateTimeOffset RequestedAt { get; set; }
+    [Column("decided_at")] public DateTimeOffset? DecidedAt { get; set; }
+    [Column("decision_hours")] public decimal? DecisionHours { get; set; }
+    [Column("decided_by_no")] public string? DecidedByNo { get; set; }
+
+    /// <summary>For a request that still waits, the whole days since it was made (company dates); set after reading, not a view column.</summary>
+    [NotMapped] public int? AgeDays { get; set; }
+}
+
+/// <summary>
+/// A row of <c>hrm.rpt_att_field_duty</c> (G35, FR-HRM-RPT-05, FR-HRM-ATT-39, R-3945): an assignment, or a request for field duty that has not become one. Its places are the work locations of its sites; that it
+/// allows an area is said without saying where (no position).
+/// </summary>
+internal sealed class FieldDutyRow : Erp.Hrm.Infrastructure.Reports.INamedRow
+{
+    [Column("company_id")] public Guid CompanyId { get; set; }
+    [Column("employment_id")] public Guid EmploymentId { get; set; }
+    [Column("employee_no")] public string EmployeeNo { get; set; } = string.Empty;
+    [Column("first_name")] public string FirstName { get; set; } = string.Empty;
+    [Column("last_name")] public string? LastName { get; set; }
+    [Column("org_unit_id")] public Guid? OrgUnitId { get; set; }
+    [Column("branch_id")] public Guid? BranchId { get; set; }
+    [Column("location_id")] public Guid? LocationId { get; set; }
+    [Column("duty_id")] public Guid DutyId { get; set; }
+
+    /// <summary>Whether the row is a request (<c>hrm.duty_requests</c>), judged by the reader's grant on requests, or an assignment.</summary>
+    [Column("from_request"), System.Text.Json.Serialization.JsonIgnore] public bool FromRequest { get; set; }
+    [Column("origin")] public string Origin { get; set; } = string.Empty;
+    [Column("status")] public string Status { get; set; } = string.Empty;
+    [Column("first_day")] public DateOnly FirstDay { get; set; }
+    [Column("last_day")] public DateOnly? LastDay { get; set; }
+    [Column("duty_location_ids")] public Guid[] DutyLocationIds { get; set; } = [];
+    [Column("has_area")] public bool HasArea { get; set; }
+    [Column("attended_days")] public long? AttendedDays { get; set; }
+    [Column("absent_days")] public long? AbsentDays { get; set; }
+}
+
+/// <summary>A row of <c>hrm.rpt_att_place_days</c> (G35, FR-HRM-RPT-05, R-3946): how many people had each result at a place on a day; no person and no position.</summary>
+internal sealed class PlaceDayRow
+{
+    [Column("company_id")] public Guid CompanyId { get; set; }
+    [Column("location_id")] public Guid? LocationId { get; set; }
+    [Column("work_date")] public DateOnly WorkDate { get; set; }
+    [Column("people")] public long People { get; set; }
+    [Column("present")] public long Present { get; set; }
+    [Column("late")] public long Late { get; set; }
+    [Column("half_day")] public long HalfDay { get; set; }
+    [Column("absent")] public long Absent { get; set; }
+    [Column("on_leave")] public long OnLeave { get; set; }
+    [Column("on_duty")] public long OnDuty { get; set; }
+    [Column("holiday")] public long Holiday { get; set; }
+    [Column("weekly_off")] public long WeeklyOff { get; set; }
+    [Column("incomplete")] public long Incomplete { get; set; }
+    [Column("remote")] public long Remote { get; set; }
+    [Column("at_field_duty")] public long AtFieldDuty { get; set; }
 }

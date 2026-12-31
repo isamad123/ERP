@@ -47,7 +47,11 @@ public sealed partial class AttendanceConsequenceTests(TenancyFixture fx) : IAsy
         await ValueTask.CompletedTask;
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        _h.Clock.Reset(); // other classes share the clock
+        return ValueTask.CompletedTask;
+    }
 
     private static Dictionary<string, object> Base() => new()
     {
@@ -454,6 +458,46 @@ public sealed partial class AttendanceConsequenceTests(TenancyFixture fx) : IAsy
     // ------------------------------------------------------------------ R-305, FR-XM-26, permissions
 
     [Fact]
+    public async Task X3_R_3348_FR_XM_32_FR_HRM_ATT_13_nobody_decides_the_waiver_of_their_own_deduction_through_the_sign_in_of_another_employment()
+    {
+        var policy = Base();
+        policy["latePenalty"] = new { allowedPerMonth = 0, action = "warning" };
+        var o = await OrgAsync(policy);
+        var (employment, user) = await HireAsync(o);
+        var (other, second) = await HireAsync(o, "hr_admin");
+        await RosterAsync(o, employment, WorkingDays(o.Monday));
+        await PunchAsync(o, employment, o.Monday, "09:30", "18:30");
+        await ProcessAsync(o, employment, o.Monday, o.Monday);
+        var penalty = await _h.ScalarAsync<Guid>("select id from hrm.attendance_penalties where employment_id = $1 and status = 'applied'", Ct, employment);
+        async Task<Guid> AskAsync()
+        {
+            var asked = await _h.PostAsync(user!.Value, $"/api/hrm/attendance/penalties/{penalty}/waiver", new { reason = "Bus" }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            return await TaskOfAsync(asked);
+        }
+
+        async Task RefusedAsync(Guid task)
+        {
+            var own = await _h.PostAsync(second!.Value, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct);
+            Assert.True((int)own.Status is >= 400 and < 500, own.Body);
+            Assert.Equal("applied", await _h.ScalarAsync<string>("select status from hrm.attendance_penalties where id = $1", Ct, penalty));
+        }
+
+        // The two records turn out to be one person while the request waits: its end asks again whose deduction it is.
+        var first = await AskAsync();
+        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, other, employment);
+        await RefusedAsync(first);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Approver, $"/api/wf/tasks/{first}/reject", new { comment = "ask again" }, Ct)).Status);
+
+        // From the start every sign-in of the person is somebody the request is about.
+        var again = await AskAsync();
+        Assert.True(await _h.ScalarAsync<bool>("select $2 = any(i.subject_user_ids) and $3 = any(i.subject_user_ids) from wf.workflow_instances i join wf.workflow_tasks t on t.instance_id = i.id where t.id = $1", Ct, again, user!.Value, second!.Value));
+        await RefusedAsync(again);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Approver, $"/api/wf/tasks/{again}/approve", new { comment = "agreed" }, Ct)).Status);
+        Assert.Equal("waived", await _h.ScalarAsync<string>("select status from hrm.attendance_penalties where id = $1", Ct, penalty));
+    }
+
+    [Fact]
     public async Task R_305_FR_XM_32_a_waiver_for_an_employee_without_a_sign_in_goes_to_their_own_line_manager_not_to_the_manager_of_the_HR_user()
     {
         var policy = Base();
@@ -603,11 +647,18 @@ public sealed partial class AttendanceConsequenceTests(TenancyFixture fx) : IAsy
         var (o, _, user, entry) = await ClaimableAsync(WorkingOvertime("post", null, null));
         var allow = $"/api/hrm/attendance/overtime-entries/{entry}/allow";
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(o.Approver, allow, new { minutes = 30 }, Ct)).Status); // nothing waits yet
+        // X4: the same person has a second employment with an account of its own that may decide overtime.
+        var employment = await _h.ScalarAsync<Guid>("select employment_id from hrm.overtime_entries where id = $1", Ct, entry);
+        var person = await _h.UserAsync(Ct, null, "hr_admin");
+        await _h.LinkAsync(employment, person, elsewhere: true, Ct);
+        await _h.LinkAsync(employment, user, elsewhere: false, Ct);
         var claim = await _h.PostAsync(user, $"/api/hrm/attendance/overtime-entries/{entry}/claim", new { reason = "Close" }, Ct);
         Assert.True(claim.Status == HttpStatusCode.Accepted, claim.Body);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, allow, new { minutes = 30 }, Ct)).Status); // one's own
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(o.Hr, allow, new { minutes = 30 }, Ct)).Status); // not their turn
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(person, allow, new { minutes = 30 }, Ct)).Status);
+        await _h.NotTheirsToDecideAsync(person, claim.Json.GetProperty("instanceId").GetGuid(), Ct);
         var tooMany = await _h.PostAsync(o.Approver, allow, new { minutes = 100000 }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, tooMany.Status);
         Assert.Contains("errors.hrm.attendance.overtime.allow_too_many", tooMany.Body, StringComparison.Ordinal);

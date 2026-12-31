@@ -262,7 +262,8 @@
   api_actions: [read]
   # S1.20b review finding 4: `changes` holds job details (and, from S1.34, pay), so the generated read hides it unless the role is
   # granted the salary class (GHR-06); the timeline shows it field by field under the assignment and employment rules.
-  field_class: {changes: salary}
+  # X3 (CR-263, R-3352): what HR wrote with a change is HR's; the shipped masking roles (line manager, approvers, auditor) read the change without it.
+  field_class: {changes: salary, notes: restricted}
   reqs: [EMP-03, EMP-11, FR-XM-30]
 
 - table: hrm.contracts
@@ -1015,17 +1016,20 @@
     - [completed_at, ts, opt, "(S1.25b)"]
     - [event_id, uuid, opt, fk hrm.employment_events]
     - [user_disabled_at, ts, opt, "when the user linked to the employment was disabled after completion; empty while open approval tasks are still to be handed over, or when the company keeps the user (S1.25b, FR-HRM-EMP-17)"]
+    - [access_limited_at, ts, opt, "G24 (R-3863): when the sign-in of the user linked to the employment was limited to the pages of somebody who left (setting hrm.sep.leaver_access_days); empty when it was disabled at once or is kept"]
     - [source_probation_id, uuid, opt, "the probation record whose not-confirm started this termination (S1.25b); no foreign key: the record's own key would change a frozen migration"]
   indexes: [[employment_id]]
   # S1.25b (CR-081 S1.25b detail; slice S1.25 Build items 4 to 10, FR-HRM-ONB-03, -06, -13, -14, FR-XM-29, FR-XM-32): resignations, recorded exits and the exit data are written by the
   # separation services (generated writes closed; reads stay generated and follow the data scope). One open separation (submitted or accepted) per employment. event_id is the employment event
   # of kind separation written when the last working day is over (completion, ruling Q7); source_probation_id names the probation record whose "not confirm" started a termination.
-  added_in: {S1.25b: [reason_note, rehire_note, shortfall_waived_reason, accepted_at, completed_at, event_id, user_disabled_at, source_probation_id]}
+  added_in: {S1.25b: [reason_note, rehire_note, shortfall_waived_reason, accepted_at, completed_at, event_id, user_disabled_at, source_probation_id], S1.124: [access_limited_at]}
   uniques_added_in: {S1.25b: [[employment_id, "where status in ('submitted','accepted')"]]}
   indexes_added_in: {S1.25b: [[event_id], [source_probation_id]]}
   api_actions: [read]
   # Rehire eligibility is HR's alone (FR-HRM-ONB-13: visible to HR only): the employee and the line manager roles hide the restricted class of this table.
-  field_class: {is_rehire_eligible: restricted, rehire_note: restricted}
+  # X3 (R-3352): the reason of an exit and the note about it are meant for HR as well; the exit's own page answers them to holders of the exit data right, the change log to nobody.
+  field_class: {is_rehire_eligible: restricted, rehire_note: restricted, exit_reason_code: restricted, reason_note: restricted}
+  audit_withheld: [exit_reason_code, reason_note]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [ONB-03, ONB-06, ONB-13, ONB-14]

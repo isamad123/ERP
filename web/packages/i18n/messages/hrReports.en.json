@@ -50,7 +50,7 @@
   "hrDash.attrition.title": "Attrition",
   "hrDash.attrition.rate": "Attrition rate",
   "hrDash.attrition.rateNone": "Not available: there is no headcount to compare with.",
-  "hrDash.attrition.explain": "Leavers in the period divided by the average of the opening and closing headcount.",
+  "hrDash.attrition.explain": "Leavers in the period divided by the average of the opening and closing headcount. Somebody counts as a leaver on their last working day.",
   "hrDash.attrition.formula": "Formula",
   "hrDash.attrition.leavers": "Leavers in the period",
   "hrDash.attrition.opening": "Headcount at the start ({date})",

@@ -197,7 +197,7 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(round.ToString(), plain.Body, StringComparison.Ordinal);
         foreach (var answer in new[] { rounds, await _h.GetAsync(manager, $"/api/hrm/comp/increment-cycles/{round}", Ct), plain, one })
         {
-            Assert.DoesNotContain("987654", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("987654", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
             Assert.DoesNotContain("Beyond the plan", answer.Body, StringComparison.Ordinal);
         }
 
@@ -388,5 +388,33 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(await OffAsync(), l => l.Contains($"company {name}:", StringComparison.Ordinal)); // the company's own value counts first
         await AccessHarness.ExecAsync(owner, "delete from cfg.setting_values where setting_key = 'hrm.pay.change_approval' and layer = 'company'", Ct);
         Assert.Contains(name, Assert.Single(await OffAsync()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-OPS-10")]
+    [Trait("Requirement", "FR-KRN-INT-06")]
+    public async Task X3_R_3902_GHR_02_an_upgrade_names_the_schedules_and_file_exchanges_that_send_names_of_people()
+    {
+        // Every report of attendance and leave whose rows name people is on the shipped list, and nothing else.
+        var file = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(fx.Migrations.AccessFolders(["hrm"]).Last(f => f.Contains("Erp.Hrm", StringComparison.Ordinal)), "baseline-roles.json"), Ct)).RootElement.GetProperty("announced_columns")[0];
+        var nameless = new[] { "device_sync", "location_sites", "location_weeks" };
+        Assert.Equal(
+            Erp.Hrm.Contracts.Attendance.AttendanceReportCodes.All.Except(nameless).Select(Erp.Hrm.Contracts.Attendance.AttendanceReportCodes.ExportType)
+                .Concat(Erp.Hrm.Contracts.Leave.LeaveReportCodes.All.Select(Erp.Hrm.Contracts.Leave.LeaveReportCodes.ExportType)).Append("hrm.cpl_register.muster_roll").Order(StringComparer.Ordinal),
+            file.GetProperty("lists").EnumerateArray().Select(l => l.GetString()!).Order(StringComparer.Ordinal));
+
+        var company = await _h.ScalarAsync<Guid>("select id from org.companies where not is_deleted order by created_at limit 1", Ct);
+        var mark = Guid.NewGuid().ToString("N")[..8];
+        async Task ScheduleAsync(string name, string source, string status, params string[] columns) => await _h.RowAsync("itg.report_schedules", company, new Dictionary<string, object?>
+        {
+            ["name"] = $"{name} {mark}", ["source"] = source, ["status"] = status, ["definition"] = System.Text.Json.JsonSerializer.Serialize(new { query = new { }, columns }),
+        }, Ct);
+        await ScheduleAsync("Daily roll", "hrm.rpt_att_muster_daily", "active", "employeeNo", "firstName");
+        await ScheduleAsync("Numbers only", "hrm.rpt_att_muster_daily", "active", "employeeNo");
+        await ScheduleAsync("Stopped", "hrm.rpt_att_muster_daily", "paused", "firstName");
+        await ScheduleAsync("Another list", "hrm.rpt_att_device_sync", "active", "firstName");
+        await using var owner = await _h.OwnerAsync(_h.Code, Ct);
+        var named = (await AccessSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _h.Clock.UtcNow, Ct)).SendingNames.Where(l => l.Contains(mark, StringComparison.Ordinal));
+        Assert.Equal([$"report schedule \"Daily roll {mark}\" (hrm.rpt_att_muster_daily)"], named);
     }
 }

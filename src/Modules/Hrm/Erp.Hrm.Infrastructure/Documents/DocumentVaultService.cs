@@ -649,7 +649,7 @@ internal sealed class DocumentVaultService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false);
-        if (employment.UserRef == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
             return (null, PeopleResult.Forbidden(VaultErrors.OwnPaper), null, null); // nobody verifies or rejects their own paper (FR-XM-32)

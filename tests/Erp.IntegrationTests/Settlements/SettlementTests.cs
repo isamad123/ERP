@@ -764,7 +764,7 @@ public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         var cutOff = await _h.ScalarAsync<DateOnly>("select cut_off_date from hrm.pay_periods where pay_group_id = $1 and start_date <= $2 and end_date >= $2", Ct, r.O.PayGroup, lastDay);
         // Past the period's cut-off the run may be calculated. Time only moves forward: once today is already past the cut-off (any day after the cut-off day of the month) the
         // distance is negative, and going back would put the clock before the roles' start dates (a 403), so the test would pass or fail by the calendar date (R-620).
-        _h.Clock.Advance(TimeSpan.FromDays(Math.Max(0, cutOff.DayNumber - r.Today.DayNumber + 1)));
+        _h.Clock.Advance(TimeSpan.FromDays(Math.Max(cutOff.DayNumber, lastDay.DayNumber) - r.Today.DayNumber + 1)); // and past the last working day (R-3859)
         await _h.ExecAsync("update hrm.employments set separation_date = $1 where id = $2", Ct, lastDay, leaver); // as S1.25b's completion job leaves it
         var ready = await r.CalculateAsync(id);
         Assert.Equal("calculated", ready.GetProperty("status").GetString());
@@ -842,8 +842,10 @@ public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual(Guid.Empty, leaverUser);
     }
 
-    [Fact]
-    public async Task FR_XM_32_GHR_06_nobody_works_on_their_own_settlement_amounts_need_the_salary_class_and_the_rights_are_checked()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_XM_32_GHR_06_nobody_works_on_their_own_settlement_amounts_need_the_salary_class_and_the_rights_are_checked(bool elsewhere)
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
         await r.SettlementPolicyAsync();
@@ -853,10 +855,11 @@ public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
 
         // Rights: an employee neither opens nor reads another's settlement; a payroll officer of their own leaving is refused (FR-XM-32).
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, S, new { separationId = separation }, Ct)).Status);
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, r.Maker, e);
+        var another = await _h.LinkAsync(e, r.Maker, elsewhere, Ct);
         var own = await _h.PostAsync(r.Maker, S, new { separationId = separation }, Ct);
         Assert.True(own.Status == HttpStatusCode.Forbidden && own.Body.Contains("errors.hrm.settlement.own_settlement", StringComparison.Ordinal), own.Body);
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, user, e);
+        await _h.UnlinkAsync(another, Ct);
+        await _h.LinkAsync(e, user, elsewhere, Ct); // from here the leaver is the person, by whichever employment
         var id = await r.OpenAsync(separation);
         var (_, colleague) = await r.HireAsync(r.LastMonth.AddYears(-1), 30_000m);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(colleague, $"{S}/{id}", Ct)).Status); // an employee has no read of HR's settlements (review finding 7)
@@ -1090,12 +1093,12 @@ public sealed partial class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         await _h.AssignAsync(watcher, await _h.RoleAsync(Ct, ["wf.workflow_instances.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, r.Today.AddDays(-1), null, Ct);
         var watched = await _h.GetAsync(watcher, $"/api/wf/instances/{request}", Ct);
         Assert.True(watched.Status == HttpStatusCode.OK, watched.Body);
-        Assert.DoesNotContain("90000", watched.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("90000", Erp.IntegrationTests.Web.Answers.WithoutIds(watched.Body), StringComparison.Ordinal);
         Assert.Contains("above_threshold", watched.Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, r.Approver)).Status);
         var waiting = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending'", Ct, request);
         Assert.Contains("90000", (await _h.GetAsync(second, $"/api/wf/tasks/{waiting}", Ct)).Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("90000", (await _h.GetAsync(second, "/api/wf/inbox", Ct)).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("90000", Erp.IntegrationTests.Web.Answers.WithoutIds((await _h.GetAsync(second, "/api/wf/inbox", Ct)).Body), StringComparison.Ordinal);
         Assert.Equal(90_000m, await _h.ScalarAsync<decimal>(open, Ct, trip)); // one approval is not enough above the limit
         var decided = await r.DecideAsync(SettlementEvents.WriteOffDocumentType, item, second);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);

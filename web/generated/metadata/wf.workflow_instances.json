@@ -126,16 +126,6 @@
       "labelKey": "fields.wf.workflow_instances.completed_at"
     },
     {
-      "column": "subject_user_ids",
-      "field": "subjectUserIds",
-      "kind": "UuidArray",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.wf.workflow_instances.subject_user_ids"
-    },
-    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

@@ -335,7 +335,7 @@ public sealed partial class OfferHireRoleTests
         Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
         Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (answer.Json.GetProperty("city").ValueKind, answer.Json.GetProperty("nationalId").ValueKind));
         Assert.DoesNotContain("Lahore", answer.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("4321", answer.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("4321", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
     }
 
     [Fact]

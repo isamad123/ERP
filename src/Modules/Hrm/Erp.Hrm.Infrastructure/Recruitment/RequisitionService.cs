@@ -42,7 +42,8 @@ internal sealed class RequisitionService(
     IOrgStructure org,
     IUserDirectory users,
     EmploymentApplier applier,
-    ISensitiveAccessLog accessLog) : IRequisitionService
+    ISensitiveAccessLog accessLog,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : IRequisitionService
 {
     private const int TitleLength = 200;
     private const int TextLength = 2000;
@@ -125,7 +126,7 @@ internal sealed class RequisitionService(
         var body = JsonSerializer.SerializeToNode(Body(row), JsonSerializerOptions.Web)!.AsObject();
         body["names"] = JsonSerializer.SerializeToNode(new
         {
-            unit = unit?.Name, location = location?.Name, grade = grade?.RootElement, position, employmentType = EmploymentCatalogue.Default.EmployeeTypes.FirstOrDefault(t => t.Code == row.EmploymentType)?.Name,
+            unit = unit?.Name, location = location?.Name, grade = grade?.RootElement, position, employmentType = (await EmploymentKinds.TypesAsync(optionLists, true, ct).ConfigureAwait(false)).FirstOrDefault(t => t.Code == row.EmploymentType)?.Name,
         }, JsonSerializerOptions.Web);
         return body;
     }
@@ -377,7 +378,13 @@ internal sealed class RequisitionService(
                 return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
             }
 
-            // Its published postings close with it: a closed request takes no more applications.
+            // Its published postings close with it: a closed request takes no more applications. Not by somebody who applied for one of them (R-3959).
+            var own = await OwnApplications.PostingsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+            if (own.Count > 0 && await db.Set<JobPosting>().AnyAsync(p => p.RequisitionId == row.Id && own.Contains(p.Id), cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden(RecruitmentErrors.OwnPosting);
+            }
+
             var now = clock.UtcNow;
             var postings = await db.Set<JobPosting>().Where(p => p.RequisitionId == row.Id && p.Status != RecruitmentCodes.Closed).ToListAsync(cancellationToken).ConfigureAwait(false);
             foreach (var posting in postings)

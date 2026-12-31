@@ -30,6 +30,9 @@ public interface ISeparationService
     /// <summary>The exit kinds and the exit reasons (an option list) for the forms.</summary>
     Task<PeopleResult> CatalogueAsync(CancellationToken cancellationToken);
 
+    /// <summary>HR ends the limited sign-in of the person who left at once (gap part G24, R-3864): the user is disabled, every session with it.</summary>
+    Task<PeopleResult> EndSignInAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>HR drafts one of the proposed letters of the separation through the letter service.</summary>
     Task<PeopleResult> DraftLetterAsync(Guid id, string letterType, CancellationToken cancellationToken);
 }

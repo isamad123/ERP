@@ -126,7 +126,7 @@ internal sealed class LocationRig
     public static async Task<LocationRig> CreateAsync(AccessHarness h, object? policy = null, bool enabled = true, int retentionMonths = 6, int gridDecimals = 3, bool notice = true)
     {
         ArgumentNullException.ThrowIfNull(h);
-        ReportOrg.AvoidMidnight(h);
+        ReportOrg.AvoidMidnight(h, eveningMinutes: 150); // the tests let up to two hours pass and mean one company day
         var org = await ReportOrg.CreateAsync(h);
         var rig = new LocationRig(h, org) { FirstDay = org.Today };
         rig.Admin = await h.UserAsync(Ct, null, "tenant_admin");
@@ -158,8 +158,12 @@ internal sealed class LocationRig
         Assert.True(set.Status == HttpStatusCode.OK, set.Body);
 
         // Phones may capture offline for up to 96 hours (the kernel's S1.61 rule; the backdating window stays 72 hours).
-        var offline = await h.PutAsync(rig.Admin, "/api/cfg/settings/itg.mobile.max_offline_hours", new { layer = "tenant", value = 96, reason = "location test" }, Ct);
-        Assert.True(offline.Status == HttpStatusCode.OK, offline.Body);
+        // Written as set-up: through the API a longer time waits for a second administrator once there are two (X2, R-3343).
+        await h.ExecAsync("""
+            insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by)
+            values (gen_random_uuid(), 'itg.mobile.max_offline_hours', 'tenant', null, '96', now(), $1, now(), $1)
+            on conflict (setting_key, layer, scope_id) do update set value = excluded.value
+            """, Ct, BaselineSeed.SystemUserId);
         await rig.SettingAsync("hrm.att.location_enabled", enabled);
         await rig.SettingAsync("hrm.att.evidence_retention_months", retentionMonths);
         await rig.SettingAsync("hrm.att.map_grid_decimals", gridDecimals);

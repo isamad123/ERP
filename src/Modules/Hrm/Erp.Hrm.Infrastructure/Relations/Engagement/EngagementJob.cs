@@ -81,7 +81,7 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
                 {
                     if (p.ClosesOn < await context.TodayAsync(applier, p.CompanyId, ct).ConfigureAwait(false))
                     {
-                        await EngagementClose.ClosePollAsync(db, p, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                        await EngagementClose.ClosePollAsync(db, p, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), await MinGroupAsync(context, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
                         count++;
                     }
                 }
@@ -97,7 +97,7 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
                 {
                     if (s.ClosesOn < await context.TodayAsync(applier, s.CompanyId, ct).ConfigureAwait(false))
                     {
-                        await EngagementClose.CloseSurveyAsync(db, s, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                        await EngagementClose.CloseSurveyAsync(db, s, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), await MinGroupAsync(context, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
                         count++;
                     }
                 }
@@ -111,7 +111,7 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
             {
                 foreach (var p in rows)
                 {
-                    await EngagementClose.ClosePollAsync(db, p, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), ct, leftovers: true).ConfigureAwait(false);
+                    await EngagementClose.ClosePollAsync(db, p, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), await MinGroupAsync(context, ct).ConfigureAwait(false), ct, leftovers: true).ConfigureAwait(false);
                 }
 
                 return rows.Count;
@@ -122,7 +122,34 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
             {
                 foreach (var s in rows)
                 {
-                    await EngagementClose.CloseSurveyAsync(db, s, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), ct, leftovers: true).ConfigureAwait(false);
+                    await EngagementClose.CloseSurveyAsync(db, s, context.Now, context.Actor, await job.Services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false), await MinGroupAsync(context, ct).ConfigureAwait(false), ct, leftovers: true).ConfigureAwait(false);
+                }
+
+                return rows.Count;
+            }, s => s.Id, cancellationToken).ConfigureAwait(false);
+
+        // what closed before the number was kept with it gets the one that holds now, before anybody changes it (R-3351)
+        done += await PagesAsync<Poll>(job, context, (db, last, ct) => db.Set<Poll>().Where(p => p.Status == "closed" && p.MinGroup == null && p.Id > last).OrderBy(p => p.Id).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
+            {
+                var now = await MinGroupAsync(context, ct).ConfigureAwait(false);
+                foreach (var p in rows)
+                {
+                    p.MinGroup = now;
+                    EmploymentApplier.Bump(p, context.Now, context.Actor);
+                }
+
+                return rows.Count;
+            }, p => p.Id, cancellationToken).ConfigureAwait(false);
+
+        done += await PagesAsync<Survey>(job, context, (db, last, ct) => db.Set<Survey>().Where(s => s.Status == "closed" && s.MinGroup == null && s.Id > last).OrderBy(s => s.Id).Take(Chunk).ToListAsync(ct),
+            async (db, applier, org, rows, ct) =>
+            {
+                var now = await MinGroupAsync(context, ct).ConfigureAwait(false);
+                foreach (var s in rows)
+                {
+                    s.MinGroup = now;
+                    EmploymentApplier.Bump(s, context.Now, context.Actor);
                 }
 
                 return rows.Count;
@@ -193,6 +220,9 @@ internal sealed class EngagementJob(IClock clock) : IJobHandler
 
         return total;
     }
+
+    private static async Task<int> MinGroupAsync(DocumentJobContext context, CancellationToken ct) =>
+        Interval(await context.SettingAsync(HrmSettingKeys.HrmErlSurveyMinGroup, Guid.Empty, ct).ConfigureAwait(false)); // a setting of the whole customer
 
     private static int Interval(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? n : 0;
 }

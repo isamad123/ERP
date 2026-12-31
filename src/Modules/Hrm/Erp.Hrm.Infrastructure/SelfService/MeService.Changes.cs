@@ -275,7 +275,7 @@ internal sealed partial class MeService
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 if (mode == ChangeModes.Approval)
                 {
-                    var started = await workflow.StartAsync(new WorkflowStartRequest(SelfServiceNames.ChangeDocumentType, row.Id, employment.CompanyId, Subjects(employment, onBehalf), WorkflowValues(employment, kind, proposed, onBehalf ? null : before)),
+                    var started = await workflow.StartAsync(new WorkflowStartRequest(SelfServiceNames.ChangeDocumentType, row.Id, employment.CompanyId, await SubjectsAsync(employment, onBehalf, cancellationToken).ConfigureAwait(false), WorkflowValues(employment, kind, proposed, onBehalf ? null : before)),
                         tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                     instance = started.InstanceId;
                     row.WorkflowInstanceId = instance;
@@ -318,29 +318,15 @@ internal sealed partial class MeService
     {
         var current = await services.GetRequiredService<IRecordFiles>().CurrentDetailsAsync(PersonPhotoNames.OwnerType, personId, null, ct).ConfigureAwait(false);
         var id = proposed.TryGetProperty("fileId", out var f) && f.ValueKind == JsonValueKind.String && Guid.TryParse(f.GetString(), out var parsed) ? parsed : (Guid?)null;
-        var file = id is { } wanted ? current.FirstOrDefault(c => c.Id == wanted) : null;
-        if (file is null)
+        if (PersonPhotoNames.ProblemOf(id is { } wanted ? current.FirstOrDefault(c => c.Id == wanted) : null) is { } problem)
         {
-            errors["fileId"] = [SelfServiceErrors.PhotoFileMissing];
-        }
-        else if (file.Status is FileStatuses.Infected or FileStatuses.Quarantined)
-        {
-            errors["fileId"] = [SelfServiceErrors.PhotoFileRefused];
-        }
-        else if (!PersonPhotoNames.ImageTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
-        {
-            errors["fileId"] = [SelfServiceErrors.PhotoNotImage];
+            errors["fileId"] = [problem];
         }
     }
 
-    private List<Guid> Subjects(Employment employment, bool onBehalf)
+    private async Task<List<Guid>> SubjectsAsync(Employment employment, bool onBehalf, CancellationToken ct)
     {
-        var list = new List<Guid>();
-        if (employment.UserRef is { } subject)
-        {
-            list.Add(subject);
-        }
-
+        var list = await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false);
         if (onBehalf && !list.Contains(actor.UserId))
         {
             list.Add(actor.UserId);

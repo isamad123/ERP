@@ -93,7 +93,7 @@ internal sealed class LoanTransferService(HrmDbContext db, IServiceProvider serv
         }
 
         var (from, to, separation) = transfer!.Value;
-        if (from.UserRef == actor.UserId || to.UserRef == actor.UserId)
+        if (await OwnEmployment.AnyAsync(db, [from.Id, to.Id], actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(LoanTransferRules.OwnLoan);
         }

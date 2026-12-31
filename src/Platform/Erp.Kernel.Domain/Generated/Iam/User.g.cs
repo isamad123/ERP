@@ -45,6 +45,9 @@ public sealed partial class User : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>access_valid_to: automatic disable date</summary>
     public global::System.DateOnly? AccessValidTo { get; set; }
 
+    /// <summary>access_limit: G24 (R-3861): what the account is limited to until access_valid_to; leaver: only the pages of somebody who left (own settlement, payslips, tax certificates); empty: not limited. Written by the kernel only (IUserDisabling); set, every other address refuses and the account counts nowhere as an active one</summary>
+    public string? AccessLimit { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

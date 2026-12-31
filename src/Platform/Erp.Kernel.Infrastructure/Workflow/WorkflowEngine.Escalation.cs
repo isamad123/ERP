@@ -185,7 +185,10 @@ public sealed partial class WorkflowEngine
         {
             var all = await work.TasksOfAsync(request.Instance.Id, ct).ConfigureAwait(false);
             var round = await RoundAsync(work, request.Instance.Id, all, ct).ConfigureAwait(false);
-            people = [.. people.Where(p => !round.Any(t => t.StepKey == task.StepKey && t.Status == "approved" && (t.ActedBy == p || t.ActingForUserId == p)))];
+            var approved = round.Where(t => t.StepKey == task.StepKey && t.Status == "approved").SelectMany(t => new[] { t.ActedBy, t.ActingForUserId }).OfType<Guid>()
+                .Concat(open.Select(t => t.AssigneeUserId).OfType<Guid>()).ToHashSet();
+            approved.UnionWith(await AccountsAsync(work, null, null, approved, ct).ConfigureAwait(false)); // one person by whatever account (R-3954)
+            people = [.. people.Where(p => !approved.Contains(p))];
             roleId = null;
             if (people.Count == 0)
             {
@@ -225,6 +228,7 @@ public sealed partial class WorkflowEngine
             escalation_level = task.EscalationLevel + 1,
             outcome = (string?)null,
             link = Link(request),
+            confidential = request.Type.Confidential,
         }, ct).ConfigureAwait(false);
         return true;
     }
@@ -288,6 +292,7 @@ public sealed partial class WorkflowEngine
             return false;
         }
 
+        request = request with { Instance = await WidenAsync(work, request.Instance, ct).ConfigureAwait(false) };
         if (!await action(work, request, task, ct).ConfigureAwait(false))
         {
             return false;

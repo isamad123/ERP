@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
@@ -36,7 +37,7 @@ internal sealed partial class MeService
             return (null, PeopleResult.NotFound); // outside the data scope looks like nothing there
         }
 
-        if (row.UserRef == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, row, actor.UserId, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.Forbidden(TeamErrors.OwnRecord)); // one's own record goes through "my requests"
         }
@@ -46,9 +47,9 @@ internal sealed partial class MeService
 
     private async Task<IQueryable<Employment>> TeamQueryAsync(CancellationToken ct)
     {
-        var user = actor.UserId;
+        var own = Access.OwnRows.OfPerson(db, actor.UserId);
         var visible = await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, SelfServicePermissions.TeamRead, Source, ct).ConfigureAwait(false);
-        return visible.Where(e => CurrentStatuses.Contains(e.Status) && (e.UserRef == null || e.UserRef != user));
+        return visible.Where(e => CurrentStatuses.Contains(e.Status) && !own.Any(o => o.Id == e.Id));
     }
 
     public async Task<PeopleResult> MembersAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)

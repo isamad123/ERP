@@ -92,6 +92,8 @@ public static class SeparationStatuses
 /// <summary>Error titles of separations (localization keys, <c>Separations/Localization/separations.*.json</c>).</summary>
 public static class SeparationErrors
 {
+    /// <summary>The limited sign-in of the person who left is over already, or there never was one (G24).</summary>
+    public const string SignInNotOpen = "errors.hrm.separations.sign_in_not_open";
     public const string KindInvalid = "errors.hrm.separations.kind_invalid";
     public const string EmploymentRequired = "errors.hrm.separations.employment_required";
     public const string NotYourEmployment = "errors.hrm.separations.not_your_employment";
@@ -154,7 +156,14 @@ public sealed record SeparationView(
 public sealed record SeparationPage(IReadOnlyList<SeparationView> Items, int Total);
 
 /// <summary>A separation with what HR works from: the checklist, the open items and the letters proposed for its kind.</summary>
-public sealed record SeparationDetail(SeparationView Separation, SeparationOpenItems? OpenItems, IReadOnlyList<ProposedLetter> Letters);
+public sealed record SeparationDetail(SeparationView Separation, SeparationOpenItems? OpenItems, IReadOnlyList<ProposedLetter> Letters)
+{
+    /// <summary>The limited sign-in the person got when they left (gap part G24, R-3863); null when the company gave none. HR only.</summary>
+    public LeaverSignIn? LeaverSignIn { get; init; }
+}
+
+/// <summary>Until which day a leaver may sign in for their settlement, payslips and tax certificates, whether they still can, and whether the reader may end it.</summary>
+public sealed record LeaverSignIn(DateOnly? Until, bool Open, bool MayEnd);
 
 /// <summary>A letter type proposed for a separation (the draft is made by the letter service when HR asks).</summary>
 public sealed record ProposedLetter(string LetterType, IReadOnlyDictionary<string, string> Label, Guid? DraftLetterId);

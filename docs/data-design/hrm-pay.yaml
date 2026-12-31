@@ -270,6 +270,11 @@
     - [snapshot_hash, bytea, req]
     - [validation_flags, "text[]", req, "negative_net, missing_bank, missing_tax_id, variance_above_threshold, duplicate, no_attendance"]
     - [hold_id, uuid, opt, fk hrm.salary_holds]
+    - [attendance_closed_through, date, opt, "G24 (R-3859): a final-settlement run closed this person's attendance and leave from period_start up to and with this day (the last working day); set with the calculation, only ever later, and ends with the cancellation of the run (FR-XM-26)"]
+    - [attendance_closed_at, ts, opt, "G24 (R-3859): when it was closed (the first time)"]
+    - [attendance_closed_by, uuid, opt, "G24 (R-3860): who closed it, accepting what was open; that person never opens it again"]
+  added_in: {S1.124: [attendance_closed_through, attendance_closed_at, attendance_closed_by]}
+  indexes_added_in: {S1.124: [[employment_id, attendance_closed_through]]} # asked for every day result, leave day and lateness deduction that is written
   unique: [[pay_run_id, employment_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
@@ -1025,7 +1030,7 @@
   purpose: "An employee's request to travel: purpose, dates, estimate and the advance asked for and approved"
   traits: [std, co]
   never_deleted: true
-  added_in: S1.75d
+  added_in: {table: S1.75d, S1.75d-r1: [advance_decided_by]}
   status: [draft, submitted, approved, rejected, cancelled, closed]
   columns:
     - [request_no, text, req]
@@ -1037,6 +1042,7 @@
     - [estimated_cost, money, req]
     - [advance_requested, money, opt, "null or above zero: an advance is asked for and the route adds finance"]
     - [advance_approved, money, opt, "what the approvers allow, at most what was asked for; set when the request is approved"]
+    - [advance_decided_by, uuid, opt, "who set the advance while deciding their step; somebody else records its payout (R-3349)"]
     - [submitted_at, ts, opt]
     - [approved_at, ts, opt, "when the route approved it: no payout or return is dated before that day"]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
@@ -1114,13 +1120,17 @@
     - [travel_request_id, uuid, opt, "fk hrm.travel_requests; the approved trip this claim settles (S1.75d, FR-HRM-EXP-04)"]
     - [company_paid_total, money, req, "default 0; approved amounts of lines the company paid to the card issuer, not reimbursed (S1.75d, R-2051)"]
     - [advance_applied_total, money, req, "default 0; the travel advance set against this claim (S1.75d, R-2052)"]
+    - [payment_moved_at, ts, opt, "when an approved claim was last given another way of payment because the one it had did not pay it (R-3355)"]
+    - [payment_moved_by, uuid, opt]
+    - [payment_move_reason, text, opt]
   unique: [[company_id, claim_no]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, branch: branch_id, employment: employment_id}
   # S1.42 (CR-098 S1.42 detail a, FR-HRM-EXP-02, GHR-06): amounts are restricted data; generated writes closed, the claim service writes.
   field_class: {total_amount: salary, approved_total: salary, company_paid_total: salary, advance_applied_total: salary}
+  api_withheld: [payment_move_reason] # the claim's own page says it to whoever pays, not to the claimant (R-3355)
   api_actions: [read]
-  added_in: {S1.42: [title, submitted_at, needs_finance, approved_total, pay_period_id, reimbursed_at, payment_status, payment_reference, payment_line_id], S1.62b: [payment_run_id], S1.75d: [travel_request_id, company_paid_total, advance_applied_total]}
+  added_in: {S1.42: [title, submitted_at, needs_finance, approved_total, pay_period_id, reimbursed_at, payment_status, payment_reference, payment_line_id], S1.62b: [payment_run_id], S1.75d: [travel_request_id, company_paid_total, advance_applied_total], S1.141: [payment_moved_at, payment_moved_by, payment_move_reason]}
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.
   numbering: {column: claim_no, type: hrm.expense_claim_no, assign: post, gap_free: yes, default: "EXP-{yyyy}-{seq:5}", reset: yearly}
   reqs: [EXP-02, EXP-05, EXP-06]

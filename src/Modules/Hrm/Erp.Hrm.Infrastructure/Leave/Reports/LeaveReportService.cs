@@ -32,7 +32,8 @@ internal sealed class LeaveReportService(
     IFieldAccess fields,
     EmploymentApplier applier,
     LeaveYearsInForce inForce,
-    IOrgStructure org) : ILeaveReportService
+    IOrgStructure org,
+    Erp.Hrm.Infrastructure.Reports.NamedRows names) : ILeaveReportService
 {
     public const string RangeOrder = "errors.hrm.leave.report.range_order";
     public const string RangeTooLong = "errors.hrm.leave.report.range_too_long";
@@ -84,6 +85,8 @@ internal sealed class LeaveReportService(
 
     private DbContextScopeSource Source => new(db);
 
+    public Task<string> ColumnAccessAsync(Guid? companyId, string column, CancellationToken cancellationToken) => names.ColumnAccessAsync(companyId, column, cancellationToken);
+
     public IReadOnlyList<(string Key, string JsonName)>? ColumnsOf(string code) => Reports.FirstOrDefault(r => r.Code == code)?.Columns;
 
     public async Task<PeopleResult> CatalogueAsync(CancellationToken cancellationToken)
@@ -121,7 +124,8 @@ internal sealed class LeaveReportService(
 
         var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
         var skip = Math.Max(0, offset ?? 0);
-        var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value!, skip, take, summary: true, cancellationToken).ConfigureAwait(false);
+        var page = await report.RunAsync(new ReportContext(db, scope, Source, names), filters.Value!, skip, take, summary: true, cancellationToken).ConfigureAwait(false);
+        await names.LogAsync(page.Rows.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             code,
@@ -135,7 +139,7 @@ internal sealed class LeaveReportService(
         });
     }
 
-    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next)?> ReadRowsAsync(string code, LeaveReportQuery query, int offset, int limit, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next, IReadOnlyList<string> Shown)?> ReadRowsAsync(string code, LeaveReportQuery query, int offset, int limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (!await permissions.HasPermissionAsync(LeavePermissions.ReportsRead, cancellationToken).ConfigureAwait(false))
@@ -156,8 +160,8 @@ internal sealed class LeaveReportService(
         }
 
         var take = Math.Clamp(limit, 1, MostRows);
-        var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
-        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
+        var page = await report.RunAsync(new ReportContext(db, scope, Source, names), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
+        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null, [.. names.Shown]);
     }
 
     /// <summary>
@@ -177,7 +181,7 @@ internal sealed class LeaveReportService(
     {
         var report = (LeaveReportDef<LeaveBalanceRow>)Reports.First(r => r.Code == LeaveReportCodes.BalanceSummary);
         var filters = (await FiltersAsync(report.Code, new LeaveReportQuery { CompanyId = companyId }, ct).ConfigureAwait(false)).Value!;
-        var rows = await report.RowsAsync(new ReportContext(db, scope, Source), filters, resource, ct).ConfigureAwait(false);
+        var rows = await report.RowsAsync(new ReportContext(db, scope, Source, names), filters, resource, ct).ConfigureAwait(false);
         var use = await rows.GroupBy(r => new { r.OrgUnitId, r.LocationId, r.LeaveTypeCode, r.Unit })
             .Select(g => new LeaveUseCell(g.Key.OrgUnitId, g.Key.LocationId, g.Key.LeaveTypeCode, g.Key.Unit, g.Select(r => r.EmploymentId).Distinct().LongCount(), g.Sum(r => r.Added), g.Sum(r => r.Used)))
             .ToListAsync(ct).ConfigureAwait(false);

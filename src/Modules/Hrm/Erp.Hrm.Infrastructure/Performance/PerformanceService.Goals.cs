@@ -535,7 +535,7 @@ internal sealed partial class PerformanceService
         }
 
         var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
-        var started = await workflow.StartAsync(new WorkflowStartRequest(PerformanceEvents.GoalDocumentType, goal.Id, goal.CompanyId, owner?.UserRef is { } subject ? [subject] : [], values), transaction, ct).ConfigureAwait(false);
+        var started = await workflow.StartAsync(new WorkflowStartRequest(PerformanceEvents.GoalDocumentType, goal.Id, goal.CompanyId, owner is null ? [] : await OwnEmployment.UsersAsync(db, owner, ct).ConfigureAwait(false), values), transaction, ct).ConfigureAwait(false);
         goal.WorkflowInstanceId = started.InstanceId;
         EmploymentApplier.Bump(goal, now, actor.UserId);
         var people = await PeopleAsync(goal.OwnerEmploymentId is { } own ? [own] : [], ct).ConfigureAwait(false);

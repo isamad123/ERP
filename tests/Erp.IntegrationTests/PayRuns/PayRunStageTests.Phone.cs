@@ -45,7 +45,7 @@ public sealed partial class PayRunStageTests
             foreach (var answer in new[] { await phone.GetAsync(one.Task), await _h.GetAsync(approver, one.Task, Ct) })
             {
                 Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
-                Assert.DoesNotContain("53322", answer.Body, StringComparison.Ordinal);
+                Assert.DoesNotContain("53322", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
                 Assert.Contains("Total net pay", Names(answer, "leftOut"));
                 Assert.Empty(Names(answer, "phoneCheck"));
             }

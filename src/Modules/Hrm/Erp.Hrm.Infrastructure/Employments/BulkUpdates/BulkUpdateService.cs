@@ -37,7 +37,8 @@ internal sealed class BulkUpdateService(
     IWorkflowService workflow,
     IEmploymentService employments,
     EmploymentApplier applier,
-    BatchApproval batchApproval) : IBulkUpdateService
+    BatchApproval batchApproval,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : IBulkUpdateService
 {
     private const int DefaultChunk = 100;
     private const int MaxChunk = 500;
@@ -95,7 +96,7 @@ internal sealed class BulkUpdateService(
         {
             errors["kind"] = [request.Kind is null ? PersonService.Required : BulkUpdateRules.BadKind];
         }
-        else if (!EmploymentCatalogue.Default.IsReason(request.Kind!, request.ReasonCode))
+        else if (!await EmploymentKinds.IsReasonAsync(optionLists, request.Kind!, request.ReasonCode, cancellationToken).ConfigureAwait(false))
         {
             errors["reasonCode"] = [request.ReasonCode is null ? PersonService.Required : PersonService.UnknownCode];
         }
@@ -475,7 +476,7 @@ internal sealed class BulkUpdateService(
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var reasonCode = request.ReasonCode;
-        if (reasonCode is null || !EmploymentCatalogue.Default.IsReason(batch.Kind, reasonCode))
+        if (reasonCode is null || !await EmploymentKinds.IsReasonAsync(optionLists, batch.Kind, reasonCode, cancellationToken).ConfigureAwait(false))
         {
             errors["reasonCode"] = [reasonCode is null ? PersonService.Required : PersonService.UnknownCode];
         }
@@ -654,7 +655,8 @@ internal sealed class BulkUpdateService(
     private async Task<List<Guid>> SubjectsAsync(BulkUpdate batch, string outcome, CancellationToken ct)
     {
         var subjects = await (from i in db.Set<BulkUpdateItem>().AsNoTracking()
-                              join e in db.Set<Employment>().AsNoTracking() on i.EmploymentId equals e.Id
+                              join p in db.Set<Employment>().AsNoTracking() on i.EmploymentId equals p.Id
+                              join e in db.Set<Employment>().AsNoTracking() on p.PersonId equals e.PersonId // every sign-in of the person, whichever employment the batch changes
                               where i.BulkUpdateId == batch.Id && i.Status == outcome && e.UserRef != null
                               select e.UserRef!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false);
         if (!subjects.Contains(batch.CreatedBy))

@@ -79,6 +79,12 @@ public sealed record SettingWithdrawal(string Key)
 }
 
 /// <summary>
+/// A module's number that needs approval to go up but never to go down (gap part G24, R-1251, additive): what it opens may be made smaller at once and larger only by two people. Whether a change raises it
+/// is judged against the values stored at that moment, for the layer that is changed; a reset is judged by the value that then applies. The module registers one per key.
+/// </summary>
+public sealed record SettingCeiling(string Key);
+
+/// <summary>
 /// Feature flags (FR-KRN-SET-05, ruling Q14): whether a capability is switched on for the company and the signed-in caller.
 /// A flag whose entitlement key is not licensed is always off.
 /// </summary>

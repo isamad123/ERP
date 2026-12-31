@@ -12,6 +12,7 @@ import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import EmployeesScreen from './employees';
 import UnfinishedHiresScreen from './unfinished-hires';
 import { emptyHire } from './employee-hire-model';
+import AS_OF from '../../../../../../tests/WebAnswers/employment-as-of-job.json';
 import { recruitmentApi } from '../../api/recruitment';
 import { EmployeePicker } from './employee-pickers';
 
@@ -279,6 +280,23 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
     expect(screen.queryByRole('tab', { name: 'History' })).toBeNull();
   });
 
+  it('G3 B144 R-3441 the Employment tab shows grade, position, place of work, dates and the cost split by name, from the answer the server gives', async () => {
+    const answer = AS_OF as { companyId: string; assignment: { orgUnitId: string; gradeId: string; locationId: string; costAllocation: { department?: string }[] } };
+    profileServer(undefined, false, (url) => {
+      if (url.startsWith('/api/hrm/employments/e1/as-of')) return json({ ...answer, companyId: company });
+      if (url.startsWith('/api/org/org-units?')) return json({ items: [{ id: answer.assignment.orgUnitId, code: 'FIN', nameI18n: { en: 'Finance' } }], next: null });
+      if (url.startsWith('/api/hrm/grades')) return json({ items: [{ id: answer.assignment.gradeId, code: 'G7', nameI18n: { en: 'Grade seven' } }], next: null });
+      if (url.startsWith('/api/org/locations')) return json({ items: [{ id: answer.assignment.locationId, code: 'LHR', nameI18n: { en: 'Lahore office' } }], next: null });
+      return undefined;
+    });
+    open([...READ, 'hrm.persons.read', 'org.org_units.read', 'org.locations.read', 'hrm.grades.read']);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Employment' }));
+    expect(await screen.findByText('Grade seven')).toBeTruthy();
+    expect(screen.getByText('Lahore office')).toBeTruthy();
+    expect(screen.getByText('Expected end date')).toBeTruthy();
+    expect(screen.getByText(/Finance 60%, CC-7 40%/)).toBeTruthy();
+  });
+
   it('GHR-02 an identity number is masked; "Show" (with the permission) fetches it once and it is hidden again on leaving the tab', async () => {
     profileServer();
     open([...READ, 'hrm.persons.read', 'hrm.person_identifiers.read', 'hrm.person_identifiers.reveal']);
@@ -329,18 +347,18 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
 
   it('R-534 a value masked for the reader (an auditor) is shown as the server sent it, never read as a date', async () => {
     profileServer(undefined, false, (url) => {
-      if (url === '/api/hrm/persons/p1') return json({ ...PERSON, dateOfBirth: '****4-02' });
+      if (url === '/api/hrm/persons/p1') return json({ ...PERSON, dateOfBirth: '****' });
       if (url.startsWith('/api/hrm/person-contacts')) return json({ items: [{ id: 'c1', personId: 'p1', kind: 'mobile', value: '****4567', isPrimary: true, rowVersion: 1 }], next: null });
-      if (url.startsWith('/api/hrm/person-addresses')) return json({ items: [{ id: 'a1', personId: 'p1', kind: 'current', address: '****re"}', validFrom: '2025-01-01', rowVersion: 1 }], next: null });
+      if (url.startsWith('/api/hrm/person-addresses')) return json({ items: [{ id: 'a1', personId: 'p1', kind: 'current', address: '****', validFrom: '2025-01-01', rowVersion: 1 }], next: null });
       return undefined;
     });
     open([...READ, 'hrm.persons.read', 'hrm.person_contacts.read', 'hrm.person_addresses.read']);
     const personal = await screen.findByRole('table', { name: 'Personal' });
-    expect(await within(personal).findByText('****4-02')).toBeTruthy();
+    expect(await within(personal).findByText('****')).toBeTruthy();
     expect(within(personal).queryByText(/Invalid/)).toBeNull();
     await userEvent.click(screen.getByRole('tab', { name: 'Contacts and addresses' }));
     expect(await screen.findByText('****4567')).toBeTruthy();
-    expect((await screen.findAllByText('****re"}')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('****')).length).toBeGreaterThan(0);
   });
 
   it('S1.95 R-3007 a link to a tab that is not open to the person says so instead of opening another one without a word', async () => {

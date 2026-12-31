@@ -1,4 +1,6 @@
+using System.Data.Common;
 using Erp.Kernel.Application.Workflow;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -17,6 +19,7 @@ public static class WorkflowRegistration
     {
         services.AddSingleton(sp => new WorkflowCatalog(sp.GetServices<IWorkflowDocumentTypeSource>()));
         services.TryAddScoped<IApproverDirectory, NoApproverDirectory>();
+        services.TryAddScoped<IPersonAccounts, NoPersonAccounts>();
         services.AddScoped<Access.SodRuntime>(); // S1.63c: the segregation-of-duties check of approvals (both hosts)
         services.AddScoped<WorkflowEngine>();
         services.TryAddScoped<Erp.Kernel.Contracts.Metadata.IStatusModelRules, Metadata.StatusModelService>(); // S1.74c: FR-KRN-MET-30, both hosts
@@ -50,6 +53,14 @@ public static class WorkflowRegistration
             throw new InvalidDataException("Workflow set-up problems: " + string.Join("; ", problems));
         }
     }
+}
+
+/// <summary>The kernel without HR: every account is a person of its own (X4, R-3890).</summary>
+internal sealed class NoPersonAccounts : IPersonAccounts
+{
+    public Task<IReadOnlyList<Guid>> OfUsersAsync(IReadOnlyCollection<Guid> users, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    public Task<IReadOnlyList<Guid>> OfDocumentAsync(string documentType, Guid documentId, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([]);
 }
 
 /// <summary>The kernel without HR: the directory answers nothing (S1.20 and S1.22 provide the HR implementation).</summary>

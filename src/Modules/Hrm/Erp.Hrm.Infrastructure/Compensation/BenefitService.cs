@@ -404,7 +404,7 @@ internal sealed partial class BenefitService(
             return PeopleResult.NotFound; // an employment outside the data scope is not described
         }
 
-        if (await IsSelfAsync(employment.Id, ct).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnEnrollment); // nobody acts on their own record (FR-XM-32)
         }
@@ -525,7 +525,7 @@ internal sealed partial class BenefitService(
             return PeopleResult.NotFound;
         }
 
-        if (await IsSelfAsync(row.EmploymentId, cancellationToken).ConfigureAwait(false))
+        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Contains(row.EmploymentId))
         {
             return PeopleResult.Forbidden(OwnEnrollment);
         }

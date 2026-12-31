@@ -241,8 +241,8 @@ public sealed partial class LetterSalaryTests(TenancyFixture fx) : IAsyncLifetim
         foreach (var user in new[] { r.Hr, r.Payroll, auditor })
         {
             var history = await _h.GetAsync(user, $"/api/aud/history/hrm.employee_letters/{id}", Ct);
-            Assert.DoesNotContain("145000", history.Body, StringComparison.Ordinal);
-            Assert.DoesNotContain("100000", history.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("145000", Erp.IntegrationTests.Web.Answers.WithoutIds(history.Body), StringComparison.Ordinal);
+            Assert.DoesNotContain("100000", Erp.IntegrationTests.Web.Answers.WithoutIds(history.Body), StringComparison.Ordinal);
         }
 
         Assert.Equal(0, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where aggregate_id = $1 and payload::text like '%45000%'", Ct, id));

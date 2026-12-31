@@ -335,13 +335,15 @@ internal sealed class ChecklistService(
         if (waive)
         {
             // HR within its data scope, never on its own checklist (FR-XM-32 in spirit: nobody waives their own tasks).
-            if (employment.UserRef == actor.UserId)
+            if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
             {
                 db.ChangeTracker.Clear();
                 return PeopleResult.Conflict(ChecklistErrors.OwnChecklist);
             }
 
-            if (!await scope.AllowsAsync(checklist, ChecklistAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+            // The right to waive is asked for this checklist: through a role whose own company and data scope cover it (R-3477).
+            if (!await scope.AllowsAsync(checklist, ChecklistAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false)
+                || !await scope.AllowsActionAsync(checklist, ChecklistAccess.Scope, ChecklistPermissions.ItemsWaive, Source, cancellationToken).ConfigureAwait(false))
             {
                 db.ChangeTracker.Clear();
                 return PeopleResult.NotFound;

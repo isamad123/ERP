@@ -37,7 +37,8 @@ internal sealed class RestructureService(
     IEmploymentService employments,
     EmploymentApplier applier,
     BatchApproval batchApproval,
-    Erp.Kernel.Contracts.Metadata.IOwnFieldDemand ownFields) : IRestructureService
+    Erp.Kernel.Contracts.Metadata.IOwnFieldDemand ownFields,
+    Erp.Kernel.Contracts.Metadata.IOptionListReader optionLists) : IRestructureService
 {
     private const int NameLength = 200;
     private const int ReasonLength = 500;
@@ -76,7 +77,7 @@ internal sealed class RestructureService(
             errors["effectiveDate"] = [PersonService.Required];
         }
 
-        if (!EmploymentCatalogue.Default.IsReason(RestructureRules.PeopleEventKind, request.ReasonCode))
+        if (!await EmploymentKinds.IsReasonAsync(optionLists, RestructureRules.PeopleEventKind, request.ReasonCode, cancellationToken).ConfigureAwait(false))
         {
             errors["reasonCode"] = [request.ReasonCode is null ? PersonService.Required : PersonService.UnknownCode];
         }
@@ -274,7 +275,7 @@ internal sealed class RestructureService(
         {
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             // The people moved and whoever drafted it are subjects: none of them approves it (FR-XM-32; review S1.73a L8).
-            var subjects = await db.Set<Employment>().AsNoTracking().Where(e => refusal.Affected.Contains(e.Id) && e.UserRef != null).Select(e => e.UserRef!.Value).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+            var subjects = await OwnEmployment.UsersAsync(db, refusal.Affected, cancellationToken).ConfigureAwait(false);
             if (!subjects.Contains(row.CreatedBy))
             {
                 subjects.Add(row.CreatedBy);

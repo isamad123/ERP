@@ -96,7 +96,7 @@ internal sealed class ReportFiles(HrmDbContext db, IOrgStructure org, Employment
     private async Task<Dictionary<Guid, string?>> RequisitionsAsync(IReadOnlyList<JsonObject> rows, CancellationToken ct)
     {
         var ids = rows.SelectMany(r => IdsOf(r["requisitionId"])).Distinct().ToList();
-        return ids.Count == 0 ? [] : await db.Set<Requisition>().AsNoTracking().Where(r => ids.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.RequisitionNo, ct).ConfigureAwait(false);
+        return ids.Count == 0 ? [] : await db.Set<Requisition>().AsNoTracking().Where(r => ids.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => (string?)r.RequisitionNo, ct).ConfigureAwait(false);
     }
 
     /// <summary>The names of a record in every language it has, so the file shows the one of the reader; its code when it has none.</summary>

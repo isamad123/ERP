@@ -392,6 +392,27 @@ public sealed class AttendanceRequestTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-EMP-13")]
+    public async Task FR_XM_32_FR_HRM_ATT_11_X4_a_correction_and_a_duty_a_colleague_enters_for_one_employment_are_never_decided_by_the_person_through_another()
+    {
+        var o = await OrgAsync();
+        var (employment, _) = await HireUnderAsync(o, null, withUser: false);
+        var person = await _h.UserAsync(Ct, null, "hr_admin");
+        await _h.LinkAsync(employment, person, elsewhere: true, Ct);
+        var day = o.Monday.AddDays(7);
+        foreach (var asked in new[]
+        {
+            await _h.PostAsync(o.Hr, Duties, new { employmentId = employment, kind = "on_duty", startDate = Iso(day), endDate = Iso(day), purpose = "Entered by HR" }, Ct),
+            await _h.PostAsync(o.Hr, Regularizations, new { employmentId = employment, workDate = Iso(day), requestedIn = At(day, "09:00"), requestedOut = At(day, "18:00"), reason = "Entered by HR" }, Ct),
+        })
+        {
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            await _h.NotTheirsToDecideAsync(person, asked.Json.GetProperty("instanceId").GetGuid(), Ct);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(await _h.UserAsync(Ct, null, "hr_admin"), $"/api/wf/tasks/{await TaskOfAsync(asked)}/approve", new { comment = "agreed" }, Ct)).Status);
+        }
+    }
+
+    [Fact]
     public async Task FR_XM_32_FR_KRN_WFL_02_the_employees_own_request_still_goes_to_the_employees_manager()
     {
         var o = await OrgAsync();

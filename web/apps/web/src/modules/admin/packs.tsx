@@ -284,15 +284,17 @@ function ConfirmDialog({ pending, onClose }: { pending: Pending; onClose: () => 
 
 /** What the version would do, before anybody agrees to it (FR-ADM-PKG-02). A preview that cannot be loaded does not stop the person. */
 function Impact({ packId, version }: { packId: string; version: string }) {
-  const { t } = useText();
+  const { t, server } = useText();
   const impact = useQuery({ queryKey: ['cfg', 'packs', packId, 'impact', version], queryFn: () => packsApi.impact(packId, version), staleTime: 0 });
   if (impact.isPending) return <Skeleton />;
   if (impact.isError) return <p className="erp-small erp-muted">{t('packs.impact.failed')}</p>;
   const n = (key: string) => impact.data.counts[key] ?? 0;
+  const look = (impact.data.items ?? []).flatMap((i) => (i.warnings ?? []).map((w) => ({ ...w, key: i.key }))); // G24 (R-3857)
   return (
     <>
       <p>{t('packs.impact', { added: n('add'), updated: n('update'), conflicts: n('keep'), retired: n('retire') + n('keep_retired'), same: n('unchanged') })}</p>
       {impact.data.needsSecondApprover && <Banner tone="info">{t('packs.impact.second')}</Banner>}
+      {look.length > 0 && <Banner tone="warning"><ul>{look.map((w) => <li key={w.key + w.textKey + w.value}>{server(w.textKey)} <bdi className="erp-code">{w.key}: {w.value}</bdi></li>)}</ul></Banner>}
     </>
   );
 }

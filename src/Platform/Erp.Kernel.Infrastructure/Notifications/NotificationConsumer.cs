@@ -45,6 +45,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
                 continue;
             }
 
+            var confidential = ConfidentialMessages.Of(spec, message.Payload);
             var company = spec.CompanyProperty is { } cp && Text(message.Payload, cp) is { } cs && Guid.TryParse(cs, out var g) ? g : (Guid?)null;
             var mandatory = spec.Mandatory || MandatoryNow(spec, values);
             var recipients = await RecipientsAsync(c, tx, spec, message.Payload, values, company, mandatory, now, cancellationToken).ConfigureAwait(false);
@@ -56,13 +57,13 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
 
             foreach (var recipient in recipients.Where(r => r.Email))
             {
-                await QueueEmailAsync(c, tx, spec, message, shown, recipient, company, now, cancellationToken).ConfigureAwait(false);
+                await QueueEmailAsync(c, tx, spec, message, shown, recipient, company, confidential, now, cancellationToken).ConfigureAwait(false);
             }
 
             // S1.61b (FR-KRN-NTF-08): one push per active token of each person the event names when the entry says push, or a rule's channels include push.
             foreach (var recipient in recipients.Where(r => r.Push))
             {
-                await QueuePushAsync(c, tx, spec, message, values, recipient, company, now, cancellationToken).ConfigureAwait(false);
+                await QueuePushAsync(c, tx, spec, message, values, recipient, company, confidential, now, cancellationToken).ConfigureAwait(false);
             }
 
             if (spec.Code == OperatorAlert && mail.OperatorEmail is { Length: > 0 } operatorAddress)
@@ -101,7 +102,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
     }
 
     private static async Task QueueEmailAsync(NpgsqlConnection c, NpgsqlTransaction tx, NotificationEventSpec spec, OutboxEvent message, Dictionary<string, JsonElement> values,
-        Recipient recipient, Guid? company, DateTimeOffset now, CancellationToken ct)
+        Recipient recipient, Guid? company, bool confidential, DateTimeOffset now, CancellationToken ct)
     {
         var person = (await ReadAsync(c, tx, "select email, time_zone from iam.users where id = $1", r => (Email: r.GetString(0), Zone: r.GetString(1)), ct, recipient.UserId).ConfigureAwait(false)).FirstOrDefault();
         if (string.IsNullOrWhiteSpace(person.Email))
@@ -119,12 +120,12 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
 
         await EmailOutbox.QueueAsync(c, tx, spec, new QueuedEmail(recipient.UserId, person.Email, spec.Code, company, recipient.Language, values,
             LinkOf(spec, message, values, recipient.Language), message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt,
-            timing == EmailTiming.Held ? sendAt : null), null, BaselineSeed.SystemUserId, now, ct).ConfigureAwait(false);
+            timing == EmailTiming.Held ? sendAt : null, Confidential: confidential), null, BaselineSeed.SystemUserId, now, ct).ConfigureAwait(false);
     }
 
     /// <summary>One phone alert per active token, unless the person switched the group off; quiet hours hold it to their end; a mandatory event ignores both (part G12, R-3640).</summary>
     private static async Task QueuePushAsync(NpgsqlConnection c, NpgsqlTransaction tx, NotificationEventSpec spec, OutboxEvent message, Dictionary<string, JsonElement> values,
-        Recipient recipient, Guid? company, DateTimeOffset now, CancellationToken ct)
+        Recipient recipient, Guid? company, bool confidential, DateTimeOffset now, CancellationToken ct)
     {
         var (enabled, from, to) = await EmailOutbox.PreferencesAsync(c, tx, recipient.UserId, spec.Group, ct, Contracts.Notifications.NotificationChannels.Push).ConfigureAwait(false);
         var zone = await ZoneOfAsync(c, tx, recipient.UserId, ct).ConfigureAwait(false);
@@ -135,7 +136,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         }
 
         await Sync.PushOutbox.QueueAsync(c, tx, spec.Code, spec.PushTitle ?? spec.Code, company, recipient.UserId, recipient.Language, LinkOf(spec, message, values, recipient.Language),
-            message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt, now, timing == EmailTiming.Held ? sendAt : null, ct).ConfigureAwait(false);
+            message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt, confidential, now, timing == EmailTiming.Held ? sendAt : null, ct).ConfigureAwait(false);
     }
 
     private static async Task<TimeZoneInfo> ZoneOfAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, CancellationToken ct)
@@ -267,7 +268,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         }
 
         var people = await ReadAsync(c, tx, $"""
-            select id, language from iam.users u where id = any($1) and status = 'active' and not is_deleted and not is_system and {Identity.AccountEnd.OpenSql("u", "$2")}
+            select id, language from iam.users u where id = any($1) and status = 'active' and not is_deleted and not is_system and {(spec.Leavers ? Identity.AccountEnd.DaySql("u", "$2") : Identity.AccountEnd.OpenSql("u", "$2"))}
             """, r => (Id: r.GetGuid(0), Language: r.GetString(1)), ct, wanted.Keys.ToArray(), await Identity.AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false);
         return [.. people.OrderBy(p => p.Id).Select(p => new Recipient(p.Id, p.Language, wanted[p.Id].InApp, wanted[p.Id].Email, wanted[p.Id].Mandatory, wanted[p.Id].Push))];
     }

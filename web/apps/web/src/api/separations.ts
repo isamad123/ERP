@@ -20,7 +20,9 @@ export interface OpenItem {
 }
 export interface OpenItems { employmentId: string; separationId: string | null; lastWorkingDay: string | null; items: OpenItem[]; complete: boolean }
 export interface ProposedLetter { letterType: string; label: Record<string, string>; draftLetterId: string | null }
-export interface SeparationDetail { separation: Separation; openItems: OpenItems | null; letters: ProposedLetter[] }
+export interface SeparationDetail { separation: Separation; openItems: OpenItems | null; letters: ProposedLetter[]; leaverSignIn?: LeaverSignIn | null }
+/** Until which day the person who left may sign in for their settlement, payslips and tax certificates (G24); absent when the company gives none. */
+export interface LeaverSignIn { until: string | null; open: boolean; mayEnd: boolean }
 export interface Catalogue { kinds: string[]; exitReasons: { code: string; label: Record<string, string> }[] }
 
 export interface ResignBody { requestedLastDay?: string; exitReasonCode?: string; note?: string }
@@ -63,6 +65,7 @@ export const separationsApi = {
   exitData: (id: string, body: ExitDataBody) => requestJson<Separation>('PUT', `/api/hrm/separations/${enc(id)}/exit-data`, { body }),
   /** Asks to withdraw an accepted separation; a second person approves (answers 202). */
   reverse: (id: string, reason: string, rowVersion: number) => requestJson<unknown>('POST', `/api/hrm/separations/${enc(id)}/reverse`, { body: { reason, rowVersion } }),
+  endSignIn: (id: string) => requestJson<LeaverSignIn>('POST', `/api/hrm/separations/${enc(id)}/end-sign-in`, { body: {} }),
   draftLetter: (id: string, letterType: string) => requestJson<{ letterId: string; status: string }>('POST', `/api/hrm/separations/${enc(id)}/letters/${enc(letterType)}`, { body: {} }),
   probations: (filter: { status?: string; waiting?: boolean; page?: number; pageSize?: number }, signal?: AbortSignal) => requestJson<ProbationPage>('GET', '/api/hrm/probations' + query({ pageSize: 25, ...filter }), { signal }),
   propose: (id: string, body: ProposalBody) => requestJson<unknown>('POST', `/api/hrm/probations/${enc(id)}/proposal`, { body }),

@@ -2,6 +2,8 @@
 // addresses, family and emergency contacts, qualifications, identifiers (masked, "Show" with the permission), employment, contracts, probation, bank accounts, statutory registrations, additional fields and
 // the history. A tab shows only to a person who may read its table; what is inside is whatever the server sent after its data scope and field security (a hidden field is not there, a masked one stays masked).
 // The timeline, the as-of date, changes, transfers and the user link are part b (S1.21b); later slices add tabs through `registerProfileTab`.
+import { useJobNames } from './employee-job-names';
+import { sharesFromStored } from './employee-cost-model';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +21,7 @@ import { policiesApi } from '../../api/policies';
 import { companyName, useShell } from '../../shell/context';
 import ContractsTab, { ContractAfterHire } from './contracts-tab';
 import BankPanel from './employee-bank';
+import { PersonPhoto, PhotoManager } from './employee-photo';
 import { personalSection, personSections, registrationSection, SectionPanel } from './employee-sections';
 import GratuityTab from '../payroll/gratuity-tab';
 import { nameOf } from './employee-pickers';
@@ -70,7 +73,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
   const here = (code: string) => can(code, companyId);
   const write = (prefix: string) => here(`${prefix}.update`) || here(`${prefix}.create`);
   const entries = [
-    { id: 'personal', permission: 'hrm.persons.read', title: t('emp.tab.personal'), content: <SectionPanel def={personal} ownerKey={personId} canWrite={here('hrm.persons.update')} /> },
+    { id: 'personal', permission: 'hrm.persons.read', title: t('emp.tab.personal'), content: <div className="erp-stack"><PhotoManager personId={personId} /><SectionPanel def={personal} ownerKey={personId} canWrite={here('hrm.persons.update')} /></div> },
     { id: 'contacts', permission: 'hrm.person_contacts.read', title: t('emp.tab.contacts'), content: (
       <div className="erp-stack">
         <SectionPanel def={sections.contacts} ownerKey={personId} canWrite={write('hrm.person_contacts')} />
@@ -137,6 +140,7 @@ function Header({ employmentId, personId, asOf }: { employmentId: string; person
   ];
   return (
     <>
+      <PersonPhoto fileId={(person.data as { photoFileId?: string | null } | undefined)?.photoFileId} name={name} />
       <PageHeader title={name || (view.data?.employeeNo ?? t('emp.profile.title'))} breadcrumbs={[{ label: t('emp.title'), href: EMPLOYEES_PATH }, { label: name || t('emp.profile.title') }]}
         {...(view.data ? { actions: <EmploymentStatus status={view.data.status} /> } : {})} />
       {local && <p className="erp-emp-local erp-emp-local-title" lang="ur"><bdi>{local}</bdi></p>}
@@ -157,6 +161,7 @@ function EmploymentTab({ employmentId, companyId, asOf }: { employmentId: string
   const view = useQuery({ queryKey: ['hrm', 'as-of', employmentId, asOf], queryFn: ({ signal }) => employeesApi.asOf(employmentId, asOf || undefined, signal) });
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
   const groups = usePayGroups(companyId);
+  const jobName = useJobNames(companyId);
   if (view.isPending) return <Skeleton />;
   if (view.isError) return <ErrorPanel title={t('emp.error.load')} message={refusal(view.error)} />;
   const e = view.data;
@@ -164,15 +169,28 @@ function EmploymentTab({ employmentId, companyId, asOf }: { employmentId: string
   const group = e.assignment && groups.may && 'payGroupId' in e.assignment ? e.assignment.payGroupId ?? '' : null;
   const live = ['pre_joining', 'active', 'on_notice'].includes(e.status);
   const date = (d: string | null | undefined) => (d ? formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers) : '');
+  // A field the role may not read is not in the answer; one that is empty is left out as well.
+  const jobRows = (a: NonNullable<typeof e.assignment>): [string, string][] => {
+    const named = (label: MessageKey, kind: 'grade' | 'position' | 'location', id: unknown): [string, string][] => (typeof id === 'string' && id ? [[t(label), jobName(kind, id) ?? t('emp.value.hidden')]] : []);
+    const shares = sharesFromStored(a.costAllocation).map((s) => `${s.kind === 'department' ? jobName('unit', s.department) ?? t('emp.value.hidden') : s.centre} ${s.percent}%`);
+    return [
+      ...named('emp.field.position', 'position', a.positionId), ...named('emp.field.grade', 'grade', a.gradeId), ...named('emp.field.workPlace', 'location', a.locationId),
+      ...(a.isActing ? [[t('emp.field.acting'), t('emp.value.yes')] as [string, string]] : []),
+      ...(shares.length > 0 ? [[t('emp.cost.title'), shares.join(', ')] as [string, string]] : []),
+    ];
+  };
   const rows: [string, string][] = [
     [t('emp.field.employeeType'), nameOf(catalogue.data?.employeeTypes?.find((x) => x.code === e.employeeType)?.name, lang, e.employeeType)],
     [t('emp.field.joiningDate'), date(e.joiningDate)],
+    ...(e.serviceStartDate ? [[t('emp.field.serviceStart'), date(e.serviceStartDate)] as [string, string]] : []),
+    ...(e.expectedEndDate ? [[t('emp.field.expectedEndDate'), date(e.expectedEndDate)] as [string, string]] : []),
     ...(e.separationDate ? [[t('emp.field.separationDate'), date(e.separationDate)] as [string, string]] : []),
     [t('emp.field.asOf'), date(e.asOf)],
     ...(e.assignment ? [
       [t('emp.field.title'), String(e.assignment.title ?? '')] as [string, string],
       [t('emp.field.fte'), e.assignment.fte === null || e.assignment.fte === undefined ? '' : String(e.assignment.fte)] as [string, string],
     ] : []),
+    ...(e.assignment ? jobRows(e.assignment) : []),
     ...(group === null ? [] : [[t('emp.field.payGroup'), group ? groups.nameOfGroup(group) : t('emp.payGroup.none')] as [string, string]]),
   ];
   return (

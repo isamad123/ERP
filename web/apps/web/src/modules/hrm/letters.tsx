@@ -7,7 +7,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, useToast, type Status } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, CANCELLED, unclear } from '../../api/client';
-import { lettersApi, type LetterEntry, type LetterSalary, type LetterTypeRow, type LetterTypeWrite } from '../../api/letters';
+import { lettersApi, type LetterEntry, type LetterHandler, type LetterSalary, type LetterTypeRow, type LetterTypeWrite } from '../../api/letters';
 import { useAnswerWords, useChange, type Change } from '../../app/answer';
 import { useShell } from '../../shell/context';
 import './letters-messages';
@@ -171,6 +171,7 @@ function CancelDialog({ entry, onClose }: { entry: LetterEntry; onClose: () => v
 }
 
 const SALARY = ['none', 'optional', 'required'] as const;
+const HANDLERS = ['hr', 'hr_and_payroll'] as const;
 
 function Types() {
   const { t } = useText();
@@ -196,7 +197,7 @@ function Types() {
       {types.data && (
         <ScrollRegion label={t('letters.tab.types')}>
           <table className="erp-table erp-pos-table">
-            <thead><tr><th scope="col">{t('letters.col.type')}</th><th scope="col">{t('letters.type.needsApproval')}</th><th scope="col">{t('letters.type.selfService')}</th><th scope="col">{t('letters.type.salary')}</th></tr></thead>
+            <thead><tr><th scope="col">{t('letters.col.type')}</th><th scope="col">{t('letters.type.needsApproval')}</th><th scope="col">{t('letters.type.selfService')}</th><th scope="col">{t('letters.type.salary')}</th><th scope="col">{t('letters.type.handledBy')}</th></tr></thead>
             <tbody>{types.data.map((row) => (
               <tr key={row.code}>
                 <td>{typeName(row, lang)}</td>
@@ -204,9 +205,12 @@ function Types() {
                   onChange={(v) => { void save(row, { needsApproval: v, selfService: row.selfService && !v }); }} /></td>
                 <td><CheckboxField label={t('letters.type.selfService.for', { type: typeName(row, lang) })} isSelected={row.selfService} isDisabled={!writable || change.busy || row.needsApproval}
                   onChange={(v) => { void save(row, { selfService: v }); }} /></td>
-                <td>{row.ownSalaryFields ? t('letters.type.salary.required') : (
+                <td>{row.ownSalaryFields ? t('letters.type.salary.required') : row.handledBy === 'hr' ? t('letters.type.salary.none') : (
                   <SelectField label={t('letters.type.salary.for', { type: typeName(row, lang) })} options={SALARY.map((x) => ({ id: x, label: t(`letters.type.salary.${x}`) }))} value={row.salary} isDisabled={!writable || change.busy}
                     onChange={(v) => { if (v !== row.salary) void save(row, { salary: v as LetterSalary }); }} />)}</td>
+                <td>{row.salary !== 'none' ? t('letters.type.handledBy.hr_and_payroll') : ( /* a type HR alone handles states no salary (R-3353) */
+                  <SelectField label={t('letters.type.handledBy.for', { type: typeName(row, lang) })} options={HANDLERS.map((x) => ({ id: x, label: t(`letters.type.handledBy.${x}`) }))} value={row.handledBy} isDisabled={!writable || change.busy}
+                    onChange={(v) => { if (v !== row.handledBy) void save(row, { handledBy: v as LetterHandler }); }} />)}</td>
               </tr>))}</tbody>
           </table>
         </ScrollRegion>)}

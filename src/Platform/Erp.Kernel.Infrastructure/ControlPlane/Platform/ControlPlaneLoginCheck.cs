@@ -19,6 +19,23 @@ public sealed record ControlPlaneLoginVerdict(string Login, bool Superuser, bool
 /// </summary>
 public static class ControlPlaneLoginCheck
 {
+    /// <summary>The references of the registered database servers' administrator credentials (slice X2, R-3340).</summary>
+    public static async Task<IReadOnlyList<string>> AdministratorReferencesAsync(ControlPlaneOptions options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        await using var connection = new NpgsqlConnection(options.ConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = Sql.Command(connection, null, "select admin_secret_ref from cp.db_clusters", []);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var references = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            references.Add(reader.GetString(0));
+        }
+
+        return references;
+    }
+
     public static async Task<ControlPlaneLoginVerdict> InspectAsync(ControlPlaneOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);

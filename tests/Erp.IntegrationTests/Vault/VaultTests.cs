@@ -180,8 +180,10 @@ public sealed class VaultTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("The photo is blurred", await _h.ScalarAsync<string>("select body from ntf.in_app_items where user_id = $1 and event_code = 'hrm.document.rejected'", Ct, r.User), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task S124a_FR_HRM_DOC_02_rejecting_needs_a_reason_nobody_decides_their_own_paper_and_a_decision_needs_a_handed_in_paper()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task S124a_FR_HRM_DOC_02_rejecting_needs_a_reason_nobody_decides_their_own_paper_and_a_decision_needs_a_handed_in_paper(bool elsewhere)
     {
         var r = await SetUpAsync();
         var entry = await RequestAsync(r, "degree", 5);
@@ -195,10 +197,11 @@ public sealed class VaultTests(TenancyFixture fx) : IAsyncLifetime
 
         // The employee holds only the employee role: no right to verify; an HR person who is also the employee cannot decide their own paper.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.User, $"{Documents}/{entry}/verify", new { rowVersion = version }, Ct)).Status);
-        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, r.Org.Hr, r.Employment);
+        var another = await _h.LinkAsync(r.Employment, r.Org.Hr, elsewhere, Ct);
         var own = await _h.PostAsync(r.Org.Hr, $"{Documents}/{entry}/verify", new { rowVersion = version }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, own.Status);
         Assert.Equal("errors.hrm.documents.own_paper", own.Json.GetProperty("title").GetString());
+        await _h.UnlinkAsync(another, Ct);
         await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, r.User, r.Employment);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.Org.Hr, $"{Documents}/{entry}/verify", new { rowVersion = version - 1 }, Ct)).Status); // stale
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Org.Hr, $"{Documents}/{entry}/verify", new { rowVersion = version }, Ct)).Status);

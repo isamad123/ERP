@@ -42,7 +42,8 @@ internal sealed class AttendanceDashboardService(
     PolicyTypeCatalog policyTypes,
     IEffectiveShiftReader effective,
     AttendanceSettingReader settings,
-    IOrgStructure org) : IAttendanceDashboardService, ITeamDayClassifier
+    IOrgStructure org,
+    Erp.Hrm.Infrastructure.Reports.NamedRows names) : IAttendanceDashboardService, ITeamDayClassifier
 {
     private const int DefaultRefreshSeconds = 60;
     private const int DefaultRows = 100;
@@ -99,12 +100,13 @@ internal sealed class AttendanceDashboardService(
         var matching = people.Where(p => wanted is null || wanted.Contains(p.Status, StringComparer.Ordinal)).OrderBy(p => p.Status, StringComparer.Ordinal).ThenBy(p => p.EmployeeNo, StringComparer.Ordinal).ThenBy(p => p.EmploymentId).ToList();
         var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
         var skip = Math.Max(0, offset ?? 0);
+        var page = await PageAsync(matching, skip, take, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             status,
             total = matching.Count,
             more = matching.Count > skip + take,
-            items = matching.Skip(skip).Take(take).Select(p => new
+            items = page.Select(p => new
             {
                 employmentId = p.EmploymentId, companyId = p.CompanyId, employeeNo = p.EmployeeNo, firstName = p.FirstName, lastName = p.LastName,
                 unitId = p.OrgUnitId, branchId = p.BranchId, locationId = p.LocationId, status = p.Status, shiftStart = p.ShiftStart, shiftEnd = p.ShiftEnd, firstPunch = p.FirstPunch,
@@ -128,12 +130,13 @@ internal sealed class AttendanceDashboardService(
         var matching = people.Where(p => p.Location.Has(flag)).OrderBy(p => p.EmployeeNo, StringComparer.Ordinal).ThenBy(p => p.EmploymentId).ToList();
         var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
         var skip = Math.Max(0, offset ?? 0);
+        var page = await PageAsync(matching, skip, take, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             flag,
             total = matching.Count,
             more = matching.Count > skip + take,
-            items = matching.Skip(skip).Take(take).Select(p => new
+            items = page.Select(p => new
             {
                 employmentId = p.EmploymentId, companyId = p.CompanyId, employeeNo = p.EmployeeNo, firstName = p.FirstName, lastName = p.LastName,
                 unitId = p.OrgUnitId, branchId = p.BranchId, locationId = p.LocationId, status = p.Status, firstPunch = p.FirstPunch,
@@ -314,7 +317,21 @@ internal sealed class AttendanceDashboardService(
 
     private sealed record DashPerson(
         Guid EmploymentId, Guid CompanyId, string EmployeeNo, string FirstName, string? LastName, Guid? OrgUnitId, Guid? BranchId, Guid? LocationId, string Status,
-        DateTimeOffset? ShiftStart, DateTimeOffset? ShiftEnd, DateTimeOffset? FirstPunch, LocationFlags Location);
+        DateTimeOffset? ShiftStart, DateTimeOffset? ShiftEnd, DateTimeOffset? FirstPunch, LocationFlags Location) : Erp.Hrm.Infrastructure.Reports.INamedRow
+    {
+        public string FirstName { get; set; } = FirstName;
+
+        public string? LastName { get; set; } = LastName;
+    }
+
+    /// <summary>The page of a list, its names shown as in the reports: by the field rules of the persons, row by row, with one line of the access log a day (X3, R-3350).</summary>
+    private async Task<List<DashPerson>> PageAsync(List<DashPerson> matching, int skip, int take, CancellationToken ct)
+    {
+        var page = matching.Skip(skip).Take(take).ToList();
+        await names.ShapeAsync(page, ct).ConfigureAwait(false);
+        await names.LogAsync(page.Count, ct).ConfigureAwait(false);
+        return page;
+    }
 
     /// <summary>Today's phone punches of a person (slice S1.64c, R-984): under mode C (remote), under mode D (field duty), any sent later. Beside the status, not a status.</summary>
     private sealed record LocationFlags(bool Remote, bool FieldDuty, bool SyncedLater)

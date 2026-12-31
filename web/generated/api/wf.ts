@@ -80,7 +80,6 @@ export interface WorkflowInstance
     requesterUserId: string;
     startedAt: string;
     completedAt: string | null;
-    subjectUserIds: string[];
     status: 'running' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'returned';
     createdAt: string;
     createdBy: string;

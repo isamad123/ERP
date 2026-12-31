@@ -192,6 +192,43 @@ public sealed class EmailDeliveryTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("sent", audit, StringComparison.Ordinal);
     }
 
+    /// <summary>X2 (R-3341, R-3779): the delivery result of a confidential message is in the change log without the person and without the server's words; the result of an ordinary one names both.</summary>
+    [Fact]
+    public async Task X2_R3341_the_delivery_result_of_a_confidential_message_names_nobody()
+    {
+        var (member, memberAddress) = await UserAsync();
+        var (ordinary, ordinaryAddress) = await UserAsync();
+        _mail.Refuse[memberAddress] = "550 5.1.1 no such user " + memberAddress;
+        _mail.Refuse[ordinaryAddress] = "550 5.1.1 no such user " + ordinaryAddress;
+        await EventAsync("wf", "kernel.workflow.task_assigned", Assigned([member, ordinary]));
+        await DispatchAsync();
+        await _rig.ExecAsync("""update ntf.outbound_messages set payload = payload || '{"confidential": true}'::jsonb where user_id = $1""", Ct, null, member);
+        await SendAsync();
+
+        async Task<string> EntryAsync(Guid user) => await _rig.ScalarAsync<string>("""
+            select string_agg(l.changes::text, '') from aud.change_log l join ntf.outbound_messages m on m.id = l.entity_id where l.entity_type = 'ntf.outbound_messages' and m.user_id = $1
+            """, Ct, null, user);
+        var (kept, named) = (await EntryAsync(member), await EntryAsync(ordinary));
+        Assert.Contains("failed", kept, StringComparison.Ordinal);
+        Assert.DoesNotContain(member.ToString(), kept, StringComparison.Ordinal);
+        Assert.DoesNotContain(memberAddress, kept, StringComparison.Ordinal);
+        Assert.Contains(ordinary.ToString(), named, StringComparison.Ordinal);
+    }
+
+    /// <summary>X2 (R-3773): the notice that an administrator's account was closed reaches the person although the account is closed; every other message to it stays back.</summary>
+    [Fact]
+    public async Task X2_R3773_the_notice_of_a_closed_account_reaches_the_person()
+    {
+        var (person, address) = await UserAsync();
+        await _rig.ExecAsync("""
+            insert into ntf.outbound_messages (id, created_at, channel, recipient, payload, attempts, status, user_id, event_code, created_by, updated_at, updated_by)
+            select gen_random_uuid(), now(), 'email', $2, jsonb_build_object('subject', e, 'body', 'Body', 'language', 'en'), 0, 'queued', $1, e, $3, now(), $3 from unnest(array['identity.account_closed', 'workflow.task_assigned']) e
+            """, Ct, null, person, address, BaselineSeed.SystemUserId);
+        await _rig.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, null, person);
+        await SendAsync();
+        Assert.Equal("identity.account_closed", Assert.Single(_mail.To(address)).Subject);
+    }
+
     [Fact]
     public async Task S111b2_KRN_NTF_05_one_event_never_gives_the_same_person_two_emails_even_when_it_is_handled_again()
     {

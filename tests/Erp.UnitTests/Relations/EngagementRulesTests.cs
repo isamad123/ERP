@@ -6,6 +6,17 @@ namespace Erp.UnitTests.Relations;
 public sealed class EngagementRulesTests
 {
     [Trait("Requirement", "FR-HRM-ERL-06")]
+    [Theory] // X3, R-3351: closed under one number, read under another
+    [InlineData(null, 0, 10, false)]
+    [InlineData(null, 5, 5, true)]
+    [InlineData(0, 5, 10, false)]
+    [InlineData(6, 3, 6, true)]
+    [InlineData(3, 8, 8, true)]
+    [InlineData(6, 0, 10, false)]
+    [InlineData(2, 2, 3, true)]
+    public void X3_FR_HRM_ERL_06_the_stricter_of_the_two_numbers_holds_for_what_is_closed(int? atClose, int today, int floor, bool breakdown) =>
+        Assert.Equal((floor, breakdown), EngagementRules.Kept(atClose, today));
+
     [Theory]
     [InlineData(0, 10)]
     [InlineData(1, 3)]

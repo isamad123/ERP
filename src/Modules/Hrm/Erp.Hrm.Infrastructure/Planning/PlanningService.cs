@@ -291,6 +291,16 @@ internal sealed class PlanningService(
             budgets.Add(b);
         }
 
+        // One line for a post (R-3488): its number is planned once.
+        var posts = new HashSet<Guid>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (lines[i].PositionId is { } post && !posts.Add(post))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { [$"lines[{i}]"] = [TalentRules.PostTwice] });
+            }
+        }
+
         return await InTransactionAsync(async () =>
         {
             var plan = await db.Set<HeadcountPlan>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
@@ -363,7 +373,7 @@ internal sealed class PlanningService(
             }
 
             // Nobody approves a plan they drafted or last changed (FR-XM-32); the database also refuses the drafter.
-            if (plan.CreatedBy == actor.UserId || plan.UpdatedBy == actor.UserId)
+            if (await OwnEmployment.SameAsync(db, plan.CreatedBy, actor.UserId, cancellationToken).ConfigureAwait(false) || await OwnEmployment.SameAsync(db, plan.UpdatedBy, actor.UserId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(TalentRules.PlanSelfApproval);
             }

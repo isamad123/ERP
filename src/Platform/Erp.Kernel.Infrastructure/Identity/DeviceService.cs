@@ -53,6 +53,7 @@ public sealed class DeviceService(
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select 1 from iam.users where id = $1 for update", cancellationToken, userId).ConfigureAwait(false);
+        await MobileDevices.LockTrustRequestsAsync(c, tx, userId, cancellationToken).ConfigureAwait(false);
         var device = await MobileDevices.FindAsync(c, tx, "id = $1 and user_id = $2", cancellationToken, deviceId, userId).ConfigureAwait(false);
         if (device is null || !await MobileDevices.RevokeAsync(c, tx, device, Reason(reason) ?? "self_revoked", userId, now, cancellationToken).ConfigureAwait(false))
         {
@@ -161,12 +162,26 @@ public sealed class DeviceService(
         await RequireAsync(DevicePermissions.Manage, cancellationToken).ConfigureAwait(false);
         var why = Reason(reason) ?? throw new DeviceRequestException(400, DeviceRefusals.ReasonRequired);
         var row = await InScopeAsync(deviceId, "manage", cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await DecideOnceAsync(row, why, action, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.DeadlockDetected)
+        {
+            return await DecideOnceAsync(row, why, action, cancellationToken).ConfigureAwait(false); // nothing was changed; another decision about the phone is through by now (R-3772)
+        }
+    }
+
+    private async Task<DeviceDecision> DecideOnceAsync(Domain.Generated.Iam.Device row, string why, Func<NpgsqlConnection, NpgsqlTransaction, DeviceRow, Guid, DateTimeOffset, string, Task<DeviceDecision>> action,
+        CancellationToken cancellationToken)
+    {
         var now = clock.UtcNow;
         var by = actor.UserId;
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select 1 from iam.users where id = $1 for update", cancellationToken, row.UserId).ConfigureAwait(false);
-        var device = await MobileDevices.FindAsync(c, tx, "id = $1", cancellationToken, deviceId).ConfigureAwait(false)
+        await MobileDevices.LockTrustRequestsAsync(c, tx, row.UserId, cancellationToken).ConfigureAwait(false);
+        var device = await MobileDevices.FindAsync(c, tx, "id = $1", cancellationToken, row.Id).ConfigureAwait(false)
             ?? throw new DeviceRequestException(404, DeviceRequestException.NotFound);
         var decision = await action(c, tx, device, by, now, why).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -259,6 +274,13 @@ public sealed class DeviceTrustHandler(IServiceProvider services) : IHeldChangeH
         if (device is null || !DeviceRules.MayTrust(device.TrustState))
         {
             return new HeldChangeProblem(DeviceRefusals.NotAllowed);
+        }
+
+        // X2 (R-3344): a decision about the phone made after the request stands; whoever wants the phone trusted asks again.
+        if (await IdentityDb.ScalarAsync<bool>(tx.Connection!, tx, "select exists (select 1 from iam.devices d join iam.maker_checker_requests r on r.id = $2 where d.id = $1 and d.trust_decided_at > r.created_at)",
+            cancellationToken, id, change.RequestId).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem(DeviceRefusals.RequestOutdated);
         }
 
         return device.UserId == services.GetRequiredService<ICurrentActor>().UserId ? new HeldChangeProblem(DeviceRefusals.OwnDevice, Forbidden: true) : null;
@@ -358,8 +380,8 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
     private async Task<(DeviceRequestCheck Check, DateOnly? Last)> ReadAsync(Guid userId, Guid sessionId, Guid deviceId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
-        await using var command = IdentityDb.Command(c, null, """
-            select s.revoked_at is null and s.expires_at > $4, d.trust_state, d.app_version, d.wipe_requested_at is not null and d.wipe_confirmed_at is null, s.step_up_at, u.access_valid_to
+        await using var command = IdentityDb.Command(c, null, $"""
+            select s.revoked_at is null and s.expires_at > $4 and not {AccountRequestChecker.ClosedSql("u")}, d.trust_state, d.app_version, d.wipe_requested_at is not null and d.wipe_confirmed_at is null, s.step_up_at, u.access_valid_to
             from iam.sessions s join iam.devices d on d.id = s.device_id join iam.users u on u.id = s.user_id
             where s.id = $1 and s.user_id = $2 and s.device_id = $3 and d.user_id = $2
             """, sessionId, userId, deviceId, now);
@@ -520,6 +542,7 @@ public static class DeviceRegistration
         services.TryAddScoped<IMobilePolicyService, MobilePolicyService>();
         services.TryAddScoped<IDeviceRequestChecker, DeviceRequestChecker>();
         services.TryAddScoped<IAccountRequestChecker, AccountRequestChecker>(); // S1.94b
+        services.TryAddScoped<ILeaverRequestChecker, LeaverAccess>(); // G24 (R-3861)
         services.TryAddScoped<IDeviceSessionGate, DeviceSessionGate>();
         services.TryAddScoped<ICurrentDevice, CurrentDevice>();
         services.TryAddScoped<ISignInLimitLog, SignInLimitLog>();

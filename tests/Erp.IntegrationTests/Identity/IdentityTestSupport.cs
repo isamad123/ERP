@@ -31,6 +31,20 @@ public sealed class TestClock : IClock
     public void Advance(TimeSpan by) => _now += by;
 
     /// <summary>
+    /// Starts at the real time, or later when the calendar (leave) year of a company in Karachi began within the last <paramref name="days"/> days: what a test enters up to that many days back stands in
+    /// the leave year of today. Call <see cref="Reset"/> when the test is over if other tests share the clock.
+    /// </summary>
+    public void ResetClearOfYearStart(int days)
+    {
+        Reset();
+        var today = TimeZoneInfo.ConvertTime(_now, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi"));
+        if (today.AddDays(-days).Year != today.Year)
+        {
+            Advance(TimeSpan.FromDays(days - today.DayOfYear + 1));
+        }
+    }
+
+    /// <summary>
     /// Starts at the real time, or in the first days of January when the calendar (leave) year of a company in Karachi ends within <paramref name="days"/> days: for a test that plans
     /// up to that many days ahead in one leave year. Call <see cref="Reset"/> when the test is over if other tests share the clock.
     /// </summary>

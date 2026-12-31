@@ -24,6 +24,7 @@ public sealed class UserResponse
     public global::System.Guid? EmployeeRef { get; init; }
     public bool IsSystem { get; init; }
     public global::System.DateOnly? AccessValidTo { get; init; }
+    public string? AccessLimit { get; init; }
     public string Status { get; init; } = null!;
     public bool IsDeleted { get; init; }
     public global::System.DateTimeOffset? DeletedAt { get; init; }
@@ -156,6 +157,7 @@ internal static class UserEndpoints
         EmployeeRef = row.EmployeeRef,
         IsSystem = row.IsSystem,
         AccessValidTo = row.AccessValidTo,
+        AccessLimit = row.AccessLimit,
         Status = row.Status,
         IsDeleted = row.IsDeleted,
         DeletedAt = row.DeletedAt,

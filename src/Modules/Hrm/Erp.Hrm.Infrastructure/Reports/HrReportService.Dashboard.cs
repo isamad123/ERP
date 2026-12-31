@@ -56,7 +56,7 @@ internal sealed partial class HrReportService
         var attrition = await AttritionTileAsync(f, from, to, cancellationToken).ConfigureAwait(false);
         var leave = await LeaveTileAsync(f, cancellationToken).ConfigureAwait(false);
         var expiries = await ExpiriesTileAsync(f, days, cancellationToken).ConfigureAwait(false);
-        await LogShownAsync(_namedRowsShown, null, cancellationToken).ConfigureAwait(false);
+        await LogShownAsync(names.RowsShown, null, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             asOf,

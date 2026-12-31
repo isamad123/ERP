@@ -209,7 +209,7 @@ internal sealed class LoanChangeService(
                 }
 
                 var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == loan.EmploymentId, cancellationToken).ConfigureAwait(false);
-                if (employment.UserRef == actor.UserId)
+                if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.Forbidden(LoanService.OwnLoan);
                     return;

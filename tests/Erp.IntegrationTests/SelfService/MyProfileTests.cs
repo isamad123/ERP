@@ -45,7 +45,7 @@ public sealed class MyProfileTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>A small valid PNG (the signature and a header are what the file checks read).</summary>
-    private static byte[] Png() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+    internal static byte[] Png() => Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
 
     private async Task<(HttpStatusCode Status, JsonElement Body)> UploadAsync(Guid user, Guid owner, byte[] bytes, string contentType, string name)
     {
@@ -70,6 +70,34 @@ public sealed class MyProfileTests(TenancyFixture fx) : IAsyncLifetime
 
     private async Task<Guid> TaskOfAsync(Guid instance) =>
         await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, instance);
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-EMP-14")]
+    public async Task G3_B11_FR_HRM_EMP_14_HR_adds_the_photo_of_a_person_and_only_a_photo_of_that_person_is_taken()
+    {
+        var r = await SetUpAsync();
+        var up = await UploadAsync(r.Hr, r.Person, Png(), "image/png", "id.png");
+        Assert.True(up.Status == HttpStatusCode.Created, up.Body.ToString());
+        var fileId = up.Body.GetProperty("id").GetGuid();
+        var version = await _h.ScalarAsync<long>("select row_version from hrm.persons where id = $1", Ct, r.Person);
+        var saved = await _h.PutAsync(r.Hr, $"/api/hrm/persons/{r.Person}", new { rowVersion = version, photoFileId = fileId }, Ct);
+        Assert.True(saved.Status == HttpStatusCode.OK, saved.Body);
+        Assert.Equal(fileId, await _h.ScalarAsync<Guid>("select photo_file_id from hrm.persons where id = $1", Ct, r.Person));
+
+        // Another person's photo, or an id nobody uploaded to this person, is refused.
+        var (_, otherUser) = await r.Org.HireAsync("employee");
+        var other = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where user_ref = $1", Ct, otherUser);
+        var theirs = await UploadAsync(otherUser, other, Png(), "image/png", "theirs.png");
+        foreach (var wrong in new[] { theirs.Body.GetProperty("id").GetGuid(), Guid.NewGuid() })
+        {
+            var refused = await _h.PutAsync(r.Hr, $"/api/hrm/persons/{r.Person}", new { rowVersion = version + 1, photoFileId = wrong }, Ct);
+            Assert.True(refused.Status == HttpStatusCode.BadRequest, refused.Body);
+            Assert.Equal("errors.hrm.ssp.photo_file_missing", refused.Json.GetProperty("errors").GetProperty("photoFileId")[0].GetString());
+        }
+
+        var removed = await _h.PutAsync(r.Hr, $"/api/hrm/persons/{r.Person}", new { rowVersion = version + 1, clear = new[] { "photoFileId" } }, Ct);
+        Assert.True(removed.Status == HttpStatusCode.OK, removed.Body);
+    }
 
     [Fact]
     [Trait("Requirement", "FR-HRM-MOB-60")]

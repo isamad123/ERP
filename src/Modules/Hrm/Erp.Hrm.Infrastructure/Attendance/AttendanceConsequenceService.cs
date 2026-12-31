@@ -73,7 +73,7 @@ internal sealed class AttendanceConsequenceService(
         }
 
         // Nobody decides their own overtime (FR-XM-32); everybody else only while the request waits for them.
-        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == entry.EmploymentId && e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, entry.EmploymentId, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AllowOwn);
         }
@@ -366,7 +366,7 @@ internal sealed class AttendanceConsequenceService(
 
                 var started = resubmit
                     ? await workflow.ResubmitAsync(documentType, documentId, values, db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false)
-                    : await workflow.StartAsync(new WorkflowStartRequest(documentType, documentId, employment.CompanyId, employment.UserRef is { } subject ? [subject] : [], values),
+                    : await workflow.StartAsync(new WorkflowStartRequest(documentType, documentId, employment.CompanyId, await OwnEmployment.UsersAsync(db, employment, ct).ConfigureAwait(false), values),
                         db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
                 instance = started.InstanceId;
                 attach!(started.InstanceId);

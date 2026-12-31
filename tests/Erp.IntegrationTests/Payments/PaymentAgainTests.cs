@@ -257,6 +257,9 @@ public sealed partial class PaymentAgainTests(TenancyFixture fx) : IAsyncLifetim
         var own = await _h.PostAsync(p.Officer, Api + bank + "/confirm", Body(), Ct);
         Assert.Equal(HttpStatusCode.Conflict, own.Status);
         Assert.Contains("confirmed_by_maker", own.Body, StringComparison.Ordinal);
+        var linked = await _h.OnePersonAsync(p.Officer, other, Ct); // R-3958: another account of the maker is the maker
+        Assert.Contains("confirmed_by_maker", (await _h.PostAsync(other, Api + bank + "/confirm", Body(), Ct)).Body, StringComparison.Ordinal);
+        await _h.UnlinkAsync(linked, Ct);
         var reader = await _h.UserAsync(Ct);
         await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ["hrm.payment_batches.read", "hrm.payment_lines.read"], [("*", "all")]), null, p.Rig.Today.AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(reader, Api + bank + "/confirm", Body(), Ct)).Status);

@@ -2,7 +2,8 @@
   "module": "hrm",
   "screens": [
     {"id": "my-profile", "path": "/me/profile", "labelKey": "nav.myProfile", "icon": "UserRound", "group": "my", "permission": "hrm.persons.read", "feature": "hrm.core"},
-    {"id": "my-payslips", "path": "/me/payslips", "labelKey": "nav.myPayslips", "icon": "Receipt", "group": "my", "permission": "hrm.pay_results.read", "feature": "hrm.payroll"},
+    {"id": "my-payslips", "path": "/me/payslips", "labelKey": "nav.myPayslips", "icon": "Receipt", "group": "my", "permission": "hrm.pay_results.read", "feature": "hrm.payroll", "leavers": "also"},
+    {"id": "leaver-home", "path": "/", "labelKey": "nav.leaverHome", "icon": "FileText", "group": "my", "feature": "hrm.payroll", "leavers": "only"},
     {"id": "employees", "path": "/people/employees/*", "labelKey": "nav.employees", "icon": "Users", "group": "people", "permission": "hrm.employments.read", "feature": "hrm.core"},
     {"id": "hr-dashboard", "path": "/people/dashboard", "labelKey": "nav.hrDashboard", "icon": "LayoutGrid", "group": "people", "permission": "hrm.reports.hr.read", "feature": "hrm.core"},
     {"id": "executive", "path": "/people/executive/*", "labelKey": "nav.executive", "icon": "LayoutGrid", "group": "people", "permission": "hrm.executive_dashboard.read", "feature": "hrm.core"},
@@ -134,7 +135,7 @@
     {"id": "my-fund", "path": "/me/fund", "labelKey": "nav.myFund", "icon": "Landmark", "group": "my", "permission": "hrm.provident_fund_accounts.read", "feature": "hrm.core"},
     {"id": "my-rewards", "path": "/me/rewards", "labelKey": "nav.myRewards", "icon": "Gift", "group": "my", "permission": "hrm.comp.rewards.read", "feature": "hrm.core"},
     {"id": "off-cycle", "path": "/payroll/off-cycle", "labelKey": "nav.offCycle", "icon": "Wallet", "group": "payroll", "permission": "hrm.pay_runs.read", "feature": "hrm.payroll"},
-    {"id": "settlements", "path": "/payroll/settlements/*", "labelKey": "nav.settlements", "icon": "Wallet", "group": "payroll", "permission": "hrm.settlement.manage", "feature": "hrm.payroll"},
+    {"id": "settlements", "path": "/payroll/settlements/*", "labelKey": "nav.settlements", "icon": "Wallet", "group": "payroll", "permission": "hrm.final_settlements.read", "feature": "hrm.payroll"},
     {"id": "my-settlement", "path": "/me/settlement", "labelKey": "nav.mySettlement", "icon": "FileText", "group": "my", "permission": "hrm.settlement.acknowledge", "feature": "hrm.payroll"},
     {"id": "run-payments", "path": "/payroll/runs/:id/payments", "labelKey": "nav.payroll", "icon": "Wallet", "permission": "hrm.payment_batches.read", "feature": "hrm.payroll"},
     {"id": "payment-batch", "path": "/payroll/payment-batches/:id", "labelKey": "nav.payroll", "icon": "Wallet", "permission": "hrm.payment_batches.read", "feature": "hrm.payroll"},

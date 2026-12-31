@@ -485,7 +485,7 @@ internal sealed partial class TaskService
     {
         var today = await TodayAsync(task.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
         var assignees = await db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == task.Id && a.Active).Select(a => a.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
-        var assigneeUsers = await db.Set<Employment>().AsNoTracking().Where(e => assignees.Contains(e.Id) && e.UserRef != null).Select(e => e.UserRef!.Value).ToListAsync(ct).ConfigureAwait(false);
+        var assigneeUsers = await OwnEmployment.UsersAsync(db, assignees, ct).ConfigureAwait(false);
         var subjects = assigneeUsers.Distinct().ToList(); // review S1.67a M5 (coordinator's ruling): the people who did the work never decide it
         Guid? reviewer = task.ReviewerRule switch
         {

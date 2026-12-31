@@ -90,7 +90,7 @@ function EmployeeList() {
           {can('itg.exports.run') && <ExportButton source="hrm.employments" title={t('emp.title')} companyId={activeCompany?.id ?? null} search={text.trim() || null} sort={sort}
             query={{ companyId: companyId !== 'all' ? companyId : undefined, status: status !== 'all' ? status : undefined }}
             columns={[{ field: 'employeeNo', label: t('emp.col.number') }, { field: 'companyId', label: t('emp.col.company') }, { field: 'joiningDate', label: t('emp.col.joined') }, { field: 'status', label: t('emp.col.status') }]} />}
-          {can('hrm.bulk_updates.create') && can('hrm.pay_groups.read') && <Button variant="secondary" onPress={() => { void navigate(BULK_PATH); }}>{t('emp.act.payGroup')}</Button>}
+          {can('hrm.bulk_updates.create') && <Button variant="secondary" onPress={() => { void navigate(BULK_PATH); }}>{t('emp.act.bulk')}</Button>}
           {can('hrm.employments.create') && can('itg.imports.manage') && <Button variant="secondary" onPress={() => { void navigate('/people/import'); }}>{t('emp.act.import')}</Button>}
           {can('hrm.employments.create') && <Button variant="primary" isDisabled={!writable} onPress={() => { void navigate(`${EMPLOYEES_PATH}/new`); }}>{t('emp.act.hire')}</Button>}
         </>} />

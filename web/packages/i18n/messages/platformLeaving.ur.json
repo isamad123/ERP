@@ -77,6 +77,7 @@
   "pcl.stopped.midway": "حذف رک گیا۔ پلیٹ فارم کا منتظم دوبارہ شروع کرے تو یہیں سے آگے چلتا ہے؛ اسے واپس نہیں لیا جا سکتا۔",
   "pcl.stopped.where": "کہاں: {places}",
   "pcl.stop.server_unreachable": "ڈیٹابیس سرور نے جواب نہیں دیا۔",
+  "pcl.stop.server_rights": "کنسول کو اس سرور پر اجازت نہیں (\"cluster credentials\")۔",
   "pcl.stop.foreign_database": "ایک ڈیٹابیس پر اس گاہک کا نام ہے مگر وہ کسی اور کی ہے۔ پہلے معلوم کریں کہ وہ کیا ہے۔",
   "pcl.stop.files_unreachable": "فائلوں کا ذخیرہ پڑھا نہیں جا سکا۔",
   "pcl.stop.secrets_unreachable": "کلیدوں کا ذخیرہ پڑھا نہیں جا سکا۔",

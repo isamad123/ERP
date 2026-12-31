@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Texts;
 using Microsoft.AspNetCore.Builder;
@@ -57,7 +58,7 @@ public static class TextEndpoints
                 ? await RefusedAsync(async () => Results.Ok(await s.ServedAsync(language ?? "en", ct).ConfigureAwait(false))).ConfigureAwait(false)
                 : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))
             .WithTags("kernel.texts")
-            .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: true), new AllowedWhenLockedMetadata());
+            .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: true), new AllowedWhenLockedMetadata()).OpenToLeavers();
         return app;
     }
 

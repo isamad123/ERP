@@ -161,6 +161,40 @@ public sealed class AttendanceDashboardTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task X3_R_3350_FR_HRM_ATT_18_the_names_of_the_people_lists_follow_the_field_rules_of_the_persons_as_in_the_reports()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var (member, _) = await o.HireAsync();
+        var (mine, me) = await o.HireAsync("employee");
+        foreach (var (employment, name) in new[] { (member, "Coveredname"), (mine, "Ownname") })
+        {
+            await _h.ExecAsync("update hrm.persons set first_name = $2 where id = (select person_id from hrm.employments where id = $1)", Ct, employment, name);
+        }
+
+        string[] rights = ["hrm.attendance_dashboard.read", "hrm.attendance_days.read", "hrm.employments.read", "hrm.employment_assignments.read", "hrm.persons.read"];
+        var path = $"{Dashboard}/people?companyId={o.Company}";
+
+        // A role of the customer's own that masks personal details: a colleague's name is masked, one's own is not; the count is the same.
+        await _h.AssignAsync(me, await _h.RoleAsync(Ct, rights, [("*", "all")], [("*", "class:personal", "masked")]), null, _h.Today.AddDays(-1), null, Ct);
+        var masked = await _h.GetAsync(me, path, Ct);
+        Assert.True(masked.Status == HttpStatusCode.OK, masked.Body);
+        Assert.True(masked.Body.Contains(member.ToString(), StringComparison.Ordinal) && !masked.Body.Contains("Coveredname", StringComparison.Ordinal) && masked.Body.Contains("Ownname", StringComparison.Ordinal), masked.Body);
+
+        // Whoever sees names: a list looked at every minute is one line of the access log a day.
+        var reader = await _h.UserAsync(Ct);
+        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, rights, [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        for (var i = 0; i < 2; i++)
+        {
+            var shown = await _h.GetAsync(reader, path, Ct);
+            Assert.Equal(masked.Json.GetProperty("total").GetInt32(), shown.Json.GetProperty("total").GetInt32());
+            Assert.Contains("Coveredname", shown.Body, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.persons' and entity_id is null and action = 'view'", Ct, reader));
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(me, $"{Dashboard}/location-people?companyId={o.Company}&flag=remote", Ct)).Status);
+    }
+
+    [Fact]
     public async Task S130b_FR_HRM_ATT_18_without_an_attendance_policy_lateness_is_not_judged_and_nobody_is_called_late_or_absent()
     {
         var o = await ReportOrg.CreateAsync(_h, withPolicy: false);

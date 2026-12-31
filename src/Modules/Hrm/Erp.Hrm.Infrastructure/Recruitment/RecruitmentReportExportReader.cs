@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Erp.Hrm.Application.Recruitment;
 using Erp.Hrm.Contracts.Recruitment;
+using Erp.Hrm.Infrastructure.Reports;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.Extensions.DependencyInjection;
 

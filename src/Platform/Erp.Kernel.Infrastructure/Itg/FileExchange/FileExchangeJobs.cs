@@ -557,7 +557,7 @@ public sealed class FileExchangeRunJob : IJobHandler
 
     private static async Task AskAsync(Step s, DateTimeOffset dueAt, CancellationToken ct)
     {
-        var request = FileExchangeService.ExportOf(s.E.Definition!, s.E.Source!, s.E.Format!, s.E.Company);
+        var request = s.Get<OutgoingLists>().Sent(FileExchangeService.ExportOf(s.E.Definition!, s.E.Source!, s.E.Format!, s.E.Company));
         var exports = s.Get<IExportService>();
         if (await s.Get<OutgoingLists>().ProblemAsync(request, ct).ConfigureAwait(false) is { } problem)
         {
@@ -608,8 +608,9 @@ public sealed class FileExchangeRunJob : IJobHandler
 
         try
         {
-            // The export centre asks the owner's rights again at the download; the definition is asked again too, for an approval or reason rule that is new since the export was made.
-            var request = FileExchangeService.ExportOf(s.E.Definition ?? "{}", s.E.Source ?? string.Empty, s.E.Format ?? "csv", s.E.Company);
+            // The export centre asks the owner's rights again at the download; what the file holds is asked again too, for an approval or reason rule that is new since the export was made.
+            var made = await IdentityDb.ScalarAsync<string>(s.C, null, "select filter::text from itg.export_jobs where id = $1", ct, export).ConfigureAwait(false);
+            var request = FileExchangeService.ExportOf(made ?? s.E.Definition ?? "{}", s.E.Source ?? string.Empty, s.E.Format ?? "csv", s.E.Company);
             var exports = s.Get<IExportService>();
             if (await s.Get<OutgoingLists>().ProblemAsync(request, ct).ConfigureAwait(false) is { } problem)
             {

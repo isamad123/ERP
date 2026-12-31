@@ -119,6 +119,7 @@
   "errors.hrm.talent.plan_approved_exists": "An approved plan already exists for this unit and period.",
   "errors.hrm.talent.plan_own_approval": "You cannot approve a plan you drafted.",
   "errors.hrm.talent.budget_currency": "A budget needs a currency of three capital letters.",
+  "errors.hrm.talent.post_twice": "This post is already on another line of the plan. Plan it once, with the whole number.",
   "errors.hrm.talent.unit_unknown": "This organization unit is not known.",
   "errors.hrm.talent.role_unknown": "This critical role is not known.",
   "errors.hrm.talent.readiness_unknown": "This readiness is not in the list of the company.",
