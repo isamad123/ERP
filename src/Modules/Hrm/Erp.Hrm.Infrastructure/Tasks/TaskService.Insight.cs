@@ -146,8 +146,8 @@ internal sealed partial class TaskService : ITaskInsight
         ArgumentNullException.ThrowIfNull(query);
         var wantsDetail = query.Detail == true;
         var ordinary = await permissions.HasPermissionAsync(TaskPermissions.Map, cancellationToken).ConfigureAwait(false);
-        var executive = !ordinary && await permissions.HasPermissionAsync(TaskPermissions.MapExecutive, cancellationToken).ConfigureAwait(false);
-        if (!ordinary && !executive)
+        var executive = (!ordinary || query.Senior) && await permissions.HasPermissionAsync(TaskPermissions.MapExecutive, cancellationToken).ConfigureAwait(false);
+        if (!executive && (!ordinary || query.Senior))
         {
             return PeopleResult.Forbidden();
         }
@@ -171,7 +171,7 @@ internal sealed partial class TaskService : ITaskInsight
             .OrderBy(g => g.locationId).ThenBy(g => g.result).Take(MapCellLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
         var byCell = await q.Where(r => r.GridCell != null).GroupBy(r => new { r.GridCell, r.Result }).Select(g => new { cell = g.Key.GridCell, result = g.Key.Result, count = g.Count() })
             .OrderBy(g => g.cell).ThenBy(g => g.result).Take(MapCellLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { mode = "aggregated", executive, total = byResult.Sum(r => r.count), byResult, byPlace, byCell });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { mode = "aggregated", executive = false, total = byResult.Sum(r => r.count), byResult, byPlace, byCell });
     }
 
     /// <summary>

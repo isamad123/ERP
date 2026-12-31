@@ -371,6 +371,12 @@ public sealed class ReportGapTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(6, (await ReadAsync(viewer, "/api/hrm/task-map")).GetProperty("total").GetInt32());
 
+        // Who also reads the map of their team chooses which of the two is meant; without the role the choice opens nothing.
+        await _h.AssignAsync(geo.ManagerUser, await _h.ScalarAsync<Guid>("select id from iam.roles where code = 'map_viewer'", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        Assert.False((await ReadAsync(geo.ManagerUser, tasks)).GetProperty("executive").GetBoolean());
+        Assert.Equal(6, (await ReadAsync(geo.ManagerUser, tasks + "&senior=true")).GetProperty("total").GetInt32());
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, null, "hr_admin"), tasks + "&senior=true", Ct)).Status);
+
         var one = await geo.PunchAsync("in", LocationRig.Centre);
         Assert.True((int)one.Status < 300, one.Body);
         var sites = await ReadAsync(viewer, summary);

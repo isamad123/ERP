@@ -227,7 +227,11 @@ public interface IFieldDutyService
 }
 
 /// <summary>The filter of the task map (FR-HRM-TFA-47, -52, -54): a company, the task's location or unit, the event dates, a result or event kind; <c>Detail</c> asks for single event points.</summary>
-public sealed record TaskMapQuery(Guid? CompanyId, Guid? LocationId, Guid? OrgUnitId, DateOnly? From, DateOnly? To, string? Result, string? EventKind, bool? Detail, int? Limit);
+public sealed record TaskMapQuery(Guid? CompanyId, Guid? LocationId, Guid? OrgUnitId, DateOnly? From, DateOnly? To, string? Result, string? EventKind, bool? Detail, int? Limit)
+{
+    /// <summary>Asks for the map for senior management where the caller may also read the ordinary one, of the team or of the tasks they reach (G35, R-3949).</summary>
+    public bool Senior { get; init; }
+}
 
 /// <summary>
 /// What the signed-in assignee, the task's supervisors and reviewers, and the map and analytics permissions let others see (slice S1.67b items 12, 13, 16; FR-HRM-TFA-25, -33,

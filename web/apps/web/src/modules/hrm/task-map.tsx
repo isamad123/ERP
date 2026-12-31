@@ -87,7 +87,10 @@ export default function TaskMapScreen() {
   useDocumentTitle(t('tf.map.title'));
   const { company, setCompany, options } = useCompanyChoice();
   // Who holds only the map for senior management gets counts for each place, with the names of the places in the answer, and has no list to filter by (G35, R-3949).
-  const senior = !can('hrm.tasks.map');
+  // Somebody who may read both chooses.
+  const [whole, setWhole] = useState(false);
+  const both = can('hrm.tasks.map') && can('hrm.tasks.map_executive');
+  const senior = !can('hrm.tasks.map') || (both && whole);
   const names = useOrgNames(company, !senior);
   const [from, setFrom] = useState<DateValue | null>(null);
   const [to, setTo] = useState<DateValue | null>(null);
@@ -99,8 +102,11 @@ export default function TaskMapScreen() {
   const mayMap = can('hrm.tasks.map') || can('hrm.tasks.map_executive');
   const mayPoints = !senior && can('hrm.tasks.view_location');
   const filter: MapFilter = {
-    companyId: company, from: from?.toString(), to: to?.toString(), locationId: location === ALL ? undefined : location, orgUnitId: unit === ALL ? undefined : unit,
-    result: result === ALL ? undefined : result, eventKind: kind === ALL ? undefined : kind, detail: detail && mayPoints ? true : undefined,
+    companyId: company, from: from?.toString(), to: to?.toString(),
+    ...(senior ? { senior: both ? true : undefined } : {
+      locationId: location === ALL ? undefined : location, orgUnitId: unit === ALL ? undefined : unit,
+      result: result === ALL ? undefined : result, eventKind: kind === ALL ? undefined : kind, detail: detail && mayPoints ? true : undefined,
+    }),
   };
   const map = useQuery({ queryKey: [...TASKS_KEY, 'map', filter], queryFn: ({ signal }) => tasksApi.map(filter, signal), enabled: mayMap && !!company, retry: false, gcTime: 0 });
   if (!mayMap) return <div className="erp-page"><PageHeader title={t('tf.map.title')} /><EmptyState title={t('tf.map.denied')} /></div>;
@@ -111,6 +117,7 @@ export default function TaskMapScreen() {
       <Banner tone="info" title={t('tf.map.promise')}>{t('tf.map.promise.body')}</Banner>
       <form className="erp-row erp-wrap" role="search" aria-label={t('tf.filters')} onSubmit={(e) => e.preventDefault()}>
         {options.length > 1 && <SelectField label={t('tf.filter.company')} options={options} value={company} onChange={setCompany} />}
+        {both && <CheckboxField label={t('tf.map.executive')} help={t('tf.map.executive.body')} isSelected={whole} onChange={setWhole} />}
         <DateField label={t('tf.map.from')} value={from} onChange={setFrom} />
         <DateField label={t('tf.map.to')} value={to} onChange={setTo} />
         {!senior && (<>

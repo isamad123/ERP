@@ -102,7 +102,7 @@ export interface MapAggregate {
 export interface MapPoints {
   mode: 'points'; total: number; points: { taskId: string; kind: string; eventDate: string; capturedAt: string; result: string; distanceM: number | null; siteId: string | null; accuracyM: number | null; latitude: number; longitude: number }[];
 }
-export interface MapFilter { companyId?: string; locationId?: string; orgUnitId?: string; from?: string; to?: string; result?: string; eventKind?: string; detail?: boolean }
+export interface MapFilter { companyId?: string; locationId?: string; orgUnitId?: string; from?: string; to?: string; result?: string; eventKind?: string; detail?: boolean; senior?: boolean }
 
 export const REPORT_CODES = ['assignment_completion', 'overdue', 'employee_activity', 'department_performance', 'field_activity_area', 'completion_turnaround', 'review_turnaround'] as const;
 export type ReportCode = (typeof REPORT_CODES)[number];

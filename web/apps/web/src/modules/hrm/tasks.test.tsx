@@ -430,6 +430,16 @@ describe('FR-HRM-TFA-47, -52, -54 the task event map', () => {
     expect(screen.queryByRole('checkbox', { name: /Show single event points/ })).toBeNull();
   });
 
+  it('G35 lets who may read both maps choose the one for senior management, which takes no filter but the days (B171)', async () => {
+    serve((_m, url) => (url.includes('/api/hrm/task-map') ? json(url.includes('senior=true') ? SENIOR : aggregated) : json({ items: [] })));
+    show(<TaskMapScreen />, shell(['hrm.tasks.map', 'hrm.tasks.map_executive', 'hrm.tasks.view_location']));
+    await screen.findByRole('checkbox', { name: /Show single event points/ });
+    await userEvent.click(screen.getByRole('checkbox', { name: /Senior-management view/ }));
+    expect(await screen.findByText(/Places with too few people are left out/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /Show single event points/ })).toBeNull();
+    expect(sent.filter((c) => c.url.includes('senior=true')).every((c) => !/detail|result|orgUnitId|locationId/.test(c.url))).toBe(true);
+  });
+
   it('explains a switched-off senior-management map, and is denied without a map right', async () => {
     serve(() => problem('errors.hrm.task.map_executive_off', 403));
     show(<TaskMapScreen />, shell(['hrm.tasks.map_executive']));
