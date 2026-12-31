@@ -28,40 +28,35 @@ left join hrm.employment_assignments a
        on a.employment_id = r.employment_id and a.valid_from <= r.work_date and (a.valid_to is null or a.valid_to > r.work_date);
 grant select on hrm.rpt_att_corrections to app_rw, app_ro, backup;
 
--- hrm.rpt_att_field_duty: Field duty (R-3945): every assignment, and every request for field duty that has not become one, with its state, its days in the time zone given, its places as work locations, whether it allows an area, and for one in force the days attended and absent by the current day results. Never a position, an area's centre or what somebody typed.
-create or replace function hrm.rpt_att_field_duty(p_zone text)
-returns table (duty_id uuid, from_request boolean, company_id uuid, employment_id uuid, employee_no text, first_name text, last_name text, org_unit_id uuid, branch_id uuid, location_id uuid,
-               origin text, status text, first_day date, last_day date, duty_location_ids uuid[], has_area boolean, attended_days bigint, absent_days bigint)
-language sql stable as $fn$
-    select s.id, s.from_request, s.company_id, s.employment_id, e.employee_no, p.first_name, p.last_name, a.org_unit_id, a.branch_id, a.location_id,
-           s.origin, s.status, s.first_day, s.last_day,
-           coalesce((select array_agg(distinct t.location_id) from hrm.attendance_sites t where t.id = any(s.sites)), '{}'::uuid[]),
-           s.has_area, d.attended, d.absent
-    from (
-        select f.id, false as from_request, f.company_id, f.employment_id,
-               case when f.duty_request_id is null then 'assigned' else 'requested' end as origin,
-               case when f.status = 'cancelled' then 'cancelled' else 'approved' end as status,
-               f.valid_from as first_day, f.valid_to - 1 as last_day,
-               array(select x::uuid from jsonb_array_elements_text(f.site_ids) x) as sites, f.area_point is not null as has_area
-        from hrm.field_duty_assignments f
-        union all
-        select r.id, true, r.company_id, r.employment_id, 'requested',
-               case when r.status = 'submitted' then 'waiting' else r.status end,
-               (r.start_at at time zone p_zone)::date, (r.end_at at time zone p_zone)::date,
-               case when r.site_id is null then '{}'::uuid[] else array[r.site_id] end, false
-        from hrm.duty_requests r
-        where r.kind = 'field_duty' and not exists (select 1 from hrm.field_duty_assignments g where g.duty_request_id = r.id)) s
-    join hrm.employments e on e.id = s.employment_id
-    join hrm.persons p on p.id = e.person_id
-    left join hrm.employment_assignments a
-           on a.employment_id = s.employment_id and a.valid_from <= s.first_day and (a.valid_to is null or a.valid_to > s.first_day)
-    left join lateral (
-        select count(*) filter (where y.result in ('present', 'late', 'half_day', 'on_duty')) as attended, count(*) filter (where y.result = 'absent') as absent
-        from hrm.attendance_days y
-        where y.employment_id = s.employment_id and y.superseded_at is null and y.work_date >= s.first_day and (s.last_day is null or y.work_date <= s.last_day)) d on s.status = 'approved'
-$fn$;
-revoke all on function hrm.rpt_att_field_duty(text) from public;
-grant execute on function hrm.rpt_att_field_duty(text) to app_rw, app_ro, backup;
+-- hrm.rpt_att_field_duty: Field duty (R-3945): every assignment, and every request for field duty that has not become one, with its state, its places as work locations, whether it allows an area, and for one in force the days attended and absent by the current day results. A request has its two moments: the service gives them the days of the company's zone (R-3180), and the days of this view are worked out half a day inside the two moments, which is right for whole days and enough to find the department. Never a position, an area's centre or what somebody typed.
+create or replace view hrm.rpt_att_field_duty with (security_invoker = true) as
+select s.id as duty_id, s.from_request, s.company_id, s.employment_id, e.employee_no, p.first_name, p.last_name, a.org_unit_id, a.branch_id, a.location_id,
+       s.origin, s.status, s.first_day, s.last_day, s.start_at, s.end_at,
+       coalesce((select array_agg(distinct t.location_id) from hrm.attendance_sites t where t.id = any(s.sites)), '{}'::uuid[]) as duty_location_ids,
+       s.has_area, d.attended as attended_days, d.absent as absent_days
+from (
+    select f.id, false as from_request, f.company_id, f.employment_id,
+           case when f.duty_request_id is null then 'assigned' else 'requested' end as origin,
+           case when f.status = 'cancelled' then 'cancelled' else 'approved' end as status,
+           f.valid_from as first_day, f.valid_to - 1 as last_day, null::timestamptz as start_at, null::timestamptz as end_at,
+           array(select x::uuid from jsonb_array_elements_text(f.site_ids) x) as sites, f.area_point is not null as has_area
+    from hrm.field_duty_assignments f
+    union all
+    select r.id, true, r.company_id, r.employment_id, 'requested',
+           case when r.status = 'submitted' then 'waiting' else r.status end,
+           ((r.start_at + interval '12 hours') at time zone 'UTC')::date, ((r.end_at - interval '12 hours') at time zone 'UTC')::date, r.start_at, r.end_at,
+           case when r.site_id is null then '{}'::uuid[] else array[r.site_id] end, false
+    from hrm.duty_requests r
+    where r.kind = 'field_duty' and not exists (select 1 from hrm.field_duty_assignments g where g.duty_request_id = r.id)) s
+join hrm.employments e on e.id = s.employment_id
+join hrm.persons p on p.id = e.person_id
+left join hrm.employment_assignments a
+       on a.employment_id = s.employment_id and a.valid_from <= s.first_day and (a.valid_to is null or a.valid_to > s.first_day)
+left join lateral (
+    select count(*) filter (where y.result in ('present', 'late', 'half_day', 'on_duty')) as attended, count(*) filter (where y.result = 'absent') as absent
+    from hrm.attendance_days y
+    where y.employment_id = s.employment_id and y.superseded_at is null and y.work_date >= s.first_day and (s.last_day is null or y.work_date <= s.last_day)) d on s.status = 'approved';
+grant select on hrm.rpt_att_field_duty to app_rw, app_ro, backup;
 
 -- hrm.rpt_att_place_days: Attendance per day and place (R-3946): how many people had each day result at each work location, and how many of them checked in by phone away from their place (mode C) or on field duty (mode D), as the live page counts them. Counts only: no person, position or grid cell; located by the company alone, as hrm.rpt_att_location_site_days.
 create or replace view hrm.rpt_att_place_days with (security_invoker = true) as

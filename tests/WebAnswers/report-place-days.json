@@ -1,0 +1,37 @@
+{
+  "code": "place_days",
+  "from": "2026-12-27",
+  "to": "2026-12-27",
+  "items": [
+    {
+      "companyId": "01a2ca9b-9217-7345-a5b6-16ba2c78ff20",
+      "locationId": null,
+      "workDate": "2026-12-27",
+      "people": 2,
+      "present": 1,
+      "late": 0,
+      "halfDay": 0,
+      "absent": 1,
+      "onLeave": 0,
+      "onDuty": 0,
+      "holiday": 0,
+      "weeklyOff": 0,
+      "incomplete": 0,
+      "remote": 0,
+      "atFieldDuty": 0
+    }
+  ],
+  "more": false,
+  "next": null,
+  "total": 1,
+  "summary": {
+    "present": 1,
+    "late": 0,
+    "halfDay": 0,
+    "absent": 1,
+    "onLeave": 0,
+    "onDuty": 0,
+    "remote": 0,
+    "atFieldDuty": 0
+  }
+}

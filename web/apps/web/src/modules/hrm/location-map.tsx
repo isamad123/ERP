@@ -23,8 +23,10 @@ export default function LocationMapScreen() {
   const { t } = useText();
   const { can } = useShell();
   useDocumentTitle(t('loc.map.title'));
-  if (!can('hrm.location_map.read')) return <div className="erp-page"><PageHeader title={t('loc.map.title')} /><EmptyState title={t('loc.map.denied')} /></div>;
   const executive = can('hrm.location_map.executive');
+  if (!can('hrm.location_map.read')) return executive
+    ? <div className="erp-page"><PageHeader title={t('loc.map.title')} description={t('loc.summary.description')} /><SummaryPanel /></div>
+    : <div className="erp-page"><PageHeader title={t('loc.map.title')} /><EmptyState title={t('loc.map.denied')} /></div>;
   return (
     <div className="erp-page">
       <PageHeader title={t('loc.map.title')} description={t('loc.map.description')} />
@@ -207,8 +209,8 @@ function SummaryPanel() {
             <tbody>{data.bySite.map((row) => (
               <tr key={row.siteId ?? 'none'}>
                 <th scope="row" data-customer-data><bdi>{row.siteId ? siteLabel(sites.get(row.siteId), f.lang, t('loc.site.unknown')) : t('loc.site.none')}</bdi></th>
-                <td className="erp-num">{f.count(row.punches)}</td><td className="erp-num">{f.count(row.people)}</td><td className="erp-num">{f.count(row.inside)}</td>
-                <td className="erp-num">{f.count(row.outside)}</td><td className="erp-num">{f.count(row.atFieldDuty)}</td><td className="erp-num">{f.count(row.exceptions)}</td><td className="erp-num">{f.count(row.sentLater)}</td>
+                {row.suppressed ? <td colSpan={7}>{t('loc.summary.small')}</td> : <><td className="erp-num">{f.count(row.punches)}</td><td className="erp-num">{f.count(row.people)}</td><td className="erp-num">{f.count(row.inside)}</td>
+                <td className="erp-num">{f.count(row.outside)}</td><td className="erp-num">{f.count(row.atFieldDuty)}</td><td className="erp-num">{f.count(row.exceptions)}</td><td className="erp-num">{f.count(row.sentLater)}</td></>}
               </tr>))}</tbody>
           </table>
         </ScrollRegion>

@@ -277,6 +277,7 @@
   "tf.map.metres": "{m} m",
   "tf.map.name": "Event",
   "tf.map.noPlace": "No place named",
+  "tf.map.hiddenPlaces": "Places with too few people are left out, and the totals are those of the places shown.",
   "tf.map.off": "The senior-management map is switched off",
   "tf.map.off.body": "The company has not switched it on.",
   "tf.map.points.label": "Task event points",

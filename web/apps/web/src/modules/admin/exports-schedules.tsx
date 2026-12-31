@@ -29,6 +29,7 @@ export default function SchedulesScreen() {
       <PageHeader title={t('sched.title')} description={t('sched.description')} {...(allowed && writable ? { actions: <Button variant="primary" onPress={() => setForm('new')}>{t('sched.new')}</Button> } : {})} />
       {!allowed ? <Banner tone="danger">{t('ops.denied')}</Banner> : (
         <div className="erp-stack">
+          {!can('itg.report_schedules.read') && <p className="erp-muted">{t('sched.ofYourReports')}</p>}
           <Loaded query={list}>{(rows) => (rows.length === 0 ? <EmptyState title={t('sched.empty')}>{t('sched.empty.body')}</EmptyState> : <>{rows.map((s) => <Schedule key={s.id} schedule={s} onChange={() => setForm(s.id)} />)}</>)}</Loaded>
           <section className="erp-stack" aria-labelledby="sched-failures">
             <h2 id="sched-failures" className="erp-h3">{t('sched.failures')}</h2>

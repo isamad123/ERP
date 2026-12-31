@@ -1,0 +1,25 @@
+{
+  "companyId": "01a2ca9b-5b2a-7a5c-815a-2a5182034dc9",
+  "date": "2026-12-31",
+  "sites": [
+    {
+      "siteId": "01a2ca9b-3110-7bee-892d-42afd526bc55",
+      "locationId": "01a2ca9b-8401-79fb-babc-cd30f83693b3",
+      "code": "LOCb84b82a0",
+      "name": {
+        "en": "Factory"
+      },
+      "status": "active",
+      "centre": {
+        "latitude": 24.8607,
+        "longitude": 67.0011
+      }
+    }
+  ],
+  "bySite": [
+    {
+      "siteId": "01a2ca9b-3110-7bee-892d-42afd526bc55",
+      "suppressed": true
+    }
+  ]
+}

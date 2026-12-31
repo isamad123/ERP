@@ -249,6 +249,10 @@ internal sealed class FieldDutyRow : Erp.Hrm.Infrastructure.Reports.INamedRow
     [Column("status")] public string Status { get; set; } = string.Empty;
     [Column("first_day")] public DateOnly FirstDay { get; set; }
     [Column("last_day")] public DateOnly? LastDay { get; set; }
+
+    /// <summary>The two moments of a request; the days above are set from them in the company's zone after reading (R-3180).</summary>
+    [Column("start_at"), System.Text.Json.Serialization.JsonIgnore] public DateTimeOffset? StartAt { get; set; }
+    [Column("end_at"), System.Text.Json.Serialization.JsonIgnore] public DateTimeOffset? EndAt { get; set; }
     [Column("duty_location_ids")] public Guid[] DutyLocationIds { get; set; } = [];
     [Column("has_area")] public bool HasArea { get; set; }
     [Column("attended_days")] public long? AttendedDays { get; set; }

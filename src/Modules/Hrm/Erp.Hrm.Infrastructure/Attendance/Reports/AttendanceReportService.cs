@@ -136,13 +136,19 @@ internal sealed class AttendanceReportService(
             }),
 
         // G35 (FR-HRM-RPT-05, FR-HRM-ATT-39, R-3945): field duty that touches the days asked, those ahead included while no last day is given.
-        new ReportDef<FieldDutyRow>(AttendanceReportCodes.FieldDuty, "select * from hrm.rpt_att_field_duty('UTC')", Target<FieldDutyRow>("hrm.field_duty_assignments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
+        new ReportDef<FieldDutyRow>(AttendanceReportCodes.FieldDuty, "select * from hrm.rpt_att_field_duty", Target<FieldDutyRow>("hrm.field_duty_assignments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Touching(f).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
                 .Maybe(f.Status is { Length: > 0 } s4 ? (Expression<Func<FieldDutyRow, bool>>)(r => r.Status == s4) : null)
                 .Maybe(Search<FieldDutyRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.FirstDay).ThenBy(r => r.EmployeeNo).ThenBy(r => r.DutyId),
             async (q, ct) => (await q.GroupBy(r => r.Status).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "status." + x.Key, x => x.N),
-            ranged: f => $"select * from hrm.rpt_att_field_duty({f.Zone.Id})",
+            (rows, f) =>
+            {
+                foreach (var r in rows.Where(r => r is { FromRequest: true, StartAt: not null, EndAt: not null }))
+                {
+                    (r.FirstDay, r.LastDay) = AttendanceRequestRules.DutyDays(r.StartAt!.Value, r.EndAt!.Value, f.Zone);
+                }
+            },
             second: new SecondSource<FieldDutyRow>(r => r.FromRequest, Target<FieldDutyRow>("hrm.duty_requests", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), r => r.DutyId)),
 
         // G35 (FR-HRM-RPT-05, R-3946): counts per day and place, located by the company alone as the location reports below: a grant for a team sees nothing.
@@ -387,8 +393,21 @@ internal static class ReportQueryExtensions
     public static IQueryable<FieldDutyRow> Touching(this IQueryable<FieldDutyRow> q, ResolvedFilters f)
     {
         var from = f.From ?? (f.To ?? f.Today).AddDays(-30);
-        q = q.Where(r => r.LastDay == null || r.LastDay >= from);
-        return f.To is { } to ? q.Where(r => r.FirstDay <= to) : q;
+        var begins = Begins(from, f.Zone);
+        q = q.Where(r => r.FromRequest ? r.EndAt > begins : r.LastDay == null || r.LastDay >= from);
+        if (f.To is not { } to)
+        {
+            return q;
+        }
+
+        var ends = Begins(to.AddDays(1), f.Zone);
+        return q.Where(r => r.FromRequest ? r.StartAt < ends : r.FirstDay <= to);
+
+        static DateTimeOffset Begins(DateOnly day, TimeZoneInfo zone)
+        {
+            var local = day.ToDateTime(TimeOnly.MinValue);
+            return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+        }
     }
 
     /// <summary>The months of a monthly report: from the first day of the month of From to the one of To (default: this month).</summary>

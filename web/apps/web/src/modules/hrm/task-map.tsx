@@ -32,7 +32,7 @@ const resultLabel = (t: ReturnType<typeof useText>['t'], r: string) => t(`tf.map
 
 function Aggregated({ data, locations }: { data: MapAggregate; locations: (id: string | null) => string }) {
   const { t } = useText();
-  const { numbers } = useLocaleSettings();
+  const { numbers, locale } = useLocaleSettings();
   const n = (v: number) => formatInteger(v, numbers);
   return (
     <div className="erp-stack">
@@ -48,9 +48,10 @@ function Aggregated({ data, locations }: { data: MapAggregate; locations: (id: s
         <ScrollRegion label={t('tf.map.byPlace')}>
           <table className="erp-table" aria-label={t('tf.map.byPlace')}>
             <thead><tr><th scope="col">{t('tf.map.col.place')}</th><th scope="col">{t('tf.map.col.result')}</th><th scope="col">{t('tf.map.col.count')}</th></tr></thead>
-            <tbody>{data.byPlace.map((r, i) => <tr key={`${r.locationId}-${r.result}-${i}`}><th scope="row"><bdi>{locations(r.locationId)}</bdi></th><td>{resultLabel(t, r.result)}</td><td>{n(r.count)}</td></tr>)}</tbody>
+            <tbody>{data.byPlace.map((r, i) => <tr key={`${r.locationId}-${r.result}-${i}`}><th scope="row"><bdi>{(r.name && (r.name[locale] || r.name.en)) || locations(r.locationId)}</bdi></th><td>{resultLabel(t, r.result)}</td><td>{n(r.count)}</td></tr>)}</tbody>
           </table>
         </ScrollRegion>)}
+      {data.hiddenPlaces && <p className="erp-small erp-muted">{t('tf.map.hiddenPlaces')}</p>}
     </div>
   );
 }
@@ -85,7 +86,9 @@ export default function TaskMapScreen() {
   const refusal = useRefusal();
   useDocumentTitle(t('tf.map.title'));
   const { company, setCompany, options } = useCompanyChoice();
-  const names = useOrgNames(company);
+  // Who holds only the map for senior management gets counts for each place, with the names of the places in the answer, and has no list to filter by (G35, R-3949).
+  const senior = !can('hrm.tasks.map');
+  const names = useOrgNames(company, !senior);
   const [from, setFrom] = useState<DateValue | null>(null);
   const [to, setTo] = useState<DateValue | null>(null);
   const [location, setLocation] = useState(ALL);
@@ -94,14 +97,14 @@ export default function TaskMapScreen() {
   const [kind, setKind] = useState(ALL);
   const [detail, setDetail] = useState(false);
   const mayMap = can('hrm.tasks.map') || can('hrm.tasks.map_executive');
-  const mayPoints = can('hrm.tasks.view_location');
+  const mayPoints = !senior && can('hrm.tasks.view_location');
   const filter: MapFilter = {
     companyId: company, from: from?.toString(), to: to?.toString(), locationId: location === ALL ? undefined : location, orgUnitId: unit === ALL ? undefined : unit,
     result: result === ALL ? undefined : result, eventKind: kind === ALL ? undefined : kind, detail: detail && mayPoints ? true : undefined,
   };
   const map = useQuery({ queryKey: [...TASKS_KEY, 'map', filter], queryFn: ({ signal }) => tasksApi.map(filter, signal), enabled: mayMap && !!company, retry: false, gcTime: 0 });
   if (!mayMap) return <div className="erp-page"><PageHeader title={t('tf.map.title')} /><EmptyState title={t('tf.map.denied')} /></div>;
-  const off = map.isError && map.error instanceof ApiProblem && map.error.key.includes('executive_map_off');
+  const off = map.isError && map.error instanceof ApiProblem && map.error.key === 'errors.hrm.task.map_executive_off';
   return (
     <div className="erp-page">
       <PageHeader title={t('tf.map.title')} description={t('tf.map.description')} />
@@ -110,10 +113,12 @@ export default function TaskMapScreen() {
         {options.length > 1 && <SelectField label={t('tf.filter.company')} options={options} value={company} onChange={setCompany} />}
         <DateField label={t('tf.map.from')} value={from} onChange={setFrom} />
         <DateField label={t('tf.map.to')} value={to} onChange={setTo} />
-        <SelectField label={t('tf.form.location')} options={[{ id: ALL, label: t('tf.all') }, ...names.locations]} value={location} onChange={setLocation} />
-        <SelectField label={t('tf.form.unit')} options={[{ id: ALL, label: t('tf.all') }, ...names.units]} value={unit} onChange={setUnit} />
-        <SelectField label={t('tf.map.col.result')} options={[{ id: ALL, label: t('tf.all') }, ...RESULTS.map((r) => ({ id: r, label: resultLabel(t, r) }))]} value={result} onChange={setResult} />
-        <SelectField label={t('tf.map.col.kind')} options={[{ id: ALL, label: t('tf.all') }, ...KINDS.map((k) => ({ id: k, label: t(`tf.locationEvent.${k}` as MessageKey) }))]} value={kind} onChange={setKind} />
+        {!senior && (<>
+          <SelectField label={t('tf.form.location')} options={[{ id: ALL, label: t('tf.all') }, ...names.locations]} value={location} onChange={setLocation} />
+          <SelectField label={t('tf.form.unit')} options={[{ id: ALL, label: t('tf.all') }, ...names.units]} value={unit} onChange={setUnit} />
+          <SelectField label={t('tf.map.col.result')} options={[{ id: ALL, label: t('tf.all') }, ...RESULTS.map((r) => ({ id: r, label: resultLabel(t, r) }))]} value={result} onChange={setResult} />
+          <SelectField label={t('tf.map.col.kind')} options={[{ id: ALL, label: t('tf.all') }, ...KINDS.map((k) => ({ id: k, label: t(`tf.locationEvent.${k}` as MessageKey) }))]} value={kind} onChange={setKind} />
+        </>)}
         {mayPoints && <CheckboxField label={t('tf.map.showPoints')} help={t('tf.map.showPoints.help')} isSelected={detail} onChange={setDetail} />}
       </form>
       {map.isPending && <Skeleton lines={6} />}

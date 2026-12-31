@@ -15,7 +15,7 @@ public sealed class BaselineWildcardTests
     [
         ("hrm.location_evidence.read", ["hr_admin"], "R-973: positions, never the four masked roles"),
         ("hrm.location_map.read", ["hr_admin", "line_manager"], "R-973"),
-        ("hrm.location_map.executive", [], "R-983: no baseline role"),
+        ("hrm.location_map.executive", ["map_viewer"], "R-983, R-3476: the role for the two maps and no other"),
         ("hrm.field_journeys.read", ["hr_admin", "line_manager"], "R-1920: a person's stops, never the other masked roles"),
         ("hrm.field_journeys.manage", ["hr_admin"], "R-1920"),
         ("hrm.location_indicators.read", ["hr_admin"], "R-885"),
@@ -27,7 +27,7 @@ public sealed class BaselineWildcardTests
         ("hrm.geo_fences.*", ["hr_admin"], "R-797"),
         ("hrm.site_applicability.*", ["hr_admin"], "R-797"),
         ("hrm.tasks.view_location", ["hr_admin"], "R-1053"),
-        ("hrm.tasks.map_executive", [], "R-1053: no baseline role"),
+        ("hrm.tasks.map_executive", ["map_viewer"], "R-1053, R-3476: the role for the two maps and no other"),
         ("hrm.candidates.*", ["hr_admin", "recruiter"], "S1.66a: the masked roles get no candidate permission"),
         ("hrm.applications.*", ["hr_admin", "recruiter"], "S1.66a"),
         ("hrm.interviews.*", ["hr_admin", "recruiter"], "S1.66b"),
@@ -180,7 +180,7 @@ public sealed class BaselineWildcardTests
         // What migrate names whoever holds it (R-1928): a registered permission with a shipped holder that names it.
         var reserved = Manifests.Value.SelectMany(m => m.Reserved).ToList();
         Assert.Contains("hrm.location_evidence.read", reserved);
-        Assert.All(reserved, p => Assert.Equal(["hr_admin"], Manifests.Value.SelectMany(m => m.Roles).Where(r => r.Permissions.Contains(p)).Select(r => r.Code).Distinct()));
+        Assert.All(reserved, p => Assert.Equal([p is "hrm.location_map.executive" or "hrm.tasks.map_executive" ? "map_viewer" : "hr_admin"], Manifests.Value.SelectMany(m => m.Roles).Where(r => r.Permissions.Contains(p)).Select(r => r.Code).Distinct()));
         Assert.All(reserved, p => Assert.Contains(p, Codes.Value));
         Assert.Equal(19, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip; G1 (R-3266): the answers of candidates
     }

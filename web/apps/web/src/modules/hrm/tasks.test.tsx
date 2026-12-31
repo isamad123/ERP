@@ -420,7 +420,7 @@ describe('FR-HRM-TFA-47, -52, -54 the task event map', () => {
   });
 
   it('explains a switched-off senior-management map, and is denied without a map right', async () => {
-    serve(() => problem('errors.hrm.task.executive_map_off', 403));
+    serve(() => problem('errors.hrm.task.map_executive_off', 403));
     show(<TaskMapScreen />, shell(['hrm.tasks.map_executive']));
     expect(await screen.findByText('The senior-management map is switched off')).toBeTruthy();
     cleanup();
@@ -443,7 +443,11 @@ describe('FR-HRM-TFA-55 to -58 the task reports', () => {
     expect(within(table).getByText('83.3%')).toBeTruthy();
     expect(screen.getByText('Not a measure of productivity')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'What the measures mean' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Export a report from the export centre' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeTruthy();
+    cleanup();
+    show(<TaskReportsScreen />, shell(['hrm.tasks.reports.read']));
+    await screen.findByText('Not a measure of productivity');
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
   });
   it('asks the server for the chosen report and explains a refusal for a report that names people', async () => {
     serve((_m, url) => (url.includes('/overdue') ? problem('errors.access.forbidden', 403) : json(answer)));

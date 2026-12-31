@@ -53,7 +53,8 @@ public sealed partial class TaskManifestTests
         // reads the reports, the aggregated map and one person's analytics inside the direct team only.
         foreach (var role in doc.RootElement.GetProperty("roles").EnumerateArray())
         {
-            Assert.DoesNotContain(TaskPermissions.MapExecutive, role.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+            // The map for senior management is in the role made for it and in no other (R-3476).
+            Assert.Equal(role.GetProperty("code").GetString() == "map_viewer", role.GetProperty("permissions").EnumerateArray().Any(p => p.GetString() == TaskPermissions.MapExecutive));
         }
 
         Assert.Contains(TaskPermissions.ReportsRead, manager);
