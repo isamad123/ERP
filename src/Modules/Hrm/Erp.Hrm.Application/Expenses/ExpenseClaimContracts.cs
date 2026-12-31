@@ -24,6 +24,16 @@ public sealed record ExpenseLineDecisionInput(Guid? LineId, decimal? ApprovedAmo
 /// <summary>The decisions of an approver on the lines of one claim (all lines of the claim are named).</summary>
 public sealed record ExpenseDecisionsInput(IReadOnlyList<ExpenseLineDecisionInput>? Decisions);
 
+/// <summary>Another way of payment for an approved claim whose salary does not come, with the reason (X3, R-3355).</summary>
+public sealed record ExpenseClaimMove(string? Way, string? Reason)
+{
+    public const string NextSalary = "next_salary";
+    public const string PaymentRun = "payment_run";
+    public const int MaxReason = 1000;
+
+    public static IReadOnlyList<string> Ways { get; } = [NextSalary, PaymentRun];
+}
+
 /// <summary>
 /// The expense claim service (slice S1.42 Build items 2 to 5; FR-HRM-EXP-02, EXP-03, EXP-05, GHR-06, FR-XM-32): drafts with lines, policy flags and
 /// conversion, submit to the route (manager, then finance by amount), cancel, the detail an approver reads, the approver's line decisions and the
@@ -44,6 +54,9 @@ public interface IExpenseClaimService
     Task<PeopleResult> GetAsync(Guid claimId, CancellationToken cancellationToken);
 
     Task<PeopleResult> DecideLinesAsync(Guid claimId, ExpenseDecisionsInput input, CancellationToken cancellationToken);
+
+    /// <summary>Gives an approved claim that waits for a salary another way of payment: the next open month, or a payment run (X3, R-3355).</summary>
+    Task<PeopleResult> MovePaymentAsync(Guid claimId, ExpenseClaimMove input, CancellationToken cancellationToken);
 
     Task<PeopleResult> OpenClaimsAsync(Guid employmentId, CancellationToken cancellationToken);
 

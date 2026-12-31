@@ -584,7 +584,7 @@ public sealed class PayDetailsTests(TenancyFixture fx) : IAsyncLifetime
         string? Title(JsonElement card) => card.GetProperty("details").EnumerateArray().Where(d => d.GetProperty("label").GetString() == "changes.detail.accountTitle").Select(d => d.GetProperty("text").GetString()).SingleOrDefault();
         Task<long> Logged(Guid user) => _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.employee_bank_accounts' and entity_id = $2 and actor_user_id = $1 and 'account_title' = any(fields)", Ct, user, second);
         Assert.Equal(("Ayesha Khan", true), (Title(seen), await Logged(checker) > 0));
-        foreach (var (level, text) in new[] { ("masked", "****Khan"), ("hidden", null) })
+        foreach (var (level, text) in new[] { ("masked", "****"), ("hidden", null) })
         {
             var narrow = await _h.UserAsync(Ct);
             await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ["hrm.employee_bank_accounts.read", "hrm.employee_bank_accounts.update", "hrm.employee_bank_accounts.approve", "iam.maker_checker_requests.read"], [("*", "all")], [("*", "class:personal", level)]), null, _h.Today.AddDays(-1), null, Ct);

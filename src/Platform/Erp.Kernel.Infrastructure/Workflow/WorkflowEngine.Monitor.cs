@@ -163,13 +163,13 @@ public sealed partial class WorkflowEngine
             // S1.72a review H1 (BR-14): an administrator sees that a confidential request exists, its title, link and status,
             // never who it is about, its values, the people of its tasks, comments or history details.
             var empty = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
-            return new RequestDetail(InstanceView(request) with { RequesterUserId = null, SubjectUserIds = [], Values = empty },
+            return new RequestDetail(InstanceView(request) with { RequesterUserId = null, Values = empty },
                 [.. tasks.Select(t => t with { AssigneeUserId = null, AssigneeRoleId = null, ActingForUserId = null, ActedBy = null, Comment = null, InfoRequestedBy = null })],
                 [.. history.Select(h => h with { ActorId = null, ActingForUserId = null, Details = empty, ActorName = null, ActingForName = null })]);
         }
 
         var withheld = await WithheldAsync(work, request, tasks, history, cancellationToken).ConfigureAwait(false);
-        var view = InstanceView(request);
+        var view = await InstanceViewAsync(work, request, cancellationToken).ConfigureAwait(false);
         return withheld.Count == 0
             ? new RequestDetail(view, tasks, history)
             : new RequestDetail(view with { Values = Without(view.Values, withheld) }, tasks, [.. history.Select(h => h with { Details = WithoutValues(h.Details, withheld) })]);
@@ -267,8 +267,8 @@ public sealed partial class WorkflowEngine
     {
         var types = (await LicensedTypesAsync(ct).ConfigureAwait(false)).Select(t => t.Code).ToArray();
         return await work.ScalarAsync<bool>(Access.AccessSnapshot.AssignmentsCte + "select exists (select 1 from (" + InboxSql
-            + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) where q.instance_id = $7)",
-            ct, work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(ct).ConfigureAwait(false), instanceId).ConfigureAwait(false);
+            + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) where q.instance_id = $8)",
+            ct, [.. await InboxValuesAsync(work, types, ct).ConfigureAwait(false), instanceId]).ConfigureAwait(false);
     }
 
     private static JsonElement Without(JsonElement values, HashSet<string> withheld) => values.ValueKind != JsonValueKind.Object ? values
@@ -305,7 +305,7 @@ public sealed partial class WorkflowEngine
             throw new WorkflowException("errors.workflow.request_not_open");
         }
 
-        if (instance.Excludes(work.Actor))
+        if ((await WidenAsync(work, instance, cancellationToken).ConfigureAwait(false)).Excludes(work.Actor))
         {
             throw new WorkflowException("errors.workflow.own_request");
         }

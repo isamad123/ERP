@@ -11,6 +11,7 @@ using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Security;
@@ -57,6 +58,9 @@ internal sealed class AttendanceCaptureService(
     public const string QrInvalid = "errors.hrm.attendance.qr_invalid";
     public const string QrExpired = "errors.hrm.attendance.qr_expired";
     public const string QrOtherCompany = "errors.hrm.attendance.qr_other_company";
+
+    /// <summary>Whoever had the code of a gate shown on their own sign-in does not punch with it (X3, R-3348).</summary>
+    public const string QrOwnDisplay = "errors.hrm.attendance.qr_own_display";
     public const string BadgeRequired = "errors.hrm.attendance.badge_required";
     public const string BadgeUnknown = "errors.hrm.attendance.badge_unknown";
     public const string BatchEmpty = "errors.hrm.attendance.batch_empty";
@@ -206,7 +210,7 @@ internal sealed class AttendanceCaptureService(
         var window = await settings.QrWindowAsync(companyId, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         var period = AttendanceRules.QrPeriod(now, window);
-        var code = await CodeAsync(locationId, period, cancellationToken).ConfigureAwait(false);
+        var code = await CodeAsync(locationId, period, actor.UserId, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             code,
@@ -253,13 +257,13 @@ internal sealed class AttendanceCaptureService(
         }
 
         var parts = (request.Code ?? string.Empty).Trim().Split('.');
-        if (parts.Length != 3 || !Guid.TryParse(parts[0], out var locationId) || !long.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var period))
+        if (parts.Length != 4 || !Guid.TryParse(parts[0], out var locationId) || !long.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var period))
         {
             return PeopleResult.Invalid(QrInvalid);
         }
 
         var locationCompany = await LocationCompanyAsync(locationId, cancellationToken).ConfigureAwait(false);
-        if (locationCompany is null || !await SignatureOkAsync(locationId, period, parts[2], cancellationToken).ConfigureAwait(false))
+        if (locationCompany is null || !await SignatureOkAsync(locationId, period, parts[2], parts[3], cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Invalid(QrInvalid);
         }
@@ -276,24 +280,40 @@ internal sealed class AttendanceCaptureService(
             return own.Failure;
         }
 
+        foreach (var user in await OwnRows.UsersOfAsync(db, own.Employment!.PersonId, cancellationToken).ConfigureAwait(false))
+        {
+            if (string.Equals(parts[2], await ShownToAsync(user, period, cancellationToken).ConfigureAwait(false), StringComparison.Ordinal))
+            {
+                return PeopleResult.Forbidden(QrOwnDisplay);
+            }
+        }
+
         return await RecordAsync(own.Employment!, request.Direction!, AttendanceSources.Qr, request.IdempotencyKey!, ipAddress, true, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<string> CodeAsync(Guid locationId, long period, CancellationToken ct)
+    private async Task<string> CodeAsync(Guid locationId, long period, Guid user, CancellationToken ct)
     {
-        var mac = await MacAsync(locationId, period, ct).ConfigureAwait(false);
-        return $"{locationId:D}.{period}.{Base64Url(mac)}";
+        var shownTo = await ShownToAsync(user, period, ct).ConfigureAwait(false);
+        var mac = await MacAsync(locationId, period, shownTo, ct).ConfigureAwait(false);
+        return $"{locationId:D}.{period}.{shownTo}.{Base64Url(mac)}";
     }
 
-    private async Task<byte[]> MacAsync(Guid locationId, long period, CancellationToken ct)
+    /// <summary>A mark of the sign-in the code was shown to: keyed and of one period only, so it tells nobody else who that was.</summary>
+    private async Task<string> ShownToAsync(Guid user, long period, CancellationToken ct)
     {
         var enc = await keys.GetAsync(ct).ConfigureAwait(false);
-        return enc.BlindIndex(Encoding.UTF8.GetBytes($"qr|{locationId:D}|{period}"), QrPurpose)[..12];
+        return Base64Url(enc.BlindIndex(Encoding.UTF8.GetBytes($"shown|{user:D}|{period}"), QrPurpose)[..9]);
     }
 
-    private async Task<bool> SignatureOkAsync(Guid locationId, long period, string presented, CancellationToken ct)
+    private async Task<byte[]> MacAsync(Guid locationId, long period, string shownTo, CancellationToken ct)
     {
-        var expected = Encoding.ASCII.GetBytes(Base64Url(await MacAsync(locationId, period, ct).ConfigureAwait(false)));
+        var enc = await keys.GetAsync(ct).ConfigureAwait(false);
+        return enc.BlindIndex(Encoding.UTF8.GetBytes($"qr|{locationId:D}|{period}|{shownTo}"), QrPurpose)[..12];
+    }
+
+    private async Task<bool> SignatureOkAsync(Guid locationId, long period, string shownTo, string presented, CancellationToken ct)
+    {
+        var expected = Encoding.ASCII.GetBytes(Base64Url(await MacAsync(locationId, period, shownTo, ct).ConfigureAwait(false)));
         return CryptographicOperations.FixedTimeEquals(expected, Encoding.ASCII.GetBytes(presented));
     }
 

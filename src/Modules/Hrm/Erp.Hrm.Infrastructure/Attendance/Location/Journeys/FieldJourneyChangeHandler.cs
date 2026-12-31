@@ -77,7 +77,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
         var today = await TodayAsync(db, plan.CompanyId, ct).ConfigureAwait(false);
         var series = await db.Set<FieldJourney>().AsNoTracking().Where(j => j.SeriesId == plan.SeriesId).ToListAsync(ct).ConfigureAwait(false);
         var (people, _) = await writer.CountAsync(plan with { ValidFrom = FieldJourneyRules.StartAfterApproval(plan.ValidFrom, today) }, plan.Maker ?? change.RequestedBy, ct).ConfigureAwait(false);
-        return people.Any(p => p.User == actor.UserId) || await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false)
+        return await OwnEmployment.AnyAsync(db, [.. people.Select(p => p.Id)], actor.UserId, ct).ConfigureAwait(false) || await writer.NamesUserAsync(series, actor.UserId, today, ct).ConfigureAwait(false)
             ? new HeldChangeProblem(FieldJourneyRules.OwnApproval, Forbidden: true) : null;
     }
 
@@ -191,7 +191,7 @@ internal sealed class FieldJourneyChangeHandler(IServiceProvider services, IData
             return Problem(own);
         }
 
-        if (people.Any(p => p.User == actor.UserId))
+        if (await OwnEmployment.AnyAsync(db, [.. people.Select(p => p.Id)], actor.UserId, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(FieldJourneyRules.OwnApproval, Forbidden: true);
         }

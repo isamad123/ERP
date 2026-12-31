@@ -20,6 +20,7 @@
   "errors.hrm.letters.settlement_accepted": "The employee has already accepted the final settlement with this letter, so the letter stays as it is.",
   "errors.hrm.letters.text_not_printed": "The text of this letter type has no place for your own words. An administrator adds the field letter.text to its document template.",
   "errors.hrm.letters.text_required": "This letter needs your own words: say what it is about, then send or issue it.",
+  "errors.hrm.letters.hr_only_no_salary": "A letter type that only HR handles states no salary. Choose one or the other.",
   "errors.hrm.letters.text_too_long": "At most 4,000 characters.",
   "errors.hrm.letters.type_required": "Choose a letter type.",
   "errors.hrm.letters.type_unknown": "This letter type does not exist or is switched off.",

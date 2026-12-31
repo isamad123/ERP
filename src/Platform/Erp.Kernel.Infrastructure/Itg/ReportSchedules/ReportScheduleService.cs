@@ -24,7 +24,8 @@ public sealed class ReportScheduleService(
     IAuditContext audit,
     IPermissionChecker permissions,
     ICallerAccess caller,
-    IExportService exports) : IReportScheduleService
+    IExportService exports,
+    IEnumerable<IExportRowReader> readers) : IReportScheduleService
 {
     private const string Select = """
         select s.id, s.name, s.source, s.format, s.status, s.created_by, u.display_name, s.company_id, s.recipients, s.frequency, s.run_time, s.time_zone, s.weekday, s.month_day,
@@ -227,6 +228,7 @@ public sealed class ReportScheduleService(
             throw new ReportScheduleException(400, ReportScheduleException.Recipients);
         }
 
+        r = r with { Columns = UnattendedFiles.WithoutNames(readers, r.Source, r.Columns) }; // R-3902
         var request = new ExportRequest(r.Source, r.Query, r.Search, r.Sort, r.Columns?.Select(f => new ExportColumnRequest(f, null)).ToList(), format, null, company, r.Language);
         try
         {

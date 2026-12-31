@@ -28,7 +28,7 @@ export interface ExchangeRun {
 
 /** What a new outgoing exchange can be made of (R-2208): the lists this person may export, whether each can be limited to one company, and the columns they may see. A custom field brings its names; the others are labels. */
 export interface ExportSource { code: string; alwaysHeld: boolean; limitedToCompany: boolean; area: string }
-export interface ExportSourceColumn { field: string; key: string; fieldClass: string | null; access: 'visible' | 'masked'; names: Names | null }
+export interface ExportSourceColumn { field: string; key: string; fieldClass: string | null; access: 'visible' | 'masked'; names: Names | null; /** Names the person of a row: a file that is made by itself leaves it out (R-3902). */ personName?: boolean }
 
 const base = '/api/itg/file-exchanges';
 const at = (id: string) => `${base}/${encodeURIComponent(id)}`;

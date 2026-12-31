@@ -50,7 +50,7 @@ public static class EmploymentEventAccess
         new("kind", "Kind", null),
         new("reason_code", "ReasonCode", null),
         new("effective_date", "EffectiveDate", null),
-        new("notes", "Notes", null),
+        new("notes", "Notes", "restricted"),
         new("carry_over", "CarryOver", null),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("letter_document_id", "LetterDocumentId", null),

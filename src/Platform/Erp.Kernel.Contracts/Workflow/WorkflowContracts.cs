@@ -128,6 +128,9 @@ public interface IWorkflowOutcomeHandler
 public interface IWorkflowApprovalCheck
 {
     Task CheckApprovalAsync(Guid documentId, Guid companyId, CancellationToken cancellationToken);
+
+    /// <summary>The same question with the person a delegate acts for (additive, X4, R-3959); a module that does not care who that is answers as without it.</summary>
+    Task CheckApprovalAsync(Guid documentId, Guid companyId, Guid? actingFor, CancellationToken cancellationToken) => CheckApprovalAsync(documentId, companyId, cancellationToken);
 }
 
 /// <summary>Approver kinds the organisation directory answers (slice S1.10 ruling Q4).</summary>
@@ -382,6 +385,9 @@ public interface IWorkflowQueries
     /// hold; never their own request (additive, G10, FR-HRM-ATT-12, R-3559).
     /// </summary>
     Task<bool> AwaitsCallerAsync(string documentType, Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>Everybody who approved a step of the document's requests, in any round, and whoever they acted for (additive, X3, R-3349): who may not also do what the approval allows.</summary>
+    Task<IReadOnlySet<Guid>> ApproversOfAsync(string documentType, Guid documentId, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -84,6 +84,49 @@ public sealed class TalentPoolTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual(Guid.Empty, application);
     }
 
+    /// <summary>Who applied for a posting neither puts its other applicants into a pool, takes them out, nor reads them there (R-3959).</summary>
+    [Fact]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task FR_HRM_REC_12_FR_XM_32_X4_R3959_who_applied_for_a_posting_does_nothing_with_its_applicants_in_a_pool()
+    {
+        var rig = await PartBRig.CreateAsync(_h);
+        var (_, member, _) = await rig.ApplyAsync();
+        var (_, waiting, _) = await rig.ApplyAsync();
+        var pool = await PoolAsync(rig);
+        await GiveConsentAsync(member);
+        await GiveConsentAsync(waiting);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Recruiter, $"{Staff}/talent-pools/{pool}/members", new { candidateId = member }, Ct)).Status);
+        var applicant = await _h.UserAsync(Ct, null, "hr_admin");
+        var lists = new[] { $"{Staff}/talent-pools/{pool}/members", $"{Staff}/talent-search?pageSize=100" };
+        foreach (var list in lists)
+        {
+            Assert.Contains(member.ToString(), (await _h.GetAsync(applicant, list, Ct)).Body, StringComparison.Ordinal); // nobody's application yet
+        }
+
+        var (_, own, _) = await rig.ApplyAsync();
+        var employment = (Guid)(await _h.RowAsync("hrm.employments", rig.Company, new Dictionary<string, object?> { ["user_ref"] = applicant, ["status"] = "active" }, Ct))["id"]!;
+        await _h.ExecAsync("update hrm.candidates set employment_id = $2, row_version = row_version + 1 where id = $1", Ct, own, employment);
+        foreach (var answer in new[]
+        {
+            await _h.PostAsync(applicant, $"{Staff}/talent-pools/{pool}/members", new { candidateId = waiting }, Ct),
+            await _h.PostAsync(applicant, $"{Staff}/talent-pools/{pool}/members/{member}/remove", new { reason = "TEST" }, Ct),
+        })
+        {
+            Assert.True(answer.Status == HttpStatusCode.Forbidden, answer.Body);
+            Assert.Contains("errors.hrm.recruitment.own_posting", answer.Body, StringComparison.Ordinal);
+        }
+
+        foreach (var list in lists)
+        {
+            var seen = await _h.GetAsync(applicant, list, Ct);
+            Assert.True(seen.Status == HttpStatusCode.OK, seen.Body);
+            Assert.DoesNotContain(member.ToString(), seen.Body, StringComparison.Ordinal);
+            Assert.Contains(member.ToString(), (await _h.GetAsync(rig.Admin, list, Ct)).Body, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Admin, $"{Staff}/talent-pools/{pool}/members", new { candidateId = waiting }, Ct)).Status);
+    }
+
     [Fact]
     public async Task FR_HRM_REC_12_reads_follow_the_merge_and_a_withdrawal_on_the_careers_page_removes_the_member_at_once()
     {

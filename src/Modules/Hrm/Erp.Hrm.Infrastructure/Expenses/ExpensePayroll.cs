@@ -65,7 +65,7 @@ internal abstract class ClaimInputProvider(HrmDbContext db, IClock clock, IServi
 
     /// <summary>
     /// The claims that wait for the salary of a regular run's month although the run does not hold the person (left out, another pay group, gone): no run would pay them and the month could not be closed (R-3539).
-    /// Numbers only, never an amount. A claim is named to whoever may read it (a benefit claim through its enrolment); the others are only counted.
+    /// Numbers only, never an amount. A claim is named to whoever may read claims of that person (a benefit claim: <c>hrm.benefit_claims.read</c>); the others are only counted.
     /// </summary>
     public static async Task<LeftOutClaims> LeftOutAsync(HrmDbContext db, IDataScopeFilter scope, IScopeQuerySource source, PayRun run, CancellationToken ct)
     {
@@ -85,7 +85,7 @@ internal abstract class ClaimInputProvider(HrmDbContext db, IClock clock, IServi
         ids = [.. rows.Where(r => r.SourceType == BenefitClaimEvents.PayInputSource).Select(r => r.SourceId)];
         if (ids.Count > 0)
         {
-            var enrolments = await scope.ApplyAsync(db.Set<BenefitEnrollment>().AsNoTracking(), BenefitEnrollmentAccess.Scope, "read", source, ct).ConfigureAwait(false);
+            var enrolments = await scope.ApplyActionAsync(db.Set<BenefitEnrollment>().AsNoTracking(), BenefitEnrollmentAccess.Scope, Contracts.Compensation.CompensationPermissions.ClaimsRead, source, ct).ConfigureAwait(false);
             foreach (var id in await (from c in db.Set<BenefitClaim>().AsNoTracking() join e in enrolments on c.EnrollmentId equals e.Id where ids.Contains(c.Id) select c.Id).ToListAsync(ct).ConfigureAwait(false))
             {
                 numbers[id] = Application.Compensation.BenefitRules.ClaimNo(id);

@@ -272,7 +272,8 @@ internal sealed partial class EmploymentService : IEmploymentMoves
             return (null, PeopleResult.Conflict(ImpactReport.TransferOpenItems, new Dictionary<string, object?> { ["openItems"] = open }));
         }
 
-        var needsApproval = await NeedsApprovalAsync("transfer", from.CompanyId, ct).ConfigureAwait(false) || await NeedsApprovalAsync("transfer", target, ct).ConfigureAwait(false);
+        var needsApproval = await OwnEmployment.IsAsync(db, from, actor.UserId, ct).ConfigureAwait(false) // one's own transfer always waits for a second person (X3, R-3348)
+            || await NeedsApprovalAsync("transfer", from.CompanyId, ct).ConfigureAwait(false) || await NeedsApprovalAsync("transfer", target, ct).ConfigureAwait(false);
         return (new TransferPlan(from, to, delta, carry, day, today, notes, report, needsApproval), null);
     }
 
@@ -342,7 +343,12 @@ internal sealed partial class EmploymentService : IEmploymentMoves
                 values["employee"] = JsonSerializer.SerializeToElement(user.ToString());
             }
 
-            var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, separation.Id, from.CompanyId, from.UserRef is { } subject ? [subject] : [], values), Transaction, ct).ConfigureAwait(false);
+            var started = await workflow.StartAsync(new WorkflowStartRequest(DocumentType, separation.Id, from.CompanyId, await OwnEmployment.UsersAsync(db, from, ct).ConfigureAwait(false), values), Transaction, ct).ConfigureAwait(false);
+            if (started.CannotAssign == WorkflowStarted.OnlyExcluded && await OwnEmployment.IsAsync(db, from, actor.UserId, ct).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(OwnEmployment.NobodyElse); // as for a change (R-3903)
+            }
+
             separation.WorkflowInstanceId = started.InstanceId;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Pending, Body: new { id = to.Id, employeeNo = to.EmployeeNo, separationEventId = separation.Id, eventId = start.Id, status = separation.Status, instanceId = started.InstanceId, rowVersion = to.RowVersion, fromRowVersion = from.RowVersion, impact = p.Report });

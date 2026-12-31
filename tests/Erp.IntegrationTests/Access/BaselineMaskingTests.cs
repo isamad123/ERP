@@ -352,12 +352,12 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
             Assert.False(person.Json.TryGetProperty("religion", out _), $"{role}: {person.Body}");
         }
 
-        // The auditor reads every HR table: the contact is masked (the last four characters), never shown in full; an HR administrator still sees it.
+        // The auditor reads every HR table: the contact is masked, never shown in full; an HR administrator still sees it.
         var auditor = await _h.UserAsync(Ct, null, "auditor");
         var masked = await _h.GetAsync(auditor, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct);
         Assert.True(masked.Status == HttpStatusCode.OK, masked.Body);
         var values = masked.Json.GetProperty("items").EnumerateArray().Select(c => c.GetProperty("value").GetString()).ToList();
-        Assert.Contains("****test", values);
+        Assert.Contains("****", values);
         Assert.DoesNotContain("member.work@example.test", values);
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         Assert.Contains((await _h.GetAsync(hr, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct)).Json.GetProperty("items").EnumerateArray(),
@@ -500,7 +500,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
 
         var search = await _h.GetAsync(auditor, $"/api/aud/changes?entityType=hrm.person_contacts&entityId={id}", Ct);
         Assert.True(search.Status == HttpStatusCode.OK, search.Body);
-        Assert.Contains("****test", search.Body, StringComparison.Ordinal);
+        Assert.Contains("\"****\"", search.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(email, search.Body, StringComparison.Ordinal);
 
         var history = await _h.GetAsync(auditor, $"/api/aud/history/hrm.person_contacts/{id}", Ct);
@@ -509,7 +509,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
 
         var export = await _h.GetAsync(auditor, $"/api/aud/export?entityType=hrm.person_contacts&entityId={id}", Ct);
         Assert.True(export.Status == HttpStatusCode.OK, export.Body);
-        Assert.Contains("****test", export.Body, StringComparison.Ordinal);
+        Assert.Contains("****", export.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(email, export.Body, StringComparison.Ordinal);
     }
 
@@ -526,6 +526,64 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("test_faith", person.Json.GetProperty("religion").GetString());
         Assert.Contains((await _h.GetAsync(user, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct)).Json.GetProperty("items").EnumerateArray(),
             c => c.GetProperty("value").GetString() == "member.work@example.test");
+    }
+
+    private static readonly string[] MaskedColumns = ["personNo", "lastName", "dateOfBirth", "maritalStatus"];
+
+    /// <summary>
+    /// A masked value shows its end only where the end finds a long number again (X3, R-3347; FR-KRN-IAM-13, GHR-02): with a role a customer made, on the record, in the list, in the change history and in a
+    /// file, a date, a choice, a name and a short value read "****".
+    /// </summary>
+    [Fact]
+    public async Task X3_FR_KRN_IAM_13_a_role_of_the_customer_s_own_that_masks_sees_no_part_of_a_date_a_choice_a_name_or_a_short_value_and_the_end_of_a_long_number()
+    {
+        var t = await TeamAsync();
+        await _h.ExecAsync("update hrm.persons set last_name = 'Aliov', marital_status = 'married' where id = $1", Ct, t.MemberPerson);
+        var number = "0300-55" + Random.Shared.Next(10000, 99999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(t.Org.Hr, $"/api/hrm/persons/{t.MemberPerson}/contacts", new { kind = "mobile", value = number }, Ct)).Status);
+        var user = await _h.UserAsync(Ct);
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.persons.read", "hrm.person_contacts.read", "aud.history.view", "itg.exports.run"], [("*", "all")],
+            [("*", "class:personal", "masked"), ("*", "class:restricted", "masked"), ("hrm.persons", "marital_status", "masked")]), null, _h.Today.AddDays(-1), null, Ct);
+        var changed = await _h.PutAsync(t.Org.Hr, $"/api/hrm/persons/{t.MemberPerson}", new { dateOfBirth = Iso(t.Birthday.AddYears(-1)), maritalStatus = "single", rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.persons where id = $1", Ct, t.MemberPerson) }, Ct);
+        Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
+
+        var record = await _h.GetAsync(user, $"/api/hrm/persons/{t.MemberPerson}", Ct);
+        Assert.True(record.Status == HttpStatusCode.OK, record.Body);
+        foreach (var field in new[] { "lastName", "dateOfBirth", "maritalStatus", "religion" })
+        {
+            Assert.Equal("****", record.Json.GetProperty(field).GetString());
+        }
+
+        var contacts = await _h.GetAsync(user, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct);
+        Assert.Equal(["****", "****" + number[^4..]], contacts.Json.GetProperty("items").EnumerateArray().Select(c => c.GetProperty("value").GetString()!).Order(StringComparer.Ordinal));
+
+        var history = await _h.GetAsync(user, $"/api/aud/history/hrm.persons/{t.MemberPerson}", Ct);
+        Assert.True(history.Status == HttpStatusCode.OK, history.Body);
+        var personNo = await _h.ScalarAsync<string>("select person_no from hrm.persons where id = $1", Ct, t.MemberPerson);
+        var asked = await _h.PostAsync(user, "/api/itg/exports", new
+        {
+            source = "hrm.persons", query = new { }, format = "csv", companyId = t.Org.Company, language = "en", reason = "TEST masking",
+            columns = MaskedColumns.Select(c => new { field = c, label = c }).ToArray(),
+        }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        await using (var rig = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await rig.RunUntilIdleAsync(rig.Worker(extra: s => Documents.DocumentTestServices.Register(s, _h.FilesRoot)), Ct);
+        }
+
+        using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(user));
+        using var file = await client.GetAsync(new Uri($"/api/itg/exports/{asked.Json.GetProperty("id").GetGuid()}/download", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+        var csv = await file.Content.ReadAsStringAsync(Ct);
+        var line = csv.Split('\n').Single(l => l.Contains(personNo, StringComparison.Ordinal));
+        Assert.Equal(3, line.Split("****").Length - 1);
+        foreach (var part in new[] { "Aliov", "liov", "ried", "gle", "aith", Iso(t.Birthday)[4..], Iso(t.Birthday.AddYears(-1)) })
+        {
+            Assert.DoesNotContain(part, record.Json.GetProperty("lastName").GetString() + line, StringComparison.Ordinal);
+            Assert.DoesNotContain("****" + part, history.Body, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(Iso(t.Birthday.AddYears(-1)), history.Body, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -197,12 +197,38 @@ public sealed partial class ExpenseClaimTests
         if (advance is not null)
         {
             Assert.Equal("finance", (await OpenStepAsync(made)).Step);
-            var finance = await _h.PostAsync(o.Finance, $"/api/wf/tasks/{await TaskOfAsync(made)}/approve", new { comment = "ok" }, Ct);
+            var approver = await _h.UserAsync(Ct, null, "payroll_manager"); // who approves the advance is not who records its payout (R-3349)
+            var finance = await _h.PostAsync(approver, $"/api/wf/tasks/{await TaskOfAsync(made)}/approve", new { comment = "ok" }, Ct);
             Assert.True(finance.Status == HttpStatusCode.OK, finance.Body);
         }
 
         Assert.Equal("approved", await _h.ScalarAsync<string>("select status from hrm.travel_requests where id = $1", Ct, id));
         return id;
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-EMP-13")]
+    public async Task FR_XM_32_FR_HRM_EXP_02_FR_HRM_EXP_04_X4_a_claim_and_a_trip_a_colleague_enters_for_one_employment_are_never_decided_by_the_person_through_another()
+    {
+        var o = await OrgAsync();
+        var (employment, _) = await HireAsync(o, withUser: false);
+        var person = await _h.UserAsync(Ct, null, "hr_admin", "payroll_manager");
+        await _h.LinkAsync(employment, person, elsewhere: true, Ct);
+        var claim = await ClaimAsync(o.Hr, [Line(await CategoryAsync(o, Code("OWN")), Today, 100m, o.Currency)], submit: true, employment: employment);
+        Assert.True(claim.Status == HttpStatusCode.Accepted, claim.Body);
+        var trip = await _h.PostAsync(o.Hr, "/api/hrm/travel-requests", new
+        {
+            employmentId = employment, purpose = "Client visit", startDate = Iso(Today.AddDays(2)), endDate = Iso(Today.AddDays(4)), estimatedCost = 2000m, advanceRequested = 500m, submit = true,
+            legs = new[] { new { fromPlace = "Lahore", toPlace = "Karachi", travelOn = Iso(Today.AddDays(2)), mode = "air" } },
+        }, Ct);
+        Assert.True(trip.Status == HttpStatusCode.Accepted, trip.Body);
+        foreach (var asked in new[] { claim, trip })
+        {
+            await _h.NotTheirsToDecideAsync(person, asked.Json.GetProperty("instanceId").GetGuid(), Ct);
+            await ApproveAsync(o, asked);
+        }
+
+        await _h.NotTheirsToDecideAsync(person, trip.Json.GetProperty("instanceId").GetGuid(), Ct); // nor the step of finance
     }
 
     private Task<Answer> EntryAsync(Guid user, Guid trip, string kind, decimal amount) =>

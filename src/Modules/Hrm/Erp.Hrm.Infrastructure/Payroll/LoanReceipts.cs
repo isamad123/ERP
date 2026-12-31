@@ -158,7 +158,7 @@ internal sealed class LoanReceiptHandler(IServiceProvider services, IDataScopeFi
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == loan.EmploymentId, ct).ConfigureAwait(false);
-        if (employment.UserRef is { } user && user == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem(LoanService.OwnLoan, Forbidden: true);
         }

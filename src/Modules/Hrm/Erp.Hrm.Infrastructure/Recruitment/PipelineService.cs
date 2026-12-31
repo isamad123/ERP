@@ -282,9 +282,10 @@ internal sealed class PipelineService(
         var size = Math.Clamp(query.PageSize, 1, 100);
         var pageNo = Math.Max(1, query.Page);
         // Scores and names each with their own right for this posting (S1.84c, R-2600).
-        var canScores = await permissions.HasPermissionAsync(RecruitmentPermissions.ScorecardsReadAll, cancellationToken).ConfigureAwait(false)
+        var applied = await OwnApplications.OnPostingAsync(db, posting.Id, actor.UserId, cancellationToken).ConfigureAwait(false); // who applied for it themselves sees neither (R-3959)
+        var canScores = !applied && await permissions.HasPermissionAsync(RecruitmentPermissions.ScorecardsReadAll, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsActionAsync(posting, JobPostingAccess.Scope, RecruitmentPermissions.ScorecardsReadAll, Source, cancellationToken).ConfigureAwait(false);
-        var canNames = await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false)
+        var canNames = !applied && await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsActionAsync(posting, JobPostingAccess.Scope, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false);
         var activeIds = active.Select(s => s.Id).ToList();
         var columns = new JsonArray();
@@ -591,6 +592,11 @@ internal sealed class PipelineService(
             return PeopleResult.NotFound;
         }
 
+        if (await OwnApplications.RefusalAsync(db, row.PostingId, actor.UserId, cancellationToken).ConfigureAwait(false) is { } applied)
+        {
+            return applied;
+        }
+
         var history = await db.Set<ApplicationStageHistory>().AsNoTracking().Where(h => h.ApplicationId == applicationId).OrderBy(h => h.At).ThenBy(h => h.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var stageIds = history.SelectMany(h => new[] { h.FromStageId, h.ToStageId }).Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
         var names = await db.Set<PipelineStage>().AsNoTracking().Where(s => stageIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => JsonNode.Parse(s.NameI18n.RootElement.GetRawText()), cancellationToken).ConfigureAwait(false);
@@ -625,6 +631,11 @@ internal sealed class PipelineService(
         if (row is null || !await scope.AllowsAsync(row, ApplicationAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
+        }
+
+        if (await OwnApplications.RefusalAsync(db, row.PostingId, actor.UserId, ct).ConfigureAwait(false) is { } applied)
+        {
+            return (null, applied);
         }
 
         return row.RowVersion != rowVersion ? (null, PeopleResult.Conflict(PersonServiceKeys.Concurrency)) : (row, null);

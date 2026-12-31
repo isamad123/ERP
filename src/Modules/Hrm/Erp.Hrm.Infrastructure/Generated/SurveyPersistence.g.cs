@@ -27,6 +27,7 @@ internal sealed class SurveyConfiguration : IEntityTypeConfiguration<global::Erp
         builder.Property(e => e.OpensOn).HasColumnName("opens_on").HasColumnType("date");
         builder.Property(e => e.ClosesOn).HasColumnName("closes_on").HasColumnType("date");
         builder.Property(e => e.OpenedAt).HasColumnName("opened_at").HasColumnType("timestamptz");
+        builder.Property(e => e.MinGroup).HasColumnName("min_group").HasColumnType("integer");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

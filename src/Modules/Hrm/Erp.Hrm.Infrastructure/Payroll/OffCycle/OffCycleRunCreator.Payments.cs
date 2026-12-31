@@ -29,9 +29,9 @@ internal sealed partial class OffCycleRunCreator
 
     private static readonly string[] FinalRun = ["locked", "paid", "posted", "closed"];
 
-    /// <summary>Whether one of the employments is the given user's own (FR-XM-32: nobody pays their own claim or released salary).</summary>
+    /// <summary>Whether one of the employments is the given user's own, by the person (FR-XM-32, R-3348: nobody pays their own claim or released salary).</summary>
     private async Task<bool> OwnPayAsync(Guid? ownPayOf, List<Guid> members, CancellationToken ct) =>
-        ownPayOf is { } user && await db.Set<Employment>().AsNoTracking().AnyAsync(e => members.Contains(e.Id) && e.UserRef == user, ct).ConfigureAwait(false);
+        ownPayOf is { } user && await OwnEmployment.AnyAsync(db, members, user, ct).ConfigureAwait(false);
 
     /// <summary>An approved claim waiting for an expense payment run: its employee, the approved amount per reimbursement component, and the components that cannot take it.</summary>
     internal sealed record WaitingClaim(Guid ClaimId, string ClaimNo, Guid EmploymentId, IReadOnlyDictionary<Guid, decimal> ByComponent, string? Problem, bool Benefit = false)

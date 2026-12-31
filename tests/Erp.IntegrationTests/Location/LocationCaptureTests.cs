@@ -231,6 +231,20 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
         var blocked = await r.InCustomerScopeAsync(sp => sp.GetRequiredService<IAttendancePeriodLock>().LockAsync(new PeriodLockRequest(payPeriod, null, true, r.Org.Hr, "test"), null, Ct), fx);
         Assert.Equal((PeriodLockOutcome.Refused, "errors.hrm.attendance.lock.location_exceptions_open"), (blocked.Outcome, blocked.ErrorKey));
 
+        // Whoever the task is with, a sign-in of another employment of the person does not decide it (X3, R-3601).
+        var twin = await _h.UserAsync(Ct, null, "hr_admin");
+        var (second, _) = await r.Org.HireAsync();
+        await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = $3, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, r.Employment, second, twin);
+        var handed = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = (select workflow_instance_id from hrm.attendance_exceptions where id = $1) and status = 'pending'", Ct, exceptionId);
+        await _h.ExecAsync("update wf.workflow_tasks set assignee_user_id = $2 where id = $1", Ct, handed, twin);
+        foreach (var decision in new[] { "approve", "reject" })
+        {
+            var own = await _h.PostAsync(twin, $"/api/wf/tasks/{handed}/{decision}", new { comment = "mine" }, Ct);
+            Assert.True(own.Status == HttpStatusCode.NotFound && own.Body.Contains("errors.workflow.task_not_found", StringComparison.Ordinal), own.Body); // the engine knows the person (X4): the task is not theirs, whoever it was given to
+        }
+
+        await _h.ExecAsync("update wf.workflow_tasks set assignee_user_id = $2 where id = $1", Ct, handed, r.ManagerUser);
+
         // The supervisor rejects: the punch stops counting; the event and its evidence never change (ATT-60).
         var before = await r.RowsOfAsync(LocationRig.EventOf(outside));
         var instance = await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.attendance_exceptions where id = $1", Ct, exceptionId);
@@ -269,6 +283,11 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("errors.hrm.location.review_running", (await _h.PostAsync(r.Org.Approver, decide, new { decision = "reject" }, Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{task}/return", new { comment = "Say which gate" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.User, decide, new { decision = "accept" }, Ct)).Status);
+        var elsewhere = await _h.UserAsync(Ct, null, "hr_admin"); // the same person by the sign-in of another employment (R-3952)
+        await _h.OnePersonAsync(r.User, elsewhere, Ct);
+        var own = await _h.PostAsync(elsewhere, decide, new { decision = "accept" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, own.Status);
+        Assert.Contains("errors.hrm.location.own_exception", own.Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(r.Org.Approver, decide, new { decision = "maybe" }, Ct)).Status);
         var decided = await _h.PostAsync(r.Org.Approver, decide, new { decision = "reject" }, Ct);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);

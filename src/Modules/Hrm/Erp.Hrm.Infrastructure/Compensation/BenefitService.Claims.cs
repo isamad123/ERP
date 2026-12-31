@@ -394,7 +394,7 @@ internal sealed partial class BenefitService
         PayInput? next = null;
         if (way == BenefitClaimMove.NextSalary)
         {
-            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, enrolment.EmploymentId, plan.CurrencyCode, today, ct, besides: input.PayPeriodId).ConfigureAwait(false);
+            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, enrolment.EmploymentId, plan.CurrencyCode, today, ct, from: input.PayPeriodId).ConfigureAwait(false);
             if (period is not { } periodId)
             {
                 return PeopleResult.Conflict(PeriodProblem(problem));
@@ -614,5 +614,5 @@ internal sealed partial class BenefitService
     private Task<bool> IsOwnerAsync(BenefitEnrollment enrolment, CancellationToken ct) => IsSelfAsync(enrolment.EmploymentId, ct);
 
     private async Task<bool> IsPartyAsync(BenefitClaim claim, BenefitEnrollment enrolment, CancellationToken ct) =>
-        claim.CreatedBy == actor.UserId || await IsOwnerAsync(enrolment, ct).ConfigureAwait(false);
+        await OwnEmployment.SameAsync(db, claim.CreatedBy, actor.UserId, ct).ConfigureAwait(false) || await IsOwnerAsync(enrolment, ct).ConfigureAwait(false);
 }

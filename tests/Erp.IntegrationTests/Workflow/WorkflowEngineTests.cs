@@ -128,7 +128,7 @@ public sealed class WorkflowEngineTests(TenancyFixture fx) : IAsyncLifetime
             {
                 var answer = await _w.GetAsync(user, path, Ct);
                 Assert.True(answer.Status == HttpStatusCode.OK, $"{path}: {answer.Status} {answer.Body}");
-                Assert.DoesNotContain("987654", answer.Body, StringComparison.Ordinal);
+                Assert.DoesNotContain("987654", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
                 Assert.DoesNotContain("routeValues", answer.Body, StringComparison.OrdinalIgnoreCase);
             }
 

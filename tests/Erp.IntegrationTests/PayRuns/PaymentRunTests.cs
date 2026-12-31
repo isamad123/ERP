@@ -188,8 +188,10 @@ public sealed partial class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("reimbursed|paid", await StateAsync());
     }
 
-    [Fact]
-    public async Task FR_HRM_EXP_06_S162b_an_expense_payment_run_cancelled_before_review_lets_its_claims_go_for_another_run_and_nobody_pays_their_own_claim()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_HRM_EXP_06_S162b_an_expense_payment_run_cancelled_before_review_lets_its_claims_go_for_another_run_and_nobody_pays_their_own_claim(bool elsewhere)
     {
         var p = await PaymentRig.CreateAsync(_h, fx);
         var employee = await p.EmployeeAsync(30_000m, p.Offline("cash"));
@@ -217,7 +219,7 @@ public sealed partial class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
         // FR-XM-32: the run that pays a claim is made by nobody whose own claim it is, and its approval request names the person paid as a subject.
         var own = await _h.UserAsync(Ct, null, "payroll_manager");
         var mine = await p.EmployeeAsync(30_000m, p.Offline("cash"));
-        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, mine, own);
+        await _h.LinkAsync(mine, own, elsewhere, Ct);
         var mineClaim = await ApprovedClaimAsync(p, mine, category, 50m);
         var refused = await _h.PostAsync(own, Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = PayRunKinds.ExpensePayment, claimIds = new[] { mineClaim } }, Ct);
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Access;
@@ -50,12 +51,19 @@ public sealed partial class AccessAdministrationService
             }
         }
 
+        var accounts = new HashSet<Guid> { me };
+        if (services.GetService<IPersonAccounts>() is { } people)
+        {
+            accounts.UnionWith(await people.OfUsersAsync([me], tx, cancellationToken).ConfigureAwait(false));
+        }
+
         var toDecide = new List<ChangeRequestView>();
         var mine = new List<ChangeRequestView>();
         var shown = new List<HeldChangeShown>(); // what the descriptions show of protected values (S1.92, R-2656)
         foreach (var row in rows)
         {
             var own = row.By == me;
+            var asked = accounts.Contains(row.By); // asked for by the caller, by whatever account of theirs: not theirs to decide (R-3890)
             if ((own ? mine : toDecide).Count >= PendingMaxItems)
             {
                 continue;
@@ -69,6 +77,7 @@ public sealed partial class AccessAdministrationService
                 }
 
                 var (heldSubject, heldDetails, heldProblem, heldVersion, heldShown) = held;
+                heldProblem = asked ? OwnRequest : heldProblem;
                 shown.AddRange(heldShown);
 
                 (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, handler is IHeldUntilClosed ? null : row.At.AddDays(days), row.Reason, heldSubject, heldDetails, heldProblem is null, heldProblem, heldVersion));
@@ -91,7 +100,7 @@ public sealed partial class AccessAdministrationService
             }
 
             var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
-            string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.By, row.Id, cancellationToken).ConfigureAwait(false);
+            string? problem = asked ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.By, row.Id, cancellationToken).ConfigureAwait(false);
             (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem, change?.WorkflowVersionId));
         }
 

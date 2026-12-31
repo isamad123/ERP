@@ -358,7 +358,7 @@ internal sealed class FormResponseService(
                 WorkflowStarted started;
                 try
                 {
-                    started = await workflow.StartAsync(new WorkflowStartRequest(FormValues.ResponseDocumentType, row.Id, row.CompanyId, subject.UserRef is { } u ? [u] : [], values),
+                    started = await workflow.StartAsync(new WorkflowStartRequest(FormValues.ResponseDocumentType, row.Id, row.CompanyId, await OwnEmployment.UsersAsync(db, subject, cancellationToken).ConfigureAwait(false), values),
                         tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 }
                 catch (WorkflowException ex) when (ex.ErrorKey == "errors.workflow.request_open")

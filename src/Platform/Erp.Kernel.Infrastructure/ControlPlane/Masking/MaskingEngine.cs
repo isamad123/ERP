@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Kernel.Application.ControlPlane.Masking;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Documents;
 using Npgsql;
 using NpgsqlTypes;
@@ -360,6 +361,11 @@ public sealed class MaskingEngine
             var present = byTable[table.Table];
             var changed = await MaskRowsAsync(copy, tx, table, present, inputs, cancellationToken).ConfigureAwait(false);
             changed += await MaskSetBasedAsync(copy, tx, table, present, cancellationToken).ConfigureAwait(false);
+            if (table.Shipped)
+            {
+                changed += await ShippedTextsAsync(copy, tx, table.Table, cancellationToken).ConfigureAwait(false);
+            }
+
             if (table.Files)
             {
                 var replaced = await ReplaceFilesAsync(copy, tx, table, inputs, cancellationToken).ConfigureAwait(false);
@@ -645,6 +651,37 @@ public sealed class MaskingEngine
 
         return changed;
     }
+
+    /// <summary>What stands in a copy in place of a text the customer wrote and nobody shipped.</summary>
+    public const string OwnTextLeftOut = "This text was written by the customer and is not kept in a test copy.";
+
+    /// <summary>
+    /// Every text of a document or message the customer wrote, an earlier version included, is set back to the shipped text of the same template and language; one nobody shipped gets a fixed sentence
+    /// (X3, R-3354). A letter of the copy then prints as a new customer's would, and no name somebody typed into a template reaches a test copy. The rows, their versions and which one is active stay.
+    /// </summary>
+    private static async Task<long> ShippedTextsAsync(NpgsqlConnection c, NpgsqlTransaction tx, string table, CancellationToken ct) => table switch
+    {
+        "ntf.templates" => await Sql.ExecuteAsync(c, tx, """
+            update ntf.templates t
+            set subject = case when t.subject is null then null else coalesce(p.subject, $1) end, body = coalesce(p.body, $1)
+            from ntf.templates o
+            left join lateral (
+                select s.subject, s.body from ntf.templates s
+                where s.source = 'product' and s.event_code = o.event_code and s.channel = o.channel and s.language = o.language order by s.version desc limit 1) p on true
+            where o.id = t.id and t.source <> 'product'
+            """, ct, OwnTextLeftOut).ConfigureAwait(false),
+        "doc.template_versions" => await Sql.ExecuteAsync(c, tx, """
+            update doc.template_versions v
+            set body = coalesce(p.body, $1), output_format = coalesce(p.output_format, v.output_format)
+            from doc.templates t
+            left join lateral (
+                select sv.body, sv.output_format from doc.template_versions sv join doc.templates st on st.id = sv.template_id
+                where lower(st.code) = lower(t.code) and st.language = t.language and st.company_id is null and (sv.created_by = $2 or (st.source = 'pack' and sv.version = 1))
+                order by sv.version desc limit 1) p on true
+            where t.id = v.template_id and v.created_by <> $2 and not (t.source = 'pack' and v.version = 1)
+            """, ct, OwnTextLeftOut, BaselineSeed.SystemUserId).ConfigureAwait(false),
+        _ => throw new InvalidOperationException($"{table}: no shipped texts are known."),
+    };
 
     /// <summary>
     /// Every stored file of the copy gets a small placeholder of its kind instead of its contents (Build item 7: file contents are dropped), encrypted with the

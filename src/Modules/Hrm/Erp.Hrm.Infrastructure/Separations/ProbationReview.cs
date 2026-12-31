@@ -350,7 +350,7 @@ internal sealed class ProbationReviewService(
                 values["employee"] = JsonSerializer.SerializeToElement(subject.ToString());
             }
 
-            var users = await OwnRows.UsersOfAsync(db, employment.PersonId, cancellationToken).ConfigureAwait(false);
+            var users = await OwnEmployment.UsersAsync(db, employment, cancellationToken).ConfigureAwait(false);
             var ask = new WorkflowStartRequest(SeparationEvents.ProbationDocumentType, row.Id, row.CompanyId, users, values);
             var started = other ? await restart.RestartReturnedAsync(ask, "another person proposes the outcome", tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false)
                 : again ? await workflow.ResubmitAsync(SeparationEvents.ProbationDocumentType, row.Id, values, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false)

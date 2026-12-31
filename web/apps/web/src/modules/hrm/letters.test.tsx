@@ -6,16 +6,17 @@ import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/letters.en.json';
 import ur from '@erp/i18n/messages/letters.ur.json';
 import { json, sent, serve, shell, show } from './leave-test-kit';
+import WARNING from '../../../../../../tests/WebAnswers/letter-type-warning.json';
 import LettersScreen from './letters';
 import MyLettersScreen from './my-letters';
 
 const TYPES = [
-  { code: 'confirmation', label: { en: 'Confirmation letter', ur: 'تصدیق کا خط' }, needsApproval: true, selfService: false, fields: ['employee.full_name', 'settlement.last_working_day'], eventKinds: [], containsSalary: false, salary: 'none', needsText: false, ownSalaryFields: false, isActive: true, isSystem: true, itemId: 'i1', rowVersion: 2 },
+  { code: 'confirmation', label: { en: 'Confirmation letter', ur: 'تصدیق کا خط' }, needsApproval: true, selfService: false, fields: ['employee.full_name', 'settlement.last_working_day'], eventKinds: [], containsSalary: false, salary: 'none', needsText: false, ownSalaryFields: false, handledBy: 'hr_and_payroll', isActive: true, isSystem: true, itemId: 'i1', rowVersion: 2 },
   { code: 'experience', label: { en: 'Experience letter', ur: 'تجربے کا خط' }, needsApproval: false, selfService: true, fields: [], eventKinds: [], containsSalary: false, salary: 'none', needsText: false, isActive: true, isSystem: true, itemId: 'i2', rowVersion: 1 },
 ];
 const G9 = [
-  { ...TYPES[0]!, code: 'warning', label: { en: 'Warning letter' }, needsText: true, itemId: 'i3' },
-  { ...TYPES[0]!, code: 'offer', label: { en: 'Offer letter' }, salary: 'optional', containsSalary: true, itemId: 'i4', rowVersion: 6 },
+  WARNING, // the server's own answer (R-3441)
+  { ...TYPES[0]!, code: 'offer', label: { en: 'Offer letter' }, salary: 'optional', containsSalary: true, handledBy: 'hr_and_payroll', itemId: 'i4', rowVersion: 6 },
   { ...TYPES[1]!, code: 'salary_certificate', label: { en: 'Salary certificate' }, salary: 'required', containsSalary: true, selfService: false, itemId: 'i5' },
   { ...TYPES[1]!, code: 'full_final_letter', label: { en: 'Full and final letter' }, salary: 'required', containsSalary: true, ownSalaryFields: true, itemId: 'i6' },
 ];
@@ -165,6 +166,19 @@ describe('G9 FR-HRM-DOC-04 DOC-08 own words and the salary', () => {
     await userEvent.click(within(table).getByRole('button', { name: /Offer letter: states the salary/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'Always' }));
     await vi.waitFor(() => expect(sent.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/hrm/letter-types/offer', body: { needsApproval: true, selfService: false, rowVersion: 6, salary: 'required' } }));
+  });
+
+  it('DOC-05 a letter type says who handles it: HR only, or HR and payroll', async () => {
+    serveLetters([]);
+    show(<LettersScreen />, shell([...HR, 'hrm.letter_types.manage']));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Letter types' }));
+    const table = await screen.findByRole('region', { name: 'Letter types' });
+    expect(within(table).getByRole('button', { name: /Warning letter: handled by/ }).textContent).toContain('HR only');
+    expect(within(table).queryByRole('button', { name: /Offer letter: handled by/ })).toBeNull(); // it may state a salary, so payroll belongs to it
+    expect(within(table).queryByRole('button', { name: /Warning letter: states the salary/ })).toBeNull();
+    await userEvent.click(within(table).getByRole('button', { name: /Confirmation letter: handled by/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'HR only' }));
+    await vi.waitFor(() => expect(sent.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/hrm/letter-types/confirmation', body: { needsApproval: true, selfService: false, rowVersion: 2, handledBy: 'hr' } }));
   });
 });
 

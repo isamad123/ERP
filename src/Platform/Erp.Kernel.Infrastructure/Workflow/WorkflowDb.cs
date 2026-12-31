@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Audit;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Infrastructure.Audit;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Identity;
@@ -57,8 +58,11 @@ internal sealed record InstanceRow(
         return result;
     }
 
-    /// <summary>The requester and the people the document is about: never approvers of this request (ruling Q6).</summary>
-    public bool Excludes(Guid userId) => userId == RequesterUserId || SubjectUserIds.Contains(userId);
+    /// <summary>The other accounts of the requester and of the people the document is about, as they stand now (<see cref="IPersonAccounts"/>, R-3890). Read for a decision, never stored or shown.</summary>
+    public IReadOnlyCollection<Guid> SamePeople { get; init; } = [];
+
+    /// <summary>The requester and the people the document is about, by whatever account: never approvers of this request (ruling Q6).</summary>
+    public bool Excludes(Guid userId) => userId == RequesterUserId || SubjectUserIds.Contains(userId) || SamePeople.Contains(userId);
 }
 
 /// <summary>A task row (<c>wf.workflow_tasks</c>).</summary>

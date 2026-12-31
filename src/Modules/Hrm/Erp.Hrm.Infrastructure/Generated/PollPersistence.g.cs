@@ -25,6 +25,7 @@ internal sealed class PollConfiguration : IEntityTypeConfiguration<global::Erp.H
         builder.Property(e => e.AudienceRule).HasColumnName("audience_rule").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.ClosesOn).HasColumnName("closes_on").HasColumnType("date");
         builder.Property(e => e.OpenedAt).HasColumnName("opened_at").HasColumnType("timestamptz");
+        builder.Property(e => e.MinGroup).HasColumnName("min_group").HasColumnType("integer");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

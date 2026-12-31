@@ -46,6 +46,12 @@ public sealed class OutgoingLists(IEnumerable<IExportRowReader> readers, IExport
         }
     }
 
+    /// <summary>What an exchange sends: its list without the names of people (R-3902).</summary>
+    public ExportRequest Sent(ExportRequest request) => UnattendedFiles.WithoutNames(readers, request);
+
+    /// <summary>The same for the columns of an exchange that is saved.</summary>
+    public IReadOnlyList<string>? Sent(string source, IReadOnlyList<string>? columns) => UnattendedFiles.WithoutNames(readers, source, columns);
+
     /// <summary>Whether the list holds pay (R-2626); a list that is gone counts as one that does.</summary>
     public async Task<bool> HoldsPayAsync(string source, Guid? company, CancellationToken ct) =>
         readers.FirstOrDefault(r => string.Equals(r.Code, source, StringComparison.Ordinal)) is not { } reader || await PhoneGate.HoldsPayAsync(reader, company, ct).ConfigureAwait(false);

@@ -55,6 +55,7 @@ internal sealed partial class ExpenseClaimService(
     public const string UseWithdraw = "errors.hrm.expense.use_withdraw";
     public const string NotWaiting = "errors.hrm.expense.not_waiting";
     public const string NotApprover = "errors.hrm.expense.not_approver";
+    public const string NotYourStep = "errors.hrm.expense.not_your_step";
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
     private static readonly string[] Ways = [ExpenseReimbursement.Payroll, ExpenseReimbursement.PaymentBatch];

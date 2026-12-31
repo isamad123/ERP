@@ -143,6 +143,10 @@ internal sealed partial class ReviewService(
         }
     }
 
+    /// <summary>Whether the review is about the person who is signed in, whatever employment of theirs it names: they decide nothing about it (FR-XM-32; X4, R-3892).</summary>
+    private Task<bool> IsAboutMeAsync(Guid employmentId, CancellationToken ct) => OwnEmployment.IsAsync(db, employmentId, actor.UserId, ct);
+
+    /// <summary>Whether the employment carries the caller's own sign-in: what a rater or the person reviewed does for themselves.</summary>
     private async Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
 

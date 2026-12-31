@@ -57,7 +57,7 @@ internal sealed class LeaveReportDef<T>(
         // The view's text is a constant of this class (never built from input); the filters, scope and order are composed on top of it.
         var all = context.Db.Database.SqlQueryRaw<T>(sql).AsNoTracking();
         var scoped = await context.Scope.ApplyAsync(all, target, "read", context.Source, cancellationToken).ConfigureAwait(false);
-        var filtered = filter(scoped, filters);
+        var filtered = await context.Names.GuardSearchAsync(filter(scoped, filters), filters.Search, cancellationToken).ConfigureAwait(false);
         var rows = await order(filtered).Skip(skip).Take(take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         var more = rows.Count > take;
         if (more)
@@ -66,6 +66,7 @@ internal sealed class LeaveReportDef<T>(
         }
 
         decorate?.Invoke(rows, filters.Today);
+        await context.Names.ShapeAsync(rows, cancellationToken).ConfigureAwait(false);
         long total = 0;
         IReadOnlyList<object>? summed = null;
         if (summary)

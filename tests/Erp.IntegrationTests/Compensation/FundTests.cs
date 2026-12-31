@@ -256,8 +256,10 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(4L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where source_id = $1 and source_type = 'hrm.pay_run:2'", Ct, run));
     }
 
-    [Fact]
-    public async Task FR_HRM_CMP_04_FR_XM_32_a_withdrawal_an_adjustment_and_a_profit_allocation_wait_for_a_second_person_nobody_moves_money_of_their_own_account_and_the_balance_never_goes_below_zero()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // X4: the sign-in stands on another employment of the same person
+    public async Task FR_HRM_CMP_04_FR_XM_32_a_withdrawal_an_adjustment_and_a_profit_allocation_wait_for_a_second_person_nobody_moves_money_of_their_own_account_and_the_balance_never_goes_below_zero(bool elsewhere)
     {
         var s = await StageAsync();
         var a = await EmployeeAsync(s, 100_000m);
@@ -304,7 +306,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
 
         // FR-XM-32: a person who holds the account never moves or approves money of it.
         var holder = await _h.UserAsync(Ct, null, "payroll_manager");
-        await _h.ExecAsync("update hrm.employments set user_ref = $2, row_version = row_version + 1 where id = $1", Ct, a, holder);
+        await _h.LinkAsync(a, holder, elsewhere, Ct);
         var own = await _h.PostAsync(holder, $"/api/hrm/pf/accounts/{accountA}/entries", new { kind = "withdrawal", amount = 10m, date = Iso(today), reason = "mine" }, Ct);
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.fund.own_account"), (own.Status, own.Json.GetProperty("title").GetString()));
 
@@ -323,7 +325,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         var shares = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{allocation.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct);
         Assert.True(shares.Status == HttpStatusCode.OK, shares.Body);
         Assert.Equal((640.625m, 341.6666m), (await BalanceAsync(accountA), await BalanceAsync(accountB)));
-        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where kind = 'profit' and source_type = 'hrm.pf_profit' and reference = '2.5% ' || $1", Ct, Iso(today)));
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where kind = 'profit' and source_type = 'hrm.pf_profit' and reference = '2.5% ' || $1 and company_id = $2", Ct, Iso(today), s.Rig.Company));
 
         // An account with money left cannot be closed; an emptied one can, and then takes nothing but a payout (database rule).
         Assert.Equal("errors.hrm.fund.close_balance", (await _h.PostAsync(s.Rig.Hr, $"/api/hrm/pf/accounts/{accountB}/close", new { }, Ct)).Json.GetProperty("title").GetString());
@@ -387,7 +389,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         // The generated list of the ledger gives an employee no row of another person (the table is scoped by company only, so an own scope finds nothing, R-484).
         var generated = await _h.GetAsync(employee, "/api/hrm/provident-fund-ledger", Ct);
         Assert.DoesNotContain(accountB.ToString(), generated.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("5000", generated.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("5000", Erp.IntegrationTests.Web.Answers.WithoutIds(generated.Body), StringComparison.Ordinal);
 
         // The contract of the settlement (S1.43): balances of the employment on a date.
         var balances = await InCustomerScopeAsync(sp => sp.GetRequiredService<IProvidentFundBalances>().ForAsync([a, b], DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime).AddYears(1), Ct));
@@ -460,7 +462,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         {
             Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
             Assert.DoesNotContain("\"balance\"", answer.Body, StringComparison.Ordinal);
-            Assert.DoesNotContain("120000", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("120000", Erp.IntegrationTests.Web.Answers.WithoutIds(answer.Body), StringComparison.Ordinal);
         }
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(plain, "/api/hrm/liabilities/accrue", new { payPeriodId = period }, Ct)).Status);

@@ -328,15 +328,15 @@ public sealed partial class ExpenseClaimTests(TenancyFixture fx) : IAsyncLifetim
         Assert.True(hidden.GetProperty("amountsHidden").GetBoolean());
         Assert.Equal(JsonValueKind.Null, hidden.GetProperty("totalAmount").ValueKind);
         Assert.Equal(JsonValueKind.Null, hidden.GetProperty("lines")[0].GetProperty("amount").ValueKind);
-        var list = await _h.GetAsync(reader, Claims, Ct);
+        var list = await _h.GetAsync(reader, Claims + "?limit=200", Ct); // the customer is shared by the tests of the class: more claims than one page of the usual size
         Assert.Equal(HttpStatusCode.OK, list.Status);
         Assert.Contains(id.ToString(), list.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("1234.5", list.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("1234.5", (await _h.GetAsync(reader, "/api/hrm/expense-claim-lines", Ct)).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("1234.5", (await _h.GetAsync(reader, "/api/hrm/expense-claim-lines?limit=200", Ct)).Body, StringComparison.Ordinal);
 
         // A payroll officer (salary class read) sees the totals in the generated list.
         var officer = await _h.UserAsync(Ct, null, "payroll_officer");
-        Assert.Contains("1234.5", (await _h.GetAsync(officer, Claims, Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains("1234.5", (await _h.GetAsync(officer, Claims + "?limit=200", Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(employment, await _h.ScalarAsync<Guid>("select employment_id from hrm.expense_claims where id = $1", Ct, id));
     }
 

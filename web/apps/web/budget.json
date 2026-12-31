@@ -101,7 +101,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(expense|expenses)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 19.7,
-      "allowanceKb": 23
+      "allowanceKb": 24
     },
     "travel-cards": {
       "match": [

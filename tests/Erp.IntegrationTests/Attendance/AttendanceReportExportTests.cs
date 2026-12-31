@@ -30,11 +30,11 @@ public sealed class AttendanceReportExportTests(TenancyFixture fx) : IAsyncLifet
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private async Task<string> ExportAsync(Guid user, ReportOrg o, string code, object query, string[] columns)
+    private async Task<string> ExportAsync(Guid user, ReportOrg o, string code, object query, string[] columns, string? reason = "TEST reason")
     {
         var asked = await _h.PostAsync(user, Exports, new
         {
-            source = "hrm.rpt_att_" + code, query, format = "csv", companyId = o.Company, language = "en",
+            reason, source = "hrm.rpt_att_" + code, query, format = "csv", companyId = o.Company, language = "en",
             columns = columns.Select(c => new { field = c, label = c }).ToArray(),
         }, Ct);
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
@@ -74,6 +74,9 @@ public sealed class AttendanceReportExportTests(TenancyFixture fx) : IAsyncLifet
         var query = new { companyId = o.Company, from = ReportOrg.Iso(day), to = ReportOrg.Iso(day) };
 
         await _h.AssignAsync(o.Hr, await _h.RoleAsync(Ct, ["itg.exports.run"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        // The names in the file are personal details: the file needs a reason (R-533, R-3350).
+        var unexplained = await _h.PostAsync(o.Hr, Exports, new { source = "hrm.rpt_att_muster_daily", query, format = "csv", companyId = o.Company, language = "en", columns = columns.Select(c => new { field = c, label = c }).ToArray() }, Ct);
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.export.reason_required"), (unexplained.Status, unexplained.Json.GetProperty("title").GetString()));
         var all = await ExportAsync(o.Hr, o, "muster_daily", query, columns);
         var onTimeNo = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, onTime);
         var outsiderNo = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, outsider);

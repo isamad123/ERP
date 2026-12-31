@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Reports;
 
-/// <summary>What a report needs to run: the database, the data scope filter and its query roots.</summary>
-internal sealed record ReportContext(HrmDbContext Db, IDataScopeFilter Scope, IScopeQuerySource Source);
+/// <summary>What a report needs to run: the database, the data scope filter, its query roots and the rule for the names on its rows (X3, R-3350).</summary>
+internal sealed record ReportContext(HrmDbContext Db, IDataScopeFilter Scope, IScopeQuerySource Source, Erp.Hrm.Infrastructure.Reports.NamedRows Names);
 
 /// <summary>One page of a report: the rows, whether more follow, the number of rows in scope and the totals of the report.</summary>
 internal sealed record ReportPage(IReadOnlyList<object> Rows, bool More, long Total, IReadOnlyDictionary<string, long>? Summary);
@@ -48,7 +48,7 @@ internal sealed class ReportDef<T>(
         // day table before the days are added up, so only those months' partitions are read).
         var all = (ranged is null ? context.Db.Database.SqlQueryRaw<T>(sql) : context.Db.Database.SqlQuery<T>(ranged(filters))).AsNoTracking();
         var scoped = await context.Scope.ApplyAsync(all, target, "read", context.Source, cancellationToken).ConfigureAwait(false);
-        var filtered = filter(scoped, filters);
+        var filtered = await context.Names.GuardSearchAsync(filter(scoped, filters), filters.Search, cancellationToken).ConfigureAwait(false);
         var rows = await order(filtered).Skip(skip).Take(take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         var more = rows.Count > take;
         if (more)
@@ -57,6 +57,7 @@ internal sealed class ReportDef<T>(
         }
 
         decorate?.Invoke(rows, filters.Today);
+        await context.Names.ShapeAsync(rows, cancellationToken).ConfigureAwait(false);
         long total = 0;
         Dictionary<string, long>? sums = null;
         if (summary)

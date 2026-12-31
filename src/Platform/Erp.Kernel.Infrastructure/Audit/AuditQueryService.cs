@@ -360,8 +360,9 @@ public sealed class AuditQueryService(
             withheld[type] = await RefusedRecordsAsync(type, [.. rows.Where(r => r.EntityType == type).Select(r => r.EntityId).Distinct()], cancellationToken).ConfigureAwait(false);
         }
 
+        var untold = await UntoldAsync(withheld, cancellationToken).ConfigureAwait(false);
         var tables = services.GetService<AuditCatalog>();
-        foreach (var row in rows)
+        foreach (var row in rows.Where(r => !untold.Contains((r.EntityType, r.EntityId))))
         {
             var resource = resources.Find(row.EntityType);
             FieldAccessMap? map = null;
@@ -440,12 +441,28 @@ public sealed class AuditQueryService(
         }
 
         // A search that touched a restricted record says so in the access log, without any value (ruling R-1718).
-        foreach (var (type, ids) in withheld.Where(w => w.Value.Count > 0))
+        foreach (var (type, ids) in withheld)
         {
-            await LogShownAsync(type, null, [], "view", rows.Count(r => r.EntityType == type && ids.Contains(r.EntityId)), cancellationToken, always: true).ConfigureAwait(false);
+            var hidden = rows.Count(r => r.EntityType == type && ids.Contains(r.EntityId) && !untold.Contains((r.EntityType, r.EntityId)));
+            if (hidden > 0)
+            {
+                await LogShownAsync(type, null, [], "view", hidden, cancellationToken, always: true).ConfigureAwait(false);
+            }
         }
 
         return (items, [.. shown]);
+    }
+
+    /// <summary>Records whose existence the caller is not told (<see cref="IRecordValueGate.UntoldAsync"/>), among those whose values are refused.</summary>
+    private async Task<HashSet<(string Type, Guid Id)>> UntoldAsync(Dictionary<string, IReadOnlySet<Guid>> withheld, CancellationToken cancellationToken)
+    {
+        var untold = new HashSet<(string, Guid)>();
+        foreach (var gate in services.GetServices<IRecordValueGate>().Where(g => withheld.GetValueOrDefault(g.EntityType)?.Count > 0))
+        {
+            untold.UnionWith((await gate.UntoldAsync([.. withheld[gate.EntityType]], cancellationToken).ConfigureAwait(false)).Select(id => (gate.EntityType, id)));
+        }
+
+        return untold;
     }
 
     private async Task<IReadOnlySet<Guid>> RefusedRecordsAsync(string entityType, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)

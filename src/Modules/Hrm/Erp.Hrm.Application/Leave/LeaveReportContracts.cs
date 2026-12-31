@@ -42,8 +42,11 @@ public interface ILeaveReportService
     Task<PeopleResult> RunAsync(string code, LeaveReportQuery query, int? limit, int? offset, CancellationToken cancellationToken);
 
     /// <summary>One page of a report for the export engine: the rows as JSON objects, in the report's fixed order, and the offset of the next page.</summary>
-    Task<(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Rows, int? Next)?> ReadRowsAsync(string code, LeaveReportQuery query, int offset, int limit, CancellationToken cancellationToken);
+    Task<(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Rows, int? Next, IReadOnlyList<string> Shown)?> ReadRowsAsync(string code, LeaveReportQuery query, int offset, int limit, CancellationToken cancellationToken);
 
     /// <summary>The column keys and JSON names of a report (for the export engine); null for an unknown code.</summary>
     IReadOnlyList<(string Key, string JsonName)>? ColumnsOf(string code);
+
+    /// <summary>How a file shows a column to the caller: <c>visible</c>, or for a name <c>masked</c> or <c>hidden</c> by the field rules of the persons (X3, R-3350).</summary>
+    Task<string> ColumnAccessAsync(Guid? companyId, string column, CancellationToken cancellationToken);
 }

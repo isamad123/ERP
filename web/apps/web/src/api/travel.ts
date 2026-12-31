@@ -17,7 +17,9 @@ export interface TripClaim { id: string; claimNo: string; status: string; approv
 export interface TripView {
   id: string; requestNo: string; status: TripStatus; employmentId: string; employeeNo: string | null; purpose: string; startDate: string; endDate: string; currencyCode: string; hasAdvance: boolean;
   amountsHidden: boolean; estimatedCost: string | null; advanceRequested: string | null; advanceApproved: string | null; advanceOpen: string | null; submittedAt: string | null; instanceId: string | null;
-  returned: boolean; canEdit: boolean; canDecide: boolean; canSettle: boolean; rowVersion: number; legsHidden: boolean; legs: TripLeg[]; entries: TripEntry[]; claims: TripClaim[];
+  returned: boolean; canEdit: boolean; canDecide: boolean; canSettle: boolean;
+  /** Whether the caller may record the payout: not whoever approved the advance (R-3349). */
+  canPayOut: boolean; rowVersion: number; legsHidden: boolean; legs: TripLeg[]; entries: TripEntry[]; claims: TripClaim[];
 }
 export interface TripRow { id: string; requestNo: string; employmentId: string; purpose: string; startDate: string; endDate: string; currencyCode: string; status: TripStatus }
 

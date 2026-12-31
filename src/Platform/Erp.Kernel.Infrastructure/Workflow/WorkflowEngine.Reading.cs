@@ -27,7 +27,7 @@ public sealed partial class WorkflowEngine
         from wf.workflow_tasks t
         join wf.workflow_instances i on i.id = t.instance_id and i.status = 'running'
         where t.status = 'pending' and i.document_type = any($3)
-          and i.requester_user_id <> $1 and not ($1 = any(i.subject_user_ids))
+          and i.requester_user_id <> all($7) and not (i.subject_user_ids && $7)
           and (t.assignee_user_id = $1
                or (t.assignee_user_id is null and t.assignee_role_id is not null
                    and exists (select 1 from valid v where v.role_id = t.assignee_role_id and (v.company_id is null or v.company_id = i.company_id))
@@ -38,10 +38,18 @@ public sealed partial class WorkflowEngine
     /// <summary>The codes of confidential document types ($5 of the inbox rows): delegations never reach them (S1.72a review H1, M3).</summary>
     private string[] ConfidentialTypes() => [.. catalog.All.Where(t => t.Confidential).Select(t => t.Code)];
 
-    /// <summary>The inbox rows ($1 the person, $2 the date, $3 the types, $4 now, $5 the confidential types, $6 the customer's date) with the delegation test (ruling Q8) and the escalation exclusion of queue tasks (review finding 3).</summary>
+    /// <summary>The inbox rows ($1 the person, $2 the date, $3 the types, $4 now, $5 the confidential types, $6 the customer's date, $7 every account of the person, R-3890) with the delegation test (ruling Q8) and the escalation exclusion of queue tasks (review finding 3).</summary>
     private static string InboxSql => InboxRows
         .Replace("@delegated", DelegationCovers("t.assignee_user_id", "$1", "$4", "$6", "i.document_type", "i.company_id"), StringComparison.Ordinal)
         .Replace("@not_escalated_from", NotEscalatedFrom("$1", "t.instance_id", "t.step_key"), StringComparison.Ordinal);
+
+    /// <summary>
+    /// The values $1 to $7 of <see cref="InboxSql"/>; whoever adds one of its own starts at $8. The last is the caller's account and every other one of the same person: a request of, or about, any of them
+    /// is not theirs to decide (R-3890).
+    /// </summary>
+    private async Task<object?[]> InboxValuesAsync(WorkflowWork work, string[] types, CancellationToken ct) =>
+        [work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(ct).ConfigureAwait(false),
+            (await AccountsAsync(work, null, null, [work.Actor], ct).ConfigureAwait(false)).Append(work.Actor).Distinct().ToArray()];
 
     public async Task<IReadOnlyList<InboxItem>> InboxAsync(InboxQuery query, CancellationToken cancellationToken)
     {
@@ -60,7 +68,7 @@ public sealed partial class WorkflowEngine
             .Select(t => t.Code).ToArray();
 
         var sql = new StringBuilder(Access.AccessSnapshot.AssignmentsCte).Append(InboxSql);
-        var values = new List<object?> { work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false) };
+        var values = new List<object?>(await InboxValuesAsync(work, types, cancellationToken).ConfigureAwait(false));
         void Filter(string clause, object? value)
         {
             values.Add(value);
@@ -162,7 +170,7 @@ public sealed partial class WorkflowEngine
         await using (var command = work.Command(Access.AccessSnapshot.AssignmentsCte + "select q.document_type, count(*)::int, count(*) filter (where q.due_at <= $4)::int from ("
             + InboxSql
             + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) group by q.document_type",
-            work.Actor, ApproverResolution.Today(work), licensed.Select(t => t.Code).ToArray(), work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false)))
+            await InboxValuesAsync(work, [.. licensed.Select(t => t.Code)], cancellationToken).ConfigureAwait(false)))
         await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -198,9 +206,30 @@ public sealed partial class WorkflowEngine
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
-        object?[] values = [work.Actor, ApproverResolution.Today(work), new[] { documentType }, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false), documentId];
-        await using var command = IdentityDb.Command(c, tx, Access.AccessSnapshot.AssignmentsCte + InboxSql + " and i.document_id = $7 limit 1", values);
+        object?[] values = [.. await InboxValuesAsync(work, [documentType], cancellationToken).ConfigureAwait(false), documentId]; // $8
+        await using var command = IdentityDb.Command(c, tx, Access.AccessSnapshot.AssignmentsCte + InboxSql + " and i.document_id = $8 limit 1", values);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+    }
+
+    public async Task<IReadOnlySet<Guid>> ApproversOfAsync(string documentType, Guid documentId, CancellationToken cancellationToken)
+    {
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var command = IdentityDb.Command(c, null, """
+            select t.acted_by, t.acting_for_user_id from wf.workflow_tasks t join wf.workflow_instances i on i.id = t.instance_id
+            where i.document_type = $1 and i.document_id = $2 and t.status = 'approved' and t.acted_by is not null
+            """, documentType, documentId);
+        var people = new HashSet<Guid>();
+        await using var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            people.Add(r.GetGuid(0));
+            if (!r.IsDBNull(1))
+            {
+                people.Add(r.GetGuid(1));
+            }
+        }
+
+        return people;
     }
 
     /// <summary>
@@ -288,7 +317,7 @@ public sealed partial class WorkflowEngine
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
         if (await work.TaskAsync(taskId, lockRow: false, cancellationToken).ConfigureAwait(false) is not { } task
             || await work.InstanceAsync(task.InstanceId, lockRow: false, cancellationToken).ConfigureAwait(false) is not { } instance
-            || await LoadAsync(work, instance, cancellationToken).ConfigureAwait(false) is not { } request
+            || await LoadAsync(work, await WidenAsync(work, instance, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false) is not { } request
             || await CapacityAsync(work, request, task, work.Actor, cancellationToken).ConfigureAwait(false) is not { } capacity)
         {
             return null;
@@ -307,7 +336,7 @@ public sealed partial class WorkflowEngine
             request.Type.BulkApproval && step?.BulkApproval == true, await FieldValuesAsync(work, request, amounts.Withheld, cancellationToken).ConfigureAwait(false),
             await ActionsAsync(work, request, task, capacity, cancellationToken).ConfigureAwait(false), ReasonActions,
             [.. request.Type.Fields.Where(f => routeOnly.ContainsKey(f.Name)).Select(f => f.Label)], amounts.Check);
-        var view = InstanceView(request);
+        var view = await InstanceViewAsync(work, request, cancellationToken).ConfigureAwait(false);
         return new WorkflowTaskDetail(TaskView(request, task), amounts.Withheld.Count == 0 ? view : view with { Values = Without(view.Values, amounts.Withheld) }, history, context);
     }
 
@@ -410,7 +439,7 @@ public sealed partial class WorkflowEngine
     /// delegator's); "ask" only while no question waits; "claim" on a queue task nobody holds; "release" for the claimer
     /// while no question waits. The caller's capacity (assignee, delegate, queue holder; never the requester) is known.
     /// </summary>
-    private static async Task<IReadOnlyList<string>> ActionsAsync(WorkflowWork work, Request request, TaskRow task, Capacity capacity, CancellationToken ct)
+    private async Task<IReadOnlyList<string>> ActionsAsync(WorkflowWork work, Request request, TaskRow task, Capacity capacity, CancellationToken ct)
     {
         var actions = new List<string>();
         if (task.Status != "pending" || request.Instance.Status != "running")
@@ -550,12 +579,19 @@ public sealed partial class WorkflowEngine
 
     private static WorkflowTaskView TaskView(Request request, TaskRow t) => TaskViewOf(StepName(request, t.StepKey), t);
 
+    /// <summary>
+    /// The request as its pages read it. Whom it is about is answered once for each person, by the account the module named first (R-3957): the phone app reads the field, and the other accounts of a person
+    /// are for the engine alone.
+    /// </summary>
+    private async Task<WorkflowInstanceView> InstanceViewAsync(WorkflowWork work, Request request, CancellationToken ct) =>
+        InstanceView(request) with { SubjectUserIds = await OnePerPersonAsync(work, request.Instance.SubjectUserIds, ct).ConfigureAwait(false) };
+
     private static WorkflowInstanceView InstanceView(Request request)
     {
         var i = request.Instance;
         using var context = JsonDocument.Parse(i.ContextJson);
         var values = context.RootElement.TryGetProperty("values", out var v) ? v.Clone() : JsonSerializer.SerializeToElement(new Dictionary<string, string>());
-        return new WorkflowInstanceView(i.Id, i.VersionId, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, i.RequesterUserId, i.SubjectUserIds, i.StartedAt, i.CompletedAt,
+        return new WorkflowInstanceView(i.Id, i.VersionId, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, i.RequesterUserId, [], i.StartedAt, i.CompletedAt,
             values, Titles(request), Link(request));
     }
 }

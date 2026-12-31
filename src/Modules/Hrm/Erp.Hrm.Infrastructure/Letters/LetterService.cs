@@ -886,7 +886,13 @@ internal sealed class LetterService(
         {
             if (code is null)
             {
-                var attributes = LetterRules.AttributesOf(request.NeedsApproval ?? false, request.SelfService ?? false, request.Fields, request.EventKinds, request.Salary ?? LetterSalaryRules.None, request.NeedsText ?? false);
+                var attributes = LetterRules.AttributesOf(request.NeedsApproval ?? false, request.SelfService ?? false, request.Fields, request.EventKinds, request.Salary ?? LetterSalaryRules.None, request.NeedsText ?? false,
+                    request.HandledBy ?? LetterHandlers.HrAndPayroll);
+                if (HrOnlyWithSalary(request.HandledBy, request.Salary))
+                {
+                    return PeopleResult.Fields(new Dictionary<string, string[]> { ["handledBy"] = [LetterErrors.HrOnlyNoSalary] });
+                }
+
                 await lists.AddItemAsync(detail.Id, new OptionItemCreate(request.Code!.Trim(), new Names(request.Label?.GetValueOrDefault("en"), request.Label?.GetValueOrDefault("ur")), request.IsActive, JsonSerializer.SerializeToElement(attributes)), cancellationToken).ConfigureAwait(false);
             }
             else
@@ -910,7 +916,12 @@ internal sealed class LetterService(
                 var current = LetterRules.TypeOf(item.Code, VaultLabel(item.Label), item.Attributes ?? default, item.IsActive, item.Id, item.RowVersion, merge.Fields);
                 var needs = request.NeedsApproval ?? current.NeedsApproval;
                 var attributes = LetterRules.AttributesOf(needs, request.SelfService ?? current.SelfService, request.Fields ?? current.Fields, request.EventKinds ?? current.EventKinds,
-                    request.Salary ?? current.Salary, request.NeedsText ?? current.NeedsText);
+                    request.Salary ?? current.Salary, request.NeedsText ?? current.NeedsText, request.HandledBy ?? current.HandledBy);
+                if (HrOnlyWithSalary(request.HandledBy ?? current.HandledBy, request.Salary ?? current.Salary))
+                {
+                    return PeopleResult.Fields(new Dictionary<string, string[]> { [request.HandledBy is null ? "salary" : "handledBy"] = [LetterErrors.HrOnlyNoSalary] });
+                }
+
                 var label = new Names(request.Label?.GetValueOrDefault("en") ?? item.Label.En, request.Label?.GetValueOrDefault("ur") ?? item.Label.Ur);
                 await lists.EditItemAsync(detail.Id, item.Id, new OptionItemEdit(label, request.IsActive ?? item.IsActive, expected, JsonSerializer.SerializeToElement(attributes)), cancellationToken).ConfigureAwait(false);
             }
@@ -925,6 +936,8 @@ internal sealed class LetterService(
         var types = await TypesAsync(cancellationToken).ConfigureAwait(false);
         return code is null ? new PeopleResult(PeopleOutcome.Created, Body: types.Body) : types;
     }
+
+    private static bool HrOnlyWithSalary(string? handledBy, string? salary) => handledBy == LetterHandlers.Hr && salary is not (null or LetterSalaryRules.None);
 
     private async Task<OptionListDetail?> ListDetailAsync(CancellationToken ct)
     {
