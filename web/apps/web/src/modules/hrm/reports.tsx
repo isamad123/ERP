@@ -61,12 +61,6 @@ const UNIT_COLUMNS = new Set(['orgUnitId', 'unitId']);
 const DAY_COLUMNS = new Set(['workDate', 'eventDate', 'weekStart', 'firstDay', 'lastDay']);
 /** Shares written as a decimal (a percentage or a fraction), shown as the exact decimal the server sent. */
 const DECIMAL_COLUMNS = new Set(['absencePercent', 'exceptionShare', 'decisionHours']);
-const KNOWN = new Set(['employeeNo', 'firstName', 'lastName', 'orgUnitId', 'unitId', 'locationId', 'workDate', 'dayType', 'result', 'firstIn', 'lastOut', 'workedMinutes', 'lateMinutes', 'earlyMinutes', 'overtimeMinutes',
-  'month', 'presentDays', 'absentDays', 'lateDays', 'halfDays', 'leaveDays', 'holidayDays', 'weeklyOffDays', 'dutyDays', 'incompleteDays', 'scheduledDays', 'absencePercent', 'eventDate', 'eventAt', 'direction',
-  'source', 'deviceSerialNo', 'receivedAt', 'isDuplicate', 'serialNo', 'model', 'status', 'lastSeenAt', 'lastSyncAt', 'lastError', 'syncCursorAt', 'openUnmappedPunches', 'kind', 'ageDays', 'createdAt',
-  'requestedMinutes', 'approvedMinutes', 'compOffMinutes', 'updatedAt', 'rows', 'days', 'punches', 'people', 'inside', 'outside', 'atFieldDuty', 'accuracyInsufficient', 'unavailable', 'suspect', 'exceptions', 'sentLater', 'weekStart', 'exceptionShare',
-  'requestedAt', 'decidedAt', 'decisionHours', 'averageDecisionHours', 'decidedByNo', 'origin', 'firstDay', 'lastDay', 'dutyLocationIds', 'hasArea', 'attendedDays', 'remote',
-  'present', 'late', 'halfDay', 'absent', 'onLeave', 'onDuty', 'holiday', 'weeklyOff', 'incomplete']);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_MONTH = /^\d{4}-\d{2}$/;
 
@@ -114,7 +108,8 @@ export default function ReportsScreen() {
   const change = <T,>(set: (v: T) => void) => (v: T) => { set(v); reset(); };
   const reportOptions = (catalogue.data?.reports.map((r) => r.code) ?? [...REPORT_CODES]).map((c) => ({ id: c, label: t(`arep.report.${c}` as MessageKey) }));
   const columns = (info?.columns ?? Object.keys(report.data?.items[0] ?? {})).filter((c) => !HIDDEN.has(c));
-  const label = (c: string) => (KNOWN.has(c) ? t(`arep.col.${c}` as MessageKey) : c);
+  /** The heading of a column: its text, `arep.col.<column>`; a column without one shows its own name. */
+  const label = (c: string) => (has(`arep.col.${c}`) ? t(`arep.col.${c}` as MessageKey) : c);
   /** A coded value in words; a value this build has no words for stays as it is. */
   const worded = (prefix: string | undefined, v: string) => (prefix && has(`${prefix}.${v}`) ? t(`${prefix}.${v}` as MessageKey) : v);
   const textsOf = (column: string) => (column === 'status' ? STATUS_TEXTS[code] : VALUE_TEXTS[column]);

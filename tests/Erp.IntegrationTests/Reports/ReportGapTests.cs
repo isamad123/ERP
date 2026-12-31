@@ -66,6 +66,9 @@ public sealed class ReportGapTests(TenancyFixture fx) : IAsyncLifetime
     [Trait("Requirement", "FR-HRM-RPT-05")]
     [Trait("Requirement", "FR-HRM-LVE-10")]
     [Trait("Requirement", "FR-ADM-DAT-04")]
+    [Trait("Requirement", "FR-HRM-RPT-06")]
+    [Trait("Requirement", "FR-HRM-TFA-58")]
+    [Trait("Requirement", "FR-HRM-REC-14")]
     [Fact]
     public async Task G35_B168_a_file_shows_the_names_of_department_and_place_and_the_time_of_the_company_whose_zone_the_heading_names()
     {
@@ -274,6 +277,12 @@ public sealed class ReportGapTests(TenancyFixture fx) : IAsyncLifetime
             var made = await _h.PostAsync(hr, Schedules, Body(source, column), Ct);
             Assert.True(made.Status == HttpStatusCode.Created, source + " " + made.Body);
         }
+
+        // The form's own questions are answered with this role alone: the reports to choose from, their columns and the people who may get them.
+        var sources = await ReadAsync(hr, $"{Exports}/sources");
+        Assert.Contains(sources.EnumerateArray(), x => x.GetProperty("code").GetString() == "hrm.rpt_leave_balance_summary");
+        Assert.DoesNotContain(sources.EnumerateArray(), x => x.GetProperty("code").GetString() == "hrm.rpt_pay_register");
+        Assert.NotEmpty((await ReadAsync(hr, "/api/iam/people-lookup")).EnumerateArray());
 
         // A report HR may not read is refused, and a schedule of it that somebody else made does not exist for HR.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(hr, Schedules, Body("hrm.rpt_pay_register", "employeeNo"), Ct)).Status);

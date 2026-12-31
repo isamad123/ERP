@@ -3,6 +3,7 @@
 // reports; the review card and the home tile. Every screen has its denied, empty and refused states. The server judges every move; these tests check what is offered and what is sent.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import SENIOR from '../../../../../../tests/WebAnswers/task-map-senior.json';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { json, problem, sent, serve, shell, show } from './leave-test-kit';
@@ -417,6 +418,16 @@ describe('FR-HRM-TFA-47, -52, -54 the task event map', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /Show single event points/ }));
     expect(await screen.findByText('This view of single positions has been logged.')).toBeTruthy();
     expect(await screen.findByRole('table', { name: 'Task event points as a table' })).toBeTruthy();
+  });
+
+  it('G35 shows senior management counts for each named place, asks for no list it may not read and offers no filter but the days (B171)', async () => {
+    serve(() => json(SENIOR));
+    show(<TaskMapScreen />, shell(['hrm.tasks.map_executive']));
+    const places = await screen.findByRole('table', { name: 'Events by place and result' });
+    expect(places.textContent).toContain('Factory');
+    expect(screen.getByText(/Places with too few people are left out/)).toBeTruthy();
+    expect(sent.every((c) => c.url.includes('/api/hrm/task-map'))).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /Show single event points/ })).toBeNull();
   });
 
   it('explains a switched-off senior-management map, and is denied without a map right', async () => {

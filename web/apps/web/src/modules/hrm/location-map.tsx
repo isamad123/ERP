@@ -25,7 +25,7 @@ export default function LocationMapScreen() {
   useDocumentTitle(t('loc.map.title'));
   const executive = can('hrm.location_map.executive');
   if (!can('hrm.location_map.read')) return executive
-    ? <div className="erp-page"><PageHeader title={t('loc.map.title')} description={t('loc.summary.description')} /><SummaryPanel /></div>
+    ? <div className="erp-page"><PageHeader title={t('loc.map.title')} /><SummaryPanel /></div>
     : <div className="erp-page"><PageHeader title={t('loc.map.title')} /><EmptyState title={t('loc.map.denied')} /></div>;
   return (
     <div className="erp-page">

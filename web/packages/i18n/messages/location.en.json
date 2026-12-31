@@ -150,7 +150,6 @@
   "loc.points.evidence": "Evidence of {employee}",
   "loc.summary.caption": "Punches per site on {day}",
   "loc.summary.empty": "No phone punches on this day.",
-  "loc.summary.description": "How many people checked in by phone at each place. Counts only, never a person or a position.",
   "loc.summary.small": "Too few people to show a count",
   "loc.summary.loadError": "The company summary could not be loaded",
   "loc.use.dialog": "Before you see positions",
