@@ -54,7 +54,7 @@ public sealed class FileScanning(IFileStore store, FileEncryption encryption, IV
                 await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, DocumentEvents.Infected, actor.ToString(), file.Id.ToString(), Severities.Critical,
                     new JsonObject { ["file_id"] = file.Id.ToString(), ["file_name"] = file.FileName, ["owner_type"] = file.OwnerType, ["owner_id"] = file.OwnerId.ToString(), ["virus"] = detail }, actor), ct).ConfigureAwait(false);
                 await OpsAlerts.RaiseAsync(c, tx, AlertKinds.DocumentInfected, $"{AlertKinds.DocumentInfected}:{file.Id}", OpsAlerts.Critical,
-                    new { file_id = file.Id, file_name = file.FileName, virus = detail }, file.CreatedBy, now, ct).ConfigureAwait(false);
+                    new { file_id = file.Id, virus = detail }, file.CreatedBy, now, ct).ConfigureAwait(false);
             }
         }
 

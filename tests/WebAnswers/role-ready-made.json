@@ -1,0 +1,47 @@
+{
+  "id": "01a2c742-8ac6-7def-b2ea-c3a5724b547c",
+  "code": "rdfc80a5dec9b",
+  "name": {
+    "en": "Test role"
+  },
+  "source": "module",
+  "baselineCode": "rdfc80a5dec9b",
+  "isActive": true,
+  "rowVersion": 1,
+  "isPrivileged": false,
+  "permissions": [
+    "hrm.employments.read",
+    "hrm.persons.read"
+  ],
+  "dataScopes": [
+    {
+      "resource": "*",
+      "dataScopeId": "01a2c741-8bd7-7b67-9cc4-aa7922110252",
+      "code": "all",
+      "kind": "all"
+    }
+  ],
+  "fieldPolicies": [
+    {
+      "resource": "*",
+      "field": "class:personal",
+      "access": "read_only"
+    },
+    {
+      "resource": "*",
+      "field": "class:restricted",
+      "access": "hidden"
+    },
+    {
+      "resource": "hrm.persons",
+      "field": "class:salary",
+      "access": "read_only"
+    }
+  ],
+  "userCount": 0,
+  "limits": {
+    "holds": false,
+    "copy": "asks",
+    "narrow": false
+  }
+}

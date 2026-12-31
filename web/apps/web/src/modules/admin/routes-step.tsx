@@ -4,9 +4,10 @@
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { Banner, Button, IconButton, NumberField, SelectField, SwitchField, TextField, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import type { ApproverJson, RouteDocumentType, StepJson } from '../../api/routes';
+import type { ApproverJson, RouteDocumentType, StandardLimit, StepJson } from '../../api/routes';
 import type { RoleOption } from '../../api/users';
 import { nameOf } from '../../api/workflow';
+import { companyName, useShell } from '../../shell/context';
 import { NamePair } from './config-parts';
 import { ConditionEditor } from './routes-condition';
 import { APPROVER_KINDS, approverOf, describe, describeApprover, ESCALATION_KINDS, newTest, type SentenceContext } from './routes-model';
@@ -24,6 +25,7 @@ export interface StepProps {
   problems: string[];
   people: Record<string, string>;
   sentence: SentenceContext;
+  limit: StandardLimit;
   onChange: (step: StepJson) => void;
   onMove: (by: number) => void;
   onRemove: () => void;
@@ -45,10 +47,13 @@ function PersonLine({ id, people, readOnly, onPick, onClear }: { id: string | un
   );
 }
 
-export function StepCard({ step, index, count, type, roles, readOnly, problems, people, sentence, onChange, onMove, onRemove, onPerson }: StepProps) {
+export function StepCard({ step, index, count, type, roles, readOnly, problems, people, sentence, limit, onChange, onMove, onRemove, onPerson }: StepProps) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
+  const { me } = useShell();
   const n = index + 1;
+  const ownLimits = limit.companies.flatMap((l) => { const c = me.companies.find((x) => x.id === l.companyId); return c ? [t('routes.step.limit.company', { company: companyName(c, locale), days: l.workingDays })] : []; });
+  const limitHelp = t('routes.step.limit.help', { days: limit.workingDays }) + (ownLimits.length > 0 ? ` ${ownLimits.join(' ')}` : '');
   const userFields = type.fields.filter((f) => f.type === 'user');
   const roleOptions: Option[] = roles.map((r) => ({ id: r.code, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code }));
   const kindOptions: Option[] = APPROVER_KINDS.map((k) => ({ id: k, label: t(`routes.kind.${k}` as MessageKey) }));
@@ -117,9 +122,10 @@ export function StepCard({ step, index, count, type, roles, readOnly, problems, 
             </>
           )}
       </div>
-      <NumberField label={t('routes.step.limit')} help={t('routes.step.limit.help')} minValue={1} maxValue={365} isReadOnly={readOnly}
+      <NumberField label={t('routes.step.limit')} help={limitHelp} minValue={1} maxValue={365} isReadOnly={readOnly}
         value={step.time_limit_working_days ?? Number.NaN} onChange={(days) => onChange({ ...step, time_limit_working_days: Number.isFinite(days) && days > 0 ? days : null })} />
-      <SelectField label={t('routes.step.escalation')} options={escalationOptions} value={step.escalation?.kind ?? 'none'} isDisabled={readOnly} onChange={setEscalation} />
+      <p className="erp-small erp-muted">{t(type.confidential ? 'routes.step.escalation.confidential' : 'routes.step.escalation.first')}</p>
+      {!type.confidential && <SelectField label={t('routes.step.escalation')} options={escalationOptions} value={step.escalation?.kind ?? 'none'} isDisabled={readOnly} onChange={setEscalation} />}
       {step.escalation?.kind === 'user' && (
         <PersonLine id={step.escalation.user_id} people={people} readOnly={readOnly} onPick={(id, name) => { onPerson(id, name); onChange({ ...step, escalation: { kind: 'user', user_id: id } }); }} onClear={() => onChange({ ...step, escalation: { kind: 'user', user_id: '' } })} />
       )}

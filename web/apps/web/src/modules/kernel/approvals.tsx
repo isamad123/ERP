@@ -19,6 +19,7 @@ import { companyName, useShell } from '../../shell/context';
 import { ChangeApprovals } from './approvals-changes';
 import { approvalCardFor } from './approval-cards';
 import { HistoryRow } from './approvals-history';
+import { PassOnDialog } from './approvals-pass';
 import './inbox-messages';
 import './approvals.css';
 
@@ -237,6 +238,7 @@ function TaskPanel({ taskId, onDone }: { taskId: string; onDone: () => void }) {
   const detail = useQuery({ queryKey: ['wf', 'task', taskId], queryFn: () => workflow.task(taskId), retry: false, refetchOnMount: 'always' });
   const [action, setAction] = useState<TaskAction | null>(null);
   const [busy, setBusy] = useState<TaskAction | null>(null);
+  const [passing, setPassing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (detail.isPending) return <Skeleton lines={8} />;
@@ -303,6 +305,7 @@ function TaskPanel({ taskId, onDone }: { taskId: string; onDone: () => void }) {
               {t(`approvals.action.${a}` as MessageKey)}
             </Button>
           ))}
+          {allowed.includes('reassign') && <Button variant="quiet" onPress={() => { setError(null); setPassing(true); }}>{t('passOn.action')}</Button>}
           {allowed.includes('release') && <Button variant="quiet" isPending={busy === 'release'} onPress={() => { void quick('release'); }}>{t('approvals.action.release')}</Button>}
           {allowed.includes('reject') && <Button variant="danger" onPress={() => { setError(null); setAction('reject'); }}>{t('approvals.action.reject')}</Button>}
         </div>
@@ -317,6 +320,10 @@ function TaskPanel({ taskId, onDone }: { taskId: string; onDone: () => void }) {
         </ol>
       </section>
 
+      {passing && (
+        <PassOnDialog title={nameOf(request.title, locale)} waiting={[{ taskId, person: context.queue ? null : context.actingForName ?? t('inbox.you'), role: null }]}
+          onClose={(done) => { setPassing(false); if (done) onDone(); }} />
+      )}
       {action && (
         <DecisionDialog action={action} taskId={taskId} reasonRequired={context.reasonRequired.includes(action) || action === 'ask'}
           title={nameOf(request.title, locale)}

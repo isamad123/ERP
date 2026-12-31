@@ -40,6 +40,8 @@ export interface RoleSummary {
   dataScopes: RoleScopeView[];
   fieldPolicies: RoleFieldView[];
   userCount: number;
+  /** What the reader may do with the role (G26, R-3416): holds everything it gives; copies it at once, with a second administrator, or not; shows less of their own copy with a second administrator. */
+  limits?: { holds: boolean; copy: 'yes' | 'asks' | 'no'; narrow: boolean } | null;
 }
 export interface RoleComparison { left: string; right: string; onlyLeft: string[]; onlyRight: string[]; both: string[] }
 export interface DataScopeRecord { id: string; code: string; nameI18n: Names; kind: ScopeKind; definition: Record<string, unknown>; isActive?: boolean }
@@ -134,7 +136,7 @@ export const access = {
   roles: () => everyRow<RoleRecord>('/api/iam/roles'),
   summary: (roleId: string) => requestJson<RoleSummary>('GET', `/api/iam/roles/${id(roleId)}/summary`),
   compare: (left: string, right: string) => requestJson<RoleComparison>('GET', `/api/iam/roles/compare${query({ left, right })}`),
-  createRole: (body: { code: string; name: Names; description?: Names; copyFromRoleId?: string; copyFromBaseline?: string }) => requestJson<AccessAnswer>('POST', '/api/iam/roles', { body }),
+  createRole: (body: { code: string; name: Names; description?: Names; copyFromRoleId?: string; copyFromBaseline?: string; reason?: string }) => requestJson<AccessAnswer>('POST', '/api/iam/roles', { body }),
   renameRole: (roleId: string, name: Names, description: Names | undefined, rowVersion: number) =>
     requestJson<AccessAnswer>('PUT', `/api/iam/roles/${id(roleId)}`, { body: { name, description, rowVersion } }),
   archiveRole: (roleId: string, reason: string) => requestJson<AccessAnswer>('POST', `/api/iam/roles/${id(roleId)}/archive`, { body: { reason } }),

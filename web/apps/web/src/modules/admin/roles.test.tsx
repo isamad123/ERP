@@ -13,13 +13,15 @@ import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
 import type { CatalogEntry, RoleRecord, RoleSummary } from '../../api/access';
 import { groupCatalogue } from './roles-catalogue';
+import READY from '../../../../../../tests/WebAnswers/role-ready-made.json';
+import OWN from '../../../../../../tests/WebAnswers/role-own-copy.json';
 import RolesScreen from './roles';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const COMPANY = '00000000-0000-7000-8000-000000000001';
 const ADMIN = ['iam.roles.read', 'iam.roles.manage', 'iam.permissions.read', 'aud.history.view'];
 
-const role = (id: string, code: string, name: string, extra: Partial<RoleRecord> = {}): RoleRecord => ({ id, code, nameI18n: { en: name }, descriptionI18n: null, source: 'custom', baselineCode: null, isActive: true, rowVersion: 1, ...extra });
+const role = (id: string, code: string, name: string, extra: Partial<RoleRecord> = {}): RoleRecord => ({ id, code, nameI18n: { en: name }, descriptionI18n: null, source: 'tenant', baselineCode: null, isActive: true, rowVersion: 1, ...extra });
 const summary = (r: RoleRecord, permissions: string[], userCount: number): RoleSummary => ({
   id: r.id, code: r.code, name: r.nameI18n, source: r.source, baselineCode: r.baselineCode, isActive: r.isActive, rowVersion: r.rowVersion, isPrivileged: false, permissions, dataScopes: [], fieldPolicies: [], userCount,
 });
@@ -28,9 +30,9 @@ const entry = (code: string, sensitive = false, roles: string[] = []): CatalogEn
   return { code, module, resource: `${module}.${resource}`, action, descriptionKey: `permissions.${code}`, isSensitive: sensitive, roles };
 };
 
-const APPROVER = role('r1', 'approver', 'Approver', { source: 'baseline', baselineCode: 'approver' });
+const APPROVER = role('r1', 'approver', 'Approver', { source: 'module', baselineCode: 'approver' });
 const CLERK = role('r2', 'clerk', 'Clerk');
-const ADMINROLE = role('r3', 'tenant_admin', 'Tenant Admin', { source: 'baseline', baselineCode: 'tenant_admin' });
+const ADMINROLE = role('r3', 'tenant_admin', 'Tenant Admin', { source: 'module', baselineCode: 'tenant_admin' });
 const CATALOG = [entry('iam.users.read', false, ['approver']), entry('iam.users.create', true), entry('wf.workflow_tasks.read', false, ['clerk'])];
 
 function shell(permissions: string[] = ADMIN, writable = true): ShellValue {
@@ -51,6 +53,8 @@ interface Server {
   roles?: RoleRecord[];
   perms?: Record<string, string[]>;
   pending?: boolean;
+  /** Whole answers of the server, by role (R-3441). */
+  real?: Record<string, unknown>;
   posted: { method: string; url: string; body: unknown }[];
 }
 
@@ -62,6 +66,7 @@ function serve(s: Server) {
     const method = init?.method ?? 'GET';
     if (method !== 'GET') {
       s.posted.push({ method, url: path, body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (path === '/api/iam/roles' && s.pending) return json({ outcome: 'pending', id: null, requestId: 'req-1' }, 202);
       if (path === '/api/iam/roles') return json({ outcome: 'done', id: 'new-role', requestId: null }, 201);
       if (path.endsWith('/permissions') && s.pending) return json({ outcome: 'pending', id: null, requestId: 'req-1' }, 202);
       return json({ outcome: 'done', id: null, requestId: null });
@@ -73,6 +78,7 @@ function serve(s: Server) {
       return json({ left: q.get('left'), right: q.get('right'), onlyLeft: [], onlyRight: ['wf.workflow_tasks.read'], both: ['iam.users.read'] });
     }
     const m = /^\/api\/iam\/roles\/([^/]+)\/summary$/.exec(path);
+    if (m && s.real?.[m[1] ?? '']) return json(s.real[m[1] ?? '']);
     const found = m ? all.find((r) => r.id === m[1]) : undefined;
     if (found) return json(summary(found, perms[found.id] ?? [], found.id === 'r1' ? 3 : 0));
     return json({ status: 404, title: 'errors.data.not_found' }, 404);
@@ -237,5 +243,50 @@ describe('FR-ADM-ROL-01 permission catalogue', () => {
     const groups = groupCatalogue(CATALOG, '');
     expect(groups.map((g) => g.module)).toEqual(['iam', 'wf']);
     expect(groups[0]?.resources[0]?.entries.map((e) => e.code)).toEqual(['iam.users.create', 'iam.users.read']);
+  });
+});
+
+describe('G26 B113 FR-ADM-ROL-02 a copy of a ready-made role whose rights the administrator does not hold (R-3416)', () => {
+  const ready = role(READY.id, READY.code, READY.name.en, { source: READY.source, baselineCode: READY.baselineCode });
+  const own = role(OWN.id, OWN.code, OWN.name.en, { source: OWN.source, baselineCode: OWN.baselineCode });
+  const server = (extra: Partial<Server> = {}): Server => ({ roles: [ready, own, CLERK], real: { [READY.id]: READY, [OWN.id]: OWN }, posted: [], ...extra });
+
+  it('says beforehand that a second administrator approves the copy, asks why, and says that it waits', async () => {
+    const s = server({ pending: true });
+    serve(s);
+    show(`/admin/roles/${READY.id}`);
+    expect(await screen.findByText(/make a copy of your own: a second administrator approves it/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Code/ }), 'hr_small');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /English/ }), 'HR small');
+    const create = within(dialog).getByRole('button', { name: 'Create role' }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true); // no reason yet
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Why the copy is needed/ }), 'For the branch');
+    await userEvent.click(create);
+    await waitFor(() => expect(s.posted).toEqual([{ method: 'POST', url: '/api/iam/roles', body: { code: 'hr_small', name: { en: 'HR small' }, copyFromRoleId: READY.id, reason: 'For the branch' } }]));
+    expect(await screen.findByText('The change is waiting for a second administrator. Find it under Approvals.')).toBeTruthy();
+  });
+
+  it('calls the copy the customer\'s own, says what may be narrowed, and offers only shipped roles as shipped', async () => {
+    serve(server());
+    show(`/admin/roles/${OWN.id}`);
+    expect(await screen.findByText(/This is a copy of a ready-made role whose rights you do not hold/)).toBeTruthy();
+    expect(screen.getByText('Custom')).toBeTruthy();
+    cleanup();
+    show('/admin/roles');
+    await userEvent.click(await screen.findByRole('button', { name: 'Create role' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Start from/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /shipped/i }));
+    await userEvent.click(within(dialog).getByRole('button', { name: /Role to copy/ }));
+    expect((await screen.findAllByRole('option')).length).toBe(1);
+  });
+
+  it('offers no copy where somebody who holds the rights is needed', async () => {
+    serve(server({ real: { r2: { ...READY, id: 'r2', limits: { holds: false, copy: 'no', narrow: false } } } }));
+    show('/admin/roles/r2');
+    expect(await screen.findByText(/To copy the role, or to add what you do not hold yourself/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

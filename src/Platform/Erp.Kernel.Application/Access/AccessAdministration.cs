@@ -44,7 +44,7 @@ public sealed record AccessResult(AccessOutcome Outcome, string? Error = null, G
 }
 
 /// <summary>A new role: empty, or copied from another role or from a baseline role by its code (FR-ADM-ROL-02).</summary>
-public sealed record CreateRole(string? Code, IReadOnlyDictionary<string, string>? Name, IReadOnlyDictionary<string, string>? Description, Guid? CopyFromRoleId, string? CopyFromBaseline);
+public sealed record CreateRole(string? Code, IReadOnlyDictionary<string, string>? Name, IReadOnlyDictionary<string, string>? Description, Guid? CopyFromRoleId, string? CopyFromBaseline, string? Reason = null);
 
 /// <summary>One data scope of a role: the resource (or <c>*</c>) and the iam.data_scopes row; null scope removes it.</summary>
 public sealed record RoleScopeChange(string Resource, Guid? DataScopeId);
@@ -55,6 +55,12 @@ public sealed record RoleFieldChange(string Resource, string Field, string? Acce
 public sealed record RoleScopeView(string Resource, Guid DataScopeId, string Code, string Kind);
 
 public sealed record RoleFieldView(string Resource, string Field, string Access);
+
+/// <summary>
+/// What the reader may do with a role, said before anything is typed (G26, B113, R-3416). <paramref name="Holds"/>: they hold everything it gives, for all companies. <paramref name="Copy"/>: <c>yes</c>, <c>asks</c> (a second
+/// person approves the copy) or <c>no</c>. <paramref name="Narrow"/>: it is an administrator's copy of a ready-made role, whose fields and records they may show less of, with a second person.
+/// </summary>
+public sealed record RoleLimits(bool Holds, string Copy, bool Narrow);
 
 /// <summary>A role with what it grants and how many users hold it today (directly or through a group).</summary>
 public sealed record RoleSummary(
@@ -69,7 +75,8 @@ public sealed record RoleSummary(
     IReadOnlyList<string> Permissions,
     IReadOnlyList<RoleScopeView> DataScopes,
     IReadOnlyList<RoleFieldView> FieldPolicies,
-    int UserCount);
+    int UserCount,
+    RoleLimits? Limits = null);
 
 /// <summary>Two roles side by side (FR-ADM-ROL-02).</summary>
 public sealed record RoleComparison(Guid Left, Guid Right, IReadOnlyList<string> OnlyLeft, IReadOnlyList<string> OnlyRight, IReadOnlyList<string> Both);

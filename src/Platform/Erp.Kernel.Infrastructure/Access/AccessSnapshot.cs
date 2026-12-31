@@ -80,6 +80,20 @@ internal sealed record ScopeRule(string Kind, IReadOnlyList<Guid> Ids, bool Incl
             return false;
         }
 
+        return Holds(mine, wanted);
+    }
+
+    /// <summary>
+    /// Whether a role with the scope <paramref name="narrow"/> opens no record that one with <paramref name="wide"/> does not (G26, R-3927). Stricter than <see cref="Reaches"/>: that is about a person, whose own records are
+    /// theirs in any case; a role that opens one's own records opens more than a role that opens only the team's.
+    /// </summary>
+    public static bool Within(ScopeRule? narrow, ScopeRule? wide) =>
+        narrow is null || (narrow.Kind is Companies or Branches or OrgUnits && narrow.Ids.Count == 0) || (wide is not null && Holds(wide, narrow));
+
+    private static bool Holds(ScopeRule mine, ScopeRule wanted)
+    {
+        var lists = wanted.Kind is Companies or Branches or OrgUnits;
+
         // Every condition of mine must be one of theirs too, at least as strict; so a scope without conditions covers one with them.
         var conditions = mine.Conditions.All(m => wanted.Conditions.Any(w => w.Attribute == m.Attribute && w.Values.All(v => m.Values.Contains(v, StringComparer.Ordinal))));
         return conditions && (mine.Kind == All
@@ -141,7 +155,8 @@ internal sealed class RoleRules
     /// <summary>As above, for a field of a catalogue.</summary>
     public FieldAccessLevel FieldLevel(string resource, FieldInfo field) => FieldLevel(resource, field.Key, field.FieldClass, field.DesignClass);
 
-    private FieldAccessLevel ClassLevel(string resource, string? fieldClass) =>
+    /// <summary>The level of a class of fields on the resource (<c>*</c>: on every resource without a rule of its own).</summary>
+    public FieldAccessLevel ClassLevel(string resource, string? fieldClass) =>
         fieldClass is not null && (Fields.TryGetValue((resource, ClassPrefix + fieldClass), out var level) || Fields.TryGetValue((AnyResource, ClassPrefix + fieldClass), out level))
             ? level
             : fieldClass == "salary" ? FieldAccessLevel.Hidden : FieldAccessLevel.Editable;

@@ -1,0 +1,30 @@
+{
+  "userId": "01a2c742-a69e-7105-a5e1-fa2bce26fd81",
+  "permission": "hrm.employments.read",
+  "resource": "hrm.employments",
+  "recordId": null,
+  "allowed": true,
+  "field": null,
+  "fieldClass": null,
+  "fieldLevel": null,
+  "roles": [
+    {
+      "roleId": "01a2c742-a6b7-7aad-a3e3-0637f44a7c93",
+      "roleCode": "rcf6f76ce05c9",
+      "source": "direct",
+      "companyId": null,
+      "validFrom": "2026-12-29",
+      "validTo": null,
+      "holdsPermission": true,
+      "scope": "all",
+      "reachesRecord": true,
+      "fieldLevel": null,
+      "fieldRule": null,
+      "changesField": null
+    }
+  ],
+  "accountActive": true,
+  "changesField": null,
+  "recordNumber": "EMP-00001",
+  "unread": true
+}

@@ -5,13 +5,14 @@ import { useNavigate } from 'react-router';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { GitCompare, Plus } from 'lucide-react';
 import { DataGrid, useDocumentTitle, type GridColumn } from '@erp/engine';
-import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, TextField } from '@erp/ui';
+import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, TextAreaField, TextField } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { access, type RoleRecord, type RoleSummary } from '../../api/access';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { useProblemText } from './users-parts';
+import './roles-messages';
 import { ActiveChip, ROLES_PATH, SourceChip, isProtectedRole, rolesKey, summaryKey, useRoleAnswer } from './roles-parts';
 
 interface Row { role: RoleRecord; summary: RoleSummary | undefined }
@@ -81,19 +82,25 @@ export function CreateRole({ onClose, from }: { onClose: () => void; from?: Role
   const [code, setCode] = useState('');
   const [en, setEn] = useState('');
   const [ur, setUr] = useState('');
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const all = roles.data ?? [];
-  const shipped = all.filter((r) => r.baselineCode);
+  const shipped = all.filter((r) => r.source === 'module' && r.baselineCode); // a customer's copy carries the same baseline code
   const options = (mode === 'shipped' ? shipped : all).map((r) => ({ id: mode === 'shipped' ? (r.baselineCode ?? r.code) : r.id, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code }));
-  const ready = code.trim().length > 0 && en.trim().length > 0 && (mode === 'empty' || !!source);
+  // What the reader may do with the role chosen is said before anything is sent (R-3416): the copy may have to wait for a second administrator, or need somebody else.
+  const sourceId = mode === 'role' ? source : mode === 'shipped' ? shipped.find((r) => r.baselineCode === source)?.id ?? null : null;
+  const chosen = useQuery({ queryKey: summaryKey(sourceId ?? ''), queryFn: () => access.summary(sourceId ?? ''), enabled: sourceId !== null, staleTime: 15_000 });
+  const copy = sourceId === null ? null : chosen.data?.limits?.copy ?? null;
+  const asks = copy === 'asks';
+  const ready = code.trim().length > 0 && en.trim().length > 0 && (mode === 'empty' || !!source) && copy !== 'no' && (!asks || reason.trim().length > 0);
 
   const create = async () => {
     setBusy(true);
     setError(null);
     try {
       const name = { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) };
-      const result = await access.createRole({ code: code.trim(), name, ...(mode === 'role' && source ? { copyFromRoleId: source } : {}), ...(mode === 'shipped' && source ? { copyFromBaseline: source } : {}) });
+      const result = await access.createRole({ code: code.trim(), name, ...(mode === 'role' && source ? { copyFromRoleId: source } : {}), ...(mode === 'shipped' && source ? { copyFromBaseline: source } : {}), ...(asks ? { reason: reason.trim() } : {}) });
       answer(result, 'roles.created');
       onClose();
       if (result.id) void navigate(`${ROLES_PATH}/${result.id}`);
@@ -118,6 +125,9 @@ export function CreateRole({ onClose, from }: { onClose: () => void; from?: Role
       <SelectField label={t('roles.create.start')} value={mode} onChange={(v) => { setMode(v as Mode); setSource(null); }}
         options={[{ id: 'empty', label: t('roles.create.empty') }, { id: 'role', label: t('roles.create.copyRole') }, { id: 'shipped', label: t('roles.create.copyShipped') }]} />
       {mode !== 'empty' && <SelectField label={t('roles.create.source')} isRequired value={source} onChange={setSource} options={options} />}
+      {asks && <Banner tone="info">{t('roles.limits.asks')}</Banner>}
+      {asks && <TextAreaField label={t('roles.limits.reason')} help={t('roles.limits.reason.help')} isRequired value={reason} onChange={setReason} maxLength={500} />}
+      {copy === 'no' && <Banner tone="warning">{t('roles.limits.copy.no')}</Banner>}
     </Dialog>
   );
 }

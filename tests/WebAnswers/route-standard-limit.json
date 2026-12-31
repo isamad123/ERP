@@ -1,0 +1,9 @@
+{
+  "workingDays": 4,
+  "companies": [
+    {
+      "companyId": "01a2c72e-165f-7bb1-9676-32455ba78d1b",
+      "workingDays": 7
+    }
+  ]
+}

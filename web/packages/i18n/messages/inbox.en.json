@@ -18,5 +18,22 @@
   "inbox.bulk.each": "Each one is checked on its own.",
   "inbox.leftOut": "Not shown here: {fields}. It would tell what one person is paid, so it is only on the document’s own page. Open the document before you decide.",
   "approvals.changes.kind.hrm.employee_bank_accounts.change": "Change the payment accounts of {subject}",
-  "approvals.changes.kind.hrm.employee_bank_accounts.own_request": "{subject} asks to change their own payment account"
+  "approvals.changes.kind.hrm.employee_bank_accounts.own_request": "{subject} asks to change their own payment account",
+  "approvals.changes.kind.iam.role.copy": "Make the role {subject} as a copy",
+  "approvals.changes.detail.copyOf": "Copy of",
+  "approvals.changes.detail.roleCode": "Code",
+  "passOn.action": "Pass on",
+  "passOn.of": "Pass on {title}",
+  "passOn.title": "Pass on “{title}”",
+  "passOn.effect": "The person chosen decides instead of {who}. They are told, and the reason stands in the history of the request.",
+  "passOn.effect.nobody": "The person chosen decides. They are told, and the reason stands in the history of the request.",
+  "passOn.task": "Whose turn is passed on",
+  "passOn.queue": "Everyone with the role {role}",
+  "passOn.nobody": "Nobody was found",
+  "passOn.person": "Who decides instead",
+  "passOn.person.help": "Only people who may decide this request are offered: never who sent it or whom it is about.",
+  "passOn.reason": "Reason",
+  "passOn.done": "“{title}” was passed on to {person}.",
+  "passOn.error": "The request was not passed on. Try again.",
+  "inbox.you": "you"
 }

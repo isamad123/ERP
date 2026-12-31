@@ -271,5 +271,9 @@
   "sec.looks.by.api_client": "Connected system:",
   "sec.looks.by.unknown": "Unknown",
   "sec.looks.notActive": "{username} (not active)",
-  "sec.looks.choose": "Choose the person from the list."
+  "sec.looks.choose": "Choose the person from the list.",
+  "sec.check.number": "Employee number",
+  "sec.check.number.help": "Optional. You may ask about an employee you cannot read: the answer is yes or no.",
+  "sec.check.unread": "You may not read this employee yourself, so nothing of the record is shown here. A “no” may also mean that there is no employee with this number.",
+  "sec.check.number.company": "Company of the employee"
 }

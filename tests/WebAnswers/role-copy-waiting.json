@@ -1,0 +1,47 @@
+{
+  "id": "01a2c742-8860-7de5-8b67-6935956a2799",
+  "kind": "iam.role.copy",
+  "requestedBy": "01a2c742-8c3f-7ba1-bb4c-5130efb554f6",
+  "requestedByName": "accb01c4f9c8cfa",
+  "requestedAt": "2026-12-30T14:02:36+00:00",
+  "expiresAt": "2027-01-06T14:02:36+00:00",
+  "reason": "for the branch",
+  "subject": {
+    "en": "Our role",
+    "ur": "ہمارا کردار"
+  },
+  "details": [
+    {
+      "label": "changes.detail.copyOf",
+      "type": "names",
+      "text": null,
+      "date": null,
+      "names": {
+        "en": "Test role"
+      },
+      "items": null
+    },
+    {
+      "label": "changes.detail.roleCode",
+      "type": "text",
+      "text": "c17d0303013",
+      "date": null,
+      "names": null,
+      "items": null
+    },
+    {
+      "label": "changes.detail.permissionsAdded",
+      "type": "items",
+      "text": null,
+      "date": null,
+      "names": null,
+      "items": [
+        "hrm.employments.read",
+        "hrm.persons.read"
+      ]
+    }
+  ],
+  "canApprove": true,
+  "approveProblem": null,
+  "versionId": null
+}

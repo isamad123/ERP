@@ -51,7 +51,7 @@ public sealed class WorkflowAdministrationService(
             if (await licence.IsLicensedAsync(type.EntitlementKey, cancellationToken).ConfigureAwait(false))
             {
                 list.Add(new WorkflowDocumentTypeView(type.Code, type.Module, type.Name, [.. type.Fields.Select(f => new WorkflowFieldView(f.Name, f.Type, f.Label, f.Choices))],
-                    type.BulkApproval, type.RequiresApproval, type.DecidePermission));
+                    type.BulkApproval, type.RequiresApproval, type.DecidePermission, type.Confidential));
             }
         }
 
@@ -94,7 +94,7 @@ public sealed class WorkflowAdministrationService(
             }
 
             return new WorkflowDefinitionDetail(await ViewAsync(work, row, type, cancellationToken).ConfigureAwait(false),
-                [.. versions.Select(v => VersionView(v) with { RunningInstances = running.GetValueOrDefault(v.Id) })]);
+                [.. versions.Select(v => VersionView(v) with { RunningInstances = running.GetValueOrDefault(v.Id) })], await WorkflowTime.StandardLimitAsync(work, cancellationToken).ConfigureAwait(false));
         }, cancellationToken).ConfigureAwait(false);
 
     public Task<WorkflowVersionView> NewDraftAsync(Guid definitionId, NewDraftRequest request, CancellationToken cancellationToken) =>

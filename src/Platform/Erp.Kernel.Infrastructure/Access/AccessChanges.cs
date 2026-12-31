@@ -15,6 +15,9 @@ internal sealed record AccessChange
     public const string SetPermissions = "iam.role.set_permissions";
     public const string SetDataScopes = "iam.role.set_data_scopes";
     public const string SetFieldPolicies = "iam.role.set_field_policies";
+
+    /// <summary>A tenant administrator's copy of a ready-made role whose rights they do not hold (G26, B113, R-3416): made when a second person approves it.</summary>
+    public const string CopyRole = "iam.role.copy";
     public const string Assign = "iam.role.assign";
     public const string EndAssignment = "iam.role.end_assignment";
     public const string AssignGroup = "iam.group.assign";
@@ -45,6 +48,18 @@ internal sealed record AccessChange
     public required string Kind { get; init; }
 
     public Guid? RoleId { get; init; }
+
+    /// <summary>The role a <see cref="CopyRole"/> copies, and its row version when the copy was asked for: a change of it since makes the request void.</summary>
+    public Guid? SourceRoleId { get; init; }
+
+    public long? SourceRowVersion { get; init; }
+
+    /// <summary>Code, name and description of the role to make.</summary>
+    public string? RoleCode { get; init; }
+
+    public IReadOnlyDictionary<string, string>? RoleName { get; init; }
+
+    public IReadOnlyDictionary<string, string>? RoleDescription { get; init; }
 
     public Guid? UserId { get; init; }
 
@@ -113,7 +128,7 @@ internal sealed record AccessChange
     public string? Reason { get; init; }
 
     /// <summary>
-    /// True when a tenant administrator gives a standard role holding permissions they do not hold themselves (CR-210): set by the
+    /// True when a tenant administrator gives a standard role holding permissions they do not hold themselves (CR-210), or makes or narrows a copy of one (G26): set by the
     /// server when the change is checked, never by a caller, and written to the event of the assignment.
     /// </summary>
     public bool GrantedUnheld { get; init; }

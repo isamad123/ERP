@@ -101,10 +101,10 @@ public static class OpsAlerts
             await Raise(kind, $"{kind}:{run}", Error, new { run_id = run, code }, owner).ConfigureAwait(false);
         }
 
-        // Scheduled runs not started 15 minutes after their time.
+        // Scheduled runs not started 15 minutes after their time, or after they were made when that was later (G26, B116, R-3923): the planner's first round makes the last past time of every schedule.
         foreach (var (run, code, owner, slot) in await ReadAsync(c, """
             select r.id, d.code, d.owner_user_id, r.scheduled_for from job.runs r join job.definitions d on d.id = r.definition_id
-            where r.status = 'queued' and r.scheduled_for < $1 - $2
+            where r.status = 'queued' and greatest(r.scheduled_for, r.created_at) < $1 - $2
             """, r => (r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? (Guid?)null : r.GetGuid(2), r.GetFieldValue<DateTimeOffset>(3)), ct, now, OverdueAfter).ConfigureAwait(false))
         {
             await Raise(AlertKinds.JobOverdue, $"{AlertKinds.JobOverdue}:{run}", Warning, new { run_id = run, code, scheduled_for = slot }, owner).ConfigureAwait(false);

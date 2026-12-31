@@ -18,7 +18,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// <item>Nobody can give a role a permission they do not hold, or give anyone a role containing one (spec 02 BR); holding
 /// it counts only for the companies and the records their own access covers (review CR-210); a
 /// field rule can never open a field wider than the caller's own access to it. One exception (CR-210): a tenant
-/// administrator may give a standard role to somebody else (<see cref="AdministratorMayGiveAsync"/>).</item>
+/// administrator may give a standard role to somebody else (<see cref="AdministratorMayGiveAsync"/>), and have a copy of one that opens the same or less, always with a second person (G26, R-3416).</item>
 /// <item>A role given for one company is given only by someone holding <c>iam.roles.assign</c> for that company (or for
 /// all companies); only an all-companies assignment gives roles for all companies (ruling A).</item>
 /// <item>With <c>iam.maker_checker.sensitive_roles</c> on, a change to, or an assignment of, a role holding a sensitive
@@ -109,45 +109,19 @@ public sealed partial class AccessAdministrationService(
                 return AccessResult.Invalid(CopySourceNotFound);
             }
 
-            var copied = source is { } s ? await AccessDb.RolePermissionsAsync(c, tx, s, cancellationToken).ConfigureAwait(false) : [];
-            if (source is { } copiedFrom
-                && !await CoversAsync(null, copied, await GivesAsync(c, tx, copiedFrom, cancellationToken).ConfigureAwait(false), null, cancellationToken).ConfigureAwait(false))
-            {
-                return AccessResult.Forbidden(CannotGrantUnheld);
-            }
-
             var id = Guid.CreateVersion7(now);
-            await IdentityDb.ExecuteAsync(c, tx, """
-                insert into iam.roles (id, code, name_i18n, description_i18n, source, baseline_code, created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, $4, 'tenant', (select baseline_code from iam.roles where id = $5), $6, $7, $6, $7)
-                """, cancellationToken, id, code, Json(request.Name!), request.Description is null ? null : Json(request.Description), source, now, by).ConfigureAwait(false);
-            if (source is { } from)
+            if (source is { } copiedFrom && !await MayCopyAsync(c, tx, copiedFrom, null, cancellationToken).ConfigureAwait(false))
             {
-                await IdentityDb.ExecuteAsync(c, tx, "insert into iam.role_permissions (role_id, permission_id) select $1, permission_id from iam.role_permissions where role_id = $2", cancellationToken, id, from).ConfigureAwait(false);
-                await IdentityDb.ExecuteAsync(c, tx, "insert into iam.role_data_scopes (role_id, resource_type, data_scope_id) select $1, resource_type, data_scope_id from iam.role_data_scopes where role_id = $2", cancellationToken, id, from).ConfigureAwait(false);
-                await using (var rules = IdentityDb.Command(c, tx, "select resource_type, field_key, access from iam.field_policies where role_id = $1", from))
+                // Not held: a tenant administrator's copy of a ready-made role, held for a second person (G26, B113, R-3416); anything else is refused as before.
+                var change = new AccessChange
                 {
-                    var copiedRules = new List<(string Resource, string Field, string Access)>();
-                    await using (var reader = await rules.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
-                    {
-                        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                        {
-                            copiedRules.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
-                        }
-                    }
-
-                    foreach (var (resource, field, level) in copiedRules.Where(r => FieldRuleKeys.Exists(resources, r.Resource, r.Field))) // R-2681: not a rule for a field that is gone
-                    {
-                        await IdentityDb.ExecuteAsync(c, tx, """
-                            insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by)
-                            values ($1, $2, $3, $4, $5, $6, $7, $6, $7)
-                            """, cancellationToken, Guid.CreateVersion7(now), id, resource, field, level, now, by).ConfigureAwait(false);
-                    }
-                }
+                    Kind = AccessChange.CopyRole, RoleId = id, SourceRoleId = copiedFrom, RoleCode = code, RoleName = request.Name, RoleDescription = request.Description, Reason = request.Reason,
+                    SourceRowVersion = await IdentityDb.ScalarAsync<long>(c, tx, "select row_version from iam.roles where id = $1", cancellationToken, copiedFrom).ConfigureAwait(false),
+                };
+                return await ValidateThenSubmitAsync(c, tx, change, now, by, cancellationToken).ConfigureAwait(false);
             }
 
-            await AccessDb.RaiseAsync(c, tx, AccessEvents.RoleCreated, "iam.role", id, by, now, new { code, copied_from = source, permissions = copied.Count }, cancellationToken).ConfigureAwait(false);
-            return AccessResult.Done(id);
+            return await InsertRoleAsync(c, tx, id, code, request.Name!, request.Description, source, unheld: false, now, by, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
 
@@ -336,8 +310,9 @@ public sealed partial class AccessAdministrationService(
             ) x join iam.users u on u.id = x.user_id and not u.is_deleted
             """, cancellationToken, roleId, Today(clock.UtcNow)).ConfigureAwait(false);
         var privileged = await AccessDb.IsSensitiveRoleAsync(c, tx, roleId, cancellationToken).ConfigureAwait(false);
+        var limits = await LimitsAsync(c, tx, roleId, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new RoleSummary(roleId, code, name, source, baseline, active, rowVersion, privileged, perms, scopes, fields, (int)users);
+        return new RoleSummary(roleId, code, name, source, baseline, active, rowVersion, privileged, perms, scopes, fields, (int)users, limits);
     }
 
     public async Task<RoleComparison?> CompareAsync(Guid left, Guid right, CancellationToken cancellationToken)
@@ -453,7 +428,7 @@ public sealed partial class AccessAdministrationService(
     private async Task<bool> NobodyMayGrantAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid by, DateTimeOffset now, CancellationToken ct)
     {
         var gives = change.Kind is AccessChange.Assign or AccessChange.AssignGroup or AccessChange.AddMember;
-        if ((!gives && change.Kind is not (AccessChange.SetPermissions or AccessChange.SetDataScopes or AccessChange.SetFieldPolicies))
+        if ((!gives && change.Kind is not (AccessChange.SetPermissions or AccessChange.SetDataScopes or AccessChange.SetFieldPolicies or AccessChange.CopyRole))
             || await SecondPerson.NeededAsync(c, tx, change, Today(now), ct).ConfigureAwait(false) is not { } needed)
         {
             return false;
@@ -462,7 +437,7 @@ public sealed partial class AccessAdministrationService(
         foreach (var other in await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), now, ct).ConfigureAwait(false))
         {
             var snapshot = await AccessSnapshot.LoadAsync(c, tx, other, Today(now), ct).ConfigureAwait(false);
-            if (gives ? await MayGiveRolesAsync(c, tx, change, other, snapshot, ct).ConfigureAwait(false) : await MayChangeRoleAsync(c, tx, change, snapshot, ct).ConfigureAwait(false))
+            if (gives ? await MayGiveRolesAsync(c, tx, change, other, snapshot, ct).ConfigureAwait(false) : await MayChangeRoleAsync(c, tx, change, snapshot, ct).ConfigureAwait(false) || await AdministratorMayNarrowAsync(c, tx, change, other, ct).ConfigureAwait(false))
             {
                 return false;
             }
@@ -491,6 +466,9 @@ public sealed partial class AccessAdministrationService(
                 var after = current.Concat(added).Except(removed, StringComparer.Ordinal).ToList();
                 return role is not null && !ProtectedRoles.Keeps(role, after) ? AccessResult.Invalid(ProtectedRoles.MandatoryPermissionMissing) : null;
             }
+
+            case AccessChange.CopyRole:
+                return await ValidateCopyAsync(c, tx, change, ct).ConfigureAwait(false);
 
             case AccessChange.SetSetting:
                 return await ValidateSettingAsync(c, tx, change, ct).ConfigureAwait(false);
@@ -593,21 +571,29 @@ public sealed partial class AccessAdministrationService(
             return await CheckGivenRolesAsync(c, tx, change, requester, lockGate, ct).ConfigureAwait(false);
         }
 
-        if (change.Kind is not (AccessChange.SetPermissions or AccessChange.SetDataScopes or AccessChange.SetFieldPolicies))
+        if (change.Kind is not (AccessChange.SetPermissions or AccessChange.SetDataScopes or AccessChange.SetFieldPolicies or AccessChange.CopyRole))
         {
             return (null, false); // gives no permission, record or field
         }
 
+        // Each of them holds what the change opens, or is a tenant administrator who opens nothing with it (G26, R-3416).
         var asker = requester == actor.UserId ? null : await AccessSnapshot.LoadAsync(c, tx, requester, Today(clock.UtcNow), ct).ConfigureAwait(false);
-        return await MayChangeRoleAsync(c, tx, change, null, ct).ConfigureAwait(false)
-            && (asker is null || await MayChangeRoleAsync(c, tx, change, asker, ct).ConfigureAwait(false))
-            ? (null, false)
+        var held = await MayChangeRoleAsync(c, tx, change, null, ct).ConfigureAwait(false);
+        var askerHeld = asker is null || await MayChangeRoleAsync(c, tx, change, asker, ct).ConfigureAwait(false);
+        return (held || await AdministratorMayNarrowAsync(c, tx, change, actor.UserId, ct).ConfigureAwait(false))
+            && (askerHeld || await AdministratorMayNarrowAsync(c, tx, change, requester, ct).ConfigureAwait(false))
+            ? (null, !held || !askerHeld)
             : (AccessResult.Forbidden(CannotGrantUnheld), false);
     }
 
     /// <summary>Whether the caller, or the person who asked for the change (<paramref name="asker"/>), holds everything a change of a role's permissions, data scopes or field rules opens.</summary>
     private async Task<bool> MayChangeRoleAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, AccessSnapshot? asker, CancellationToken ct)
     {
+        if (change.Kind == AccessChange.CopyRole)
+        {
+            return await MayCopyAsync(c, tx, change.SourceRoleId!.Value, asker, ct).ConfigureAwait(false);
+        }
+
         var granted = await GrantedPermissionsAsync(c, tx, change, ct).ConfigureAwait(false);
         if (asker is null ? await FirstUnheldAsync(granted, ct).ConfigureAwait(false) is not null : !granted.All(asker.Holds))
         {
@@ -644,24 +630,7 @@ public sealed partial class AccessAdministrationService(
     private async Task<bool> CoversFieldChangeAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, AccessSnapshot? asker, CancellationToken ct)
     {
         var before = await GivesAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false);
-        var after = new RoleRules();
-        foreach (var (key, level) in before.Rules.Fields)
-        {
-            after.Fields[key] = level;
-        }
-
-        foreach (var field in change.Fields!)
-        {
-            if (field.Access is { } level)
-            {
-                after.Fields[(field.Resource, field.Field)] = AccessSnapshot.ParseLevel(level);
-            }
-            else
-            {
-                after.Fields.Remove((field.Resource, field.Field));
-            }
-        }
-
+        var after = After(before.Rules, change.Fields!);
         foreach (var permission in await AccessDb.RolePermissionsAsync(c, tx, change.RoleId.Value, ct).ConfigureAwait(false))
         {
             var resource = AccessDb.ResourceOf(permission);
@@ -770,7 +739,7 @@ public sealed partial class AccessAdministrationService(
     /// <list type="bullet">
     /// <item>the caller holds the protected Tenant Admin role today, directly or through a group, for the company of the role given
     /// (or for all companies); holding <c>iam.roles.assign</c> through another role is not enough;</item>
-    /// <item>the role is a standard role shipped with the product: a role the customer or a pack made still needs its permissions held;</item>
+    /// <item>the role is a standard role shipped with the product, or a copy of one that holds no more than it as both stand today (G26, R-3929): any other role the customer or a pack made still needs its permissions held;</item>
     /// <item>the caller does not gain it: not the person it is given to, nor a member of the group it is given to.</item>
     /// </list>
     /// A sensitive role given this way always waits for a second person (<see cref="NeedsSecondPersonAsync"/>). Permissions, data scopes and
@@ -783,21 +752,8 @@ public sealed partial class AccessAdministrationService(
             return false;
         }
 
-        return await IdentityDb.ScalarAsync<bool>(c, tx, $"""
-            select exists (select 1 from iam.roles where id = $1 and source = 'module' and is_active and not is_deleted)
-               and exists (
-                select 1 from (
-                    select ur.role_id, ur.company_id from iam.user_roles ur
-                    where ur.user_id = $2 and ur.valid_from <= $4 and (ur.valid_to is null or ur.valid_to > $4)
-                    union all
-                    select gr.role_id, gr.company_id from iam.user_group_roles gr
-                    join iam.user_groups g on g.id = gr.group_id and not g.is_deleted and g.is_active
-                    join iam.user_group_members m on m.group_id = gr.group_id and m.user_id = $2
-                    where gr.valid_from <= $4 and (gr.valid_to is null or gr.valid_to > $4)
-                ) mine
-                join iam.roles r on r.id = mine.role_id and lower(r.code) = lower($5) and r.is_active and not r.is_deleted
-                where mine.company_id is null or mine.company_id = coalesce($3::uuid, {AccessDb.SoleCompanySql}))
-            """, ct, role, me, company, Today(clock.UtcNow), ProtectedRoles.TenantAdmin).ConfigureAwait(false);
+        var shipped = await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.roles where id = $1 and source = 'module' and is_active and not is_deleted)", ct, role).ConfigureAwait(false);
+        return await IsAdministratorAsync(c, tx, me, company, ct).ConfigureAwait(false) && (shipped || await WithinReadyMadeAsync(c, tx, role, ct).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -837,22 +793,7 @@ public sealed partial class AccessAdministrationService(
             return await CoversAsync(asker, added, gives, null, ct).ConfigureAwait(false);
         }
 
-        foreach (var scope in change.Scopes!)
-        {
-            if (scope.DataScopeId is not { } id)
-            {
-                scopes.Remove(scope.Resource); // the resource then follows the role's scope for every resource, if it has one
-                continue;
-            }
-
-            await using var command = IdentityDb.Command(c, tx, "select kind, definition::text from iam.data_scopes where id = $1", id);
-            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-            if (await reader.ReadAsync(ct).ConfigureAwait(false))
-            {
-                scopes[scope.Resource] = (reader.GetString(0), reader.GetString(1));
-            }
-        }
-
+        await ApplyScopesToAsync(c, tx, scopes, change.Scopes!, ct).ConfigureAwait(false);
         var touched = change.Scopes!.Select(s => s.Resource).ToHashSet(StringComparer.Ordinal);
         var affected = (await AccessDb.RolePermissionsAsync(c, tx, change.RoleId.Value, ct).ConfigureAwait(false))
             .Where(p => AccessDb.ResourceOf(p) is var r && (touched.Contains(r) || (touched.Contains(RoleRules.AnyResource) && !scopes.ContainsKey(r))));
@@ -938,6 +879,11 @@ public sealed partial class AccessAdministrationService(
     /// </summary>
     private async Task<bool> NeedsSecondPersonAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
     {
+        if (change is { GrantedUnheld: true, Kind: AccessChange.CopyRole or AccessChange.SetDataScopes or AccessChange.SetFieldPolicies or AccessChange.SetPermissions })
+        {
+            return true; // an administrator's own copy of a ready-made role, whatever the setting says and whatever the role holds (G26, R-3416)
+        }
+
         if (!change.GrantedUnheld && !await AccessDb.SettingOnAsync(c, tx, IdentitySettings.MakerCheckerSensitiveRoles, ct).ConfigureAwait(false))
         {
             return false;

@@ -162,6 +162,12 @@ public sealed partial class AccessAdministrationService
                 return (await Names(RoleName, change.RoleId).ConfigureAwait(false), details);
             }
 
+            case AccessChange.CopyRole:
+                details.Add(new ChangeDetail("changes.detail.copyOf", "names", Names: await Names(RoleName, change.SourceRoleId).ConfigureAwait(false)));
+                details.Add(new ChangeDetail("changes.detail.roleCode", "text", change.RoleCode));
+                details.Add(new ChangeDetail("changes.detail.permissionsAdded", "items", Items: change.SourceRoleId is { } copied ? await AccessDb.RolePermissionsAsync(c, tx, copied, ct).ConfigureAwait(false) : []));
+                return (change.RoleName, details);
+
             case AccessChange.SetDataScopes:
             {
                 var items = new List<string>();

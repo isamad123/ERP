@@ -133,6 +133,7 @@ public sealed class WorkflowProbe(IsolationFixture fx, WebApplication app)
             "POST /api/wf/tasks/{id:guid}/approve" or "POST /api/wf/tasks/{id:guid}/reject" or "POST /api/wf/tasks/{id:guid}/return"
                 => (endpoint.Pattern.Replace("{id:guid}", m.Task.ToString(), StringComparison.Ordinal), Json(new { comment = "probe" }), false),
             "POST /api/wf/tasks/{id:guid}/reassign" => ($"/api/wf/tasks/{m.Task}/reassign", Json(new { toUserId = m.OtherAdmin, reason = "probe" }), false),
+            "GET /api/wf/tasks/{id:guid}/people" => ($"/api/wf/tasks/{m.Task}/people", null, false),
             "POST /api/wf/tasks/{id:guid}/ask" => ($"/api/wf/tasks/{m.Task}/ask", Json(new { question = "probe" }), false),
             "POST /api/wf/instances/{id:guid}/answer" => ($"/api/wf/instances/{m.Instance}/answer", Json(new { answer = "probe" }), true),
             "POST /api/wf/instances/{id:guid}/withdraw" => ($"/api/wf/instances/{m.Instance}/withdraw", Json(new { reason = "probe" }), true),

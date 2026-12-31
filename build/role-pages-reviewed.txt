@@ -162,6 +162,7 @@ users iam.users.read_sessions auditor
 users wf.workflow_tasks.reassign auditor
 
 [server] The server answers these roles as well: the right named with the endpoint is the wider of two, and the service decides what each caller gets (tried with every role on 2026-12-28).
+approval-requests wf.workflow_tasks.update company_admin
 case-page hrm.cases.member_access tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 case-type hrm.cases.member_access case_officer
 cases hrm.cases.create tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_auditor attendance_screen

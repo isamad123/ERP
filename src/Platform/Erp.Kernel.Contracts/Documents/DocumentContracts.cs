@@ -115,6 +115,22 @@ public sealed record LegalHoldItem(Guid FileId, string OwnerType, Guid OwnerId, 
 /// <summary>A file that can be put under legal hold (S1.97, R-3089).</summary>
 public sealed record HoldableFile(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string? DocumentType);
 
+/// <summary>
+/// A file the virus scan stopped (G26, B115, R-3924; FR-KRN-DOC-02). What it is called is told to whoever may read its record, and to the person who sent it; everybody else learns the kind of record and the time.
+/// </summary>
+/// <param name="FileId">The file; nobody opens it.</param>
+/// <param name="OwnerType">The kind of record; null for a kind its module keeps from everybody but its own readers.</param>
+/// <param name="FileName">Null where the caller may not know it.</param>
+/// <param name="DocumentType">As the name.</param>
+/// <param name="SentAt">When it was sent.</param>
+/// <param name="FoundAt">When the scan stopped it.</param>
+/// <param name="SentBy">Who sent it: for whoever knows the name, and for an administrator whose right on users covers that person while the paper is an ordinary one.</param>
+/// <param name="Mine">The caller sent it.</param>
+public sealed record BlockedFile(Guid FileId, string? OwnerType, string? FileName, string? DocumentType, DateTimeOffset SentAt, DateTimeOffset? FoundAt, string? SentBy, bool Mine);
+
+/// <summary>The newest blocked files; <paramref name="More"/> says that older ones are left out.</summary>
+public sealed record BlockedFiles(IReadOnlyList<BlockedFile> Files, bool More);
+
 /// <summary>What the search for a file to hold found, newest first; <paramref name="More"/> says that a longer text would find less.</summary>
 public sealed record HoldableFiles(IReadOnlyList<HoldableFile> Files, bool More);
 

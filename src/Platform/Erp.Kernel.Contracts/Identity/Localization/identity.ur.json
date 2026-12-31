@@ -34,6 +34,7 @@
   "permissions.iam.users.send_password_reset": "لوگوں کو پاس ورڈ ری سیٹ لنک بھیجنا",
   "permissions.iam.users.change_email": "لوگوں کا ای میل پتا تبدیل کرنا (سائن ان کوڈ اور ری سیٹ لنک اسی پر جاتے ہیں)",
   "errors.user.email_invalid": "ایک درست ای میل پتا درج کریں۔",
+  "errors.user.time_zone_invalid": "ایسا ٹائم زون چنیں جو موجود ہو، مثلاً Asia/Karachi۔",
   "errors.user.email_taken": "یہ ای میل پتا یا صارف نام پہلے ہی کسی دوسرے صارف کا ہے۔",
   "errors.user.email_unchanged": "یہ پہلے ہی صارف کا ای میل پتا ہے۔",
   "errors.user.email_changed_meanwhile": "اس درخواست کے بعد صارف کا ای میل پتا تبدیل ہو چکا ہے؛ نئی درخواست کریں۔",

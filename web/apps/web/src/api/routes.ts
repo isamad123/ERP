@@ -7,7 +7,7 @@ import type { Names } from './workflow';
 const enc = encodeURIComponent;
 
 export interface RouteField { name: string; type: string; label: Names; choices: string[] }
-export interface RouteDocumentType { code: string; module: string; name: Names; fields: RouteField[]; bulkApproval: boolean; requiresApproval: boolean; decidePermission: string | null }
+export interface RouteDocumentType { code: string; module: string; name: Names; fields: RouteField[]; bulkApproval: boolean; requiresApproval: boolean; decidePermission: string | null; /** Stays with the person named, also when the time runs out (R-1209). */ confidential?: boolean }
 export interface RouteProblem { path: string; error: string }
 export interface RouteDefinition {
   id: string; code: string; documentType: string; name: Names; status: string; activeVersionId: string | null; activeVersion: number | null;
@@ -27,7 +27,9 @@ export interface ActionJson {
 export interface RouteJson { steps: StepJson[]; actions?: ActionJson[] }
 
 export interface RouteVersion { id: string; definitionId: string; version: number; status: 'draft' | 'active' | 'retired'; route: RouteJson; activatedAt: string | null; activatedBy: string | null; rowVersion: number; runningInstances: number }
-export interface RouteDetail { definition: RouteDefinition; versions: RouteVersion[] }
+/** The limit in force where a step names none: the customer's setting, and that of each company where it differs. */
+export interface StandardLimit { workingDays: number; companies: { companyId: string; workingDays: number }[] }
+export interface RouteDetail { definition: RouteDefinition; versions: RouteVersion[]; standardLimit: StandardLimit }
 export interface RouteCheck { ready: boolean; problems: RouteProblem[] }
 export interface Activation { outcome: 'done' | 'pending'; version: RouteVersion | null; requestId: string | null }
 

@@ -16,6 +16,7 @@ import { UsesFold, UsesPanel } from './configure-uses';
 import { ReasonDialog } from './users-parts';
 import { CreateRole } from './roles-list';
 import { PermissionPicker } from './roles-picker';
+import './roles-messages';
 import { ActiveChip, NameDialog, ROLES_PATH, SourceChip, isProtectedRole, rolesKey, summaryKey, useRoleAnswer } from './roles-parts';
 
 const metadata = rolesMetadata as unknown as TableMetadata;
@@ -50,6 +51,7 @@ function Record({ summary, record }: { summary: RoleSummary; record: RoleRecord 
   const manage = writable && can('iam.roles.manage');
   const protectedRole = isProtectedRole(summary);
   const title = nameOf(summary.name, locale) || summary.code;
+  const limits = summary.limits;
   const tabs: { id: string; title: string; content: ReactNode }[] = [
     { id: 'permissions', title: t('roles.tab.permissions'), content: tab === 'permissions' ? <PermissionPicker key={`${summary.id}-${summary.rowVersion}-${summary.permissions.length}`} role={summary} canEdit={manage} protectedRole={protectedRole} /> : null },
     { id: 'scopes', title: t('roles.tab.scopes'), content: tab === 'scopes' ? <ScopesView summary={summary} /> : null },
@@ -70,11 +72,12 @@ function Record({ summary, record }: { summary: RoleSummary; record: RoleRecord 
         actions={manage ? (
           <span className="erp-row erp-wrap">
             <Button variant="secondary" onPress={() => setDialog('rename')} isDisabled={!record}>{t('roles.rename')}</Button>
-            <Button variant="secondary" onPress={() => setDialog('copy')} isDisabled={!record}>{t('roles.copy')}</Button>
+            <Button variant="secondary" onPress={() => setDialog('copy')} isDisabled={!record || limits?.copy === 'no'}>{t('roles.copy')}</Button>
             {!protectedRole && summary.isActive && <Button variant="danger" onPress={() => setDialog('archive')}>{t('roles.archive')}</Button>}
           </span>
         ) : undefined} />
       {!summary.isActive && <Banner tone="warning" title={t('roles.archived.title')}>{t('roles.archived.body')}</Banner>}
+      {manage && !protectedRole && limits && !limits.holds && <Banner tone="info">{t(limits.narrow ? 'roles.limits.narrow' : limits.copy === 'asks' ? 'roles.limits.asks' : 'roles.limits.no')}</Banner>}
       <UsesFold kind="role" id={summary.id} />
       <Tabs label={t('roles.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={tabs} />
       {dialog === 'rename' && record && (

@@ -1,5 +1,6 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
@@ -139,6 +140,17 @@ public sealed class CaseReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("errors.workflow.confidential", reassign.Body, StringComparison.Ordinal);
         var handOn = await _h.PostAsync(r.Decider, $"/api/wf/tasks/{task}/reassign", new { toUserId = r.Investigator, reason = "away" }, Ct);
         Assert.Contains("errors.workflow.confidential", handOn.Body, StringComparison.Ordinal);
+
+        // G26 (B110): nor is anybody offered for it, and the administrators' list has no button for it.
+        foreach (var asker in new[] { admin, r.Decider })
+        {
+            var offered = await _h.GetAsync(asker, $"/api/wf/tasks/{task}/people", Ct);
+            Assert.True(offered.Status == HttpStatusCode.BadRequest && offered.Body.Contains("errors.workflow.confidential", StringComparison.Ordinal), offered.Body);
+        }
+
+        var listed = (await _h.GetAsync(admin, "/api/wf/instances?documentType=hrm.case_decision", Ct)).Json.EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == instance);
+        Assert.False(listed.GetProperty("canPassOn").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("waitingFor").ValueKind);
 
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Decider, $"/api/wf/tasks/{task}/approve", new { comment = "Agreed with the witness findings" }, Ct)).Status);
         Assert.Equal("decided", await _h.ScalarAsync<string>("select status from hrm.cases where id = $1", Ct, id));

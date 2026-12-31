@@ -123,5 +123,19 @@
   "self.ntf.time": "24 گھنٹے کے حساب سے، مثلاً 22:00",
   "self.ntf.time.wrong": "وقت اس طرح لکھیں: 22:00",
   "self.ntf.save": "محفوظ کریں",
-  "self.ntf.saved": "آپ کی پسند محفوظ ہو گئی۔"
+  "self.ntf.saved": "آپ کی پسند محفوظ ہو گئی۔",
+  "self.blocked.title": "روکی گئی فائلیں",
+  "self.blocked.description": "وہ فائلیں جن میں وائرس کی جانچ کو کچھ ملا۔ انہیں کوئی نہیں کھول سکتا۔ بھیجنے والا اس کی جگہ صاف کاپی بھیجے۔",
+  "self.blocked.none": "کوئی فائل روکی نہیں گئی",
+  "self.blocked.none.body": "نہ آپ کی بھیجی ہوئی، نہ ان کمپنیوں کی جن کی آپ دیکھ بھال کرتے ہیں۔",
+  "self.blocked.file": "فائل",
+  "self.blocked.kind": "ریکارڈ کی قسم",
+  "self.blocked.sent": "بھیجی گئی",
+  "self.blocked.found": "روکی گئی",
+  "self.blocked.by": "بھیجنے والا",
+  "self.blocked.noName": "نام نہیں دکھایا گیا",
+  "self.blocked.noName.help": "نام اسے دکھایا جاتا ہے جو ریکارڈ پڑھ سکتا ہو۔",
+  "self.blocked.noKind": "نہیں دکھائی گئی",
+  "self.blocked.mine": "آپ",
+  "self.blocked.more": "صرف تازہ ترین فائلیں دکھائی گئی ہیں۔"
 }

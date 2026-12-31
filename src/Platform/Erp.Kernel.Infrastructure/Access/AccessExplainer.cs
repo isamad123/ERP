@@ -13,7 +13,8 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// holds today is asked one at a time through a real <see cref="AccessEngine"/> given only that role and its assignment (same scope rules, same company of the
 /// assignment, same field rules), and the record is read through the resource's own record check (<see cref="ResourceAccess.ReadAccess"/>), so nothing is
 /// re-implemented here. A scope reaches a record the same way for every action of the resource (scopes are per resource), so the record check asks with the
-/// resource's read action. The caller must be able to read the record themselves, otherwise "not found".
+/// resource's read action. The caller must be able to read the record themselves, otherwise "not found"; the one exception is a record of an ordinary kind named by its number
+/// (<see cref="IExplainableRecord"/>, G26, R-3926), about which nothing but the yes or no and the roles is told.
 /// </summary>
 public sealed class AccessExplainer(
     ITenantConnectionProvider tenant,
@@ -21,9 +22,45 @@ public sealed class AccessExplainer(
     ICallerAccess caller,
     IWorkforceDirectory workforce,
     ResourceCatalog resources,
-    IServiceProvider services) : IAccessExplainer
+    IServiceProvider services,
+    IEnumerable<IExplainableRecord> ordinary,
+    ISensitiveAccessLog accessLog) : IAccessExplainer
 {
-    public async Task<AccessExplanation?> ExplainAsync(Guid userId, string permission, Guid? recordId, string? field, CancellationToken cancellationToken)
+    private const int MaxNumberLength = 60;
+
+    public Task<AccessExplanation?> ExplainAsync(Guid userId, string permission, Guid? recordId, string? field, CancellationToken cancellationToken) =>
+        ExplainAsync(userId, permission, recordId, field, mustRead: true, cancellationToken);
+
+    public async Task<AccessExplanation?> ExplainNumberAsync(Guid userId, string permission, Guid companyId, string number, string? field, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(permission);
+        ArgumentNullException.ThrowIfNull(number);
+        var resource = AccessDb.ResourceOf(permission);
+        if (number.Trim() is not { Length: > 0 and <= MaxNumberLength } wanted
+            || ordinary.FirstOrDefault(o => string.Equals(o.Resource, resource, StringComparison.Ordinal)) is not { } kind
+            || resources.Find(resource)?.ReadAccess is not { } read
+            || !await caller.CoversCompanyAsync(SecurityAdminPermissions.AccessExplain, companyId, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        // A number without a record is asked about as a record nobody reaches: the answer is the same "no".
+        var found = await kind.FindAsync(companyId, wanted, cancellationToken).ConfigureAwait(false);
+        var reads = found is { } id && await read(services, id, cancellationToken).ConfigureAwait(false) is not null;
+        if (await ExplainAsync(userId, permission, found ?? Guid.CreateVersion7(clock.UtcNow), field, mustRead: false, cancellationToken).ConfigureAwait(false) is not { } answer)
+        {
+            return null;
+        }
+
+        if (!reads)
+        {
+            await accessLog.RecordAsync(resource, found, ["reach"], "view", found is null ? 0 : 1, cancellationToken).ConfigureAwait(false); // before the answer
+        }
+
+        return answer with { RecordId = reads ? found : null, RecordNumber = wanted, Unread = !reads };
+    }
+
+    private async Task<AccessExplanation?> ExplainAsync(Guid userId, string permission, Guid? recordId, string? field, bool mustRead, CancellationToken cancellationToken)
     {
         if (!await caller.HoldsAsync(SecurityAdminPermissions.AccessExplain, cancellationToken).ConfigureAwait(false) || string.IsNullOrWhiteSpace(permission))
         {
@@ -53,7 +90,7 @@ public sealed class AccessExplainer(
         }
 
         // The viewer itself must see the record (and its field): the answer must not tell it anything about records outside its own access.
-        if (recordId is { } id && (target!.ReadAccess is null || await target.ReadAccess(services, id, cancellationToken).ConfigureAwait(false) is null))
+        if (mustRead && recordId is { } id && (target!.ReadAccess is null || await target.ReadAccess(services, id, cancellationToken).ConfigureAwait(false) is null))
         {
             return null;
         }

@@ -10,7 +10,8 @@ import SecurityScreen from './security';
 import AccessCheckScreen from './security-access';
 import SecurityAlertsScreen from './security-alerts';
 import SensitiveFieldsScreen from './security-fields';
-import { json, shell, show } from './access-test-support';
+import BY_NUMBER from '../../../../../../tests/WebAnswers/access-by-number.json';
+import { COMPANY, json, shell, show } from './access-test-support';
 
 const ID = '01890000-0000-7000-8000-0000000000aa';
 const ROLE = { id: 'r1', code: 'payroll_officer', nameI18n: { en: 'Payroll officer', ur: 'پے رول افسر' }, descriptionI18n: null, source: 'module', baselineCode: 'payroll_officer', isActive: true, rowVersion: 1 };
@@ -508,5 +509,23 @@ describe('FR-HRM-REC-12 erasing a candidate', () => {
     await second.user.click(second.button);
     expect(await screen.findByText(/it is not known whether this was done/)).toBeTruthy();
     expect(done).toHaveBeenCalledTimes(1); // the list is read again whatever happened
+  });
+});
+
+describe('G26 B117 FR-ADM-ROL-05 an employee the asker cannot read, by number', () => {
+  it('sends the number and the company, and answers yes or no without anything of the record', async () => {
+    const people = [{ code: 'hrm.employments.read', module: 'hrm', resource: 'hrm.employments', action: 'read', descriptionKey: 'nothing.here', isSensitive: false, roles: [] }];
+    serve({ 'GET /api/iam/permission-catalog': people, 'GET /api/iam/access-explain': BY_NUMBER });
+    open(<AccessCheckScreen />, ['iam.access.explain', 'iam.permissions.read', 'iam.roles.read']);
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole('combobox', { name: 'Person' }), 'Sana');
+    await user.click(await screen.findByRole('option', { name: /Sana Riaz/ }));
+    await user.type(await screen.findByRole('combobox', { name: 'What they want to do' }), 'employments');
+    await user.click(await screen.findByRole('option', { name: /hrm.employments.read/ }));
+    await user.type(await screen.findByRole('textbox', { name: 'Employee number' }), BY_NUMBER.recordNumber);
+    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(await screen.findByText(/may also mean that there is no employee with this number/)).toBeTruthy();
+    expect(screen.getByText('Yes', { selector: '.erp-banner *' })).toBeTruthy();
+    expect(sent.at(-1)!.url).toBe(`/api/iam/access-explain?userId=u1&permission=hrm.employments.read&companyId=${COMPANY}&recordNumber=${BY_NUMBER.recordNumber}`);
   });
 });

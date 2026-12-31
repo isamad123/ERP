@@ -9,7 +9,7 @@ import { json, shell, show } from './access-test-support';
 const ADMIN = ['iam.roles.read', 'iam.roles.manage', 'iam.access.preview'];
 interface Posted { method: string; url: string; body: unknown }
 
-function serve(posted: Posted[], options: { pending?: boolean; fail?: number; custom?: boolean; gone?: boolean } = {}) {
+function serve(posted: Posted[], options: { pending?: boolean; fail?: number; custom?: boolean; gone?: boolean; limits?: unknown } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url;
     const method = init?.method ?? 'GET';
@@ -19,7 +19,7 @@ function serve(posted: Posted[], options: { pending?: boolean; fail?: number; cu
     }
     if (options.fail) return json({ status: options.fail, title: 'errors.access.forbidden' }, options.fail);
     if (path === '/api/iam/roles') return json({ items: [{ id: 'r1', code: 'hr_officer', nameI18n: { en: 'HR officer' }, isActive: true }], next: null });
-    if (path === '/api/iam/roles/r1/summary') return json({ id: 'r1', code: 'hr_officer', name: { en: 'HR officer' }, source: 'custom', baselineCode: null, isActive: true, rowVersion: 1, isPrivileged: false, permissions: [], dataScopes: [], fieldPolicies: [{ resource: 'iam.users', field: 'email', access: 'masked' }, ...(options.gone ? [{ resource: 'iam.users', field: 'old_note', access: 'hidden' }] : [])], userCount: 1 });
+    if (path === '/api/iam/roles/r1/summary') return json({ id: 'r1', code: 'hr_officer', name: { en: 'HR officer' }, source: 'custom', baselineCode: null, isActive: true, rowVersion: 1, isPrivileged: false, permissions: [], dataScopes: [], fieldPolicies: [{ resource: 'iam.users', field: 'email', access: 'masked' }, ...(options.gone ? [{ resource: 'iam.users', field: 'old_note', access: 'hidden' }] : [])], userCount: 1, limits: options.limits ?? null });
     if (path === '/api/iam/roles/r1/field-preview') return json({ resource: 'iam.users', roleId: 'r1', fields: [{ field: 'email', fieldClass: 'personal', access: 'masked' }, { field: 'username', fieldClass: null, access: 'editable' }, { field: 'access_valid_to', fieldClass: null, access: 'hidden' }, ...(options.custom ? [{ field: 'custom.blood_group', fieldClass: null, access: 'read_only', label: { en: 'Blood group', ur: 'خون کا گروپ' } }] : [])] });
     return json({ status: 404, title: 'errors.data.not_found' }, 404);
   }));
@@ -103,6 +103,18 @@ describe('FR-ADM-ROL-07 field matrix', () => {
     open();
     await choose('iam.users');
     expect(await screen.findByText('You may not see field security.')).toBeTruthy();
+  });
+});
+
+describe('G26 B113 FR-ADM-ROL-07 what the reader may change, said before it is tried', () => {
+  it('names the roles whose rights the reader does not hold, their own copies apart', async () => {
+    for (const [narrow, words] of [[true, /^Your own copies of ready-made roles: HR officer\./], [false, /^You do not hold what these roles give: HR officer\./]] as const) {
+      serve([], { limits: { holds: false, copy: 'asks', narrow } });
+      open();
+      await choose('iam.users');
+      expect(await screen.findByText(words)).toBeTruthy();
+      cleanup();
+    }
   });
 });
 

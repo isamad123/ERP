@@ -1,0 +1,48 @@
+{
+  "id": "01a2c742-8860-7635-a574-47ac2f6da928",
+  "code": "c45bad2ac7a",
+  "name": {
+    "en": "Our role",
+    "ur": "ہمارا کردار"
+  },
+  "source": "tenant",
+  "baselineCode": "rdfc80a5dec9b",
+  "isActive": true,
+  "rowVersion": 1,
+  "isPrivileged": false,
+  "permissions": [
+    "hrm.employments.read",
+    "hrm.persons.read"
+  ],
+  "dataScopes": [
+    {
+      "resource": "*",
+      "dataScopeId": "01a2c741-8bd7-7b67-9cc4-aa7922110252",
+      "code": "all",
+      "kind": "all"
+    }
+  ],
+  "fieldPolicies": [
+    {
+      "resource": "*",
+      "field": "class:personal",
+      "access": "read_only"
+    },
+    {
+      "resource": "*",
+      "field": "class:restricted",
+      "access": "hidden"
+    },
+    {
+      "resource": "hrm.persons",
+      "field": "class:salary",
+      "access": "read_only"
+    }
+  ],
+  "userCount": 0,
+  "limits": {
+    "holds": false,
+    "copy": "asks",
+    "narrow": true
+  }
+}

@@ -216,8 +216,10 @@ public sealed class UserConsoleTests(TenancyFixture fx) : IAsyncLifetime
         var clash = await _h.PostAsync(admin, "/api/iam/users", new { username = mail.ToUpperInvariant(), email = $"clash{n}@x.test", displayName = "Clash", language = "en", timeZone = "Asia/Karachi" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, clash.Status);
         Assert.Contains("ck_users_username_email_clash", clash.Body, StringComparison.Ordinal);
-        // An e-mail address equal to another user's username is refused too.
-        var other = await _h.PostAsync(admin, "/api/iam/users", new { username = "u" + n, email = name.ToUpperInvariant(), displayName = "Clash", language = "en", timeZone = "Asia/Karachi" }, Ct);
+        // An e-mail address equal to another user's username is refused too. (A username that is no address, as this one, is no e-mail address either: G26, R-3922.)
+        Assert.Contains("errors.user.email_invalid", (await _h.PostAsync(admin, "/api/iam/users", new { username = "u" + n, email = name.ToUpperInvariant(), displayName = "Clash", language = "en", timeZone = "Asia/Karachi" }, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(admin, "/api/iam/users", new { username = $"named{n}@x.test", email = $"mailed{n}@x.test", displayName = "Named", language = "en", timeZone = "Asia/Karachi" }, Ct)).Status);
+        var other = await _h.PostAsync(admin, "/api/iam/users", new { username = "u" + n, email = $"NAMED{n}@X.TEST", displayName = "Clash", language = "en", timeZone = "Asia/Karachi" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, other.Status);
         Assert.Contains("ck_users_username_email_clash", other.Body, StringComparison.Ordinal);
         // An update of the username to another user's e-mail is refused; one's own e-mail as one's own username is allowed.

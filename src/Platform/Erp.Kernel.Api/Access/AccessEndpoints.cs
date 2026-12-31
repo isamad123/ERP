@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Access;
 
-public sealed record CreateRoleRequest(string? Code, Dictionary<string, string>? Name, Dictionary<string, string>? Description, Guid? CopyFromRoleId, string? CopyFromBaseline);
+public sealed record CreateRoleRequest(string? Code, Dictionary<string, string>? Name, Dictionary<string, string>? Description, Guid? CopyFromRoleId, string? CopyFromBaseline, string? Reason = null);
 
 public sealed record RenameRequest(Dictionary<string, string>? Name, Dictionary<string, string>? Description, long? RowVersion);
 
@@ -64,7 +64,7 @@ public static class AccessEndpoints
 
         var role = app.MapGroup("/api/iam/roles").WithTags(roles);
         Wide(role.MapPost("/", (CreateRoleRequest body, IRoleService s, CancellationToken ct) =>
-            Answer(s.CreateAsync(new CreateRole(body.Code, body.Name, body.Description, body.CopyFromRoleId, body.CopyFromBaseline), ct), created: "/api/iam/roles/")), "create", roles, manage);
+            Answer(s.CreateAsync(new CreateRole(body.Code, body.Name, body.Description, body.CopyFromRoleId, body.CopyFromBaseline, body.Reason), ct), created: "/api/iam/roles/")), "create", roles, manage);
         Wide(role.MapPut("/{id:guid}", (Guid id, RenameRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.RenameAsync(id, body.Name, body.Description, body.RowVersion, ct))), "record_action", roles, manage);
         Wide(role.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IRoleService s, CancellationToken ct) =>

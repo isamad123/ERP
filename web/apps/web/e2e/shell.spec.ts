@@ -34,10 +34,14 @@ test('FR-KRN-ENT-03 the menu shows only what is licensed and permitted; an unlic
     await expect(page.getByRole('heading', { name: 'Page not found', level: 1 })).toBeVisible();
     expect(await mainText(page)).toBe(unlicensed); // nothing tells an unlicensed screen from an unknown one
 
-    // A screen of a later slice opens "not available yet" by its address (it is no longer in the menu, E2E-F1); the menu marks the current page.
-    await page.goto('/admin/documents/quarantine');
-    await expect(page.getByRole('heading', { name: 'Quarantined files', level: 1 })).toBeVisible();
+    // A screen of a later slice opens "not available yet" by its address (it is no longer in the menu, E2E-F1).
+    await page.goto('/documents/00000000-0000-7000-8000-000000000000');
+    await expect(page.getByRole('heading', { name: 'Document', level: 1 })).toBeVisible();
     await expect(page.getByText('This screen is not available yet.')).toBeVisible();
+    // The page a notice about a blocked file leads to is in no menu and opens for everybody by its address (G26, FR-KRN-DOC-02); the menu marks the current page.
+    await page.goto('/admin/documents/quarantine');
+    await expect(page.getByRole('heading', { name: 'Blocked files', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No file is blocked' })).toBeVisible();
     await menu(page).getByRole('link', { name: 'Notifications', exact: true }).click();
     await expect(menu(page).getByRole('link', { name: 'Notifications', exact: true })).toHaveAttribute('aria-current', 'page');
 

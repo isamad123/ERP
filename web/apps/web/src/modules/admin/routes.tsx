@@ -10,7 +10,7 @@ import { Plus } from 'lucide-react';
 import { Banner, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, StatusChip, useToast } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { routesApi, type RouteDefinition, type RouteDocumentType, type RouteJson, type RouteProblem, type RouteVersion } from '../../api/routes';
+import { routesApi, type RouteDefinition, type RouteDocumentType, type RouteJson, type RouteProblem, type RouteVersion, type StandardLimit } from '../../api/routes';
 import { users } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
@@ -89,15 +89,15 @@ function RouteDetail({ id, type, versionId, onVersion }: { id: string; type: Rou
         action={<Button variant="primary" onPress={() => { void detail.refetch(); }}>{t('common.retry')}</Button>} />
     );
   }
-  const { definition, versions } = detail.data;
+  const { definition, versions, standardLimit } = detail.data;
   const draft = versions.find((v) => v.status === 'draft');
   const shown = versions.find((v) => v.id === versionId) ?? draft ?? versions.find((v) => v.id === definition.activeVersionId) ?? versions.at(-1);
-  return <VersionView key={shown?.id ?? 'none'} definition={definition} versions={versions} shown={shown ?? null} type={type} onVersion={onVersion} />;
+  return <VersionView key={shown?.id ?? 'none'} definition={definition} versions={versions} shown={shown ?? null} type={type} limit={standardLimit} onVersion={onVersion} />;
 }
 
 const statusChip = (status: RouteVersion['status']) => (status === 'active' ? 'active' : status === 'draft' ? 'draft' : 'inactive');
 
-function VersionView({ definition, versions, shown, type, onVersion }: { definition: RouteDefinition; versions: RouteVersion[]; shown: RouteVersion | null; type: RouteDocumentType; onVersion: (id: string) => void }) {
+function VersionView({ definition, versions, shown, type, limit, onVersion }: { definition: RouteDefinition; versions: RouteVersion[]; shown: RouteVersion | null; type: RouteDocumentType; limit: StandardLimit; onVersion: (id: string) => void }) {
   const { t, server } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const { can, writable, me } = useShell();
@@ -207,7 +207,7 @@ function VersionView({ definition, versions, shown, type, onVersion }: { definit
           <h3 className="erp-h3">{t('routes.steps.title')}</h3>
           {route.steps.length === 0 && <p className="erp-muted">{t('routes.steps.none')}</p>}
           {route.steps.map((step, index) => (
-            <StepCard key={`${index}:${step.key}`} step={step} index={index} count={route.steps.length} type={type} roles={roles.data ?? []} readOnly={!editable} people={people} sentence={sentence}
+            <StepCard key={`${index}:${step.key}`} step={step} index={index} count={route.steps.length} type={type} roles={roles.data ?? []} readOnly={!editable} people={people} sentence={sentence} limit={limit}
               problems={(problems ?? []).filter((p) => stepOfProblem(p.path) === index).map(words)}
               onChange={(s) => patchStep(index, s)} onMove={(by) => { setRoute({ ...route, steps: move(route.steps, index, by) }); setChecked(null); }}
               onRemove={() => { setRoute({ ...route, steps: route.steps.filter((_, i) => i !== index) }); setChecked(null); toast.success(t('routes.step.removed')); }}

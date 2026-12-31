@@ -18,5 +18,22 @@
   "inbox.bulk.each": "ہر ایک کی الگ جانچ ہوتی ہے۔",
   "inbox.leftOut": "یہاں نہیں دکھایا گیا: {fields}۔ اس سے ایک شخص کی تنخواہ معلوم ہو جاتی، اس لیے یہ صرف دستاویز کے اپنے صفحے پر ہے۔ فیصلہ کرنے سے پہلے دستاویز کھولیں۔",
   "approvals.changes.kind.hrm.employee_bank_accounts.change": "{subject} کے ادائیگی اکاؤنٹس بدلیں",
-  "approvals.changes.kind.hrm.employee_bank_accounts.own_request": "{subject} اپنا ادائیگی اکاؤنٹ بدلنے کی درخواست کرتے ہیں"
+  "approvals.changes.kind.hrm.employee_bank_accounts.own_request": "{subject} اپنا ادائیگی اکاؤنٹ بدلنے کی درخواست کرتے ہیں",
+  "approvals.changes.kind.iam.role.copy": "کردار {subject} نقل کے طور پر بنائیں",
+  "approvals.changes.detail.copyOf": "کس کی نقل",
+  "approvals.changes.detail.roleCode": "کوڈ",
+  "passOn.action": "آگے بھیجیں",
+  "passOn.of": "{title} آگے بھیجیں",
+  "passOn.title": "“{title}” آگے بھیجیں",
+  "passOn.effect": "چنا گیا شخص {who} کی جگہ فیصلہ کرتا ہے۔ اسے بتایا جاتا ہے، اور وجہ درخواست کی تاریخ میں درج رہتی ہے۔",
+  "passOn.effect.nobody": "چنا گیا شخص فیصلہ کرتا ہے۔ اسے بتایا جاتا ہے، اور وجہ درخواست کی تاریخ میں درج رہتی ہے۔",
+  "passOn.task": "کس کی باری آگے بھیجنی ہے",
+  "passOn.queue": "کردار {role} کے سب لوگ",
+  "passOn.nobody": "کوئی نہیں ملا",
+  "passOn.person": "اب کون فیصلہ کرے",
+  "passOn.person.help": "صرف وہ لوگ دکھائے جاتے ہیں جو اس درخواست کا فیصلہ کر سکتے ہیں: کبھی وہ نہیں جس نے بھیجی یا جس کے بارے میں ہے۔",
+  "passOn.reason": "وجہ",
+  "passOn.done": "“{title}” {person} کو بھیج دی گئی۔",
+  "passOn.error": "درخواست آگے نہیں بھیجی گئی۔ دوبارہ کوشش کریں۔",
+  "inbox.you": "آپ"
 }

@@ -4,12 +4,14 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MonitorItem } from '../../api/workflow';
 import ApprovalsMonitorScreen from './approvals-monitor';
+import PEOPLE from '../../../../../../tests/WebAnswers/pass-on-people.json';
+import WAITING from '../../../../../../tests/WebAnswers/request-waiting.json';
 import { COMPANY, json, shell, show } from './access-test-support';
 
 const ADMIN = ['wf.workflow_instances.read', 'wf.workflow_instances.cancel', 'wf.workflow_tasks.reassign'];
 const item = (o: Partial<MonitorItem> = {}): MonitorItem => ({
   id: 'r1', documentType: 'hrm.leave_request', companyId: COMPANY, status: 'running', startedAt: '2026-12-20T05:00:00Z', completedAt: null, title: { en: 'Leave of Ali' }, link: '/time/leave/requests/x', openTasks: 1, overdue: true, cannotAssign: false,
-  typeName: { en: 'Leave request' }, requesterName: 'Ali Raza', confidential: false, canCancel: true, waitingFor: [{ person: 'Sara Khan', role: null }, { person: null, role: { en: 'HR Admin' } }], ...o,
+  typeName: { en: 'Leave request' }, requesterName: 'Ali Raza', confidential: false, canCancel: true, canPassOn: false, waitingFor: [{ person: 'Sara Khan', role: null, taskId: 't1' }, { person: null, role: { en: 'HR Admin' }, taskId: 't2' }], ...o,
 });
 const secret = item({ id: 'c1', title: { en: 'Case decision' }, typeName: { en: 'Decision type' }, requesterName: null, confidential: true, canCancel: false, waitingFor: null, startedAt: '2025-03-04T05:00:00Z', overdue: false });
 let sent: { method: string; url: string; body: unknown }[] = [];
@@ -19,6 +21,7 @@ function serve(rows: () => MonitorItem[], write: () => Response | Promise<Respon
     const method = init?.method ?? 'GET';
     sent.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (method !== 'GET') return write();
+    if (url.includes('/people')) return json(PEOPLE);
     if (url.startsWith('/api/wf/instances/')) return json({ request: { id: 'r1', status: 'running' }, history: [] });
     return json(rows());
   }));
@@ -97,5 +100,57 @@ describe('S1.99 FR-ADM-USR-03 all approval requests', () => {
     open(['wf.workflow_instances.read']);
     expect(screen.getByText('This page is for administrators of approval requests.')).toBeTruthy();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('G26 B110 FR-KRN-WFL-07 FR-XM-32 passing a waiting request on', () => {
+  const person = PEOPLE[0]!;
+  const real = WAITING as unknown as MonitorItem;
+
+  it('offers the people the server names, asks for a reason and sends the choice', async () => {
+    serve(() => [real]);
+    open();
+    await userEvent.click(within(await row(new RegExp(real.title.en!))).getByRole('button', { name: `Pass on ${real.title.en}` }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(new RegExp(`instead of .*${real.waitingFor![0]!.person}`))).toBeTruthy();
+    const send = within(dialog).getByRole('button', { name: 'Pass on' }) as HTMLButtonElement;
+    await userEvent.type(within(dialog).getByRole('combobox', { name: 'Who decides instead' }), person.displayName.slice(0, 4));
+    await userEvent.click(await screen.findByRole('option', { name: new RegExp(person.displayName) }));
+    expect(send.disabled).toBe(true);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'On leave');
+    await userEvent.click(send);
+    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: `/api/wf/tasks/${real.waitingFor![0]!.taskId}/reassign`, body: { toUserId: person.id, reason: 'On leave' } }]));
+    expect(sent.some((s) => s.url.startsWith(`/api/wf/tasks/${real.waitingFor![0]!.taskId}/people?search=`))).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('asks whose turn it is when several are waited for, says when nobody was found, and offers nothing the server does not', async () => {
+    serve(() => [item({ canPassOn: true, waitingFor: [{ person: 'Sara Khan', role: null, taskId: 't1' }, { person: null, role: null, taskId: 't2' }] }), item({ id: 'r2', title: { en: 'Loan of Bilal' } }), secret]);
+    open();
+    const leave = await row(/Leave of Ali/);
+    expect(within(leave).getByText('Nobody can decide')).toBeTruthy();
+    expect(within(await row(/Loan of Bilal/)).queryByRole('button', { name: /Pass on/ })).toBeNull();
+    expect(within(await row(/Case decision/)).queryAllByRole('button')).toHaveLength(0);
+    await userEvent.click(within(leave).getByRole('button', { name: /^Pass on/ }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Whose turn is passed on/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Nobody was found' }));
+    expect(within(dialog).getByText(/^The person chosen decides\./)).toBeTruthy();
+  });
+
+  it('keeps what was typed when the server refuses or no answer comes', async () => {
+    const answers: (() => Response | Promise<Response>)[] = [() => new Response(JSON.stringify({ title: 'errors.workflow.assignee_excluded', status: 409 }), { status: 409 }), () => Promise.reject(new TypeError('cut'))];
+    serve(() => [real], () => (answers.shift() ?? (() => json({})))());
+    open();
+    await userEvent.click(within(await row(new RegExp(real.title.en!))).getByRole('button', { name: /^Pass on/ }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('combobox', { name: 'Who decides instead' }), person.displayName.slice(0, 4));
+    await userEvent.click(await screen.findByRole('option', { name: new RegExp(person.displayName) }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'On leave');
+    for (const words of [/./, /not known|no clear answer|no answer/i]) {
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Pass on' }));
+      expect((await within(dialog).findByRole('alert')).textContent).toMatch(words);
+      expect((within(dialog).getByRole('textbox', { name: 'Reason' }) as HTMLTextAreaElement).value).toBe('On leave');
+    }
   });
 });

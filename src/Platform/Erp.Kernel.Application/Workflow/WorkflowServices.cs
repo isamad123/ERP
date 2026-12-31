@@ -13,7 +13,8 @@ public sealed record WorkflowDocumentTypeView(
     IReadOnlyList<WorkflowFieldView> Fields,
     bool BulkApproval,
     bool RequiresApproval,
-    string? DecidePermission);
+    string? DecidePermission,
+    bool Confidential = false);
 
 /// <summary>A problem of a route: where and what (a localization key).</summary>
 public sealed record RouteProblemView(string Path, string Error);
@@ -51,7 +52,13 @@ public sealed record WorkflowVersionView(
     long RowVersion,
     int RunningInstances = 0);
 
-public sealed record WorkflowDefinitionDetail(WorkflowDefinitionView Definition, IReadOnlyList<WorkflowVersionView> Versions);
+/// <summary>A route with its versions, and how long a step waits that sets no limit of its own (G26, B109).</summary>
+public sealed record WorkflowDefinitionDetail(WorkflowDefinitionView Definition, IReadOnlyList<WorkflowVersionView> Versions, StandardTimeLimit StandardLimit);
+
+/// <summary>The time limit in force where a step names none (setting <c>wf.escalation.default_working_days</c>): for the customer, and for each company with a limit of its own.</summary>
+public sealed record StandardTimeLimit(int WorkingDays, IReadOnlyList<CompanyTimeLimit> Companies);
+
+public sealed record CompanyTimeLimit(Guid CompanyId, int WorkingDays);
 
 /// <summary>A new draft: a copy of <see cref="CopyOf"/> (a version of the same route), or <see cref="Route"/>, or a copy of the active version.</summary>
 public sealed record NewDraftRequest(Guid? CopyOf, JsonElement? Route);
@@ -349,6 +356,9 @@ public interface IWorkflowInbox
 
     Task<DecisionResult> ReassignAsync(Guid taskId, ReassignRequest request, CancellationToken cancellationToken);
 
+    /// <summary>The people <see cref="ReassignAsync"/> would accept for the task now, by name (at most 30), for whoever may pass it on; "not found" for everybody else (G26, B110, R-3925).</summary>
+    Task<IReadOnlyList<TaskPerson>> PeopleForAsync(Guid taskId, string? search, CancellationToken cancellationToken);
+
     Task<DecisionResult> AskAsync(Guid taskId, AskRequest request, CancellationToken cancellationToken);
 
     Task<DecisionResult> AnswerAsync(Guid instanceId, AnswerRequest request, CancellationToken cancellationToken);
@@ -382,8 +392,11 @@ public sealed record MonitorQuery(
     Guid? After = null,
     int? Limit = null);
 
-/// <summary>Who a request waits for (S1.99): a person's name, or the role whose queue holds it.</summary>
-public sealed record WaitingFor(string? Person, IReadOnlyDictionary<string, string>? Role);
+/// <summary>Who a request waits for (S1.99): a person's name, or the role whose queue holds it; neither when nobody could be found. <paramref name="TaskId"/> is what is passed on (G26, B110).</summary>
+public sealed record WaitingFor(string? Person, IReadOnlyDictionary<string, string>? Role, Guid? TaskId = null);
+
+/// <summary>Somebody a task can be passed on to (G26, B110).</summary>
+public sealed record TaskPerson(Guid Id, string DisplayName, string Username);
 
 /// <summary>
 /// A request as the monitor lists it. S1.99 (additive): the name of its type and of who sent it, whether it is confidential (then it names nobody), whether this person may cancel it now, and, for an administrator
@@ -407,7 +420,8 @@ public sealed record MonitorItem(
     string? RequesterName = null,
     bool Confidential = false,
     bool CanCancel = false,
-    IReadOnlyList<WaitingFor>? WaitingFor = null);
+    IReadOnlyList<WaitingFor>? WaitingFor = null,
+    bool CanPassOn = false);
 
 /// <summary>A request with all its tasks and its decision history.</summary>
 public sealed record RequestDetail(WorkflowInstanceView Request, IReadOnlyList<WorkflowTaskView> Tasks, IReadOnlyList<WorkflowHistoryView> History);

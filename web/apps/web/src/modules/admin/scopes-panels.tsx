@@ -8,6 +8,7 @@ import { access, type RoleSummary } from '../../api/access';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { PersonPicker, ReasonDialog, useProblemText } from './users-parts';
+import './roles-messages';
 import { kindKey, scopesKey, useAnswer, useResources } from './scopes-parts';
 
 const rolesKey = ['iam', 'roles', 'all'] as const;
@@ -60,6 +61,7 @@ export function AttachPanel() {
               </tbody>
             </table>
           )}
+          {canChange && summary.data.limits && !summary.data.limits.holds && <Banner tone="info">{t(summary.data.limits.narrow ? 'roles.limits.scopes.narrow' : 'roles.limits.scopes.no')}</Banner>}
           {canChange && (
             <div className="erp-stack">
               <h3 className="erp-h3">{t('scopes.attach.set')}</h3>
